@@ -145,14 +145,14 @@ DISCS = [(CX, CY - SP), (CX - SP * 0.92, CY + SP * 0.62), (CX + SP * 0.92, CY + 
 # ── B's material constants ───────────────────────────────────────────────────
 # Every fidelity round is an edit to this block and to nothing else. Geometry
 # above is fixed by DESIGN.md §6 and is out of scope for the loop.
-DISC_FILL_OP   = 0.13   # flat ink wash inside each plane
+DISC_FILL_OP   = 0.26   # flat ink wash inside each plane
 DISC_STROKE_OP = 0.72
 DISC_STROKE_W  = 12
 BLEND_OP       = 0.16   # the authored pairwise multiply
-RAMP_TOP_OP    = 0.00   # per-disc inner ramp, light at the top edge
-RAMP_BOT_OP    = 0.00   # …deepening toward the lower edge
-RIM_OP         = 0.00   # specular arc along each plane's upper edge
-RIM_W          = 0
+RAMP_TOP_OP    = 0.17   # per-disc inner ramp, light at the top edge
+RAMP_BOT_OP    = 0.15   # …deepening toward the lower edge
+RIM_OP         = 0.58   # specular arc along each plane's upper edge
+RIM_W          = 9
 AO_OP          = 0.00   # occlusion pooled under the cluster, on the tile
 AO_BLUR        = 0
 CORE_GLOSS_OP  = 0.00   # the finding's own top light
@@ -221,9 +221,12 @@ if CORE_GLOSS_OP or CORE_DEEP_OP:
 # the plane's specular: a short arc on the upper edge only, never a full ring
 b_hl = []
 if RIM_OP:
+    import math
+    _ax = 0.80                      # arc half-width as a fraction of R…
+    _ay = math.sqrt(1 - _ax ** 2)   # …and the y that puts its ends exactly on the circle
     for (cx, cy) in DISCS:
-        b_hl.append(f'    <path d="M {cx - R * 0.78:.1f} {cy - R * 0.62:.1f} '
-                    f'A {R} {R} 0 0 1 {cx + R * 0.78:.1f} {cy - R * 0.62:.1f}" '
+        b_hl.append(f'    <path d="M {cx - R * _ax:.1f} {cy - R * _ay:.1f} '
+                    f'A {R} {R} 0 0 1 {cx + R * _ax:.1f} {cy - R * _ay:.1f}" '
                     f'fill="none" stroke="#fff" stroke-opacity="{RIM_OP}" '
                     f'stroke-width="{RIM_W}" stroke-linecap="round"/>')
 
