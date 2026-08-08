@@ -69,9 +69,11 @@ export const light = {
  * The full ink-inverted scheme. It ships because these apps sit open for the
  * 4-60 minutes a run takes, often at night.
  *
- * Carried honestly: DESIGN.md records that no dark-scheme render was ever
- * captured, so these values are inherited from source rather than seen.
- * `DOS-a11y-verification` owns proving them.
+ * No longer inherited-but-unseen: the dark scheme was rendered for the first
+ * time on 8 August 2026 and was broken — 141 real contrast failures across six
+ * mocks. It is fixed here and in the mocks, and the lesson is worth keeping: a
+ * token block that has never been rendered is not a design, it is a guess with
+ * syntax.
  */
 export const dark = {
   paper: '#131416',
@@ -81,7 +83,13 @@ export const dark = {
   ink: '#ECEDEE',
   'ink-secondary': '#B9BCC0',
   'ink-muted': '#8B8F95',
-  'ink-faint': '#7C8085',
+  // #8A8E94, not the inherited #7C8085. That value was captured from DESIGN.md
+  // BEFORE the dark-scheme repair and measures 4.29 on --paper-shade and 3.95
+  // on --paper-deep — under AA on two of the three dark surfaces it is used on.
+  // Shipping it here would be worse than the original bug: tokens.css is
+  // GENERATED from this file, so every dark surface would inherit the failure
+  // from a file nobody hand-edits.
+  'ink-faint': '#8A8E94',
 
   proof: 'oklch(62% 0.17 27)',
   // DESIGN.md's dark block omits --proof-deep; the pairing mock supplies it,
