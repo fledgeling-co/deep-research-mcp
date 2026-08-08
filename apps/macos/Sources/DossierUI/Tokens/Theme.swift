@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import AppCore
+import DossierTypefaces
 
 // The only place in the UI layer that turns a design token into a SwiftUI value.
 // Views ask the environment; none of them reaches for a literal, which is what
@@ -76,8 +77,49 @@ public struct Theme: Sendable {
 
     // MARK: - Type
 
+    /// A face for a register, at a size and weight.
+    ///
+    /// Routed through `BundledTypefaces` rather than straight to
+    /// `Font.custom(_:size:)`, for one measured reason: CoreText tracks the `opsz`
+    /// axis for Newsreader and does **not** for Bricolage Grotesque, which pins
+    /// itself at the optical size of a 14pt label however large you ask for it. The
+    /// chrome face is the one DESIGN.md §3 runs from 11px labels to 44px headlines,
+    /// so leaving that to CoreText would render every headline at label
+    /// proportions. `ctFont` sets the variation where it is needed and nowhere
+    /// else — `packages/typefaces/PROVENANCE.md` has the measurements.
+    ///
+    /// The `.custom` line stays as the fallback: `ctFont` returns nil rather than a
+    /// substituted face when a family is unresolvable, and a system stack drawn
+    /// deliberately is better than a brand face drawn by accident.
     public func font(_ register: TypeRegister, size: Double, weight: Font.Weight = .regular) -> Font {
-        .custom(fonts.family(for: register), size: size).weight(weight)
+        let family = fonts.family(for: register)
+        if let ctFont = BundledTypefaces.ctFont(
+            family: family,
+            size: size,
+            weightTrait: Self.weightTrait(weight)
+        ) {
+            return Font(ctFont)
+        }
+        return .custom(family, size: size).weight(weight)
+    }
+
+    /// SwiftUI's weights on CoreText's normalised scale, which is what
+    /// `kCTFontWeightTrait` takes. Only the weights DESIGN.md §3 uses are named
+    /// exactly — regular, medium and semibold for chrome, bold for mono — and
+    /// anything else lands on the nearest of them.
+    static func weightTrait(_ weight: Font.Weight) -> Double {
+        switch weight {
+        case .ultraLight: return -0.8
+        case .thin: return -0.6
+        case .light: return -0.4
+        case .regular: return 0.0
+        case .medium: return 0.23
+        case .semibold: return 0.3
+        case .bold: return 0.4
+        case .heavy: return 0.56
+        case .black: return 0.62
+        default: return 0.0
+        }
     }
 
     /// Chrome body, 13.5pt — the mock's `.sm`.
@@ -93,16 +135,18 @@ public struct Theme: Sendable {
 
 /// Which brand families the running app can actually see.
 ///
-/// No font binaries are in the repo yet (spec assumption 6), so today every query
-/// is answered by `NSFontManager` and every answer is false unless a user happens
-/// to have the family installed. When the licensed files are bundled this keeps
-/// working unchanged — which is why the deferred work is a resource drop, not a
-/// code change.
+/// The bundled faces are registered before the first answer, so the ordering
+/// between "the app asked which fonts exist" and "the app installed its own" cannot
+/// go wrong — `register()` is idempotent and cached, so asking repeatedly costs
+/// nothing. `NSFontManager` is still the oracle rather than `BundledTypefaces`,
+/// because `FontResolver` walks a whole stack and the entries after the brand face
+/// are system families this package knows nothing about.
 public struct BundledFontAvailability: FontAvailability {
     public init() {}
 
     public func isAvailable(family: String) -> Bool {
-        NSFontManager.shared.availableFontFamilies.contains(family)
+        BundledTypefaces.register()
+        return NSFontManager.shared.availableFontFamilies.contains(family)
     }
 }
 

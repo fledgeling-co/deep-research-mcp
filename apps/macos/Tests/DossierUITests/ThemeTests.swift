@@ -1,6 +1,8 @@
+import CoreText
 import SwiftUI
 import XCTest
 @testable import AppCore
+@testable import DossierTypefaces
 @testable import DossierUI
 
 /// The token → SwiftUI mapping. `AppCore` proves the palette is right; this proves
@@ -111,9 +113,9 @@ final class ThemeTests: XCTestCase {
         XCTAssertEqual(Typography.monoLabelSize, 11)
     }
 
-    func testTheBundledAvailabilityProbeAnswersWithoutCrashing() {
-        // No brand fonts are in the repo yet (spec assumption 6); the probe must
-        // still answer for every family rather than trapping.
+    func testTheBundledAvailabilityProbeAnswersForEveryFamilyInEveryStack() {
+        // The probe must answer for the system families further down each stack, not
+        // only for the three we bundle, because `FontResolver` walks the whole stack.
         let availability = BundledFontAvailability()
         for register in TypeRegister.allCases {
             for family in Typography.stack[register] ?? [] {
@@ -124,6 +126,77 @@ final class ThemeTests: XCTestCase {
         for register in TypeRegister.allCases {
             XCTAssertFalse(resolver.family(for: register).isEmpty)
         }
+    }
+
+    /// AC3 and AC4, on the surface that actually draws. `packages/typefaces` proves
+    /// the files register; this proves the shell's own resolver reaches them, which
+    /// is the difference between a bundled font and a used one.
+    func testEveryRegisterResolvesToItsBrandFaceOnceTheBundledFacesAreRegistered() {
+        let resolver = FontResolver(availability: BundledFontAvailability())
+        for register in TypeRegister.allCases {
+            XCTAssertTrue(
+                resolver.isBrandFace(for: register),
+                "\(register.rawValue) fell back to \(resolver.family(for: register)) — DESIGN.md §10 says bundle them"
+            )
+            XCTAssertEqual(resolver.family(for: register), Typography.brandFamily[register])
+        }
+    }
+
+    /// The fallback still works when the brand faces are not there. Deleting the
+    /// bundle is not something a test can do, so the stack is exercised through the
+    /// injected `NoBrandFontsAvailable` — the reason `FontAvailability` is a
+    /// protocol rather than a call to `NSFontManager`.
+    func testWithNoBrandFacesEveryRegisterFallsBackToASystemFamily() {
+        let resolver = FontResolver(availability: NoBrandFontsAvailable())
+        for register in TypeRegister.allCases {
+            XCTAssertFalse(resolver.isBrandFace(for: register))
+            XCTAssertEqual(resolver.family(for: register), Typography.stack[register]?.last)
+        }
+    }
+
+    /// AC5 at the call site. `Theme.font` is where DESIGN.md's scale meets the two
+    /// families' different optical-sizing behaviour: Bricolage has to be told and
+    /// Newsreader does not. Asserted through the resolved CoreText font rather than
+    /// through SwiftUI's `Font`, which is opaque and compares only to itself.
+    func testChromeTakesTheOpticalSizeMatchingTheTextSizeAcrossTheWholeScale() throws {
+        for size in Typography.scale where size >= 12 {
+            let font = try XCTUnwrap(
+                BundledTypefaces.ctFont(family: "Bricolage Grotesque", size: size)
+            )
+            let variation = try XCTUnwrap(CTFontCopyVariation(font) as? [CFNumber: Any])
+            var opticalSize: Double?
+            for (key, value) in variation {
+                var tag: UInt32 = 0
+                CFNumberGetValue(key, .sInt32Type, &tag)
+                if tag == BundledTypefaces.opszAxisTag { opticalSize = value as? Double }
+            }
+            XCTAssertEqual(
+                try XCTUnwrap(opticalSize), size, accuracy: 0.01,
+                "chrome at \(size)pt drew at the wrong optical size"
+            )
+        }
+    }
+
+    /// Every weight `DossierUI` asks for maps onto a distinct face, and the mapping
+    /// is monotonic. A silent collapse of medium and semibold onto one weight is the
+    /// kind of thing that reads as "the design just looks a bit flat".
+    func testTheWeightsTheShellUsesAreDistinctAndOrdered() throws {
+        let traits = [Font.Weight.regular, .medium, .semibold, .bold].map(Theme.weightTrait)
+        XCTAssertEqual(traits, traits.sorted())
+        XCTAssertEqual(Set(traits).count, 4)
+
+        var resolved: [Double] = []
+        for trait in traits {
+            let font = try XCTUnwrap(
+                BundledTypefaces.ctFont(family: "Bricolage Grotesque", size: 13.5, weightTrait: trait)
+            )
+            let weight = try XCTUnwrap(
+                (CTFontCopyTraits(font) as? [CFString: Any])?[kCTFontWeightTrait] as? Double
+            )
+            resolved.append(weight)
+        }
+        XCTAssertEqual(resolved, resolved.sorted())
+        XCTAssertEqual(Set(resolved).count, 4, "four weights collapsed to \(Set(resolved).count) faces")
     }
 
     // MARK: - Metrics the popover depends on
