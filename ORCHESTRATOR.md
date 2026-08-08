@@ -116,6 +116,29 @@ SPM target that actually declares resources) and `No such module 'XCTest'`. Both
 would sail past a green `pnpm gate`. A clean gate says no *known computable*
 defect in the surfaces it covers — it is not a verdict on the ones it does not.
 
+## Merge checklist — run this per branch, in this order
+
+Merges are serialized through the orchestrator. Two simultaneous merges into one
+integration branch is how a fleet corrupts a repo.
+
+1. `git rebase ai/monorepo-and-design-contract` in the branch's worktree.
+2. `pnpm gate` at the repo root — must be 13/13.
+3. **If the branch touches `apps/macos` or `apps/ios`:** the Swift build and
+   tests explicitly, per "The merge gate, per surface" above. `pnpm gate` does
+   not compile Swift and will pass over a target that does not build.
+4. `pnpm mcp:gate` if anything under `packages/mcp` changed — it should not have;
+   if it did, that is a constraint violation to investigate before merging.
+5. **Apply the deferred dark-scheme fix** if the branch owns one of these files.
+   The dark tokens were corrected on 8 August across DESIGN.md and four mocks,
+   but these two were being edited by live branches and were deliberately left:
+   - `design/mocks/html/dossier-pairing-mock.html` — owned by `DOS-pairing`
+   - `design/mocks/html/dossier-web-mock.html` — owned by `DOS-reports`
+   The fix in both: `--ink-faint:#7C8085` becomes `#8A8E94`, and the dark block
+   gains `--warn-ink:#C79A45; --error-ink:#D8695F; --info-ink:#7CA6DE;`. Then
+   re-render that mock with `data-theme="dark"` asserted **in the same probe that
+   reports the result**, and confirm 0 real contrast failures.
+6. Merge, update this ledger, then refill the freed slot.
+
 ## How this repo differs from the pipeline's assumptions
 
 - **Two package managers.** Root is pnpm + turbo (`pnpm gate`); `packages/mcp` is
