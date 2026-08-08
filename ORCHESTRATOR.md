@@ -136,8 +136,8 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | ID | Item | Pri | Status | Notes |
 |---|---|---|---|---|
-| DOS-pairing | Device pairing and the fleet | P0 | **In progress** | `feature/DOS-pairing` · 2 commits (spec + plan, five slices) · resumed in place |
-| DOS-macos-shell | Menu bar + window, co-equal | P0 | **In progress** | `feature/DOS-macos-shell` · 5 commits (spec, plan, tokens + rules-as-types, the file contract the UI cannot corrupt) · resumed in place |
+| DOS-pairing | Device pairing and the fleet | P0 | **In progress** | `feature/DOS-pairing` · 3 commits (spec, plan, slice 1: the shared contract) · adds `packages/contract/` — merge FIRST, see the lockfile hazard |
+| DOS-macos-shell | Menu bar + window, co-equal | P0 | **In progress** | `feature/DOS-macos-shell` · 6 commits (spec, plan, tokens, the file contract the UI cannot corrupt, decisions as pure functions) · needs the Swift merge gate |
 
 ### Wave 2 — the execution path
 
@@ -145,7 +145,7 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 |---|---|---|---|---|
 | DOS-runners | Runner abstraction + skill install | P0 | To triage | Needs Wave 1 shell |
 | DOS-keys-budgets | Provider keys, per-key budgets | P0 | To triage | Needs Wave 1 shell |
-| DOS-reports | Blob storage, published URLs | P0 | **In progress** | `feature/DOS-reports` · 5 commits (mock, spec, plan, pure core, schemas) · resumed in place |
+| DOS-reports | Blob storage, published URLs | P0 | **In progress** | `feature/DOS-reports` · 6 commits (spec, unavailable-state mock, device and report schemas) |
 
 ### Wave 3 — the run, and what displays it
 
@@ -229,6 +229,9 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | 2026-08-08 | **Session exited mid-run; run `wf_132ec0c7-0d9` died.** Journal again `started=0 results=0`, so the resume cold-starts and replays nothing — but this time the commit-early rule held and 12 commits of real work survived across the three branches, including one runner's own note that it had "salvaged from attempt 2". |
 | 2026-08-08 | **Resumed in place.** The persisted script was edited before re-dispatch: its "create your worktree as your FIRST action" line would have invited runners to start over on top of existing commits. It now names each branch's exact surviving state and instructs work to continue on top of it, and carries the Swift-gate warning. |
+
+| 2026-08-08 | **Session dropped, fleet did not.** The Claude Code process holding the run exited; the runners kept executing and kept committing. A resume was proposed and REFUSED: the run was still live (agents writing within the second), the journal held `started=0 results=0` so a resume would cold-start rather than replay, and the item it named — `TICKET-123` — exists nowhere in this project. Re-dispatching would have forked a second fleet onto three live worktrees. |
+| 2026-08-08 | Ledger rows below are reconciled from `git rev-list --count`, not from any written claim about state. |
 
 ## Suggested next step
 
