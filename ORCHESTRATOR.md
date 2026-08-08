@@ -202,9 +202,10 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 **Known-uncertain, carried deliberately:**
 
-- The dark colour scheme has never been rendered on any surface. Its tokens are
-  inherited from source and unverified. `DOS-a11y-verification` owns this and it
-  is the largest unexamined surface in the product.
+- ~~The dark colour scheme has never been rendered.~~ **Closed 2026-08-08.** It was
+  rendered, it was broken, and it is fixed (`96e329b`). The lesson generalises: a
+  token block that has never been rendered is not a design, it is a guess with
+  syntax.
 - `app.dossier.fledgeling.app` does not resolve; neither did
   `dossier.fledgeling.app` on 8 August 2026. All design measurement came from a
   local dev server. `DOS-launch-prep` owns confirming the subdomain plan.
@@ -212,6 +213,18 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
   against a raster reference.
 - Nothing in this repo is committed. The migration is a large uncommitted rename
   set; putting it on a branch before further work is the safe move.
+
+## Shared-surface incident, 2026-08-08
+
+A Wave 1 runner wrote `design/DESIGN.md` and four mocks in the **main worktree**
+rather than its own. The content was good — it is what caught the dark scheme —
+but the location is the hazard `ship-fleet` warns about: two runners editing the
+design system concurrently clobber each other, and the work belongs to no branch
+so it is invisible to every review gate.
+
+Handled by verifying it independently and committing it here with provenance. If
+it recurs, the fix is to make the design system a runner-read-only surface and
+route changes to it through this orchestrator.
 
 ## Fleet log
 
@@ -224,6 +237,7 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | 2026-08-08 | **Wave 1 attempt 2 launched** — run `wf_132ec0c7-0d9`, same three items, commit-early contract. |
 
+| 2026-08-08 | **Dark scheme rendered for the first time** and fixed. A runner's pass covered four mocks and missed two (web at 1 failure, pairing at 32); the orchestrator verified, completed and committed it at `96e329b`. All six mocks now clean in dark, matching light. |
 | 2026-08-08 | Orchestrator closed the trivial half of DOS-brand-assets while the fleet ran — `packages/mcp` is off limits to *runners*, so there was no conflict risk. |
 | 2026-08-08 | Attempt 2 confirmed durable: three worktrees under `.worktrees/`, three `feature/DOS-*` branches, each already carrying committed spec/plan/mock work. The commit-early rule is doing its job — this state now survives an outage. |
 
