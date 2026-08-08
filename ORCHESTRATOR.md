@@ -84,6 +84,20 @@ exact failure class this product sits in: across 1,054 workflow runs, 646 had
 quietly lost at least one agent, and of 1,816 dead agents every cause but one was
 temporary. A 4–60 minute research run driven through a CLI is the same shape.
 
+## Merge ordering hazard, observed 2026-08-08
+
+`DOS-pairing` is adding a new workspace package, `packages/contract/`, and has
+therefore modified `pnpm-lock.yaml`. That is a shared surface: any other branch
+that also installs will have a divergent lockfile, and three branches rebasing
+onto one integration branch with three different lockfiles is a predictable
+conflict.
+
+**Merge `DOS-pairing` first**, or regenerate the lockfile once after each merge
+rather than taking whichever version arrives. Never resolve a `pnpm-lock.yaml`
+conflict by picking a side — delete it, re-run `pnpm install`, and commit the
+regenerated file, because a hand-merged lockfile can resolve to a dependency set
+no one has ever installed.
+
 ## The merge gate, per surface
 
 `pnpm gate` is turbo over the JS workspace. **It does not compile Swift**, so a
