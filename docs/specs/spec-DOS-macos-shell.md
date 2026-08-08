@@ -4,7 +4,7 @@
 **Surface:** macos
 **Pipeline:** native / device-gated
 **Priority:** P0
-**Status:** Ready for Work
+**Status:** In Review
 **Integration branch:** `ai/monorepo-and-design-contract`
 **Branch:** `feature/DOS-macos-shell` · **Worktree:** `.worktrees/DOS-macos-shell`
 
@@ -285,3 +285,97 @@ Status moved to **Ready for Work**. The plan's load-bearing choice is that the
 nine design rules become *unrepresentable-if-violated* types in `AppCore` rather
 than review checklists — a red-filled budget meter has no case to construct, a
 cost has no exact-value initialiser, and run progress has no fraction property.
+
+---
+
+## Progress — 8 August 2026
+
+**Status: In Review.** Branch `feature/DOS-macos-shell`, worktree
+`.worktrees/DOS-macos-shell`. Not merged, not pushed, not rebased by the runner.
+
+### What was built
+
+Three layers, as planned. `AppCore` (no SwiftUI) holds the palette with WCAG
+contrast derivation, the type registers, the nine design rules as types, the
+status/intent file contract, and every presentation decision as a pure function.
+`DossierUI` is a real SPM library so `swift build` compiles every view.
+`AppMain` carries the scenes, the standard menu set, a Research menu and the
+termination policy.
+
+### Requirement coverage
+
+| R | Verified by |
+|---|---|
+| R1 both surfaces, neither a shortcut | `xcodebuild`; **rendered** — window + a functional 396pt panel |
+| R2 standard menus + Settings | **rendered** — Dossier/File/Edit/View/Research/Window/Help |
+| R3 the panel answers "what is happening now" | `PopoverModelTests`; **rendered** in all four states |
+| R4 keep running when closed | `ShellPolicyTests`, `ShellSettingsTests`; delegate wired |
+| R5 template image, three states | `MenuBarImageTests`; **rendered** idle + running, template inversion confirmed |
+| R6 Reduce Transparency / Increase Contrast / Reduce Motion | `ShellPolicyTests` truth table, `ThemeTests` |
+| R7 the UI cannot corrupt a run | `RunStoreBoundaryTests`, `StatusReaderTests` |
+| R8 stale is stated | `PopoverModelTests`; **rendered** — stale banner present, "Synced" correctly suppressed |
+| R9 design contract | `DesignRuleTests`; **rendered** — breached budget is hatched, one filled red, bands not quotes |
+| R10 every section reachable | `SectionCatalogTests`; **rendered** — seven sections |
+| R11 `.xcodeproj` untracked | `git ls-files apps/macos \| grep -c xcodeproj` → 0 |
+| R12 both gates green | real output, below |
+
+### Three defects a green gate would have shipped
+
+Found by launching the app and looking at it, not by any test:
+
+1. **The app had no menu bar presence at all.** A `MenuBarExtra` whose label
+   renders at zero width produces no icon, no error and no log line — half the
+   feature, silently absent, over a green gate. Fixed by keeping the label as
+   close to a bare `Image(nsImage:)` as possible; `MenuBarImageTests` now guards
+   the properties the invisible version lacked.
+2. **The first-run heading was shouted.** "Research your AI can be held to" was
+   being set through the mono `.lab` register as tracked upper-case. The mock
+   sets it as a 25pt heading. `EmptyStateCopy` now carries both registers.
+3. **Two elapsed strings diverged from the mock** — `12m 4s` for `12m 04s`, and
+   a stopwatch where the mock writes prose.
+
+A fourth, `CostBand` rendering `~$3–$7` where the mock writes `~$3–7`, was caught
+by a test written against the mock rather than against the code.
+
+### First dark-scheme render in the product
+
+`ORCHESTRATOR.md` records that the dark scheme had never been rendered on any
+surface. The popover has now been rendered in dark, and reads correctly: ink
+inverts, the breach hatches, the stale banner takes the warning wash and its
+matching ink. This is **one surface at one size**, not the verification
+`DOS-a11y-verification` owns — but it is no longer true that nothing has been seen.
+
+### Gate evidence
+
+```
+bash apps/macos/scripts/gate.sh
+  [1/4] swift build   → Build complete
+  [2/4] swift test    → Executed 149 tests, with 0 failures
+  [3/4] xcodegen generate
+  [4/4] xcodebuild     → ** BUILD SUCCEEDED **
+  ==> macOS gate green
+
+pnpm exec turbo run lint typecheck build --force
+  Tasks: 13 successful, 13 total · Cached: 0 cached · 21.6s
+```
+
+`packages/mcp` untouched: `git diff ai/monorepo-and-design-contract...HEAD -- packages/mcp` is empty.
+
+### Deferred — raise as children
+
+1. **Brand font binaries.** All three families are openly licensed; no files are
+   in the repo. `FontResolver` falls back to the stacks DESIGN.md names, and
+   `FontResolverTests` asserts the fallback. The app does not yet look fully
+   like itself.
+2. **On-device validation.** `native / device-gated`, per the brief's own
+   pipeline field. Still needs a human: the attention state on a real menu bar,
+   template inversion on a *light* menu bar, the vibrancy drop under the real
+   accessibility switches, and closing the window with keep-running off. The
+   menu bar host proved fragile enough that this is a real dependency rather
+   than a nicety.
+3. **`apps/ios/Dossier.xcodeproj` is still tracked**, carrying the same defect
+   R11 fixed for macOS. Left alone deliberately — another item's surface. The
+   `.gitignore` rule added here is scoped to `apps/macos` for that reason.
+4. **The popover's live-run dots and its primary action are both proof-red.**
+   The macOS mock does exactly this and passed `design-review`, so the gated
+   mock was followed; recording it because a future reviewer will ask.
