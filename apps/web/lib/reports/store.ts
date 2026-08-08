@@ -1,37 +1,35 @@
 import 'server-only';
-import { db } from '../db';
 import { ReportModel } from '../models';
-import { type ArtifactKind } from './artifacts';
-import { availabilityOf, anonymousRetentionDays, expiryFrom, type ReportAvailability } from './availability';
-import { fetchArtifact, fetchArtifactText, verifyBlob, type ArtifactBody } from './blob';
-import { isOwnArtifactPathname } from './paths';
+import { db } from '../db';
+import { anonymousRetentionDays, availabilityOf, expiryFrom, type ReportAvailability } from './availability';
 import { newReportSlug } from './slug';
+import { isOwnArtifactPathname } from './paths';
+import { verifyBlob } from './blob';
+import { ARTIFACT_KINDS, contentTypeFor, type ArtifactKind } from './artifacts';
 
-// The ONLY module that reads or writes ReportModel.
-//
-// Two rules are enforced structurally here rather than by discipline:
-//
-//   A3 — a reader never receives a blob URL. The exported `PublicReport` type
-//        has no field that could carry one, so leaking a URL to a route is a
-//        type error rather than a review catch. Bytes leave through
-//        `openArtifact`, which returns a stream and never an address.
-//
-//   CP §4 A01 — existence, ownership and availability live in one mandatory
-//        loader per access shape. The page and all three download routes call
-//        the same `availabilityOf`, so a withdrawn report cannot be closed on
-//        the page and still open on a download.
-//
-// Every owner-scoped query puts the owner in the FILTER, never in a post-fetch
-// check (CP §4 A01).
+// Every read here scopes its owner INTO the query filter rather than fetching
+// and then comparing (CP §4 A01). `revokeReport` is the one that matters: a
+// post-fetch `if (report.deviceId !== device.id)` is the same code one early
+// return away from being an IDOR, and there is no way to write that mistake if
+// the deviceId is part of the filter.
 
-export type PublicReportSource = {
+/**
+ * The public projection. Note what is NOT here: `artifacts`.
+ *
+ * Spec A3 says a raw Blob URL never reaches a reader, and a Vercel Blob URL is
+ * permanent — handing one out would make revocation cosmetic. The strongest
+ * available guarantee is a type that has no field to leak, because then every
+ * present and future call site that serialises a report is checked by the
+ * compiler rather than by whoever reviews it. `loadArtifact` below is the only
+ * function that reads a URL, and its return value never reaches a serialiser.
+ */
+export type PublicSource = {
   n: number;
   label: string;
   kind: string;
   live: boolean;
 };
 
-/** What a reader may be told. Deliberately carries no pathname and no URL. */
 export type PublicReport = {
   slug: string;
   title: string;
@@ -40,15 +38,18 @@ export type PublicReport = {
   sourceCount: number;
   domainCount: number;
   citationsCheckedAt: Date | null;
-  sources: PublicReportSource[];
+  sources: PublicSource[];
+  status: 'published' | 'revoked';
   publishedAt: Date;
   revokedAt: Date | null;
   expiresAt: Date | null;
 };
 
-type StoredArtifact = { pathname: string; url: string; size: number; contentType: string };
+/** The fields the public projection reads — `artifacts` is deliberately absent. */
+const PUBLIC_FIELDS =
+  'slug title summary panel sourceCount domainCount citationsCheckedAt sources status publishedAt revokedAt expiresAt';
 
-type StoredReport = {
+type PublicRow = {
   slug: string;
   title: string;
   summary: string;
@@ -56,89 +57,162 @@ type StoredReport = {
   sourceCount?: number;
   domainCount?: number;
   citationsCheckedAt?: Date | null;
-  sources?: PublicReportSource[];
+  sources?: PublicSource[];
   status: 'published' | 'revoked';
   publishedAt: Date;
   revokedAt?: Date | null;
   expiresAt?: Date | null;
-  artifacts: Record<ArtifactKind, StoredArtifact>;
 };
 
-function toPublic(doc: StoredReport): PublicReport {
+function toPublic(row: PublicRow): PublicReport {
   return {
-    slug: doc.slug,
-    title: doc.title,
-    summary: doc.summary,
-    panel: doc.panel ?? [],
-    sourceCount: doc.sourceCount ?? 0,
-    domainCount: doc.domainCount ?? 0,
-    citationsCheckedAt: doc.citationsCheckedAt ?? null,
-    sources: doc.sources ?? [],
-    publishedAt: doc.publishedAt,
-    revokedAt: doc.revokedAt ?? null,
-    expiresAt: doc.expiresAt ?? null,
+    slug: row.slug,
+    title: row.title,
+    summary: row.summary,
+    panel: row.panel ?? [],
+    sourceCount: row.sourceCount ?? 0,
+    domainCount: row.domainCount ?? 0,
+    citationsCheckedAt: row.citationsCheckedAt ?? null,
+    sources: row.sources ?? [],
+    status: row.status,
+    publishedAt: row.publishedAt,
+    revokedAt: row.revokedAt ?? null,
+    expiresAt: row.expiresAt ?? null,
   };
 }
 
 // ---------------------------------------------------------------------------
-// Publishing
+// Reads
 // ---------------------------------------------------------------------------
 
+/** The public page's loader. Returns null only when no such slug exists. */
+export async function getReportBySlug(slug: string): Promise<PublicReport | null> {
+  await db();
+  const row = await ReportModel.findOne({ slug }).select(PUBLIC_FIELDS).lean<PublicRow | null>();
+  return row ? toPublic(row) : null;
+}
+
+export type LoadedArtifact = {
+  availability: ReportAvailability;
+  /** Populated only when `availability.readable`; the download route never reads it otherwise. */
+  url: string | null;
+  contentType: string;
+};
+
+/**
+ * The download route's loader.
+ *
+ * It runs the SAME `availabilityOf` the page runs, which is the point: a
+ * withdrawn report that 410s on the page and still streams its bytes from a
+ * download route is exactly the split-brain CP §4 A01 exists to prevent. The
+ * URL is left null unless the report is readable, so the caller cannot fetch
+ * an artifact belonging to a withdrawn report even by ignoring the state.
+ */
+export async function loadArtifact(
+  slug: string,
+  kind: ArtifactKind,
+  now: Date,
+): Promise<LoadedArtifact | null> {
+  await db();
+  const row = await ReportModel.findOne({ slug })
+    .select(`status expiresAt artifacts.${kind}.url`)
+    .lean<{
+      status: 'published' | 'revoked';
+      expiresAt?: Date | null;
+      artifacts?: Partial<Record<ArtifactKind, { url?: string }>>;
+    } | null>();
+  if (!row) return null;
+
+  const availability = availabilityOf({ status: row.status, expiresAt: row.expiresAt ?? null }, now);
+  return {
+    availability,
+    url: availability.readable ? (row.artifacts?.[kind]?.url ?? null) : null,
+    contentType: contentTypeFor(kind),
+  };
+}
+
+/** A device's own reports, newest first. Served by the `{ deviceId, publishedAt: -1 }` index. */
+export async function listDeviceReports(deviceId: string, limit = 100): Promise<PublicReport[]> {
+  await db();
+  const rows = await ReportModel.find({ deviceId })
+    .select(PUBLIC_FIELDS)
+    .sort({ publishedAt: -1 })
+    .limit(Math.min(Math.max(limit, 1), 200))
+    .lean<PublicRow[]>();
+  return rows.map(toPublic);
+}
+
+// ---------------------------------------------------------------------------
+// Writes
+// ---------------------------------------------------------------------------
+
+export type SubmittedArtifact = { url: string };
+
 export type PublishInput = {
-  deviceId: string;
-  devicePublicId: string;
-  claimedByUserId: string | null;
+  device: { id: string; publicId: string; claimedByUserId: string | null };
   title: string;
   summary: string;
   panel: string[];
   sourceCount: number;
   domainCount: number;
   citationsCheckedAt: Date | null;
-  sources: PublicReportSource[];
-  /** One blob URL per kind, as returned to the client by the upload. */
-  artifactUrls: Record<ArtifactKind, string>;
+  sources: PublicSource[];
+  artifacts: Record<ArtifactKind, SubmittedArtifact>;
 };
 
 export type PublishResult =
-  | { ok: true; slug: string; expiresAt: Date | null }
-  | { ok: false; reason: 'artifact-unverified' };
+  | { ok: true; report: PublicReport }
+  | { ok: false; reason: 'unverified-artifact' | 'foreign-artifact' };
 
 /**
  * Register three already-uploaded blobs as a published report.
  *
- * The client's claimed sizes and content types are never trusted: `verifyBlob`
- * asks our own store what is actually there. And every pathname must sit under
- * the publishing device's own prefix, so a device cannot register a file it did
- * not upload — the compliance point the spec's §5 raised.
+ * The two refusals are the whole security of this function, and they are
+ * different checks answering different attacks:
+ *
+ *   `unverified-artifact` — `verifyBlob` ran `head()` against OUR store with
+ *   OUR token. A URL pointing anywhere else does not resolve, so a caller
+ *   cannot make the download route fetch a URL of their choosing from inside
+ *   our network (CP §4 A10).
+ *
+ *   `foreign-artifact` — the pathname `head()` returned (the store's, never the
+ *   client's claim) must sit under this device's own prefix. The upload-token
+ *   route only ever mints a token for a pathname under the authenticated
+ *   device's prefix, so a blob under `reports/<thisDevice>/` could only have
+ *   been written by this device. Without this check a caller who learned
+ *   another device's blob URL could register that file as their own report.
+ *
+ * Size and content type come from `head()` too — the client's claims about its
+ * own upload are not persisted.
  */
 export async function publishReport(input: PublishInput): Promise<PublishResult> {
-  await db();
+  const verified: Partial<
+    Record<ArtifactKind, { pathname: string; url: string; size: number; contentType: string }>
+  > = {};
 
-  const kinds = Object.keys(input.artifactUrls) as ArtifactKind[];
-  const verified: Partial<Record<ArtifactKind, StoredArtifact>> = {};
-
-  for (const kind of kinds) {
-    const url = input.artifactUrls[kind];
-    const blob = await verifyBlob(url);
-    if (!blob) return { ok: false, reason: 'artifact-unverified' };
-    if (!isOwnArtifactPathname(blob.pathname, input.devicePublicId)) {
-      return { ok: false, reason: 'artifact-unverified' };
+  for (const kind of ARTIFACT_KINDS) {
+    const submitted = input.artifacts[kind];
+    const blob = await verifyBlob(submitted.url);
+    if (!blob) return { ok: false, reason: 'unverified-artifact' };
+    if (!isOwnArtifactPathname(blob.pathname, input.device.publicId)) {
+      return { ok: false, reason: 'foreign-artifact' };
     }
     verified[kind] = blob;
   }
 
+  await db();
   const publishedAt = new Date();
-  // Retention applies to anonymous reports only. A device already attached to an
-  // account publishes reports that do not expire (spec A4, A6).
-  const expiresAt = input.claimedByUserId
+  // Retention applies to anonymous reports only. A device already claimed to an
+  // account publishes reports that never expire — claiming is what keeps them,
+  // which is the sentence the expired page tells the reader (spec A4).
+  const expiresAt = input.device.claimedByUserId
     ? null
     : expiryFrom(publishedAt, anonymousRetentionDays());
 
-  const slug = newReportSlug();
-  await ReportModel.create({
-    slug,
-    deviceId: input.deviceId,
-    userId: input.claimedByUserId,
+  const created = await ReportModel.create({
+    slug: newReportSlug(),
+    deviceId: input.device.id,
+    userId: input.device.claimedByUserId,
     title: input.title,
     summary: input.summary,
     panel: input.panel,
@@ -146,140 +220,67 @@ export async function publishReport(input: PublishInput): Promise<PublishResult>
     domainCount: input.domainCount,
     citationsCheckedAt: input.citationsCheckedAt,
     sources: input.sources,
-    artifacts: verified,
+    artifacts: {
+      source: verified.source,
+      distilled: verified.distilled,
+      html: verified.html,
+    },
     status: 'published',
     publishedAt,
     expiresAt,
   });
 
-  return { ok: true, slug, expiresAt };
-}
-
-// ---------------------------------------------------------------------------
-// Reading — the public page and the download routes
-// ---------------------------------------------------------------------------
-
-export type ReportPageLoad =
-  | { found: false }
-  | {
-      found: true;
-      availability: ReportAvailability;
-      report: PublicReport;
-      /** The distilled markdown, or null when unreadable or unfetchable. */
-      markdown: string | null;
-      /** True when the report is readable but its prose could not be fetched. */
-      degraded: boolean;
-    };
-
-/**
- * Load everything the public page needs, including the prose.
- *
- * The blob fetch happens inside this boundary on purpose: the route renders a
- * document and never learns an address (A3).
- */
-export async function loadReportPage(slug: string, now: Date): Promise<ReportPageLoad> {
-  await db();
-  const doc = await ReportModel.findOne({ slug }).lean<StoredReport | null>();
-  if (!doc) return { found: false };
-
-  const availability = availabilityOf({ status: doc.status, expiresAt: doc.expiresAt }, now);
-  const report = toPublic(doc);
-  if (!availability.readable) {
-    return { found: true, availability, report, markdown: null, degraded: false };
-  }
-
-  const markdown = await fetchArtifactText(doc.artifacts.distilled.url).catch(() => null);
-  return { found: true, availability, report, markdown, degraded: markdown === null };
-}
-
-export type ArtifactOpen =
-  | { found: false }
-  | { found: true; availability: ReportAvailability; body: null }
-  | { found: true; availability: ReportAvailability; body: ArtifactBody };
-
-/** Open an artifact's bytes for proxying, behind the same availability gate. */
-export async function openArtifact(
-  slug: string,
-  kind: ArtifactKind,
-  now: Date,
-): Promise<ArtifactOpen> {
-  await db();
-  const doc = await ReportModel.findOne({ slug }).lean<StoredReport | null>();
-  if (!doc) return { found: false };
-
-  const availability = availabilityOf({ status: doc.status, expiresAt: doc.expiresAt }, now);
-  if (!availability.readable) return { found: true, availability, body: null };
-
-  const body = await fetchArtifact(doc.artifacts[kind].url).catch(() => null);
-  if (!body) return { found: true, availability, body: null };
-  return { found: true, availability, body };
-}
-
-// ---------------------------------------------------------------------------
-// Owner operations — every filter carries the owner
-// ---------------------------------------------------------------------------
-
-export type DeviceReportSummary = {
-  slug: string;
-  title: string;
-  summary: string;
-  status: 'published' | 'revoked';
-  publishedAt: Date;
-  expiresAt: Date | null;
-};
-
-export async function listDeviceReports(deviceId: string): Promise<DeviceReportSummary[]> {
-  await db();
-  const docs = await ReportModel.find({ deviceId })
-    .sort({ publishedAt: -1 })
-    .limit(200)
-    .lean<StoredReport[]>();
-  return docs.map((d) => ({
-    slug: d.slug,
-    title: d.title,
-    summary: d.summary,
-    status: d.status,
-    publishedAt: d.publishedAt,
-    expiresAt: d.expiresAt ?? null,
-  }));
+  return {
+    ok: true,
+    report: toPublic(created.toObject() as unknown as PublicRow),
+  };
 }
 
 /**
- * Withdraw a report.
+ * Withdraw a report. The deviceId is in the FILTER, so a device that does not
+ * own this slug matches nothing and gets the same `false` as a device asking
+ * about a slug that never existed — no ownership oracle.
  *
- * `deviceId` is in the filter, so another device's slug simply matches nothing
- * and the caller gets the same "not found" a nonexistent slug gets — no oracle
- * telling a stranger that a slug exists but belongs to somebody else.
+ * Idempotent by `status: 'published'`: revoking twice reports false the second
+ * time without moving `revokedAt`, so the date the reader is shown stays the
+ * date the publisher actually withdrew it.
  */
-export async function revokeReport(slug: string, deviceId: string): Promise<boolean> {
+export async function revokeReport(deviceId: string, slug: string): Promise<boolean> {
   await db();
   const res = await ReportModel.updateOne(
     { slug, deviceId, status: 'published' },
     { $set: { status: 'revoked', revokedAt: new Date() } },
   );
-  return res.matchedCount > 0;
+  return res.modifiedCount === 1;
 }
 
-/** Move a device's reports to an account, and stop the retention clock (A4, A6). */
+/**
+ * Move a device's reports onto a signed-in account, and clear their expiry —
+ * retention is for reports nobody has claimed. Returns how many moved.
+ *
+ * `DOS-cloud-sync` owns the `/claim` page; this is the call it makes.
+ */
 export async function claimDeviceReports(deviceId: string, userId: string): Promise<number> {
   await db();
   const res = await ReportModel.updateMany(
-    { deviceId },
+    { deviceId, userId: null },
     { $set: { userId, expiresAt: null } },
   );
   return res.modifiedCount;
 }
 
+// ---------------------------------------------------------------------------
+// The public URL
+// ---------------------------------------------------------------------------
+
 /**
- * The URL every other client links out to.
- *
- * `REPORT_PUBLIC_BASE_URL` first, so the published host can follow whatever
- * DOS-launch-prep settles without a code change (A10); the request's own origin
- * otherwise. `||` rather than `??` because a present-but-empty env key is the
- * common case in a committed `.env.example` (CP §6.8).
+ * The shareable artifact. `REPORT_PUBLIC_BASE_URL` exists because the mock puts
+ * report URLs on `dossier.fledgeling.app` while the app sits at
+ * `app.dossier.fledgeling.app`, and ORCHESTRATOR.md records that neither host
+ * resolved on 8 August 2026 (spec A10). Whatever `DOS-launch-prep` settles is an
+ * env change, not a code change.
  */
-export function publicReportUrl(slug: string, requestOrigin?: string): string {
-  const base =
-    process.env.REPORT_PUBLIC_BASE_URL || requestOrigin || process.env.NEXT_PUBLIC_APP_URL || '';
+export function reportPublicUrl(slug: string): string {
+  const base = process.env.REPORT_PUBLIC_BASE_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? '';
   return `${base.replace(/\/+$/, '')}/r/${slug}`;
 }
