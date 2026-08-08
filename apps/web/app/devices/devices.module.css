@@ -36,7 +36,23 @@
   color: var(--proof);
 }
 
+/*
+ * WCAG 2.2 SC 2.5.8 (AA). These render 20px high, and the 8 August design review
+ * filed them under the inline exception alongside the report's citation links.
+ * Only the citations belong there. The exception is "the target is in a sentence
+ * or its size is otherwise constrained by the line-height of non-target text" —
+ * a row of nav items is neither in a sentence nor constrained by prose around
+ * it. Nothing made these small except the absence of a height.
+ *
+ * 24px is the floor exactly, chosen rather than rounded up because the wordmark
+ * beside them already measures 25px: at 24 the nav bar's height does not move at
+ * all, so this buys the hit area for nothing. Measured by
+ * `scripts/a11y-probe.mjs`, which takes the union of a control and its label.
+ */
 .navLink {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
   font-size: var(--text-13-5);
   color: var(--ink-secondary);
   text-decoration: none;

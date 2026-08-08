@@ -369,7 +369,12 @@ textarea,input,select{font-family:var(--sans);font-size:13px;padding:9px 11px;bo
     <div class="qr"></div>
     <div class="code">K7M · 4QP · 92X</div>
     <p class="mono xs faint" style="margin:0">Expires in 4:51</p>
-    <input type="text" placeholder="Or enter the code" style="text-align:center;font-family:var(--mono);letter-spacing:.1em">
+    <!-- The name is on the control, not only in the placeholder: a placeholder
+         is the accessible name a browser falls back to when nothing better
+         exists, and it vanishes the moment the user types. The mock is
+         authoritative on behaviour, and "this field is called Pairing code" is
+         behaviour the implementation has to carry. -->
+    <input type="text" aria-label="Pairing code" placeholder="Or enter the code" style="text-align:center;font-family:var(--mono);letter-spacing:.1em">
     <button class="btn btn-primary">Pair</button>
     <p class="xs faint" style="margin:2px 0 0;line-height:1.5">Pairing to your own Mac is free, for ever. A subscription only buys cloud runs.</p>
   </div>

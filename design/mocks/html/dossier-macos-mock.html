@@ -100,7 +100,6 @@ section{margin-bottom:64px;scroll-margin-top:24px}
 .dot-ok{background:var(--ok)} .dot-off{background:var(--ink-faint)}
 .dot-warn{background:var(--warn)}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
-@media (prefers-reduced-motion:reduce){.dot-live,.skel{animation:none}*{transition:none!important}}
 .card{background:var(--paper);border:1px solid var(--rule);border-radius:14px;padding:16px}
 .row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--rule)}
 .row:last-child{border-bottom:none}
@@ -176,6 +175,18 @@ input[type=text],input[type=password],textarea,select{
 .flex{display:flex;align-items:center;gap:10px}
 .between{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .wrap{display:flex;flex-wrap:wrap;gap:8px}
+/* Reduce Motion. This block sits LAST on purpose.
+   It used to sit near the keyframes, above `.skel{animation:sh …}` and
+   `.breathe{animation:breathe …}` — equal specificity, and the later rule wins,
+   so the block was dead for every selector declared after it. DESIGN.md §5
+   records the shimmer bug as fixed by NAMING `.skel` here, and it is named
+   here, and it kept moving anyway. The audit §5 prescribes — list every
+   animated selector, check each appears in the reduce block — passes on a file
+   where nothing is disabled, because it reads the stylesheet rather than the
+   render. `!important` and last position make it order-independent; under
+   Reduce Motion there is no animation this could wrongly override.
+   Verified by `scripts/a11y-probe.mjs`, which reads getAnimations(). */
+@media (prefers-reduced-motion:reduce){.dot-live,.skel{animation:none!important}*{transition:none!important}}
 </style>
 </head>
 <body>
