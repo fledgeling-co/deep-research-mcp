@@ -1,6 +1,15 @@
-import { test, expect, type APIRequestContext } from '@playwright/test';
-import mongoose, { type Connection } from 'mongoose';
+import { test, expect } from '@playwright/test';
+import { type Connection } from 'mongoose';
 import Redis from 'ioredis';
+import {
+  auth,
+  connect,
+  pairDevice,
+  randomSlug,
+  REDIS_URL,
+  seedReport as seed,
+  type SeedOptions,
+} from './support/reports';
 
 // Acceptance suite for DOS-reports, against a running app and a real database.
 //
@@ -12,136 +21,19 @@ import Redis from 'ioredis';
 // test-only bypass to `isBlobUrl` would weaken the SSRF guard that is the whole
 // point of that function. So a seeded report whose blob does not resolve proves
 // the availability gate PASSED and storage then failed (502), and the markup of
-// the 200 page is covered precisely by the 34 unit tests in
+// the 200 page is covered precisely by the unit tests in
 // app/r/[slug]/document.test.tsx.
-
-const REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6399';
-const MONGODB_URI = process.env.MONGODB_URI ?? 'mongodb://localhost:27099/dossier_e2e';
-
-// Fixtures are seeded through mongoose's own connection rather than the raw
-// driver. mongoose is a declared dependency; `mongodb` is only present because
-// mongoose brings it, and importing a package you did not declare is the kind of
-// thing that works locally and breaks the moment the resolver gets stricter.
 //
-// The app's models are NOT imported here: they carry `import 'server-only'`, and
-// a fixture that went through them would be testing the schema against itself
-// rather than testing what the routes do with what is actually in the database.
+// The seeding and pairing helpers moved to `e2e/support/reports.ts` when the
+// export suite became their second consumer: two copies of a report seeder is
+// the shape that drifts from the schema.
+
 let connection: Connection;
 
-const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-const randomSlug = (): string =>
-  Array.from({ length: 22 }, () => B64URL[Math.floor(Math.random() * B64URL.length)]).join('');
-
-/** A blob URL of the right SHAPE that does not resolve — enough for every state below. */
-const blobUrl = (name: string): string =>
-  `https://e2e0000000000000.public.blob.vercel-storage.com/reports/e2e/${name}`;
-
-type SeedOptions = {
-  /** The paired device the report belongs to. Defaults to one nobody holds. */
-  owner?: Pick<PairedDevice, 'deviceId' | 'fleetId'>;
-  status?: 'published' | 'revoked';
-  revokedAt?: Date | null;
-  expiresAt?: Date | null;
-};
-
-/** An owner no test holds the credential for — used for "someone else's report". */
-const strangerOwner = (): Pick<PairedDevice, 'deviceId' | 'fleetId'> => ({
-  deviceId: `dev_${randomSlug().slice(0, 16)}`,
-  fleetId: `fleet-${randomSlug().slice(0, 8)}`,
-});
-
-async function seedReport(options: SeedOptions = {}): Promise<string> {
-  const slug = randomSlug();
-  const owner = options.owner ?? strangerOwner();
-  await connection.collection('reports').insertOne({
-    slug,
-    deviceId: owner.deviceId,
-    fleetId: owner.fleetId,
-    userId: null,
-    title: 'Vector DB memory claims, vendor by vendor',
-    summary: 'Five vendors publish memory figures at 10M vectors; two are corroborated.',
-    panel: ['gemini', 'perplexity', 'openai'],
-    sourceCount: 41,
-    domainCount: 23,
-    citationsCheckedAt: new Date('2026-08-08T00:00:00Z'),
-    sources: [{ n: 4, label: 'ANN-benchmarks', kind: 'benchmark', live: true }],
-    artifacts: {
-      source: {
-        pathname: 'reports/e2e/u/source.md',
-        url: blobUrl('source.md'),
-        size: 1024,
-        contentType: 'text/markdown',
-      },
-      distilled: {
-        pathname: 'reports/e2e/u/distilled.md',
-        url: blobUrl('distilled.md'),
-        size: 512,
-        contentType: 'text/markdown',
-      },
-      html: {
-        pathname: 'reports/e2e/u/html.html',
-        url: blobUrl('html.html'),
-        size: 2048,
-        contentType: 'text/html',
-      },
-    },
-    status: options.status ?? 'published',
-    publishedAt: new Date('2026-08-01T00:00:00Z'),
-    revokedAt: options.revokedAt ?? null,
-    expiresAt: options.expiresAt ?? null,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  });
-  return slug;
-}
-
-/**
- * A device identity, obtained the way the product actually obtains one.
- *
- * There is no report-specific device registration any more: ORCHESTRATOR.md
- * § ARBITRATION gave the device vocabulary to `packages/contract`, so a report
- * owner is a device paired through `apps/api`. These helpers drive the real
- * pairing endpoints rather than a test-only shortcut, which is what makes
- * "ownership survives" mean something.
- */
-type PairedDevice = { deviceId: string; fleetId: string; credential: string };
-
-const API_BASE = `http://localhost:${process.env.E2E_API_PORT ?? '3101'}`;
-
-async function pairDevice(request: APIRequestContext): Promise<PairedDevice> {
-  // An unauthenticated issue creates a fleet; the caller then redeems its own
-  // code, which is exactly how a first Mac — or the browser — bootstraps.
-  const issued = await request.post(`${API_BASE}/v1/pairing/codes`, {
-    data: { transport: 'cloud' },
-  });
-  expect(issued.status()).toBe(201);
-  const { code } = (await issued.json()) as { code: string };
-
-  const redeemed = await request.post(`${API_BASE}/v1/pairing/redeem`, {
-    data: {
-      code,
-      kind: 'mac',
-      name: 'E2E publisher',
-      // Unique per device: the redeem lockout counts against this, and a shared
-      // value would lock the suite out of its own fixtures after five pairings.
-      installationId: `e2e-${randomSlug()}`,
-    },
-  });
-  expect(redeemed.status()).toBe(200);
-  const body = (await redeemed.json()) as
-    | { ok: true; fleetId: string; device: { id: string }; credential: string }
-    | { ok: false; message: string };
-  if (!body.ok) throw new Error(`pairing failed: ${body.message}`);
-
-  return { deviceId: body.device.id, fleetId: body.fleetId, credential: body.credential };
-}
-
-const auth = (d: PairedDevice): Record<string, string> => ({
-  Authorization: `Bearer ${d.credential}`,
-});
+const seedReport = (options: SeedOptions = {}): Promise<string> => seed(connection, options);
 
 test.beforeAll(async () => {
-  connection = await mongoose.createConnection(MONGODB_URI).asPromise();
+  connection = await connect();
 });
 
 /**
@@ -265,7 +157,11 @@ test.describe('the public surface is locked down', () => {
     const csp = res.headers()['content-security-policy'] ?? '';
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("base-uri 'none'");
-    expect(csp).toContain("form-action 'none'");
+    // `'self'`, not `'none'`: DOS-exports made the zip-by-email control a form
+    // POST to this origin, because a page that serves no JavaScript cannot use
+    // a fetch button. It is the narrowest widening that permits that and
+    // nothing else.
+    expect(csp).toContain("form-action 'self'");
     expect(csp).not.toContain('script-src');
     expect(res.headers()['x-content-type-options']).toBe('nosniff');
     expect(res.headers()['referrer-policy']).toBe('no-referrer');
