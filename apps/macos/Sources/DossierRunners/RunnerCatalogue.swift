@@ -46,6 +46,14 @@ public enum RunnerCatalogue {
         provenance: .verifiedAgainstInstall("25 July 2026")
     )
 
+    /// Measured by the engine, and the reason `RunnerEnvironment` REMOVES this
+    /// variable rather than only warning about it.
+    private static let claudeCaution = """
+        ANTHROPIC_API_KEY in the environment outranks the subscription and is used \
+        unconditionally in -p mode, silently converting every call to per-token \
+        billing. Dossier composes the environment by allowlist and drops it.
+        """
+
     private static let claudeBillingNote = """
         Covered by a Pro/Max/Team subscription (verified 25 July 2026). Web search \
         carries no per-search fee on a subscription, where the API charges $10 per \
@@ -61,6 +69,8 @@ public enum RunnerCatalogue {
         billingNote: claudeBillingNote,
         modelIdentifier: "claude-opus-5",
         effort: "high",
+        effortPlacement: .flag("--effort"),
+        caution: claudeCaution,
         binary: claudeBinary
     )
 
@@ -73,6 +83,8 @@ public enum RunnerCatalogue {
         billingNote: claudeBillingNote,
         modelIdentifier: "claude-sonnet-5",
         effort: "high",
+        effortPlacement: .flag("--effort"),
+        caution: claudeCaution,
         binary: claudeBinary
     )
 
@@ -91,6 +103,14 @@ public enum RunnerCatalogue {
             """,
         modelIdentifier: "gpt-5.6-terra",
         effort: "high",
+        effortPlacement: .unverified(
+            why: """
+                Codex displays an effort level but its flag was not checked against a \
+                real install, and this fleet is Anthropic-only so it was not run to \
+                find out. An invented flag would die at argument parsing, so none is \
+                sent and the gap is stated instead.
+                """
+        ),
         binary: BinarySignature(
             executableName: "codex",
             identityTokens: ["codex"],
@@ -122,6 +142,7 @@ public enum RunnerCatalogue {
         // was silently doing research.
         modelIdentifier: "cursor-grok-4.5-high",
         effort: "high",
+        effortPlacement: .encodedInModelIdentifier,
         binary: BinarySignature(
             executableName: "cursor-agent",
             identityTokens: [],
@@ -172,6 +193,10 @@ public enum RunnerCatalogue {
             """,
         modelIdentifier: nil,
         effort: nil,
+        caution: """
+            The headless argv is inferred from its siblings rather than documented, \
+            so a first real run may need it corrected.
+            """,
         binary: BinarySignature(
             executableName: "eve",
             identityTokens: ["eve"],

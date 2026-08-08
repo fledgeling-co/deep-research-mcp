@@ -90,6 +90,13 @@ public struct RunnerDescriptor: Equatable, Sendable, Identifiable {
     /// Every CLI runner in this product runs at effort high — the mock says so on
     /// four of the six rows, and there is no control that changes it.
     public let effort: String?
+    /// Where that effort level goes in the invocation, which differs per runner
+    /// and is measured rather than assumed.
+    public let effortPlacement: EffortPlacement
+    /// Anything that would cost the user money unexpectedly, or any part of this
+    /// descriptor that is inferred rather than measured. The engine carries the
+    /// same field for the same reason.
+    public let caution: String?
     /// Nil for a hosted-SDK runner, which has no binary to find.
     public let binary: BinarySignature?
 
@@ -102,6 +109,8 @@ public struct RunnerDescriptor: Equatable, Sendable, Identifiable {
         billingNote: String,
         modelIdentifier: String?,
         effort: String?,
+        effortPlacement: EffortPlacement = .none,
+        caution: String? = nil,
         binary: BinarySignature?
     ) {
         self.id = id
@@ -112,6 +121,8 @@ public struct RunnerDescriptor: Equatable, Sendable, Identifiable {
         self.billingNote = billingNote
         self.modelIdentifier = modelIdentifier
         self.effort = effort
+        self.effortPlacement = effortPlacement
+        self.caution = caution
         self.binary = binary
     }
 }
