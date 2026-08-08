@@ -175,7 +175,7 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | ID | Item | Pri | Status | Notes |
 |---|---|---|---|---|
-| DOS-a11y-verification | The checks a machine could not make | P1 | To triage | **Dark scheme has never been rendered** |
+| DOS-a11y-verification | The checks a machine could not make | P1 | **Partial** | Dark scheme rendered and fixed by the orchestrator — it was broken (141 real failures). Remaining: screen-reader pass, programmatic form labels, touch-target judgement, budget-screen cognitive load. |
 | DOS-icon-fidelity | Material pass on the mark | P2 | To triage | Engines B and C were skipped |
 | DOS-brand-assets | Retire the wax seal everywhere | P2 | **Partial** | README badge corrected by the orchestrator (`4bf3ecc`): it claimed 479 tests against an actual 2,684, and used the pre-system vermillion. Banner + social preview still carry the wax seal and need composing, not rasterising. |
 | DOS-launch-prep | Fill the scaffolded launch docs | P2 | To triage | Four templates currently read as documents |
@@ -232,6 +232,9 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | 2026-08-08 | **Session dropped, fleet did not.** The Claude Code process holding the run exited; the runners kept executing and kept committing. A resume was proposed and REFUSED: the run was still live (agents writing within the second), the journal held `started=0 results=0` so a resume would cold-start rather than replay, and the item it named — `TICKET-123` — exists nowhere in this project. Re-dispatching would have forked a second fleet onto three live worktrees. |
 | 2026-08-08 | Ledger rows below are reconciled from `git rev-list --count`, not from any written claim about state. |
+
+| 2026-08-08 | **The dark scheme was rendered for the first time and it was broken.** 141 real contrast failures across six mocks. Two causes: `--ink-faint` at `#7C8085` measured 4.29/3.95 on dark shade/deep, and the `*-ink` tokens I added for light mode had never been given dark values, so they inherited light browns onto dark washes at 1.79–2.32. Fixed in `design/DESIGN.md` and the four mocks no runner holds; **`dossier-pairing-mock.html` and `dossier-web-mock.html` are deferred to merge time** because live branches are editing them. Re-verified: macos/ios/ipados/widgets all 0 real failures in dark. |
+| 2026-08-08 | A method note worth keeping: the first dark sweep reported `theme: light` and near-zero failures. `playwright-cli` wraps `--raw eval` as an expression, so the multi-statement `setAttribute` silently errored and the measurement was of the light scheme. The numbers looked like a pass. Assert the theme in the same probe that reports the result. |
 
 ## Suggested next step
 

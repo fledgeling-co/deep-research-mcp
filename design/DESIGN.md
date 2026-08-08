@@ -131,6 +131,15 @@ For reference, the accent measures **white on `--proof` = 6.08:1** and `--proof`
 on `--paper` = 5.87:1, both comfortably AA. `--proof` resolves to sRGB
 `#BE2323`.
 
+**The dark scheme was measured on 8 August 2026 and it was broken.** Until then
+every dark value was inherited from source and had never been rendered. Rendering
+all six mocks dark found **141 real contrast failures**: `--ink-faint` at
+`#7C8085` measured 4.29 on `--paper-shade` and 3.95 on `--paper-deep` (now
+`#8A8E94`, 5.17/4.77), and the `*-ink` tokens — added for light mode and never
+given dark values — inherited their light values onto dark washes at 1.79–2.32.
+Both are fixed above. The lesson generalises: a token block that has never been
+rendered is not a design, it is a guess with syntax.
+
 **A note for whoever runs the next automated pass:** a contrast probe that
 cannot parse `oklch()` reports every red-filled button as **1.04:1** white-on-
 paper, because it fails to read the button's own background and walks up to the
@@ -138,11 +147,11 @@ page. That number is an artifact. Measure the accent by rasterising the colour
 before believing any tool that flags it.
 
 ```css
-/* dark scheme, unchanged */
+/* Ink-inverted dark. Measured and corrected 8 August 2026 — see above. */
 
 [data-theme="dark"] {
   --paper: #131416; --paper-shade: #1B1C1F; --paper-deep: #222327;
-  --ink: #ECEDEE; --ink-secondary: #B9BCC0; --ink-muted: #8B8F95; --ink-faint: #7C8085;
+  --ink: #ECEDEE; --ink-secondary: #B9BCC0; --ink-muted: #8B8F95; --ink-faint: #8A8E94;
   --proof: oklch(62% 0.17 27); --proof-wash: oklch(28% 0.05 27);
   --hilite: oklch(38% 0.09 95); --hilite-edge: oklch(60% 0.11 85);
   --rule: rgba(236,237,238,.12); --rule-strong: rgba(236,237,238,.24);
@@ -150,6 +159,16 @@ before believing any tool that flags it.
   --warn: #C79A45; --warn-wash: #2A2313;
   --error: #D8695F; --error-wash: #2C1614;
   --info: #7CA6DE; --info-wash: #16202E;
+
+  /* In dark the *-ink tokens EQUAL the base semantic tokens. The light-mode
+     problem inverts: there the base was too dark-on-its-own-wash only in the
+     sense of being too light; here the base already IS the light tone and reads
+     correctly on a dark wash. Carrying the light values down measures 2.32
+     (warn), 1.95 (error) and 1.79 (info) — all badly failing. */
+  --warn-ink:  #C79A45;   /* 6.03 on dark --warn-wash */
+  --error-ink: #D8695F;   /* 4.96 on dark --error-wash */
+  --info-ink:  #7CA6DE;   /* 6.54 on dark --info-wash */
+  --term-dim:  #8B8F95;   /* the terminal block is dark in both schemes */
 }
 ```
 
