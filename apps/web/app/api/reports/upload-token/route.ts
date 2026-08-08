@@ -52,12 +52,25 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: 'Too many uploads' }, { status: 429 });
     }
 
+    // The ownership check runs HERE, on the pathname the request itself carries,
+    // rather than inside `onBeforeGenerateToken`. Throwing from that callback
+    // does refuse the token, but `handleUpload` wraps the error in its own, so
+    // the reason cannot be recovered afterwards and a deliberate refusal comes
+    // back indistinguishable from a Blob outage — the caller is told 400 "try
+    // again" when the truth is 403 "that is not yours to write".
+    const { pathname } = body.payload;
+    if (!isOwnArtifactPathname(pathname, device.publicId)) {
+      return NextResponse.json({ error: 'Pathname is not yours to write' }, { status: 403 });
+    }
+
     try {
       const result = await handleUpload({
         body,
         request: req,
-        onBeforeGenerateToken: async (pathname) => {
-          if (!isOwnArtifactPathname(pathname, device.publicId)) {
+        onBeforeGenerateToken: async (requested) => {
+          // Checked again, against what the SDK actually parsed. Cheap, and it
+          // means the guarantee does not rest on the two agreeing.
+          if (!isOwnArtifactPathname(requested, device.publicId)) {
             throw new Error(FORBIDDEN_PATHNAME);
           }
           return {
@@ -70,10 +83,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         },
       });
       return NextResponse.json(result);
-    } catch (err) {
-      if (err instanceof Error && err.message === FORBIDDEN_PATHNAME) {
-        return NextResponse.json({ error: 'Pathname is not yours to write' }, { status: 403 });
-      }
+    } catch {
       // A Blob-side failure. Say nothing about it — the message can carry store
       // detail the caller has no business seeing (CP §4).
       return NextResponse.json({ error: 'Could not issue an upload token' }, { status: 400 });
