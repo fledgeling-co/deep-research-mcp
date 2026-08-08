@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { LedgerEntry, LedgerPage } from '@dossier/contract';
-import { LEDGER_BASIS_NOTE } from '@dossier/contract';
+import type { LedgerPage, LedgerPurchaseEntry, LedgerRunEntry } from '@dossier/contract';
+import { LEDGER_BASIS_NOTE, purchaseLabel } from '@dossier/contract';
 import { hasBareRow, toRow, toView } from './ledger-rows';
 
 /**
@@ -14,8 +14,9 @@ import { hasBareRow, toRow, toView } from './ledger-rows';
 
 const ZONE = 'Pacific/Auckland';
 
-function entry(over: Partial<LedgerEntry> = {}): LedgerEntry {
+function entry(over: Partial<LedgerRunEntry> = {}): LedgerRunEntry {
   return {
+    kind: 'run',
     runId: 'dr_8fe3a686',
     label: {
       title: 'Vector DB memory claims, vendor by vendor',
@@ -28,6 +29,18 @@ function entry(over: Partial<LedgerEntry> = {}): LedgerEntry {
     engine: { kind: 'provider', provider: 'gemini', tier: 'max' },
     panel: { kind: 'providers', count: 5 },
     charges: [{ provider: 'gemini', cents: 410 }],
+    ...over,
+  };
+}
+
+function purchase(over: Partial<LedgerPurchaseEntry> = {}): LedgerPurchaseEntry {
+  return {
+    kind: 'credit-purchase',
+    purchaseId: 'cp_7a21',
+    label: purchaseLabel(2_500),
+    amountCents: 2_500,
+    state: 'settled',
+    at: 1786160000000,
     ...over,
   };
 }
@@ -155,5 +168,43 @@ describe('the view', () => {
       page({ entries: [entry({ label: { title: 'x', summary: '  ', provenance: 'generated' } })] }),
     );
     expect(hasBareRow(bare)).toBe(true);
+  });
+});
+
+describe('a credit purchase in the same list', () => {
+  it('reads as a row, not as an exception to the row', () => {
+    const [row] = toView(page({ entries: [purchase()] })).rows;
+    expect(row?.kind).toBe('credit-purchase');
+    expect(row?.title).toBe('Credit top-up');
+    expect(row?.summary).toContain('$25.00 added');
+    expect(row?.meta).toBe('8 Aug 15:33 · credit top-up');
+    expect(row?.amount).toBe('+$25.00');
+  });
+
+  it('is never bare, so the ledger’s own rule covers it', () => {
+    expect(hasBareRow(toView(page({ entries: [purchase(), entry()] })))).toBe(false);
+  });
+
+  it('keys every row uniquely across both kinds', () => {
+    // Reaching for `entry.runId` on a purchase keys it `undefined`, which React
+    // renders without complaint and then reuses across rows.
+    const view = toView(page({ entries: [purchase(), entry(), purchase({ purchaseId: 'cp_2' })] }));
+    const ids = view.rows.map((row) => row.id);
+    expect(ids).toEqual(['cp_7a21', 'dr_8fe3a686', 'cp_2']);
+    expect(new Set(ids).size).toBe(3);
+    expect(ids.every((id) => id.trim().length > 0)).toBe(true);
+  });
+
+  it('leaves the period total alone — the bar counts spend', () => {
+    // `totalCents` comes from the server's own summary, over run rows only. The
+    // view must not recompute it from the page, or a $25 top-up would appear in
+    // a figure headed "across 11 runs".
+    const view = toView(
+      page({
+        entries: [purchase({ amountCents: 10_000 }), entry()],
+        summary: { periodLabel: 'Aug', longLabel: 'August 2026', totalCents: 5860, runCount: 11 },
+      }),
+    );
+    expect(view.periodTotal).toBe('$58.60 across 11 runs');
   });
 });

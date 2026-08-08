@@ -20,7 +20,7 @@ export class MongoLedgerStore implements LedgerStore {
   async record(doc: LedgerDoc): Promise<LedgerDoc> {
     const row = await this.model
       .findOneAndUpdate(
-        { fleetId: doc.fleetId, runId: doc.runId },
+        { fleetId: doc.fleetId, entryId: doc.entryId },
         { $setOnInsert: doc },
         { new: true, upsert: true },
       )
@@ -29,8 +29,8 @@ export class MongoLedgerStore implements LedgerStore {
     return row ?? doc;
   }
 
-  async find(fleetId: string, runId: string): Promise<LedgerDoc | null> {
-    return this.model.findOne({ fleetId, runId }).lean<LedgerDoc>().exec();
+  async find(fleetId: string, entryId: string): Promise<LedgerDoc | null> {
+    return this.model.findOne({ fleetId, entryId }).lean<LedgerDoc>().exec();
   }
 
   async settle(input: {
@@ -41,7 +41,10 @@ export class MongoLedgerStore implements LedgerStore {
   }): Promise<LedgerDoc | null> {
     return this.model
       .findOneAndUpdate(
-        { fleetId: input.fleetId, runId: input.runId },
+        // `kind` is in the filter, not checked after the fetch: a settle that
+        // could reach a purchase would rewrite money that arrived as though it
+        // were money that was spent.
+        { fleetId: input.fleetId, entryId: input.runId, kind: 'run' },
         { $set: { state: 'settled', amountCents: input.amountCents, charges: input.charges } },
         { new: true },
       )
@@ -59,7 +62,7 @@ export class MongoLedgerStore implements LedgerStore {
     // budget position it is rendered beside.
     return this.model
       .findOneAndUpdate(
-        { fleetId: input.fleetId, runId: input.runId },
+        { fleetId: input.fleetId, entryId: input.runId, kind: 'run' },
         { $set: { state: 'cancelled', summary: input.summary } },
         { new: true },
       )
@@ -86,7 +89,7 @@ export class MongoLedgerStore implements LedgerStore {
     runId: string;
     label: RunLabel;
   }): Promise<LedgerDoc | null> {
-    const base = { fleetId: input.fleetId, runId: input.runId };
+    const base = { fleetId: input.fleetId, entryId: input.runId, kind: 'run' as const };
     const filter =
       input.label.provenance === 'generated'
         ? base
@@ -134,13 +137,13 @@ export class MongoLedgerStore implements LedgerStore {
             ...window,
             $or: [
               { at: { $gte: query.periodStart, $lt: after.at } },
-              { at: after.at, runId: { $lt: after.runId } },
+              { at: after.at, entryId: { $lt: after.entryId } },
             ],
           };
 
     return this.model
       .find(filter)
-      .sort({ at: -1, runId: -1 })
+      .sort({ at: -1, entryId: -1 })
       .limit(query.limit)
       .lean<LedgerDoc[]>()
       .exec();
@@ -162,6 +165,9 @@ export class MongoLedgerStore implements LedgerStore {
           $match: {
             fleetId: input.fleetId,
             at: { $gte: input.periodStart, $lt: input.periodEnd },
+            // Spend only. A credit purchase belongs in the list below the bar,
+            // never in the bar.
+            kind: 'run',
           },
         },
         { $group: { _id: null, totalCents: { $sum: '$amountCents' }, runCount: { $sum: 1 } } },

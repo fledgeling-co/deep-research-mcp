@@ -1,6 +1,7 @@
 import {
   formatLedgerSummary,
   labelFromQuestion,
+  ledgerEntryId,
   ledgerMetaParts,
   type CommitWithRunRequest,
   type ProviderId,
@@ -257,7 +258,7 @@ describe('LedgerService', () => {
     let cursor: string | null = null;
     for (let guard = 0; guard < 10; guard += 1) {
       const page = await ledger.page({ fleetId: FLEET, cursor, limit: 2, now: NOW });
-      seen.push(...page.entries.map((e) => e.runId));
+      seen.push(...page.entries.map(ledgerEntryId));
       cursor = page.nextCursor;
       if (cursor === null) break;
     }
@@ -296,7 +297,7 @@ describe('LedgerService', () => {
     await budgets.commit('someone-else', commit({ runId: 'theirs' }), NOW);
 
     const page = await ledger.page({ fleetId: FLEET, cursor: null, limit: 25, now: NOW });
-    expect(page.entries.map((e) => e.runId)).toEqual(['mine']);
+    expect(page.entries.map(ledgerEntryId)).toEqual(['mine']);
     expect(page.summary.runCount).toBe(1);
   });
 

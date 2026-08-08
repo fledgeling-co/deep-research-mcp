@@ -14,12 +14,12 @@ import type { LedgerDoc, LedgerPageQuery, LedgerStore } from '../ledger/ports';
  * Not a production path (BP §15: hermetic unit tests, no Docker).
  */
 
-function key(fleetId: string, runId: string): string {
-  return `${fleetId}::${runId}`;
+function key(fleetId: string, entryId: string): string {
+  return `${fleetId}::${entryId}`;
 }
 
 function clone(doc: LedgerDoc): LedgerDoc {
-  return { ...doc, charges: doc.charges.map((c) => ({ ...c })) };
+  return doc.kind === 'run' ? { ...doc, charges: doc.charges.map((c) => ({ ...c })) } : { ...doc };
 }
 
 /**
@@ -32,23 +32,23 @@ function clone(doc: LedgerDoc): LedgerDoc {
  */
 function newestFirst(a: LedgerDoc, b: LedgerDoc): number {
   if (a.at !== b.at) return b.at - a.at;
-  return a.runId < b.runId ? 1 : a.runId > b.runId ? -1 : 0;
+  return a.entryId < b.entryId ? 1 : a.entryId > b.entryId ? -1 : 0;
 }
 
 export class MemoryLedgerStore implements LedgerStore {
   private readonly rows = new Map<string, LedgerDoc>();
 
   record(doc: LedgerDoc): Promise<LedgerDoc> {
-    const existing = this.rows.get(key(doc.fleetId, doc.runId));
+    const existing = this.rows.get(key(doc.fleetId, doc.entryId));
     // Insert-only. A retry after a successful write must not overwrite a row
     // that has since settled or been cancelled with the original estimate.
     if (existing !== undefined) return Promise.resolve(clone(existing));
-    this.rows.set(key(doc.fleetId, doc.runId), clone(doc));
+    this.rows.set(key(doc.fleetId, doc.entryId), clone(doc));
     return Promise.resolve(clone(doc));
   }
 
-  find(fleetId: string, runId: string): Promise<LedgerDoc | null> {
-    const doc = this.rows.get(key(fleetId, runId));
+  find(fleetId: string, entryId: string): Promise<LedgerDoc | null> {
+    const doc = this.rows.get(key(fleetId, entryId));
     return Promise.resolve(doc === undefined ? null : clone(doc));
   }
 
@@ -59,7 +59,9 @@ export class MemoryLedgerStore implements LedgerStore {
     charges: LedgerCharge[];
   }): Promise<LedgerDoc | null> {
     const existing = this.rows.get(key(input.fleetId, input.runId));
-    if (existing === undefined) return Promise.resolve(null);
+    // Run rows only. A settle reaching a purchase would rewrite money that
+    // arrived as though it were money that was spent.
+    if (existing === undefined || existing.kind !== 'run') return Promise.resolve(null);
     const next: LedgerDoc = {
       ...existing,
       state: 'settled',
@@ -72,7 +74,7 @@ export class MemoryLedgerStore implements LedgerStore {
 
   cancel(input: { fleetId: string; runId: string; summary: string }): Promise<LedgerDoc | null> {
     const existing = this.rows.get(key(input.fleetId, input.runId));
-    if (existing === undefined) return Promise.resolve(null);
+    if (existing === undefined || existing.kind !== 'run') return Promise.resolve(null);
     // The amount is deliberately not in this update.
     const next: LedgerDoc = { ...existing, state: 'cancelled', summary: input.summary };
     this.rows.set(key(input.fleetId, input.runId), next);
@@ -81,7 +83,7 @@ export class MemoryLedgerStore implements LedgerStore {
 
   setLabel(input: { fleetId: string; runId: string; label: RunLabel }): Promise<LedgerDoc | null> {
     const existing = this.rows.get(key(input.fleetId, input.runId));
-    if (existing === undefined) return Promise.resolve(null);
+    if (existing === undefined || existing.kind !== 'run') return Promise.resolve(null);
     const merged = upgradeLabel(
       { title: existing.title, summary: existing.summary, provenance: existing.provenance },
       input.label,
@@ -114,7 +116,7 @@ export class MemoryLedgerStore implements LedgerStore {
       after === null
         ? inPeriod
         : inPeriod.filter(
-            (doc) => doc.at < after.at || (doc.at === after.at && doc.runId < after.runId),
+            (doc) => doc.at < after.at || (doc.at === after.at && doc.entryId < after.entryId),
           );
 
     return Promise.resolve(started.slice(0, query.limit).map(clone));
@@ -130,6 +132,10 @@ export class MemoryLedgerStore implements LedgerStore {
     for (const doc of this.rows.values()) {
       if (doc.fleetId !== input.fleetId) continue;
       if (doc.at < input.periodStart || doc.at >= input.periodEnd) continue;
+      // Spend only. A credit purchase is in the list below the bar and not in
+      // the bar: folding it in would make the figure mean neither spend nor
+      // turnover.
+      if (doc.kind !== 'run') continue;
       totalCents += doc.amountCents;
       // A free run counts. The header's run count must reconcile with the list,
       // and hiding zero-cost runs from the count is how it stops doing so.
