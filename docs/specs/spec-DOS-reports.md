@@ -131,7 +131,7 @@ Three artifacts per report, all in Vercel Blob under a per-report random prefix:
 
 | Route | Auth | Purpose |
 |---|---|---|
-| `POST /api/devices` | none, rate-limited | register an anonymous device; returns `deviceId` + `deviceSecret` **once** |
+| ~~`POST /api/devices`~~ | — | **Removed at merge time (§8).** A publisher pairs through `apps/api` and uses that credential; there is no second device identity. |
 | `POST /api/reports/upload-token` | device | `handleUpload` token for direct-to-blob upload, size-capped, type-allowlisted |
 | `POST /api/reports` | device | register uploaded artifacts as a published report; returns the public URL |
 | `GET /api/reports` | device | this device's reports |
@@ -139,6 +139,10 @@ Three artifacts per report, all in Vercel Blob under a per-report random prefix:
 | `POST /api/reports/claim` | session + device | move a device's reports to the signed-in account |
 | `GET /r/<slug>` | none | the page |
 | `GET /r/<slug>/download/<kind>` | none | the file, proxied |
+
+"device" throughout means the pairing credential `apps/api` issues, sent as
+`Authorization: Bearer <credential>` and resolved to a `ReportOwner`
+(`@dossier/contract`). The header, never the cookie — see §8.
 
 ---
 
