@@ -201,9 +201,12 @@
 }
 
 /* The one proof-red FILL on each of these viewports (DESIGN.md §2). */
+/* `--on-proof`, not `--paper`. The red fill stays red in dark mode, so its
+   label must not follow the scheme: `--paper` is #131416 there, which measured
+   3.96:1 as near-black text on a red button. */
 .btnRed {
   background: var(--proof);
-  color: var(--paper);
+  color: var(--on-proof);
 }
 
 .btnGhost {
@@ -297,4 +300,15 @@
   .panel {
     margin: var(--space-4);
   }
+}
+
+/* An unstyled <a> renders at the browser default #0000EE, which measures 1.96:1
+   on the dark paper — a link nobody can read in half the product's schemes. */
+.inlineLink {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.inlineLink:hover {
+  color: var(--proof);
 }

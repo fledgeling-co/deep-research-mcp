@@ -50,7 +50,9 @@ export default async function PricingPage(): Promise<React.ReactElement> {
         <PricingClient offer={view.offer} signedIn={session !== null} />
         {session === null && (
           <p className={styles.footnote}>
-            <Link href="/login">Sign in</Link> to subscribe. An account is an upgrade, not a
+            <Link className={styles.inlineLink} href="/login">
+              Sign in
+            </Link> to subscribe. An account is an upgrade, not a
             precondition — running on your own Mac needs neither.
           </p>
         )}
