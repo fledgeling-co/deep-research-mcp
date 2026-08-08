@@ -5,6 +5,8 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { DeviceThrottlerGuard } from './auth/device-throttler.guard';
 import { HealthController } from './health.controller';
+import { AdminModule } from './admin/admin.module';
+import { SuspensionModule } from './admin/suspension.module';
 import { BillingModule } from './billing/billing.module';
 import { BudgetsModule } from './budgets/budgets.module';
 import { CreditsModule } from './credits/credits.module';
@@ -26,6 +28,7 @@ import { SyncModule } from './sync/sync.module';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     SecretsModule,
     PersistenceModule.forRoot(),
+    SuspensionModule,
     PairingModule,
     DevicesModule,
     BudgetsModule,
@@ -34,6 +37,7 @@ import { SyncModule } from './sync/sync.module';
     RunsModule,
     LedgerModule,
     SyncModule,
+    AdminModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: DeviceThrottlerGuard }],

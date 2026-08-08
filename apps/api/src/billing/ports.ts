@@ -99,6 +99,15 @@ export interface FleetLinkStore {
   /** Idempotent. Relinking a fleet to the same account is a no-op. */
   link(fleetId: string, accountId: string): Promise<void>;
   accountFor(fleetId: string): Promise<string | null>;
+  /**
+   * The other direction: every fleet an account owns.
+   *
+   * Added by `DOS-admin`, which needs it because everything usage-shaped in
+   * this product is keyed by fleet — budgets, the ledger, credits, devices —
+   * while the thing a support engineer looks up is an account. Read-only, and
+   * indexed on `accountId` for it.
+   */
+  fleetsForAccount(accountId: string): Promise<string[]>;
 }
 
 // ── idempotency ──────────────────────────────────────────────────────────────

@@ -77,6 +77,12 @@ export class MemoryFleetLinkStore implements FleetLinkStore {
   accountFor(fleetId: string): Promise<string | null> {
     return Promise.resolve(this.links.get(fleetId) ?? null);
   }
+
+  fleetsForAccount(accountId: string): Promise<string[]> {
+    return Promise.resolve(
+      [...this.links.entries()].filter(([, id]) => id === accountId).map(([fleetId]) => fleetId),
+    );
+  }
 }
 
 export class MemoryWebhookEventLog implements WebhookEventLog {

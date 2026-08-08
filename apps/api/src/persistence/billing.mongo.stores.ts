@@ -81,6 +81,11 @@ export class MongoFleetLinkStore implements FleetLinkStore {
     const row = await this.model.findOne({ fleetId }).lean<FleetLinkDoc>().exec();
     return row?.accountId ?? null;
   }
+
+  async fleetsForAccount(accountId: string): Promise<string[]> {
+    const rows = await this.model.find({ accountId }).lean<FleetLinkDoc[]>().exec();
+    return rows.map((row) => row.fleetId);
+  }
 }
 
 /**
