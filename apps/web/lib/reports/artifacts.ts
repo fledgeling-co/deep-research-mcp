@@ -1,12 +1,18 @@
+import { ARTIFACT_KINDS, isArtifactKind, type ArtifactKind } from '@dossier/contract';
 import { isReportSlug } from './slug';
 
-// The artifact vocabulary lives here ONCE. The upload token, the register call,
+// The artifact vocabulary lives ONCE. The upload token, the register call,
 // the page and the download route all read from this table, so they cannot
 // drift into disagreeing about what a "distilled" artifact is or what type it
 // carries (spec §3.3).
-
-export const ARTIFACT_KINDS = ['source', 'distilled', 'html'] as const;
-export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
+//
+// It MOVED to `@dossier/contract` when `DOS-exports` needed the same three
+// kinds in Swift. It is re-exported here rather than copied, so every call site
+// in this app keeps its import and there is still one definition in the
+// product — the discipline the device-model arbitration settled, applied before
+// the second copy exists rather than after it has a duplicate-key bug.
+export { ARTIFACT_KINDS, isArtifactKind };
+export type { ArtifactKind };
 
 const MARKDOWN_TYPE = 'text/markdown; charset=utf-8';
 const HTML_TYPE = 'text/html; charset=utf-8';
@@ -16,10 +22,6 @@ export const MAX_ARTIFACT_BYTES = 16 * 1024 * 1024;
 
 /** Content types the upload token will mint for, and the only ones stored. */
 export const ALLOWED_UPLOAD_CONTENT_TYPES = ['text/markdown', 'text/plain', 'text/html'];
-
-export function isArtifactKind(value: unknown): value is ArtifactKind {
-  return typeof value === 'string' && (ARTIFACT_KINDS as readonly string[]).includes(value);
-}
 
 export function contentTypeFor(kind: ArtifactKind): string {
   switch (kind) {

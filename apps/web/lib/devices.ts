@@ -2,6 +2,7 @@ import 'server-only';
 import { isDeviceId, type ReportOwner } from '@dossier/contract';
 import { ApiError, fleetApi, readCredential } from './fleet';
 import { redis } from './redis';
+import { underLimit } from './rate-limit';
 
 /**
  * Who owns a report.
@@ -118,18 +119,16 @@ async function resolveOwnerFromCredential(credential: string): Promise<OwnerReso
   return { ok: true, owner: { id: self.id, fleetId: fleet.fleetId } };
 }
 
-async function underLimit(key: string, ceiling: number, windowSeconds: number): Promise<boolean> {
-  const n = await redis().incr(key);
-  if (n === 1) await redis().expire(key, windowSeconds);
-  return n <= ceiling;
-}
-
 /**
  * A stolen device credential can still only burn 60 uploads an hour.
  *
  * Keyed on the device id rather than the address: the address is
  * attacker-controlled off Vercel's edge (CP §6.4), and this is the limit that
  * guards something which costs money, so it may not rest on a header.
+ *
+ * `underLimit` moved to `lib/rate-limit.ts` when `DOS-exports` became its second
+ * consumer, and its TTL is self-healing there — the `INCR`-then-`EXPIRE`-only-on-1
+ * shape it had here is the permanent-lockout case CP §6.11 names.
  */
 export function uploadTokenAllowed(deviceId: string): Promise<boolean> {
   return underLimit(`device:upload-token:${deviceId}`, UPLOAD_TOKENS_PER_DEVICE_PER_HOUR, 3600);

@@ -29,7 +29,12 @@ const CSP = [
   'font-src https://fonts.gstatic.com',
   "img-src 'self' data:",
   "base-uri 'none'",
-  "form-action 'none'",
+  // `'self'`, not `'none'`: the zip-by-email control is a form POST to
+  // `/r/<slug>/email` on this origin, because a page that serves no JavaScript
+  // cannot use a fetch button (DOS-exports spec §2.1). `'self'` permits our own
+  // origin and nothing else, so an uploaded report still cannot post a reader
+  // anywhere its author chose.
+  "form-action 'self'",
   "frame-ancestors 'none'",
 ].join('; ');
 

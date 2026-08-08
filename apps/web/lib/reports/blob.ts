@@ -92,3 +92,22 @@ export async function fetchArtifactText(url: string): Promise<string | null> {
   if (!res.ok) return null;
   return res.text();
 }
+
+/**
+ * Read an artifact as bytes — the export bundle stores each artifact in the
+ * archive byte for byte.
+ *
+ * Bytes rather than text on purpose: a text round-trip normalises a BOM and
+ * re-encodes anything the stored file expressed differently, and a zip entry
+ * that is not the file the publisher uploaded is not the file they published.
+ * The host check runs here for the same reason it runs in the two functions
+ * above — this module is the only place the app fetches from Blob, and a future
+ * writer who persists a URL by another path must not be able to turn any of
+ * them into a request forwarder.
+ */
+export async function fetchArtifactBytes(url: string): Promise<Uint8Array | null> {
+  if (!isBlobUrl(url)) return null;
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) return null;
+  return new Uint8Array(await res.arrayBuffer());
+}

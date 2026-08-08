@@ -119,16 +119,22 @@ export function ReportDocument({
                 {d.label}
               </a>
             ))}
-            {/* Visible, disabled, reason stated — the discipline DESIGN.md §7
-                applies to unavailable runners. This control belongs to
-                DOS-exports; making it work is not this feature's to do, and
-                pretending it works or quietly dropping it are both worse. */}
-            <button className="btn" type="button" aria-disabled="true" disabled>
-              Zip by email
-            </button>
+            {/*
+              A form, not a fetch. This page ships no JavaScript to the reader —
+              its own CSP has no `script-src` under `default-src 'none'` — and
+              that is a property worth keeping for a document a stranger opens.
+              The POST is answered with another document, in the same visual
+              language as the four unavailable states below. The response's
+              `form-action 'self'` is what permits this submission and nothing
+              wider.
+            */}
+            <form className="export" method="post" action={`/r/${report.slug}/email`}>
+              <button className="btn" type="submit">
+                Zip by email
+              </button>
+            </form>
           </span>
         </div>
-        <p className="deferred">Zip by email arrives with exports.</p>
 
         <div className="columns">
           <div>
@@ -181,6 +187,93 @@ export function ReportDocument({
         </div>
 
         <Footer />
+      </div>
+    </Shell>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// What the reader gets back after asking for the zip
+// ---------------------------------------------------------------------------
+
+export type ExportResult =
+  | { outcome: 'sent'; address: string }
+  | { outcome: 'sign-in' }
+  | { outcome: 'rate-limited' }
+  | { outcome: 'send-failed' }
+  | { outcome: 'too-large' };
+
+/**
+ * The answer to the form POST, as a document.
+ *
+ * Five outcomes, each named rather than collapsed — the same discipline the
+ * four unavailable states apply, and for the same reason: a reader who is told
+ * one generic failure learns that the product is broken, while a reader told
+ * "sign in first" knows what to do next.
+ *
+ * No red fill on this viewport. A result is a statement, not a call to action.
+ * The address is printed back because it is the reader's own and because the
+ * only interesting question about an export is where it went.
+ */
+export function ExportResultDocument({
+  slug,
+  result,
+}: {
+  slug: string;
+  result: ExportResult;
+}): ReactElement {
+  let chip: ReactElement | null = null;
+  let headline: string;
+  let body: string;
+  let status: string;
+
+  switch (result.outcome) {
+    case 'sent':
+      chip = <span className="chip chip-ok">Sent</span>;
+      headline = 'The archive is on its way';
+      body = `It went to ${result.address}, which is the address on your account and the only address a Dossier export can go to. Inside: the report as HTML, the source markdown, the distilled markdown, and the source registry.`;
+      status = 'HTTP 200 · four files, one archive';
+      break;
+    case 'sign-in':
+      headline = 'Sign in to email yourself a copy';
+      body =
+        'An export goes to the address on your own account and never to one typed into a form, so there has to be an account to send it to. The three download buttons on the report need no account at all.';
+      status = 'HTTP 401 · no session on this request';
+      break;
+    case 'rate-limited':
+      headline = 'That is enough archives for now';
+      body =
+        'Emailing is capped per account per hour. The downloads on the report page are not capped — they are the same files, one at a time.';
+      status = 'HTTP 429 · hourly export limit reached';
+      break;
+    case 'too-large':
+      headline = 'This report is too large to email';
+      body =
+        'The archive came out above what mail will carry. The three downloads on the report page are the same content and have no such ceiling.';
+      status = 'HTTP 413 · archive above the mail ceiling';
+      break;
+    case 'send-failed':
+    default:
+      headline = 'The archive was built but could not be sent';
+      body =
+        'The report is fine and the files are intact — the mail provider did not accept the message. Trying again in a moment usually resolves it.';
+      status = 'HTTP 502 · mail was not accepted';
+      break;
+  }
+
+  return (
+    <Shell title="Dossier report — export" noindex>
+      <div className="sheet">
+        <div className="notice">
+          <span className="lab">Dossier report</span>
+          {chip}
+          <h1>{headline}</h1>
+          <p>{body}</p>
+          <p className="status">{status}</p>
+          <a className="btn" href={`/r/${slug}`}>
+            Back to the report
+          </a>
+        </div>
       </div>
     </Shell>
   );

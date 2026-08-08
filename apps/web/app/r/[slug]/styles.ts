@@ -128,6 +128,12 @@ body {
 .btn {
   font-family: var(--sans);
   font-size: 13.5px;
+  /* Stated, not inherited. Three of these controls are anchors and one is a
+     button element, which takes line-height normal from the UA rather than the
+     body's 1.45 — measured as a 38px link beside a 36px button, one pixel out
+     of line, in a row of four. (No backticks in this file: it is one template
+     literal, and a backtick here ends the stylesheet mid-rule.) */
+  line-height: 1.45;
   border-radius: 0;
   padding: 8px 16px;
   min-height: 36px;
@@ -143,21 +149,10 @@ body {
 .btn:hover { background: var(--paper-shade); }
 .btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-/* Visible, disabled, and the reason stated — DESIGN.md §7's runner-picker rule.
-   Zip-by-email belongs to DOS-exports; rendering it as a working control would
-   be a lie and removing it would silently contradict the mock. */
-.btn[aria-disabled="true"] {
-  color: var(--ink-muted);
-  background: var(--paper-shade);
-  cursor: not-allowed;
-}
-
-.deferred {
-  margin: 10px 0 0;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  color: var(--ink-faint);
-}
+/* The zip-by-email control is a form, because this page ships no JavaScript.
+   The form is a layout no-op inside .downloads so the button sits in the same
+   row as the three download links rather than starting a new one. */
+.export { display: contents; }
 
 /* ---- the two columns ---------------------------------------------------- */
 
