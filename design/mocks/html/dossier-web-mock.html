@@ -16,6 +16,11 @@
   --rule:rgba(23,24,26,.10); --rule-strong:rgba(23,24,26,.22);
   --ok:#1F7A4D; --ok-wash:#E8F3ED; --warn:#9A6A15; --warn-wash:#F8F0DD; --warn-ink:#7C540C;
   --error:#B3261E; --error-wash:#F9E9E7; --info:#2B5A9E; --info-wash:#E9EFF8;
+  /* Light `*-ink` tones, from DESIGN.md §2. Only --warn-ink was carried across
+     when the dark scheme was repaired; --error-ink and --info-ink were left
+     undefined here, so any light-mode `var(--error-ink)` silently fell through
+     to inherit. Added with their first use, by the Spend screen's meters. */
+  --error-ink:#94180F; --info-ink:#1F4880;
   --sans:"Bricolage Grotesque","Albert Sans",ui-sans-serif,system-ui,sans-serif;
   --mono:"Space Mono",ui-monospace,Menlo,monospace;
   --reading:"Newsreader",ui-serif,Georgia,serif;
@@ -226,6 +231,115 @@ input,textarea,select{font-family:var(--sans);font-size:13.5px;padding:9px 12px;
   </div>
 </div>
 <figcaption><b>Dashboard</b><span>Composer, the live run, devices and per-key budgets on one screen. The key-storage disclosure sits with the budgets, where the keys are — not in a settings page nobody opens.</span></figcaption>
+</figure>
+
+<!-- SPEND — balances, usage and the ledger -->
+<figure>
+<div class="bw">
+  <div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+    <div class="url">app.dossier.fledgeling.app/spend</div></div>
+  <div class="appnav"><span class="wm">dossier<span style="color:var(--proof)">.</span></span>
+    <a href="#">Research</a><a href="#">Reports</a><a href="#" class="on">Spend</a>
+    <a href="#">Devices</a><a href="#">Settings</a>
+    <span class="sp"></span>
+    <span class="chip chip-ok">Subscribed · monthly</span></div>
+  <div class="pad">
+    <div class="lab" style="margin-bottom:10px">Balances · August</div>
+    <div class="g3">
+      <div class="card">
+        <div class="between" style="margin-bottom:8px"><span style="font-weight:500">Google Gemini</span>
+          <span class="mono sm muted">$41.20 / $60.00</span></div>
+        <div class="meter"><i style="width:69%"></i></div>
+        <p class="mono xs faint" style="margin:9px 0 0">69% used · resets 1 Sep</p>
+      </div>
+      <div class="card">
+        <div class="between" style="margin-bottom:8px"><span style="font-weight:500">Perplexity</span>
+          <span class="mono sm" style="color:var(--warn-ink)">$17.40 / $20.00</span></div>
+        <div class="meter"><i style="width:87%"></i></div>
+        <p class="mono xs" style="margin:9px 0 0;color:var(--warn-ink)">87% used · a max run would be refused</p>
+      </div>
+      <div class="card">
+        <div class="between" style="margin-bottom:8px"><span style="font-weight:500">OpenAI</span>
+          <span class="mono sm" style="color:var(--error-ink)">$25.00 / $25.00</span></div>
+        <div class="meter over"><i style="width:100%"></i></div>
+        <p class="mono xs" style="margin:9px 0 0;color:var(--error-ink)">✕ Ceiling reached · refused until 1 Sep</p>
+      </div>
+    </div>
+
+    <div class="between" style="margin:26px 0 4px;padding-bottom:11px;border-bottom:1px solid var(--rule-strong)">
+      <span class="lab" style="color:var(--ink-secondary)">August 2026</span>
+      <span class="mono sm">$58.60 across 11 runs</span>
+    </div>
+
+    <div class="row"><span class="grow">
+      <div class="sm" style="font-weight:500">Managed Postgres pricing, by workload shape</div>
+      <div class="xs muted trunc">Summary pending — this run’s label is provisional.</div>
+      <div class="mono xs faint">9 Aug 09:12 · gemini max · panel of 3</div></span>
+      <span class="chip">Committed</span>
+      <span class="mono sm" style="width:74px;text-align:right">$6.80</span></div>
+
+    <div class="row"><span class="grow">
+      <div class="sm" style="font-weight:500">Vector DB memory claims, vendor by vendor</div>
+      <div class="xs muted trunc">Five vendors publish memory figures at 10M vectors; two are corroborated outside their own docs.</div>
+      <div class="mono xs faint">8 Aug 14:09 · gemini max · panel of 5</div></span>
+      <span class="mono sm" style="width:74px;text-align:right">$4.10</span></div>
+
+    <div class="row"><span class="grow">
+      <div class="sm" style="font-weight:500">Australian AI procurement rules for SMEs</div>
+      <div class="xs muted trunc">The 2026 guidance binds agencies, not suppliers, and the burden lands at tender stage.</div>
+      <div class="mono xs faint">8 Aug 09:44 · gemini fast</div></span>
+      <span class="mono sm" style="width:74px;text-align:right">$2.35</span></div>
+
+    <div class="row"><span class="grow">
+      <div class="sm" style="font-weight:500">Scrollytelling performance budgets in 2026</div>
+      <div class="xs muted trunc">LCP under 2.5s survives scroll-driven animation only off the critical path.</div>
+      <div class="mono xs faint">2 Aug 16:20 · free panel · 4 CLIs</div></span>
+      <span class="mono sm faint" style="width:74px;text-align:right">$0.00</span></div>
+
+    <div class="row"><span class="grow">
+      <div class="sm" style="font-weight:500">Reddit sentiment on managed Postgres pricing</div>
+      <div class="xs muted trunc">Cancelled after 4 minutes — the estimate already committed is not refunded.</div>
+      <div class="mono xs faint">29 Jul 11:02 · cancelled</div></span>
+      <span class="chip">Cancelled</span>
+      <span class="mono sm" style="width:74px;text-align:right">$0.90</span></div>
+
+    <div class="row"><span class="grow">
+      <div class="sm" style="font-weight:500">Open-source licence obligations for bundled fonts</div>
+      <div class="xs muted trunc">The title for this run could not be generated.</div>
+      <div class="mono xs faint">27 Jul 08:31 · perplexity fast</div></span>
+      <span class="mono sm" style="width:74px;text-align:right">$1.55</span></div>
+
+    <div class="wrapx" style="margin-top:16px">
+      <button class="btn btn-ghost">Load older</button>
+      <span class="grow"></span>
+      <span class="mono xs faint">Showing 6 of 11</span>
+    </div>
+
+    <p class="mono xs faint" style="margin:18px 0 0;line-height:1.6">Dossier’s own committed and settled figures. Your provider’s console is the billing record and may differ.</p>
+  </div>
+</div>
+<figcaption><b>Spend</b><span>Balance, usage and the transaction list on one screen — the composition the iOS Spend tab already uses. Every row carries the run’s AI title and one-line summary; a bare amount and a timestamp is not an acceptable row. The in-flight row is a hairline <b>Committed</b> chip and nothing else: no pulsing dot and no terminal block, because those depict a run <i>executing</i> and this is a list of money. The cancelled run keeps its committed cost, the free-panel run shows $0.00 rather than being hidden, and the run whose title generation failed says so instead of showing its own question back dressed as a title. No red fill on this viewport at all — a read surface has no primary action to spend it on.</span></figcaption>
+</figure>
+
+<!-- SPEND — nothing spent yet -->
+<figure>
+<div class="bw" style="max-width:760px">
+  <div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+    <div class="url">app.dossier.fledgeling.app/spend</div></div>
+  <div class="appnav"><span class="wm">dossier<span style="color:var(--proof)">.</span></span>
+    <a href="#">Research</a><a href="#">Reports</a><a href="#" class="on">Spend</a>
+    <a href="#">Devices</a><a href="#">Settings</a>
+    <span class="sp"></span>
+    <span class="chip">No subscription</span></div>
+  <div class="pad" style="padding:44px 40px;text-align:center">
+    <div class="lab" style="margin-bottom:8px">August 2026</div>
+    <h2 style="font-size:20px;margin-bottom:6px">Nothing spent yet</h2>
+    <p class="sm muted" style="max-width:52ch;margin:0 auto 20px">Runs appear here the moment they cost anything, each one labelled with its own title and summary. A run that costs nothing still appears, at $0.00.</p>
+    <button class="btn btn-ghost">Start research</button>
+    <p class="mono xs faint" style="margin:20px 0 0;line-height:1.6">Dossier’s own committed and settled figures. Your provider’s console is the billing record and may differ.</p>
+  </div>
+</div>
+<figcaption><b>Spend — empty</b><span>The empty state states the rule rather than apologising: a run appears the moment it costs anything, and a free run appears at $0.00. The basis sentence is carried here too, so the first thing a user learns about the number is where it came from.</span></figcaption>
 </figure>
 
 <!-- PUBLISHED REPORT PAGE -->
