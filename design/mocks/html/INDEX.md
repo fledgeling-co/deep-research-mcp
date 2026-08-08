@@ -16,6 +16,7 @@ side that walks every surface and every state, following the precedent set by
 | `dossier-ipados-mock.html` | iPad, landscape three-column + portrait | built |
 | `dossier-web-mock.html` | Web app + published report page | built |
 | `dossier-widgets-mock.html` | Live Activities, Dynamic Island, iPhone + Mac widgets, StandBy, Control Centre | built |
+| `dossier-pairing-mock.html` | Pairing and fleet states, in depth | built (fleet salvage) |
 
 Rendered captures live in `.playwright-cli/design-md/dossier-local/mock-*.png`.
 Serve the directory (`python3 -m http.server 3222`) rather than opening with

@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dossier — pairing and fleet states</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&family=Space+Mono:wght@400;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+<style>
+/* ─────────────────────────────────────────────────────────────
+   Dossier — DOS-pairing state matrix.
+   Companion to dossier-macos-mock / -ios-mock / -web-mock: it carries ONLY
+   the pairing + fleet states those three do not, and nothing else.
+   Tokens are DESIGN.md verbatim. Do not invent values here.
+   ───────────────────────────────────────────────────────────── */
+:root{
+  --paper:#FBFBF9; --paper-shade:#F4F4F1; --paper-deep:#ECECE8;
+  --ink:#17181A; --ink-secondary:#43464B; --ink-muted:#63676D; --ink-faint:#63676D;
+  --proof:oklch(52% 0.19 27); --proof-deep:oklch(44% 0.18 27); --proof-wash:oklch(96% 0.02 27);
+  --hilite:oklch(92% 0.12 95); --hilite-edge:oklch(70% 0.13 85);
+  --rule:rgba(23,24,26,.10); --rule-strong:rgba(23,24,26,.22);
+  --ok:#1F7A4D; --ok-wash:#E8F3ED; --warn:#9A6A15; --warn-wash:#F8F0DD;
+  --error:#B3261E; --error-wash:#F9E9E7; --info:#2B5A9E; --info-wash:#E9EFF8;
+  /* text tones for use ON a semantic wash (DESIGN.md §2) — the base semantic
+     colours are sized for borders, dots and icons, not for small text. */
+  --warn-ink:#7C540C; --error-ink:#94180F; --info-ink:#1F4880;
+  --sans:"Bricolage Grotesque","Albert Sans",ui-sans-serif,system-ui,sans-serif;
+  --mono:"Space Mono",ui-monospace,Menlo,monospace;
+  --reading:"Newsreader",ui-serif,Georgia,serif;
+  --shadow:0 12px 32px rgba(23,24,26,.14); --ease:cubic-bezier(.3,.7,.4,1);
+}
+[data-theme="dark"]{
+  --paper:#131416; --paper-shade:#1B1C1F; --paper-deep:#222327;
+  --ink:#ECEDEE; --ink-secondary:#B9BCC0; --ink-muted:#8B8F95; --ink-faint:#7C8085;
+  --proof:oklch(62% 0.17 27); --proof-deep:oklch(52% 0.16 27); --proof-wash:oklch(28% 0.05 27);
+  --hilite:oklch(38% 0.09 95); --hilite-edge:oklch(60% 0.11 85);
+  --rule:rgba(236,237,238,.12); --rule-strong:rgba(236,237,238,.24);
+  --ok:#4FB07E; --ok-wash:#17281F; --warn:#C79A45; --warn-wash:#2A2313;
+  --error:#D8695F; --error-wash:#2C1614; --info:#7CA6DE; --info-wash:#16202E;
+  /* On the dark washes the LIGHT *-ink tones invert to ~1.6:1. The dark scheme's
+     own semantic colours already clear AA on their washes, so the tone tokens
+     collapse onto them here rather than carrying a second value. */
+  --warn-ink:#C79A45; --error-ink:#D8695F; --info-ink:#7CA6DE;
+  --shadow:0 12px 32px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+html{background:var(--paper-deep);color:var(--ink);-webkit-font-smoothing:antialiased}
+body{margin:0;font-family:var(--sans);font-size:15px;line-height:1.45;padding:32px 28px 90px}
+h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.015em}
+.hdr{max-width:1180px;margin:0 auto 30px}
+.hdr h1{font-size:25px}
+.hdr p{margin:6px 0 0;font-size:13.5px;color:var(--ink-secondary);max-width:82ch}
+.themer{margin-top:14px;display:flex;gap:6px}
+.themer button{font-family:var(--mono);font-size:11px;padding:6px 14px;background:var(--paper);
+  border:1px solid var(--rule-strong);border-radius:999px;color:var(--ink);cursor:pointer}
+.themer button:hover{background:var(--paper-deep)}
+.wrapfig{max-width:1180px;margin:0 auto}
+.shead{max-width:1180px;margin:44px auto 20px;border-bottom:1px solid var(--rule-strong);padding-bottom:9px}
+.shead h2{font-size:20px}
+.shead p{margin:5px 0 0;font-family:var(--mono);font-size:11px;color:var(--ink-secondary);
+  line-height:1.6;max-width:96ch}
+figure{margin:0 0 42px}
+.phrow{display:flex;flex-wrap:wrap;gap:34px 26px}
+.phrow figure{width:290px;margin-bottom:0}
+figcaption{margin-top:12px}
+figcaption b{display:block;font-size:13.5px;font-weight:600}
+figcaption>span{display:block;font-family:var(--mono);font-size:11px;color:var(--ink-secondary);
+  line-height:1.6;margin-top:3px;max-width:96ch}
+figcaption span span{display:inline}
+
+/* ── macOS window chrome ─────────────────────────────────────── */
+.win{border:1px solid var(--rule-strong);border-radius:12px;overflow:hidden;
+  box-shadow:var(--shadow);background:var(--paper)}
+.tbar{display:flex;align-items:center;gap:10px;padding:11px 14px;
+  background:var(--paper-shade);border-bottom:1px solid var(--rule)}
+.lights{display:flex;gap:7px}
+.lights i{width:11px;height:11px;border-radius:50%;background:var(--rule-strong)}
+
+/* ── browser chrome ──────────────────────────────────────────── */
+.bw{border:1px solid var(--rule-strong);border-radius:12px;overflow:hidden;
+  box-shadow:var(--shadow);background:var(--paper)}
+.bbar{display:flex;align-items:center;gap:12px;padding:9px 14px;background:var(--paper-shade);
+  border-bottom:1px solid var(--rule)}
+.url{flex:1;background:var(--paper);border:1px solid var(--rule);border-radius:999px;
+  padding:5px 14px;font-family:var(--mono);font-size:11px;color:var(--ink-muted)}
+.appnav{display:flex;align-items:center;gap:22px;padding:13px 26px;border-bottom:1px solid var(--rule)}
+.appnav .wm{font-weight:600;font-size:17px}
+.appnav a{font-size:13.5px;color:var(--ink-secondary);text-decoration:none}
+.appnav a.on{color:var(--ink);font-weight:500}
+.appnav .sp{flex:1}
+.pad{padding:26px 30px}
+
+/* ── iPhone 16 Pro — 393x852pt ───────────────────────────────── */
+.ph{width:290px;height:629px;border-radius:40px;background:var(--paper);
+  border:1px solid var(--rule-strong);box-shadow:var(--shadow);overflow:hidden;
+  display:flex;flex-direction:column;position:relative}
+.island{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:88px;height:24px;
+  background:#0b0b0c;border-radius:999px;z-index:9}
+.stat{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;
+  padding:0 20px;font-family:var(--mono);font-size:10px;color:var(--ink-secondary)}
+.nav{flex:none;padding:2px 16px 10px;border-bottom:1px solid var(--rule)}
+.nav .t{font-size:20px;font-weight:600;letter-spacing:-.02em}
+.nav .s{font-family:var(--mono);font-size:10px;color:var(--ink-faint);
+  letter-spacing:.08em;text-transform:uppercase}
+.body{flex:1;overflow:hidden;padding:12px 16px}
+.tabs{flex:none;height:52px;border-top:1px solid var(--rule);background:var(--paper-shade);
+  display:flex;align-items:center;justify-content:space-around;padding-bottom:6px}
+.tabs a{font-family:var(--mono);font-size:9px;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--ink-faint);text-decoration:none;text-align:center;line-height:1.7}
+.tabs a b{display:block;font-size:14px}
+.tabs a.on{color:var(--ink)}
+
+/* ── primitives ──────────────────────────────────────────────── */
+.mono{font-family:var(--mono)} .muted{color:var(--ink-muted)} .faint{color:var(--ink-faint)}
+.sm{font-size:13.5px} .xs{font-size:11.5px}
+.ph .sm{font-size:12.5px} .ph .xs{font-size:11px}
+.lab{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint)}
+.ph .lab{font-size:10px}
+.row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--rule)}
+.row:last-child{border-bottom:none}
+.ph .row{gap:10px;padding:10px 0}
+.grow{flex:1;min-width:0} .trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;display:inline-block}
+.dot-live{background:var(--proof);animation:pulse 1.8s var(--ease) infinite}
+.dot-ok{background:var(--ok)} .dot-off{background:var(--ink-faint)} .dot-warn{background:var(--warn)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.dot-live{animation:none}*{transition:none!important}}
+.chip{display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10.5px;
+  letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;
+  border:1px solid var(--rule-strong);color:var(--ink-secondary)}
+.ph .chip{font-size:9.5px;gap:4px;padding:2px 7px}
+.chip-ok{color:var(--ok);border-color:var(--ok);background:var(--ok-wash)}
+.chip-warn{color:var(--warn-ink);border-color:var(--warn);background:var(--warn-wash)}
+.chip-err{color:var(--error-ink);border-color:var(--error);background:var(--error-wash)}
+.btn{font-family:var(--sans);font-size:13.5px;border-radius:999px;padding:9px 18px;min-height:36px;
+  border:1px solid transparent;cursor:pointer;transition:background .18s var(--ease)}
+.btn-red{background:var(--proof);color:#fff}
+.btn-red:hover{background:var(--proof-deep)}
+.btn-primary{background:var(--ink);color:var(--paper)}
+.btn-primary:hover{background:var(--ink-secondary)}
+.btn-ghost{background:var(--paper-deep);color:var(--ink);border-color:var(--rule-strong)}
+.btn-ghost:hover{background:var(--paper-shade)}
+.btn-text{background:none;color:var(--ink-secondary);text-decoration:underline;padding:4px 2px;min-height:0}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+/* 44pt minimum touch target on iOS — raises the 36px chrome floor */
+.ph .btn{padding:11px 18px;min-height:44px;width:100%}
+.card{border:1px solid var(--rule);border-radius:14px;padding:16px}
+.empty{text-align:center;padding:40px 20px;border:1px dashed var(--rule-strong);border-radius:14px}
+input,select{font-family:var(--sans);font-size:13.5px;padding:9px 12px;border-radius:8px;
+  border:1px solid var(--rule-strong);background:#fff;color:var(--ink);width:100%}
+[data-theme="dark"] input,[data-theme="dark"] select{background:#0E0F11}
+input.bad{border-color:var(--error);border-width:1.5px}
+:focus-visible{outline:2px solid var(--proof);outline-offset:2px}
+.qr{width:128px;height:128px;border:1px solid var(--rule-strong);border-radius:10px;
+  background:repeating-linear-gradient(0deg,var(--ink) 0 8px,transparent 8px 16px),
+             repeating-linear-gradient(90deg,var(--ink) 0 8px,transparent 8px 16px);
+  background-color:var(--paper);opacity:.86}
+.ph .qr{width:118px;height:118px;margin:0 auto}
+.qr.spent{opacity:.14}
+.code{font-family:var(--mono);font-size:27px;letter-spacing:.12em;font-weight:700}
+.ph .code{font-size:23px;text-align:center}
+.code.spent{color:var(--ink-faint);text-decoration:line-through;text-decoration-thickness:1px}
+.between{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.wrapx{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.stack{display:grid;gap:14px}
+.ph .stack{gap:11px}
+.g2{display:grid;grid-template-columns:1fr 300px;gap:0}
+.split{border-left:1px solid var(--rule);padding:20px 18px;background:var(--paper-shade)}
+/* the QR frame sits on paper with a hairline, per DESIGN.md §7 */
+.pairbox{text-align:center}
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <h1>Dossier — pairing and fleet states</h1>
+  <p>The states <code class="mono">DOS-pairing</code> needs that the five surface mocks do not carry: rename in place, a code that has expired, a dispatch target that went offline between listing and dispatch, and the web fleet page behind the <b>Devices</b> nav item. Everything else about these surfaces is settled in <code class="mono">dossier-macos-mock.html</code>, <code class="mono">dossier-ios-mock.html</code> and <code class="mono">dossier-web-mock.html</code> — read those first; this file is the delta, not a replacement.</p>
+  <div class="themer">
+    <button onclick="document.documentElement.dataset.theme='light'">Light</button>
+    <button onclick="document.documentElement.dataset.theme='dark'">Dark</button>
+  </div>
+</div>
+
+<!-- ═════════════════════════ 1 · RENAME IN PLACE ═════════════════════════ -->
+<div class="shead">
+  <h2>1 · Rename in place, and the rename arriving everywhere else</h2>
+  <p>DESIGN.md §7 specifies the device row's name as renameable in place on macOS — an inline field, not a sheet. The second frame is the half of the requirement that is easy to forget: the new name reaches every paired client on its own, with no re-pair and no user action on the phone.</p>
+</div>
+
+<div class="wrapfig">
+<figure>
+  <div class="win" style="max-width:760px">
+    <div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+      <span class="sm" style="font-weight:500;margin-left:6px">Fleet</span></div>
+    <div style="padding:12px 24px 20px">
+      <div class="row">
+        <span class="dot dot-ok"></span>
+        <span class="grow">
+          <label for="rn" class="lab" style="display:block;margin-bottom:5px">Name — this machine</label>
+          <input id="rn" type="text" value="Studio Mac" style="max-width:280px" autofocus>
+        </span>
+        <span class="wrapx">
+          <button class="btn btn-text">Cancel</button>
+          <button class="btn btn-primary">Save</button>
+        </span>
+      </div>
+      <p class="mono xs faint" style="margin:8px 0 14px;line-height:1.6">Return saves · Escape cancels. The name is what your phone and your other Macs will call this machine.</p>
+      <div class="row">
+        <span class="dot dot-ok"></span>
+        <span class="grow"><div style="font-weight:500">Loft MacBook Pro</div>
+          <div class="mono xs faint">4 keys · 3 CLIs signed in · idle</div></span>
+        <button class="btn btn-text xs">Rename</button>
+      </div>
+      <div class="row" style="opacity:.5">
+        <span class="dot dot-off"></span>
+        <span class="grow"><div style="font-weight:500">Mac mini (office)</div>
+          <div class="mono xs faint">unreachable · last seen 3 days ago</div></span>
+        <button class="btn btn-text xs">Rename</button>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>macOS — rename in place</b><span>The row becomes the field; the list does not move and nothing overlays it. The label is bound to the input, so the name is announced rather than inferred from position. An unreachable machine stays renameable — the name is ours, not the machine's, so it does not need the machine to be awake.</span></figcaption>
+</figure>
+</div>
+
+<div class="wrapfig phrow">
+<figure>
+  <div class="ph"><div class="island"></div>
+    <div class="stat"><span>9:41</span><span>▮▮▮ ◉</span></div>
+    <div class="nav"><div class="s">Dispatch to</div><div class="t">Fleet</div></div>
+    <div class="body">
+      <div class="row"><span class="dot dot-ok"></span>
+        <span class="grow"><div class="sm" style="font-weight:500">Studio Mac — upstairs</div>
+          <div class="mono xs faint">renamed 12s ago · 4 keys · idle</div></span>
+        <span class="chip chip-ok">Ready</span></div>
+      <div class="row"><span class="dot dot-ok"></span>
+        <span class="grow"><div class="sm" style="font-weight:500">Loft MacBook Pro</div>
+          <div class="mono xs faint">4 keys · idle</div></span>
+        <span class="chip chip-ok">Ready</span></div>
+      <div class="row" style="opacity:.5"><span class="dot dot-off"></span>
+        <span class="grow"><div class="sm" style="font-weight:500">Mac mini (office)</div>
+          <div class="mono xs faint">last seen 3 days ago</div></span>
+        <span class="chip">Asleep</span></div>
+      <p class="mono xs faint" style="margin:14px 0 0;line-height:1.6">Names follow the machine. Nothing to re-pair.</p>
+    </div>
+    <div class="tabs"><a href="#" class="on"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
+      <a href="#"><b>≡</b>Spend</a><a href="#"><b>⚙</b>Settings</a></div>
+  </div>
+  <figcaption><b>iPhone — the rename has arrived</b><span>The same machine, seconds later, on a device nobody touched. The mono <span class="mono">renamed 12s ago</span> is the evidence that this is propagation rather than a coincidence of two lists agreeing.</span></figcaption>
+</figure>
+</div>
+
+<!-- ═════════════════════════ 2 · EXPIRED CODE ════════════════════════════ -->
+<div class="shead">
+  <h2>2 · A code that has expired, and a code that is refused</h2>
+  <p>An expired code is refused <em>with the reason</em> — the acceptance criterion is the reason, not the refusal. The Mac that issued the code shows it spent; the phone that typed it too late is told when it expired and what to do instead. Attempts remaining is shown because a nine-character code read across a room is only safe while attempts are bounded.</p>
+</div>
+
+<div class="wrapfig">
+<figure>
+  <div class="win" style="max-width:760px">
+    <div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+      <span class="sm" style="font-weight:500;margin-left:6px">Fleet</span></div>
+    <div class="g2">
+      <div style="padding:12px 24px 20px">
+        <div class="row">
+          <span class="dot dot-ok"></span>
+          <span class="grow"><div style="font-weight:500">Studio Mac <span class="mono xs faint">— this machine</span></div>
+            <div class="mono xs faint">4 keys · 4 CLIs signed in · idle</div></span>
+          <button class="btn btn-text xs">Rename</button>
+        </div>
+        <div class="row">
+          <span class="dot dot-ok"></span>
+          <span class="grow"><div style="font-weight:500">Loft MacBook Pro</div>
+            <div class="mono xs faint">4 keys · 3 CLIs signed in · idle</div></span>
+          <button class="btn btn-text xs">Rename</button>
+        </div>
+      </div>
+      <aside class="split pairbox">
+        <div class="lab" style="margin-bottom:12px">Pair a device</div>
+        <div class="qr spent" style="margin:0 auto 14px"></div>
+        <div class="code spent">K7M · 4QP · 92X</div>
+        <div class="wrapx" style="justify-content:center;margin:10px 0 6px"><span class="chip chip-err">Expired</span></div>
+        <p class="mono xs" style="margin:0 0 14px;line-height:1.6;color:var(--ink-secondary)">Issued 14:21, expired 14:26. Codes last five minutes so one read aloud in a room does not stay usable after everyone leaves.</p>
+        <button class="btn btn-red" style="width:100%">New code</button>
+      </aside>
+    </div>
+  </div>
+  <figcaption><b>macOS — the issuing Mac, code spent</b><span>The QR fades and the code is struck rather than disappearing: a user holding a phone up to a stale screen needs to see that <em>this</em> is the thing that stopped working. <span class="mono">New code</span> is the viewport's one red fill; the Expired chip is a wash and a border, which the accent budget exempts.</span></figcaption>
+</figure>
+</div>
+
+<div class="wrapfig phrow">
+<figure>
+  <div class="ph"><div class="island"></div>
+    <div class="stat"><span>9:41</span><span>▮▮▮ ◉</span></div>
+    <div class="nav"><div class="s">Free · no account needed</div><div class="t">Pair a Mac</div></div>
+    <div class="body stack">
+      <div class="card" style="border-color:var(--error);background:var(--error-wash)">
+        <span class="chip chip-err">Refused</span>
+        <div class="sm" style="font-weight:500;margin:7px 0 3px">That code expired at 14:26</div>
+        <p class="xs" style="margin:0;line-height:1.55;color:var(--ink-secondary)">It was issued five minutes earlier. Ask the Mac for a new one — nothing was paired and nothing was sent.</p>
+      </div>
+      <div>
+        <label for="pc" class="lab" style="display:block;margin-bottom:5px">Pairing code</label>
+        <input id="pc" class="bad" type="text" value="K7M 4QP 92X"
+          style="text-align:center;font-family:var(--mono);letter-spacing:.1em">
+        <p class="mono xs" style="margin:6px 0 0;color:var(--error-ink)">4 of 5 attempts left · then this device waits 15 minutes</p>
+      </div>
+      <button class="btn btn-primary">Scan the new code instead</button>
+      <p class="xs faint" style="margin:0;line-height:1.5">Pairing to your own Mac is free, for ever.</p>
+    </div>
+    <div class="tabs"><a href="#" class="on"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
+      <a href="#"><b>≡</b>Spend</a><a href="#"><b>⚙</b>Settings</a></div>
+  </div>
+  <figcaption><b>iPhone — expired code refused</b><span>The typed code stays in the field. Retyping nine characters you already got right is a punishment for the Mac's clock, not the user's mistake.</span></figcaption>
+</figure>
+
+<figure>
+  <div class="ph"><div class="island"></div>
+    <div class="stat"><span>9:41</span><span>▮▮▮ ◉</span></div>
+    <div class="nav"><div class="s">Free · no account needed</div><div class="t">Pair a Mac</div></div>
+    <div class="body stack">
+      <div class="card" style="border-color:var(--warn);background:var(--warn-wash)">
+        <span class="chip chip-warn">Too many attempts</span>
+        <div class="sm" style="font-weight:500;margin:7px 0 3px">Paused until 09:56</div>
+        <p class="xs" style="margin:0;line-height:1.55;color:var(--ink-secondary)">Five wrong codes from this device. The pause is what stops a nine-character code from being guessable by anyone within earshot.</p>
+      </div>
+      <div>
+        <label for="pc2" class="lab" style="display:block;margin-bottom:5px">Pairing code</label>
+        <input id="pc2" type="text" placeholder="Enter the code" disabled
+          style="text-align:center;font-family:var(--mono);letter-spacing:.1em">
+      </div>
+      <button class="btn btn-ghost" disabled>Pair</button>
+      <p class="mono xs faint" style="margin:0;line-height:1.55">Scanning the QR still works — it carries the code rather than guessing it.</p>
+    </div>
+    <div class="tabs"><a href="#" class="on"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
+      <a href="#"><b>≡</b>Spend</a><a href="#"><b>⚙</b>Settings</a></div>
+  </div>
+  <figcaption><b>iPhone — rate limited</b><span>The lockout names its own reason and its own end time. A disabled control that does not say why is the failure this state exists to avoid; the QR route stays open because it is not a guess.</span></figcaption>
+</figure>
+</div>
+
+<div class="wrapfig">
+<figure>
+  <div class="bw" style="max-width:620px">
+    <div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+      <div class="url">app.dossier.fledgeling.app/devices/pair</div></div>
+    <div class="pad pairbox">
+      <div class="lab" style="margin-bottom:12px">Pair a Mac or phone</div>
+      <div class="qr spent" style="margin:0 auto 14px"></div>
+      <div class="code spent">K7M · 4QP · 92X</div>
+      <div class="wrapx" style="justify-content:center;margin:10px 0 6px"><span class="chip chip-err">Expired</span></div>
+      <p class="mono xs" style="margin:0 0 16px;line-height:1.6;color:var(--ink-secondary)">Issued 14:21, expired 14:26.</p>
+      <button class="btn btn-red" style="width:100%">New code</button>
+      <p class="xs faint" style="margin:12px 0 0;line-height:1.55">Scan it from the phone, or type it into the Mac app.</p>
+    </div>
+  </div>
+  <figcaption><b>Web — <span class="mono">/devices/pair</span>, code spent</b><span>Identical treatment to the Mac, because the two are read side by side: a user pairs by looking at one screen and holding up another, and the two disagreeing about whether the code is alive is the worst thing this surface can do.</span></figcaption>
+</figure>
+</div>
+
+<!-- ═════════════════════════ 3 · DISPATCH REFUSED ════════════════════════ -->
+<div class="shead">
+  <h2>3 · The target went offline between listing and dispatch</h2>
+  <p>The fleet said the machine was reachable; by the time the job was accepted it was not. The refusal states which machine, when it stopped answering, that nothing has been charged, and — the part that makes it a route rather than a dead end — the machines that <em>can</em> take the job right now, as choices.</p>
+</div>
+
+<div class="wrapfig">
+<figure>
+  <div class="card" style="max-width:660px;border-color:var(--error);background:var(--error-wash)">
+    <div class="wrapx" style="margin-bottom:8px"><span class="chip chip-err">Not dispatched</span></div>
+    <div style="font-weight:500;margin-bottom:4px">Studio Mac stopped answering before the job was accepted</div>
+    <p class="sm" style="margin:0 0 6px;color:var(--ink-secondary)">It was reachable when you chose it and went quiet 14 seconds later — asleep, or off the network. Nothing has started and nothing has been charged.</p>
+    <p class="mono xs" style="margin:0 0 14px;color:var(--error-ink)">last heartbeat 14:31:52 · dispatch attempted 14:32:06</p>
+
+    <div class="lab" style="margin-bottom:2px">Send it to one of these instead</div>
+    <div class="row" style="border-color:var(--rule-strong)">
+      <span class="dot dot-ok"></span>
+      <span class="grow"><div class="sm" style="font-weight:500">Loft MacBook Pro</div>
+        <div class="mono xs faint">4 keys · 3 CLIs signed in · idle · answered 3s ago</div></span>
+      <button class="btn btn-ghost xs">Run here</button>
+    </div>
+    <div class="row" style="border-color:var(--rule-strong)">
+      <span class="dot dot-ok"></span>
+      <span class="grow"><div class="sm" style="font-weight:500">Cloud</div>
+        <div class="mono xs faint">subscription · always on · ~$1–3 for this run</div></span>
+      <button class="btn btn-ghost xs">Run here</button>
+    </div>
+    <div class="row" style="opacity:.5;border-bottom:none">
+      <span class="dot dot-off"></span>
+      <span class="grow"><div class="sm" style="font-weight:500">Mac mini (office)</div>
+        <div class="mono xs faint">unreachable · last seen 3 days ago</div></span>
+      <span class="chip">Can't take work</span>
+    </div>
+    <div class="wrapx" style="margin-top:14px">
+      <button class="btn btn-text">Wait for Studio Mac and retry</button>
+    </div>
+  </div>
+  <figcaption><b>macOS — dispatch refused, alternatives offered</b><span>The alternatives are rows you can act on, not a sentence telling you to go and look. The unreachable machine is listed and dimmed here too — dropping it would leave a user wondering whether the Mac mini had been forgotten or was simply not offered. No red fill: the wash and the chip carry the refusal, and <span class="mono">--error</span> sitting beside a proof-red button would read as a second red moment.</span></figcaption>
+</figure>
+</div>
+
+<div class="wrapfig phrow">
+<figure>
+  <div class="ph"><div class="island"></div>
+    <div class="stat"><span>9:41</span><span>▮▮▮ ◉</span></div>
+    <div class="nav"><div class="s">Nothing started</div><div class="t">Not dispatched</div></div>
+    <div class="body stack">
+      <div class="card" style="border-color:var(--error);background:var(--error-wash)">
+        <span class="chip chip-err">Not dispatched</span>
+        <div class="sm" style="font-weight:500;margin:7px 0 3px">Studio Mac stopped answering</div>
+        <p class="xs" style="margin:0 0 5px;line-height:1.55;color:var(--ink-secondary)">Reachable when you picked it, quiet 14 seconds later. Nothing has been charged.</p>
+        <p class="mono xs" style="margin:0;color:var(--error-ink)">last heartbeat 14:31:52</p>
+      </div>
+      <div class="lab">Send it instead to</div>
+      <div class="row"><span class="dot dot-ok"></span>
+        <span class="grow"><div class="sm" style="font-weight:500">Loft MacBook Pro</div>
+          <div class="mono xs faint">idle · answered 3s ago</div></span>
+        <span class="chip chip-ok">Ready</span></div>
+      <div class="row"><span class="dot dot-ok"></span>
+        <span class="grow"><div class="sm" style="font-weight:500">Cloud</div>
+          <div class="mono xs faint">always on · ~$1–3</div></span>
+        <span class="chip chip-ok">Ready</span></div>
+      <div class="row" style="opacity:.5"><span class="dot dot-off"></span>
+        <span class="grow"><div class="sm" style="font-weight:500">Mac mini (office)</div>
+          <div class="mono xs faint">last seen 3 days ago</div></span>
+        <span class="chip">Asleep</span></div>
+      <button class="btn btn-red" style="margin-top:4px">Run on Loft MacBook Pro</button>
+    </div>
+    <div class="tabs"><a href="#" class="on"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
+      <a href="#"><b>≡</b>Spend</a><a href="#"><b>⚙</b>Settings</a></div>
+  </div>
+  <figcaption><b>iPhone — dispatch refused</b><span>On a phone the alternatives are the screen, and the most reachable one is promoted to the button so the recovery is one tap. The cost band travels with the cloud option, because choosing cloud here is the one alternative that spends money.</span></figcaption>
+</figure>
+</div>
+
+<!-- ═════════════════════════ 4 · WEB FLEET PAGE ══════════════════════════ -->
+<div class="shead">
+  <h2>4 · The web fleet page behind the Devices nav item</h2>
+  <p>The web mock carries a devices card in the dashboard sidebar and a <b>Devices</b> item in the app nav; this is where that item lands. Same row vocabulary as macOS — name, state dot, mono detail — with rename and unpair, and the pairing panel beside it rather than on its own page.</p>
+</div>
+
+<div class="wrapfig">
+<figure>
+  <div class="bw">
+    <div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+      <div class="url">app.dossier.fledgeling.app/devices</div></div>
+    <div class="appnav"><span class="wm">dossier<span style="color:var(--proof)">.</span></span>
+      <a href="#">Research</a><a href="#">Reports</a><a href="#">Spend</a>
+      <a href="#" class="on">Devices</a><a href="#">Settings</a>
+      <span class="sp"></span>
+      <span class="chip chip-ok">Subscribed · monthly</span></div>
+    <div class="g2">
+      <div class="pad">
+        <div class="between" style="padding-bottom:12px;border-bottom:1px solid var(--rule-strong)">
+          <span class="lab">Your machines</span>
+          <span class="mono sm muted">4 paired · 2 can take work</span>
+        </div>
+        <div class="row">
+          <span class="dot dot-live"></span>
+          <span class="grow"><div style="font-weight:500">Studio Mac</div>
+            <div class="mono xs faint">4 keys · 4 CLIs signed in · 2 running · answered 4s ago</div></span>
+          <span class="wrapx"><button class="btn btn-text xs">Rename</button>
+            <button class="btn btn-text xs">Unpair</button></span>
+        </div>
+        <div class="row">
+          <span class="dot dot-ok"></span>
+          <span class="grow"><div style="font-weight:500">Loft MacBook Pro</div>
+            <div class="mono xs faint">4 keys · 3 CLIs signed in · idle · answered 3s ago</div></span>
+          <span class="wrapx"><button class="btn btn-text xs">Rename</button>
+            <button class="btn btn-text xs">Unpair</button></span>
+        </div>
+        <div class="row" style="opacity:.5">
+          <span class="dot dot-off"></span>
+          <span class="grow"><div style="font-weight:500">Mac mini (office)</div>
+            <div class="mono xs faint">unreachable · last seen 3 days ago</div></span>
+          <span class="wrapx"><button class="btn btn-text xs">Rename</button>
+            <button class="btn btn-text xs">Unpair</button></span>
+        </div>
+        <div class="row">
+          <span class="dot dot-ok"></span>
+          <span class="grow"><div style="font-weight:500">iPhone (Luke)</div>
+            <div class="mono xs faint">paired 2 Aug · dispatches only · no keys held</div></span>
+          <button class="btn btn-text xs">Unpair</button>
+        </div>
+        <p class="mono xs faint" style="margin:16px 0 0;line-height:1.6">A machine that stops answering is dimmed and kept. It reappears on its own when it wakes — there is nothing to re-pair.</p>
+      </div>
+      <aside class="split pairbox">
+        <div class="lab" style="margin-bottom:12px">Pair a device</div>
+        <div class="qr" style="margin:0 auto 14px"></div>
+        <div class="code">R4T · 8HN · 61B</div>
+        <p class="mono xs faint" style="margin:8px 0 14px">Expires in 4:51</p>
+        <button class="btn btn-red" style="width:100%">New code</button>
+        <p class="xs faint" style="margin:12px 0 0;line-height:1.55">Scan from the phone, or type it into the Mac app. Pairing your own machines is free and needs no account.</p>
+      </aside>
+    </div>
+  </div>
+  <figcaption><b>Web — <span class="mono">/devices</span></b><span>A phone is listed with what it can do (<span class="mono">dispatches only · no keys held</span>) rather than as a lesser Mac — the asymmetry is the product's shape, so the row states it. The live dot on Studio Mac is the same pulsing dot the run surfaces use; there is no percentage and no bar, because nothing here can honestly compute one.</span></figcaption>
+</figure>
+</div>
+
+<div class="wrapfig">
+<figure>
+  <div class="bw" style="max-width:760px">
+    <div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+      <div class="url">app.dossier.fledgeling.app/devices</div></div>
+    <div class="appnav"><span class="wm">dossier<span style="color:var(--proof)">.</span></span>
+      <a href="#">Research</a><a href="#">Reports</a><a href="#">Spend</a>
+      <a href="#" class="on">Devices</a><a href="#">Settings</a>
+      <span class="sp"></span>
+      <span class="chip">No subscription</span></div>
+    <div class="pad">
+      <div class="empty">
+        <div class="lab">No machines paired yet</div>
+        <p class="sm muted" style="max-width:48ch;margin:9px auto 18px;line-height:1.55">Pair a Mac and it does the work with your keys, free, for ever. A subscription only buys runs on our machines instead of yours.</p>
+        <button class="btn btn-red">Pair a device</button>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>Web — <span class="mono">/devices</span>, nothing paired</b><span>The empty state is where the commercial shape is easiest to misread, so it says the free path first and names the subscription as the narrower thing it is.</span></figcaption>
+</figure>
+</div>
+
+</body>
+</html>
