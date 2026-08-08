@@ -17,7 +17,7 @@ from pathlib import Path
 
 OUT = Path(__file__).parent
 SQUIRCLE = (Path("/Users/lukerhodes/.claude/plugins/cache/fledgeling-plugins/"
-                 "create-mac-icon/1.1.0/skills/create-mac-icon/assets/"
+                 "create-mac-icon/1.2.0/skills/create-mac-icon/assets/"
                  "squircle-path.txt").read_text().strip())
 
 # ── palette, from design/DESIGN.md ───────────────────────────────────────────
@@ -31,8 +31,22 @@ PROOF        = "#C43A2B"   # oklch(52% 0.19 27)
 PROOF_DEEP   = "#A62E22"   # oklch(44% 0.18 27)
 
 
-def shell(body: str, defs: str = "", title: str = "Dossier", desc: str = "") -> str:
-    """Cushion tile + squircle mask + rim light + vignette. Grammar #1."""
+def shell(mid: str, fg: str = "", highlight: str = "", defs: str = "",
+          title: str = "Dossier", desc: str = "") -> str:
+    """Cushion tile + squircle mask + rim light + vignette. Grammar #1.
+
+    Emitted as the four named layers the skill's #10 layer plan asks for, so the
+    file maps 1:1 onto Icon Composer layers and `fidelity.py structure` can see
+    them. The shipped master carried none of these groups and the structure gate
+    hard-failed on it — the audit's #10 `pass` was a judgement about identity
+    living in shape and value, which is a different claim from the file actually
+    being layered.
+
+      bg         the tile: ground ramp
+      mid        the three planes — seating shadow, fills, outlines, blends
+      fg         the finding — the proof-red triple intersection
+      highlight  the tile's light — vignette and rim
+    """
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="{title}">
   <title>{title}</title>
   <desc>{desc}</desc>
@@ -57,10 +71,20 @@ def shell(body: str, defs: str = "", title: str = "Dossier", desc: str = "") -> 
 {defs}
   </defs>
   <g clip-path="url(#mask)">
-    <rect width="1024" height="1024" fill="url(#ground)"/>
-{body}
-    <rect width="1024" height="1024" fill="url(#vignette)"/>
-    <path d="{SQUIRCLE}" fill="none" stroke="url(#rim)" stroke-width="3"/>
+    <g id="bg">
+      <rect width="1024" height="1024" fill="url(#ground)"/>
+    </g>
+    <g id="mid">
+{mid}
+    </g>
+    <g id="fg">
+{fg}
+    </g>
+    <g id="highlight">
+{highlight}
+      <rect width="1024" height="1024" fill="url(#vignette)"/>
+      <path d="{SQUIRCLE}" fill="none" stroke="url(#rim)" stroke-width="3"/>
+    </g>
   </g>
 </svg>
 '''
@@ -95,10 +119,10 @@ for j, ln in enumerate([(214, 470), (214, 380), (214, 300)]):
     a_body.append(f'      <rect x="{ln[0]}" y="{440 + j*26}" width="{ln[1]}" height="9" rx="4.5" '
                   f'fill="{INK}" fill-opacity="{0.55 - j*0.12:.2f}"/>')
 # the marker: proof-red, bleeding off the right edge of the mask
-a_body.append(f'    <path d="M812 372 H1024 V468 H812 L862 420 Z" fill="{PROOF}"/>')
-a_body.append(f'    <path d="M812 372 H900 V468 H812 L862 420 Z" fill="{PROOF_DEEP}" fill-opacity="0.55"/>')
+a_fg = [f'    <path d="M812 372 H1024 V468 H812 L862 420 Z" fill="{PROOF}"/>',
+        f'    <path d="M812 372 H900 V468 H812 L862 420 Z" fill="{PROOF_DEEP}" fill-opacity="0.55"/>']
 
-A = shell("\n".join(a_body), title="Dossier",
+A = shell("\n".join(a_body), fg="\n".join(a_fg), title="Dossier",
           desc="A file of sheets at the fore-edge with one proof-red index marker "
                "cut by the tile edge.")
 
@@ -118,27 +142,93 @@ A_TPL = template("\n".join(a_tpl), "Dossier")
 R, CX, CY, SP = 208, 512, 500, 132
 DISCS = [(CX, CY - SP), (CX - SP * 0.92, CY + SP * 0.62), (CX + SP * 0.92, CY + SP * 0.62)]
 
+# ── B's material constants ───────────────────────────────────────────────────
+# Every fidelity round is an edit to this block and to nothing else. Geometry
+# above is fixed by DESIGN.md §6 and is out of scope for the loop.
+DISC_FILL_OP   = 0.13   # flat ink wash inside each plane
+DISC_STROKE_OP = 0.72
+DISC_STROKE_W  = 12
+BLEND_OP       = 0.16   # the authored pairwise multiply
+RAMP_TOP_OP    = 0.00   # per-disc inner ramp, light at the top edge
+RAMP_BOT_OP    = 0.00   # …deepening toward the lower edge
+RIM_OP         = 0.00   # specular arc along each plane's upper edge
+RIM_W          = 0
+AO_OP          = 0.00   # occlusion pooled under the cluster, on the tile
+AO_BLUR        = 0
+CORE_GLOSS_OP  = 0.00   # the finding's own top light
+CORE_DEEP_OP   = 0.00   # …and its lower body
+
 b_defs = '''    <clipPath id="d0"><circle cx="512" cy="368" r="208"/></clipPath>
     <clipPath id="d1"><circle cx="390.6" cy="581.8" r="208"/></clipPath>
     <clipPath id="d2"><circle cx="633.4" cy="581.8" r="208"/></clipPath>'''
 
-b_body = ['    <g filter="url(#cast)">']
+if RAMP_TOP_OP or RAMP_BOT_OP:
+    b_defs += f'''
+    <linearGradient id="discramp" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="{RAMP_TOP_OP}"/>
+      <stop offset="0.42" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="0.58" stop-color="{INK}" stop-opacity="0"/>
+      <stop offset="1" stop-color="{INK}" stop-opacity="{RAMP_BOT_OP}"/>
+    </linearGradient>'''
+if AO_OP:
+    b_defs += f'''
+    <filter id="ao" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="{AO_BLUR}"/>
+    </filter>'''
+if CORE_GLOSS_OP or CORE_DEEP_OP:
+    b_defs += f'''
+    <linearGradient id="coreshade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="{CORE_GLOSS_OP}"/>
+      <stop offset="0.45" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="{PROOF_DEEP}" stop-opacity="{CORE_DEEP_OP}"/>
+    </linearGradient>'''
+
+b_mid = []
+# occlusion: the cluster's own weight on the tile, under everything it seats
+if AO_OP:
+    b_mid.append('    <g filter="url(#ao)">')
+    for (cx, cy) in DISCS:
+        b_mid.append(f'      <circle cx="{cx:.1f}" cy="{cy + 26:.1f}" r="{R - 10}" '
+                     f'fill="{INK}" fill-opacity="{AO_OP}"/>')
+    b_mid.append('    </g>')
+b_mid.append('    <g filter="url(#cast)">')
 for (cx, cy) in DISCS:
-    b_body.append(f'      <circle cx="{cx:.1f}" cy="{cy:.1f}" r="{R}" fill="{INK}" fill-opacity="0.13"/>')
-b_body.append('    </g>')
+    b_mid.append(f'      <circle cx="{cx:.1f}" cy="{cy:.1f}" r="{R}" fill="{INK}" '
+                 f'fill-opacity="{DISC_FILL_OP}"/>')
+b_mid.append('    </g>')
+# the plane's own volume: light along its upper edge, deepening to its lower
+if RAMP_TOP_OP or RAMP_BOT_OP:
+    for i, (cx, cy) in enumerate(DISCS):
+        b_mid.append(f'    <g clip-path="url(#d{i})"><rect x="{cx - R:.1f}" y="{cy - R:.1f}" '
+                     f'width="{2 * R}" height="{2 * R}" fill="url(#discramp)"/></g>')
 for (cx, cy) in DISCS:
-    b_body.append(f'    <circle cx="{cx:.1f}" cy="{cy:.1f}" r="{R}" fill="none" '
-                  f'stroke="{INK}" stroke-opacity="0.72" stroke-width="12"/>')
+    b_mid.append(f'    <circle cx="{cx:.1f}" cy="{cy:.1f}" r="{R}" fill="none" '
+                 f'stroke="{INK}" stroke-opacity="{DISC_STROKE_OP}" stroke-width="{DISC_STROKE_W}"/>')
 # authored pairwise blend — grammar #5: overlaps darken rather than being baked
 for a_, b_ in [("d0", "d1"), ("d0", "d2"), ("d1", "d2")]:
-    b_body.append(f'    <g clip-path="url(#{a_})"><g clip-path="url(#{b_})">'
-                  f'<rect width="1024" height="1024" fill="{INK}" fill-opacity="0.16"/></g></g>')
-# the corroborated core: all three, and only all three
-b_body.append('    <g clip-path="url(#d0)"><g clip-path="url(#d1)"><g clip-path="url(#d2)">'
-              f'<rect width="1024" height="1024" fill="{PROOF}"/>'
-              '</g></g></g>')
+    b_mid.append(f'    <g clip-path="url(#{a_})"><g clip-path="url(#{b_})">'
+                 f'<rect width="1024" height="1024" fill="{INK}" fill-opacity="{BLEND_OP}"/></g></g>')
 
-B = shell("\n".join(b_body), defs=b_defs, title="Dossier",
+# the corroborated core: all three, and only all three
+b_fg = ['    <g clip-path="url(#d0)"><g clip-path="url(#d1)"><g clip-path="url(#d2)">'
+        f'<rect width="1024" height="1024" fill="{PROOF}"/>'
+        '</g></g></g>']
+if CORE_GLOSS_OP or CORE_DEEP_OP:
+    b_fg.append('    <g clip-path="url(#d0)"><g clip-path="url(#d1)"><g clip-path="url(#d2)">'
+                f'<rect x="{CX - R}" y="{CY - R}" width="{2 * R}" height="{2 * R}" '
+                'fill="url(#coreshade)"/></g></g></g>')
+
+# the plane's specular: a short arc on the upper edge only, never a full ring
+b_hl = []
+if RIM_OP:
+    for (cx, cy) in DISCS:
+        b_hl.append(f'    <path d="M {cx - R * 0.78:.1f} {cy - R * 0.62:.1f} '
+                    f'A {R} {R} 0 0 1 {cx + R * 0.78:.1f} {cy - R * 0.62:.1f}" '
+                    f'fill="none" stroke="#fff" stroke-opacity="{RIM_OP}" '
+                    f'stroke-width="{RIM_W}" stroke-linecap="round"/>')
+
+B = shell("\n".join(b_mid), fg="\n".join(b_fg), highlight="\n".join(b_hl), defs=b_defs,
+          title="Dossier",
           desc="Three independent sources as overlapping planes; the region where all "
                "three agree is the proof-red finding.")
 
@@ -172,18 +262,19 @@ c_body = ['    <g filter="url(#cast)">',
           f'      <rect x="228" y="252" width="568" height="520" rx="26" fill="#FFFFFF" '
           f'stroke="{INK}" stroke-opacity="0.18" stroke-width="3"/>',
           '    </g>']
+c_fg = []
 y = 330
 for i, (w, x, op) in enumerate(RULES):
     if i == 2:
-        c_body.append(f'    <rect x="{x}" y="{y}" width="{w}" height="14" rx="7" fill="{PROOF}"/>')
-        c_body.append(f'    <circle cx="{x - 44}" cy="{y + 7}" r="17" fill="{PROOF}"/>')
+        c_fg.append(f'    <rect x="{x}" y="{y}" width="{w}" height="14" rx="7" fill="{PROOF}"/>')
+        c_fg.append(f'    <circle cx="{x - 44}" cy="{y + 7}" r="17" fill="{PROOF}"/>')
     else:
         c_body.append(f'    <rect x="{x}" y="{y}" width="{w}" height="14" rx="7" '
                       f'fill="{INK}" fill-opacity="{op}"/>')
         c_body.append(f'    <circle cx="{x - 44}" cy="{y + 7}" r="17" fill="{INK}" fill-opacity="0.22"/>')
     y += 86
 
-C = shell("\n".join(c_body), title="Dossier",
+C = shell("\n".join(c_body), fg="\n".join(c_fg), title="Dossier",
           desc="The record as ruled lines, with one proof-red checked row.")
 
 c_tpl = [f'    <rect x="228" y="252" width="568" height="520" rx="26" fill="none" stroke-width="40"/>']
@@ -196,6 +287,10 @@ C_TPL = template("\n".join(c_tpl), "Dossier")
 
 for name, svg in [("direction-a-marked-stack", A), ("direction-a-marked-stack-template", A_TPL),
                   ("direction-b-corroboration", B), ("direction-b-corroboration-template", B_TPL),
-                  ("direction-c-registry-rule", C), ("direction-c-registry-rule-template", C_TPL)]:
+                  ("direction-c-registry-rule", C), ("direction-c-registry-rule-template", C_TPL),
+                  # the shipped master IS direction B. Emitting it here rather than
+                  # copying it by hand is what makes a fidelity round a parameter
+                  # edit: there is one place the geometry and material live.
+                  ("icon", B), ("icon-template", B_TPL)]:
     (OUT / f"{name}.svg").write_text(svg)
     print(f"wrote {name}.svg")
