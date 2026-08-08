@@ -303,8 +303,8 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 |---|---|---|---|---|
 | DOS-typefaces | The three faces are specified and absent | P1 | To triage | DESIGN.md §10 says bundle them; the repo has zero font files. Blocks every native surface. |
 | DOS-a11y-verification | The checks a machine could not make | P1 | **Partial** | Dark scheme rendered and fixed by the orchestrator — it was broken (141 real failures). Remaining: screen-reader pass, programmatic form labels, touch-target judgement, budget-screen cognitive load. |
-| DOS-icon-fidelity | Material pass on the mark | P2 | To triage | Engines B and C were skipped |
-| DOS-brand-assets | Retire the wax seal everywhere | P2 | **Partial** | README badge corrected by the orchestrator (`4bf3ecc`): it claimed 479 tests against an actual 2,684, and used the pre-system vermillion. Banner + social preview still carry the wax seal and need composing, not rasterising. |
+| DOS-icon-fidelity | Material pass on the mark | P2 | To triage | Engines B and C were skipped. Also: `build-icons.py` sets `PROOF = "#C43A2B"` under a comment claiming `oklch(52% 0.19 27)`. That value is in gamut and resolves to `#BE2323` — what DESIGN.md §2 states, what the README badges use, and what gives the 5.87:1 on paper §2 quotes. `#C43A2B` measures 5.08. Found by DOS-brand-assets, left alone because the icon is this item's surface. |
+| DOS-brand-assets | Retire the wax seal everywhere | P2 | **In review** | Banner, `@2x` and social card recomposed on paper from the corroboration mark; `build-wax.mjs` and `wax-path.txt` deleted. Builder + raster verifier at `design/brand/`. Also fixed three stale facts the brief did not name: the banner advertised `npx dossier-mcp`, called a four-backend engine Gemini-only, and embedded the icon as a raster so it had already diverged from its own PNGs. |
 | DOS-launch-prep | Fill the scaffolded launch docs | P2 | To triage | Four templates currently read as documents |
 
 ---
