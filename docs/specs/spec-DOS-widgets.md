@@ -1,6 +1,6 @@
 # spec-DOS-widgets — Live Activities and widgets
 
-**Status:** Triaged · **Brief:** `docs/features-to-triage/DOS-widgets.md`
+**Status:** In review · **Brief:** `docs/features-to-triage/DOS-widgets.md`
 **Surface:** iOS · macOS · native · **Priority:** P1
 **Branch:** `feature/DOS-widgets` · **Base:** `ai/monorepo-and-design-contract`
 
@@ -268,3 +268,83 @@ marked otherwise.
 4. **Interactive widget buttons.** iOS 17+ allows an `AppIntent` button inside a
    widget (stop a run, raise a limit). Nothing in the mocks draws one, so nothing
    is built. Adding one is a design change first.
+5. **The committed-spend figure on a stopped card.** The mock's stalled card
+   reads *"Stalled after 4m 12s — $0.90 committed is not refunded"*. The money
+   clause is **not built**: the status contract carries a cost *band* and no
+   committed figure, and turning `~$3–7` into `$0.90` is exactly the quote the
+   design forbids. The card states the duration and stops there. Closing it needs
+   a `committedCents` field from whoever owns the spend ledger
+   (`DOS-run-lifecycle` / `DOS-ledger`), not a change here.
+6. **StandBy composition.** iOS scales the Lock Screen presentation itself and
+   offers no API to detect StandBy, so the layout is built to scale rather than
+   re-composed. Whether the system's scaling lands on the mock's proportions is
+   part of (2), on-device validation.
+
+---
+
+## 11. What was verified, and what could not be
+
+**Verified by measurement:**
+
+- The stuck-Activity property, asserted directly rather than inferred from the
+  happy paths, and **negative-controlled**: disabling the stall watchdog fails
+  `testNoInputEverClaimsARunIsStillGoingPastADeadline` across every run state and
+  every age it sweeps.
+- The two decoders of the status contract, pinned by a fixture and
+  negative-controlled: changing one value in
+  `packages/contract/src/status.fixtures.json` fails three tests in each suite.
+- The palette against `packages/design-tokens/src/tokens.mjs`, value by value.
+- Contrast on `dossier-widgets-mock.html` in **both** schemes, with the theme
+  asserted inside the reporting probe, colours rasterised through a canvas, the
+  element's own painted background resolved, and a negative control injected in
+  the same run. 144 text nodes, **0 failures in each scheme**, control correctly
+  reporting 3.95.
+  - The first version of that probe reported 18 failures that do not exist: a
+    CSS **gradient** paints, and `getComputedStyle(el).backgroundColor` calls it
+    transparent, so the walk-up went straight past the mock's dark phone frames
+    to the page behind them. The probe now extracts a gradient's colour stops and
+    measures against the worst of them.
+  - Two further transient failures resolved to the `.breathe` glyph sampled
+    mid-animation: its opacity is being animated between 1 and 0.45, so the
+    measured ratio depends on when the sample lands. Under the mock's own
+    reduce-motion block — which is what a user with Reduce Motion sees — both
+    schemes are clean.
+
+**Not verified, and stated rather than implied:**
+
+- **Nothing has been rendered on a device.** The Dynamic Island at its real size,
+  an accessory widget in vibrant monochrome, a StandBy Activity on a charging
+  phone: all compile, none has been seen. This is the same class of gap
+  `DOS-macos-shell` recorded for its menu bar item, and only a human with the
+  hardware closes it.
+- **No Activity has ever been started.** `LiveActivityDriver` compiles and its
+  decisions are tested through `ActivityLifecycle`, but ActivityKit itself has
+  not run — an iOS simulator will not present a Live Activity.
+- **The App Group is not provisioned.** It needs a Team ID, which the repo
+  deliberately does not carry. Until it is, `WidgetPaths` falls back to the app's
+  own path, which works for an unsandboxed developer build on one machine and
+  not for a shipped one.
+- **The typefaces are absent.** `DOS-typefaces` owns it; these views ask for
+  `.system(design:)` so the register separation is expressed and the swap is one
+  line per call site.
+
+## 12. Integration points for whoever merges this
+
+1. **`DOS-run-lifecycle` is editing `AppCore/StatusSnapshot.swift` right now.**
+   That file is one of the two decoders this feature pins to a fixture. If its
+   shape changes, `AppCoreTests/StatusFixtureTests` or
+   `DossierKitTests/StatusContractTests` will say so at merge — which is the
+   fixture doing its job, not a conflict to wave through.
+2. **The status contract carries money as `Decimal` dollars**, while
+   `DossierKit`, `packages/contract` and every budget rule work in integer cents.
+   Both decoders now assert which it is, and the widget converts exactly at the
+   boundary. Worth a decision at portfolio level rather than leaving two
+   representations in one product.
+3. **`latestReport` is read and not yet written.** The large widget needs a
+   title, a one-line summary and an independent-domain count. Absence is a normal
+   empty state; whoever owns the writer owns emitting it.
+4. **`MenuBarState.resolve(_:)` in `AppCore` has no watchdog** and will breathe
+   for ever if the writer dies. This feature routes the menu bar through
+   `MenuBarBreath` instead and does not modify `AppCore`, because a live sibling
+   holds that target. Folding the deadline into `MenuBarState` itself is the
+   tidier end state once that branch has landed.
