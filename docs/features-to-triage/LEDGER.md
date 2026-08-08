@@ -21,7 +21,7 @@ them.
 | DOS-reports | Storage, published URLs, downloads | [brief](DOS-reports.md) | web · api | P0 | To triage |
 | DOS-app-mcp | The `dossier-app-mcp` package | [brief](DOS-app-mcp.md) · [spec](../specs/spec-DOS-app-mcp.md) · [plan](../plans/plan-DOS-app-mcp.md) | api · macos · web | P1 | In review |
 | DOS-ledger | Balances, usage, legible transactions | [brief](DOS-ledger.md) · [spec](../specs/spec-DOS-ledger.md) · [plan](../plans/plan-DOS-ledger.md) | macos · web · api · contract (ios deferred) | P1 | In review |
-| DOS-cloud-sync | Settings sync and account claiming | [brief](DOS-cloud-sync.md) · [spec](../specs/spec-DOS-cloud-sync.md) | macos · web · api · contract | P1 | In progress |
+| DOS-cloud-sync | Settings sync and account claiming | [brief](DOS-cloud-sync.md) · [spec](../specs/spec-DOS-cloud-sync.md) · [plan](../plans/plan-DOS-cloud-sync.md) | macos · web · api · contract | P1 | In progress |
 | DOS-auth-billing | OTP, Stripe, StoreKit, one entitlement | [brief](DOS-auth-billing.md) · [spec](../specs/spec-DOS-auth-billing.md) · [plan](../plans/plan-DOS-auth-billing.md) | web · api · contract · dossier-kit (ios view deferred) | P1 | In review |
 | DOS-widgets | Live Activities and widgets | [brief](DOS-widgets.md) | ios · macos | P1 | To triage |
 | DOS-a11y-verification | The checks a machine could not make | [brief](DOS-a11y-verification.md) | all | P1 | To triage |
