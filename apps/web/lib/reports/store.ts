@@ -190,6 +190,9 @@ export async function loadArtifact(
  */
 export function claimUpdate(userId: string): { userId: string; expiresAt: null } {
   return { userId, expiresAt: null };
+}
+
+/**
  * The bundle builder's loader: the metadata the source registry is rendered
  * from, plus all three artifact URLs, in one indexed query.
  *

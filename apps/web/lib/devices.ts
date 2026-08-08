@@ -2,7 +2,6 @@ import 'server-only';
 import { isDeviceId, type ReportOwner } from '@dossier/contract';
 import { ApiError, fleetApi, readCredential } from './fleet';
 import { redis } from './redis';
-import { ApiError, fleetApi } from './fleet';
 import { underLimit } from './rate-limit';
 
 /**
