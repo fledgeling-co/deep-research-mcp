@@ -1,0 +1,27 @@
+{
+  "name": "@dossier/contract",
+  "private": true,
+  "version": "0.1.0",
+  "description": "The pairing and fleet wire contract, shared by every TypeScript consumer",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "echo 'contract: typecheck is the lint gate'",
+    "typecheck": "tsgo --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "@typescript/native-preview": "catalog:",
+    "vitest": "latest"
+  }
+}
