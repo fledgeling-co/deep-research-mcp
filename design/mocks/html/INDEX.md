@@ -57,7 +57,11 @@ not mocked, it is sketched.
 10. **Credits** — balance, top-up, and the cloud-subscriber gate.
 11. **Settings** — cloud sync toggle, skill install into Claude/Codex/Cursor,
     runner defaults, custom cloud URL, keep-running-when-closed.
-12. **States** — first run (no keys), empty lists, loading, offline, run failed,
+12. **Cloud sync** — the disclosure sheet that precedes the toggle (what will be
+    uploaded, itemised; what will not; the passphrase and its irreversibility;
+    the stated conflict rule), plus the row's off state, its stalled state, and
+    the turn-off confirmation.
+13. **States** — first run (no keys), empty lists, loading, offline, run failed,
     budget blocked, no runner available.
 
 ### iOS
@@ -88,6 +92,36 @@ finished. It carries one row per ledger state, including the in-flight
 `Committed` row, which is a hairline chip and deliberately **not** a pulsing
 dot: that dot and the dark terminal block depict a run executing, and a list of
 money is not that.
+
+The macOS **Cloud sync** section was added on 9 August 2026 by `DOS-cloud-sync`.
+Settings had carried the toggle since the first macOS mock, and the sheet that
+must precede it — the whole of "states plainly what will be uploaded, before it
+uploads" — was drawn nowhere. The upload list is itemised rather than
+summarised, because the implementation generates both the list and the upload
+from one table and a summary cannot be checked against a payload.
+
+### A note on the sweep that measures these
+
+`scripts/contrast-sweep.mjs` rasterises through a canvas (so `oklch()` resolves
+rather than being excluded), asserts the theme in the same evaluation that
+reports the result, and runs a **negative control** — an unreadable pair
+injected into the live document that the probe must flag before its clean answer
+is believed.
+
+It also disables transitions before measuring, and that is not tidiness. `.btn`
+carries `transition: all .18s`; a `getComputedStyle` taken immediately after the
+theme flips returns the **interpolated** colour, which is the light value on its
+way to the dark one. The first run of this sweep reported ten dark failures on a
+mock that was clean, every one of them on the only elements in the file with a
+transition. It is the mirror image of the `oklch()` artifact: the colour
+reported was not the colour anyone sees.
+
+One dark finding is real and is left alone: the demo rail's `dossier.` wordmark
+renders its trailing full stop in `--proof` at 3.66 on `--paper-shade`. That is
+the brand logotype DESIGN.md §6 specifies, and WCAG 2.2 SC 1.4.3 exempts text
+that is part of a logo or brand name. It is recorded here rather than filtered
+out of the probe, because a filter that removes a pair by name is how a genuine
+3.95:1 failure survived two sweeps in this repo.
 
 ## Rules these mocks are checked against
 
