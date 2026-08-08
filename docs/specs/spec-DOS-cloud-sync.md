@@ -1,6 +1,6 @@
 # spec-DOS-cloud-sync — settings sync and account claiming
 
-**Status:** In progress
+**Status:** In review
 **Brief:** `docs/features-to-triage/DOS-cloud-sync.md`
 **Surface:** macos · web · api · contract · dossier-kit
 **Plan:** `docs/plans/plan-DOS-cloud-sync.md`
@@ -245,4 +245,60 @@ Additional criteria this spec adds, because the brief implies them:
 
 ## 8. Progress
 
-_Appended as slices land._
+**Status: In review.** Seven slices landed, all committed green.
+
+### What the acceptance criteria are actually backed by
+
+| # | Verified by |
+|---|---|
+| A1 | `SyncGateTests.testWithSyncOffNothingIsSent` and `…EvenAfterManyAttempts` — the real engine through a recording transport, asserting **zero** bodies across 25 attempts. With sync on, the exact encoded bytes are asserted to contain no plaintext, no key prefix and no passphrase. |
+| A2 | `SyncScopeTests` pins `SyncScope.all` to the contract's `SYNC_SCOPE` through the shared fixture; `testCarriesEveryPlainFieldTheScopeDiscloses` and `testCarriesNothingTheScopeDoesNotDisclose` close it in both directions; `testNothingIsSentBeforeTheDisclosureIsConfirmed` proves the sheet precedes the upload. |
+| A3 | `apps/web/lib/reports/claim.test.ts` — `claimUpdate` does not touch the slug, clears the expiry, and `availabilityOf` then reports readable at any future date. With a negative control proving `availabilityOf` can still refuse, and a case proving a claim does not resurrect a withdrawn report. |
+| A4 | `mergeSyncState` proved commutative, idempotent and associative with a device-id tiebreak, in TypeScript and again in Swift; `sync.service.spec.ts` drives the same convergence through the API in both write orders. |
+| A5 | `testOffIsTheDefault`. |
+| A6 | The turn-off sheet offers both outcomes and says what each does; `DELETE /v1/sync` is the second. |
+| A7 | `SyncDoc` has no field a plaintext could occupy; `sync.service.spec.ts` asserts the persisted document literally, and the envelope schema rejects an extra field on a sealed secret. |
+| A8 | Tamper, downgrade and swapped-salt cases in `sync-crypto.test.ts` and `SyncSealTests.swift`. |
+| A9 | `listClaimableReports` filters `userId: null` in the query and counts separately from the page. |
+
+### Four things found by building it
+
+1. **`open` rejected a valid empty ciphertext.** A box of exactly the tag length
+   is an empty plaintext plus a full tag; the guard read `<=` where it needed
+   `<`. It would have blamed a user's passphrase for a bug in a length check.
+2. **The claim endpoint could not be called by the page it was built for.** It
+   resolved the device through the `Authorization` header, and a browser on
+   `/claim` cannot set one. `lib/http.ts` already described the cookie path and
+   named `/claim` as the route that takes it; the route had not taken it.
+3. **`swift build` was green while the app target did not compile.** `AppMain`
+   is outside SPM, so `RootWindow`'s new argument was invisible until
+   `xcodebuild`. Exactly the gate gap ORCHESTRATOR.md § "The merge gate, per
+   surface" records.
+4. **The contrast probe reported ten dark failures on a clean mock.** `.btn`
+   carries `transition: all .18s`, so a computed style read straight after the
+   theme flips returns the interpolated colour — the light value mid-transition.
+   The mirror image of the `oklch()` artifact: the colour reported was not the
+   colour anyone sees.
+
+### Deferred, and why
+
+| Child | Reason |
+|---|---|
+| iOS / iPadOS reading synced settings | `DOS-ios-shell` owns the phone's networking and is already filed. |
+| The `URLSession` implementation of `SyncTransport` | The protocol, the gate and every refusal are built and tested; the concrete transport needs the endpoint `DOS-launch-prep` has not settled (`app.dossier.fledgeling.app` did not resolve on 8 August). Wiring it to a host nobody has confirmed would be a guess with syntax. |
+| Passphrase change and re-wrap | A rotation needs every device to re-derive; a one-device rotation locks the others out silently. Real design, own brief. |
+| argon2id | A native dependency in a package four surfaces import. PBKDF2 at the OWASP floor is recorded as the weaker choice rather than defended as the best one. |
+| Server-side key vault for cloud **execution** | `held-in-cloud`'s original meaning, still with no producer. A sealed key cannot be used by a sandbox — the server cannot open it. |
+| Pulling the merged envelope down and applying it | The push path, the merge and the server are done; applying a fetched envelope to local settings is the second half and belongs with the transport. |
+
+### What could not be verified here
+
+- **No end-to-end run against a real server.** `apps/api` has no deployment and
+  the Mac's transport is a protocol. Every layer is tested; the wire between
+  them has never carried a byte.
+- **The disclosure sheet was not rendered.** SwiftUI views are compiled and
+  constructed by the suite, and the mock was measured — but the built sheet has
+  not been screenshotted, so its rendered contrast is inferred from the mock
+  rather than measured on the app.
+- **Mongo paths are typechecked, not exercised.** `apps/web` has no in-memory
+  Mongo by design and `apps/api`'s suite runs the memory stores.
