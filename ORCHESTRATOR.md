@@ -104,8 +104,8 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | ID | Item | Pri | Status | Notes |
 |---|---|---|---|---|
-| DOS-pairing | Device pairing and the fleet | P0 | **In progress** | Attempt 2 · run `wf_132ec0c7-0d9` · has the salvaged pairing mock as contract |
-| DOS-macos-shell | Menu bar + window, co-equal | P0 | **In progress** | Attempt 2 · run `wf_132ec0c7-0d9` |
+| DOS-pairing | Device pairing and the fleet | P0 | **In progress** | `feature/DOS-pairing` · spec committed `016c162` · run `wf_132ec0c7-0d9` |
+| DOS-macos-shell | Menu bar + window, co-equal | P0 | **In progress** | `feature/DOS-macos-shell` · spec + plan committed `bcacd18` · Ready for Work |
 
 ### Wave 2 — the execution path
 
@@ -113,7 +113,7 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 |---|---|---|---|---|
 | DOS-runners | Runner abstraction + skill install | P0 | To triage | Needs Wave 1 shell |
 | DOS-keys-budgets | Provider keys, per-key budgets | P0 | To triage | Needs Wave 1 shell |
-| DOS-reports | Blob storage, published URLs | P0 | **In progress** | Attempt 2 · run `wf_132ec0c7-0d9` |
+| DOS-reports | Blob storage, published URLs | P0 | **In progress** | `feature/DOS-reports` · mocked the unavailable states first `0e750cb` |
 
 ### Wave 3 — the run, and what displays it
 
@@ -191,6 +191,8 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 | 2026-08-08 | **Lesson applied to the runner contract:** commit early. Attempt 1 lost 43 minutes because `ship-feature` had not committed when the outage hit. Runners now create the worktree and commit the spec and the plan *before* implementation begins, then commit per slice, so an outage costs minutes rather than a run. |
 
 | 2026-08-08 | **Wave 1 attempt 2 launched** — run `wf_132ec0c7-0d9`, same three items, commit-early contract. |
+
+| 2026-08-08 | Attempt 2 confirmed durable: three worktrees under `.worktrees/`, three `feature/DOS-*` branches, each already carrying committed spec/plan/mock work. The commit-early rule is doing its job — this state now survives an outage. |
 
 ## Suggested next step
 
