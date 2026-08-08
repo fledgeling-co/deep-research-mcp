@@ -1,66 +1,40 @@
-'use client';
+import type { Metadata } from 'next';
+import { LoginClient } from './login-client';
+import styles from '../account.module.css';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+export const metadata: Metadata = {
+  title: 'Sign in · Dossier',
+  description: 'A six-digit code. No password to forget — we never ask for one.',
+};
 
-// Email-code sign-in against the auth routes; the Dev login button only renders
-// when the server says it's available (never inferred from NODE_ENV client-side).
-export default function LoginPage() {
-  const router = useRouter();
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [stage, setStage] = useState<'email' | 'code'>('email');
-  const [error, setError] = useState<string | null>(null);
-
-  async function post(path: string, body?: unknown): Promise<boolean> {
-    const res = await fetch(path, {
-      method: 'POST',
-      headers: body ? { 'content-type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    return res.ok;
-  }
+/**
+ * `/login` — the OTP sign-in from the web mock.
+ *
+ * The routes underneath this page already existed and are unchanged: the
+ * six-digit code, its HMAC storage and 10-minute TTL, the 3-per-hour cap, the
+ * `timingSafeEqual` verify with 5 attempts, and the identical response for a
+ * registered and an unregistered email (BP §9, CP §6.1). What was missing was
+ * the screen — the scaffold had bare inputs and, worse, decided whether to show
+ * the dev-login button by reading `process.env.NODE_ENV` in client code, which
+ * BP §24 forbids because a framework sets `production` for staging too.
+ *
+ * That decision is now the server's, resolved here and passed down as a prop.
+ */
+export default function LoginPage(): React.ReactElement {
+  // Resolved on the SERVER, against its own runtime, and never inferred in the
+  // browser (BP §24). Mirrors the route's own gate exactly, so the button
+  // cannot appear where the route would refuse it.
+  const devLoginAvailable =
+    process.env.DEV_LOGIN_ENABLED === 'true' && process.env.NODE_ENV !== 'production';
 
   return (
-    <main style={{ maxWidth: 360, margin: '0 auto', padding: '4rem 1.5rem' }}>
-      <h1>Dossier</h1>
-      {stage === 'email' ? (
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setError(null);
-            if (await post('/api/auth/request-code', { email })) setStage('code');
-            else setError('Could not send a code — try again.');
-          }}
-        >
-          <input type="email" required value={email} placeholder="you@example.com" onChange={(e) => setEmail(e.target.value)} />
-          <button type="submit">Email me a code</button>
-        </form>
-      ) : (
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setError(null);
-            if (await post('/api/auth/verify', { email, code })) router.push('/');
-            else setError('Invalid or expired code.');
-          }}
-        >
-          <input inputMode="numeric" pattern="\d{6}" required value={code} placeholder="6-digit code" onChange={(e) => setCode(e.target.value)} />
-          <button type="submit">Sign in</button>
-        </form>
-      )}
-      {process.env.NODE_ENV !== 'production' && (
-        <button
-          style={{ marginTop: 16 }}
-          onClick={async () => {
-            if (await post('/api/auth/dev-login')) router.push('/');
-            else setError('Dev login is disabled (DEV_LOGIN_ENABLED).');
-          }}
-        >
-          Dev login
-        </button>
-      )}
-      {error && <p role="alert">{error}</p>}
+    <main className={styles.page}>
+      <div className={`${styles.panel} ${styles.panelWide}`}>
+        <div className={styles.wordmark}>
+          dossier<span className={styles.wordmarkStop}>.</span>
+        </div>
+        <LoginClient devLoginAvailable={devLoginAvailable} />
+      </div>
     </main>
   );
 }

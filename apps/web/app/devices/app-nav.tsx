@@ -1,20 +1,24 @@
 import Link from 'next/link';
+import { statusChip, type Entitlement } from '@dossier/contract';
 import styles from './devices.module.css';
 
 /**
  * The app nav from the web mock: wordmark with its proof-red full stop, five
  * items, and an entitlement chip on the right.
  *
- * The chip states the subscription honestly — "No subscription" is what the
- * mock's second frame shows, and it is the truthful answer until
- * `DOS-auth-billing` lands. It is a hairline chip, not a fill, so it does not
+ * The chip's TEXT is no longer written here. It was `Subscribed · monthly` and
+ * `No subscription` as literals, which was the honest answer while there was no
+ * billing — but two copies of one sentence is how a user who checks two clients
+ * reads two claims, so it now comes from the contract's `statusChip`, which the
+ * Mac and the phone call too. It is a hairline chip, not a fill, so it does not
  * spend the viewport's one red moment.
  */
 export function AppNav({
-  subscribed,
+  entitlement = null,
   current = 'devices',
 }: {
-  subscribed: boolean;
+  /** Null when nothing entitles — which includes lapsed, not only never-bought. */
+  entitlement?: Entitlement | null;
   /** Which item is the current page. `aria-current` follows it, not the styling. */
   current?: 'research' | 'reports' | 'spend' | 'devices' | 'settings';
 }): React.ReactElement {
@@ -47,9 +51,18 @@ export function AppNav({
         Settings
       </Link>
       <span className={styles.navSpacer} />
-      <span className={subscribed ? `${styles.chip} ${styles.chipOk}` : styles.chip}>
-        {subscribed ? 'Subscribed · monthly' : 'No subscription'}
-      </span>
+      <NavChip entitlement={entitlement} />
     </nav>
+  );
+}
+
+function NavChip({ entitlement }: { entitlement: Entitlement | null }): React.ReactElement {
+  const chip = statusChip(entitlement);
+  // `tone` has only `ok` and `neutral` — there is no `info` case to reach for,
+  // because DESIGN.md §2 reserves `--info` for provenance and never status.
+  return (
+    <span className={chip.tone === 'ok' ? `${styles.chip} ${styles.chipOk}` : styles.chip}>
+      {chip.text}
+    </span>
   );
 }

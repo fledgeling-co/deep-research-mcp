@@ -66,7 +66,7 @@ export default async function BudgetsPage({
   return (
     <div className={styles.page}>
       <div className={styles.shell}>
-        <AppNav subscribed={false} current="spend" />
+        <AppNav current="spend" />
         <header className={styles.head}>
           <h1 className={styles.title}>Keys &amp; budgets</h1>
           <p className={styles.subtitle}>
@@ -97,7 +97,7 @@ function NotPaired(): React.ReactElement {
   return (
     <div className={styles.page}>
       <div className={styles.shell}>
-        <AppNav subscribed={false} current="spend" />
+        <AppNav current="spend" />
         <div className={styles.empty}>
           <h1 className={styles.emptyLabel}>No budgets yet</h1>
           <p className={styles.emptyCopy}>

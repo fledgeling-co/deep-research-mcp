@@ -1,5 +1,6 @@
 import 'server-only';
 import mongoose, { Schema, type InferSchemaType, type Model } from 'mongoose';
+import { ENTITLEMENT_SOURCES, PLAN_IDS } from '@dossier/contract';
 
 // Models in ONE file; every index declared in code (BP §4). .lean() for reads.
 const userSchema = new Schema(
@@ -109,3 +110,42 @@ export type ReportDoc = InferSchemaType<typeof reportSchema>;
 export const ReportModel: Model<ReportDoc> =
   (mongoose.models.Report as Model<ReportDoc> | undefined) ??
   mongoose.model<ReportDoc>('Report', reportSchema);
+
+// ---------------------------------------------------------------------------
+// Entitlement — READ-ONLY here. `apps/api` owns the writes.
+//
+// A shared collection across two services, which CP §6.3 warns about
+// specifically: "when two services read/write the same collection, the schema
+// mirror MUST replicate enum/required/defaults, not just field names". One
+// app's `status` being a bare `String` while the other enforced an enum is the
+// exact bug that rule was written from.
+//
+// So the enums below come from the same `as const` tuples `apps/api` derives its
+// schema from, and `models.test.ts` asserts field-for-field parity against the
+// contract's own record type. This app never writes here: a webhook is the only
+// thing that creates an entitlement, and webhooks land on `apps/api`.
+// ---------------------------------------------------------------------------
+const entitlementSchema = new Schema(
+  {
+    source: { type: String, required: true, enum: [...ENTITLEMENT_SOURCES] },
+    sourceKey: { type: String, required: true },
+    accountId: { type: String, default: null, index: true },
+    fleetId: { type: String, default: null, index: true },
+    planId: { type: String, required: true, enum: [...PLAN_IDS] },
+    currentPeriodEnd: { type: Number, required: true },
+    graceUntil: { type: Number, default: null },
+    revokedAt: { type: Number, default: null },
+    cancelAtPeriodEnd: { type: Boolean, required: true, default: false },
+    sequence: { type: Number, required: true },
+    updatedAt: { type: Number, required: true },
+  },
+  { versionKey: false, collection: 'entitlements' },
+);
+
+entitlementSchema.index({ source: 1, sourceKey: 1 }, { unique: true });
+
+export type EntitlementDoc = InferSchemaType<typeof entitlementSchema>;
+
+export const EntitlementModel: Model<EntitlementDoc> =
+  (mongoose.models.Entitlement as Model<EntitlementDoc> | undefined) ??
+  mongoose.model<EntitlementDoc>('Entitlement', entitlementSchema);
