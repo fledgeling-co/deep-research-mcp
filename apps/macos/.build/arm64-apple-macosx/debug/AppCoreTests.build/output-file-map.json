@@ -1,0 +1,12 @@
+{
+  "": {
+    "swift-dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/primary.swiftdeps"
+  },
+  "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/PaletteFidelityTests.swift": {
+    "dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/PaletteFidelityTests.d",
+    "object": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/PaletteFidelityTests.swift.o",
+    "swiftmodule": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/PaletteFidelityTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/PaletteFidelityTests.swiftdeps",
+    "diagnostics": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/PaletteFidelityTests.dia"
+  }
+}

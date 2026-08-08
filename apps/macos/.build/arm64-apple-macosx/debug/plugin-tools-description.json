@@ -1,0 +1,1113 @@
+{
+  "builtTestProducts" : [
+    {
+      "binaryPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.xctest/Contents/MacOS/DossierPackagePackageTests",
+      "packagePath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos",
+      "productName" : "DossierPackagePackageTests"
+    }
+  ],
+  "copyCommands" : {
+    "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackage_DossierUI.bundle/icon-template-16.png" : {
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/DossierUI/Resources/icon-template-16.png"
+        }
+      ],
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackage_DossierUI.bundle/icon-template-16.png"
+        }
+      ]
+    },
+    "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackage_DossierUI.bundle/icon-template-18.png" : {
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/DossierUI/Resources/icon-template-18.png"
+        }
+      ],
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackage_DossierUI.bundle/icon-template-18.png"
+        }
+      ]
+    },
+    "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackage_DossierUI.bundle/icon-template-32.png" : {
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/DossierUI/Resources/icon-template-32.png"
+        }
+      ],
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackage_DossierUI.bundle/icon-template-32.png"
+        }
+      ]
+    },
+    "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackage_DossierUI.bundle/icon-template-36.png" : {
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/DossierUI/Resources/icon-template-36.png"
+        }
+      ],
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackage_DossierUI.bundle/icon-template-36.png"
+        }
+      ]
+    }
+  },
+  "explicitTargetDependencyImportCheckingMode" : {
+    "none" : {
+
+    }
+  },
+  "generatedSourceTargetSet" : [
+
+  ],
+  "pluginDescriptions" : [
+
+  ],
+  "swiftCommands" : {
+    "C.AppCore-arm64-apple-macosx-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/sources",
+      "importPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/DesignRules.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Metrics.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Palette.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/TokenColor.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Typography.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "AppCore",
+      "moduleOutputPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/AppCore.swiftmodule",
+      "objects" : [
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/DesignRules.swift.o",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Metrics.swift.o",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Palette.swift.o",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/TokenColor.swift.o",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Typography.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx14.0",
+        "-incremental",
+        "-enable-batch-mode",
+        "-serialize-diagnostics",
+        "-index-store-path",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-j16",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+        "-module-cache-path",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-emit-objc-header",
+        "-emit-objc-header-path",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/include/AppCore-Swift.h",
+        "-swift-version",
+        "5",
+        "-plugin-path",
+        "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "macos"
+      ],
+      "outputFileMapPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/DesignRules.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Metrics.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Palette.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/TokenColor.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Typography.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/AppCore.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/DesignRules.swift",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Metrics.swift",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Palette.swift",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/TokenColor.swift",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Typography.swift"
+      ],
+      "tempsPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build",
+      "wholeModuleOptimization" : false
+    },
+    "C.AppCoreTests-arm64-apple-macosx-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/sources",
+      "importPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/PaletteFidelityTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/AppCore.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "AppCoreTests",
+      "moduleOutputPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/AppCoreTests.swiftmodule",
+      "objects" : [
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/PaletteFidelityTests.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx14.0",
+        "-incremental",
+        "-enable-batch-mode",
+        "-serialize-diagnostics",
+        "-index-store-path",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-Xfrontend",
+        "-enable-cross-import-overlays",
+        "-j16",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+        "-module-cache-path",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-swift-version",
+        "5",
+        "-plugin-path",
+        "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "macos"
+      ],
+      "outputFileMapPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/PaletteFidelityTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/AppCoreTests.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/PaletteFidelityTests.swift"
+      ],
+      "tempsPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build",
+      "wholeModuleOptimization" : false
+    },
+    "C.DossierPackagePackageTests-arm64-apple-macosx-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build/sources",
+      "importPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.derived/runner.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/DossierUITests.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/AppCoreTests.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "DossierPackagePackageTests",
+      "moduleOutputPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/DossierPackagePackageTests.swiftmodule",
+      "objects" : [
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build/runner.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx14.0",
+        "-incremental",
+        "-enable-batch-mode",
+        "-serialize-diagnostics",
+        "-index-store-path",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-Xfrontend",
+        "-enable-cross-import-overlays",
+        "-j16",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+        "-module-cache-path",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-emit-objc-header",
+        "-emit-objc-header-path",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build/include/DossierPackagePackageTests-Swift.h",
+        "-plugin-path",
+        "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "macos"
+      ],
+      "outputFileMapPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build/runner.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/DossierPackagePackageTests.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.derived/runner.swift"
+      ],
+      "tempsPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build",
+      "wholeModuleOptimization" : false
+    },
+    "C.DossierUI-arm64-apple-macosx-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/sources",
+      "importPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/DossierUI/Assets/ShellAssets.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/DerivedSources/resource_bundle_accessor.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "virtual",
+          "name" : "<DossierUI-arm64-apple-macosx-debug.module-resources>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/AppCore.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "DossierUI",
+      "moduleOutputPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/DossierUI.swiftmodule",
+      "objects" : [
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/ShellAssets.swift.o",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/resource_bundle_accessor.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx14.0",
+        "-incremental",
+        "-enable-batch-mode",
+        "-serialize-diagnostics",
+        "-index-store-path",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-j16",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-DSWIFT_MODULE_RESOURCE_BUNDLE_AVAILABLE",
+        "-module-cache-path",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-emit-objc-header",
+        "-emit-objc-header-path",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/include/DossierUI-Swift.h",
+        "-swift-version",
+        "5",
+        "-plugin-path",
+        "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "macos"
+      ],
+      "outputFileMapPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/ShellAssets.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/resource_bundle_accessor.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/DossierUI.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/DossierUI/Assets/ShellAssets.swift",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/DerivedSources/resource_bundle_accessor.swift"
+      ],
+      "tempsPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build",
+      "wholeModuleOptimization" : false
+    },
+    "C.DossierUITests-arm64-apple-macosx-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUITests.build/sources",
+      "importPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/DossierUITests/ShellAssetsTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/DossierUI.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUITests.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "DossierUITests",
+      "moduleOutputPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/DossierUITests.swiftmodule",
+      "objects" : [
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUITests.build/ShellAssetsTests.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx14.0",
+        "-incremental",
+        "-enable-batch-mode",
+        "-serialize-diagnostics",
+        "-index-store-path",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-Xfrontend",
+        "-enable-cross-import-overlays",
+        "-j16",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+        "-module-cache-path",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-swift-version",
+        "5",
+        "-plugin-path",
+        "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "macos"
+      ],
+      "outputFileMapPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUITests.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUITests.build/ShellAssetsTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/DossierUITests.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/DossierUITests/ShellAssetsTests.swift"
+      ],
+      "tempsPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUITests.build",
+      "wholeModuleOptimization" : false
+    }
+  },
+  "swiftFrontendCommands" : {
+
+  },
+  "swiftTargetScanArgs" : {
+    "AppCore" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "AppCore",
+      "-package-name",
+      "macos",
+      "-c",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/DesignRules.swift",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Metrics.swift",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Palette.swift",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/TokenColor.swift",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Typography.swift",
+      "-I",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx14.0",
+      "-incremental",
+      "-enable-batch-mode",
+      "-serialize-diagnostics",
+      "-index-store-path",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-j16",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+      "-module-cache-path",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-emit-objc-header",
+      "-emit-objc-header-path",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/include/AppCore-Swift.h",
+      "-swift-version",
+      "5",
+      "-plugin-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "macos",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ],
+    "AppCoreTests" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "AppCoreTests",
+      "-package-name",
+      "macos",
+      "-c",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/PaletteFidelityTests.swift",
+      "-I",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx14.0",
+      "-incremental",
+      "-enable-batch-mode",
+      "-serialize-diagnostics",
+      "-index-store-path",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-Xfrontend",
+      "-enable-cross-import-overlays",
+      "-j16",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+      "-module-cache-path",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-swift-version",
+      "5",
+      "-plugin-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "macos",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ],
+    "DossierPackagePackageTests" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "DossierPackagePackageTests",
+      "-package-name",
+      "macos",
+      "-c",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.derived/runner.swift",
+      "-I",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx14.0",
+      "-incremental",
+      "-enable-batch-mode",
+      "-serialize-diagnostics",
+      "-index-store-path",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-Xfrontend",
+      "-enable-cross-import-overlays",
+      "-j16",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+      "-module-cache-path",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-emit-objc-header",
+      "-emit-objc-header-path",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build/include/DossierPackagePackageTests-Swift.h",
+      "-plugin-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "macos",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ],
+    "DossierUI" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "DossierUI",
+      "-package-name",
+      "macos",
+      "-c",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/DossierUI/Assets/ShellAssets.swift",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/DerivedSources/resource_bundle_accessor.swift",
+      "-I",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx14.0",
+      "-incremental",
+      "-enable-batch-mode",
+      "-serialize-diagnostics",
+      "-index-store-path",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-j16",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-DSWIFT_MODULE_RESOURCE_BUNDLE_AVAILABLE",
+      "-module-cache-path",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-emit-objc-header",
+      "-emit-objc-header-path",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/include/DossierUI-Swift.h",
+      "-swift-version",
+      "5",
+      "-plugin-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "macos",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ],
+    "DossierUITests" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "DossierUITests",
+      "-package-name",
+      "macos",
+      "-c",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/DossierUITests/ShellAssetsTests.swift",
+      "-I",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx14.0",
+      "-incremental",
+      "-enable-batch-mode",
+      "-serialize-diagnostics",
+      "-index-store-path",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-Xfrontend",
+      "-enable-cross-import-overlays",
+      "-j16",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+      "-module-cache-path",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-swift-version",
+      "5",
+      "-plugin-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "macos",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ]
+  },
+  "targetDependencyMap" : {
+    "AppCore" : [
+
+    ],
+    "AppCoreTests" : [
+      "AppCore"
+    ],
+    "DossierPackagePackageTests" : [
+      "AppCoreTests",
+      "DossierUITests",
+      "DossierUI",
+      "AppCore"
+    ],
+    "DossierUI" : [
+      "AppCore"
+    ],
+    "DossierUITests" : [
+      "DossierUI",
+      "AppCore"
+    ]
+  },
+  "testDiscoveryCommands" : {
+
+  },
+  "testEntryPointCommands" : {
+    "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.derived/runner.swift" : {
+      "inputs" : [
+
+      ],
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.derived/runner.swift"
+        }
+      ]
+    }
+  },
+  "traitConfiguration" : {
+    "default" : {
+
+    }
+  },
+  "writeCommands" : {
+    "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/DesignRules.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Metrics.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Palette.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/TokenColor.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Typography.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/sources"
+    },
+    "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/PaletteFidelityTests.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/sources"
+    },
+    "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.derived/runner.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build/sources"
+    },
+    "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.product/Objects.LinkFileList" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<link-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/DesignRules.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Metrics.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Palette.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/TokenColor.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Typography.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/PaletteFidelityTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build/runner.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/ShellAssets.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/resource_bundle_accessor.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUITests.build/ShellAssetsTests.swift.o"
+        }
+      ],
+      "outputFilePath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.product/Objects.LinkFileList"
+    },
+    "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/DossierUI/Assets/ShellAssets.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/DerivedSources/resource_bundle_accessor.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUI.build/sources"
+    },
+    "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUITests.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/DossierUITests/ShellAssetsTests.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierUITests.build/sources"
+    },
+    "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt" : {
+      "alwaysOutOfDate" : true,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<swift-get-version>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+        }
+      ],
+      "outputFilePath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "": {
+    "swift-dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/primary.swiftdeps"
+  },
+  "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/DesignRules.swift": {
+    "dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/DesignRules.d",
+    "object": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/DesignRules.swift.o",
+    "swiftmodule": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/DesignRules~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/DesignRules.swiftdeps",
+    "diagnostics": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/DesignRules.dia"
+  },
+  "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Metrics.swift": {
+    "dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Metrics.d",
+    "object": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Metrics.swift.o",
+    "swiftmodule": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Metrics~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Metrics.swiftdeps",
+    "diagnostics": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Metrics.dia"
+  },
+  "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Palette.swift": {
+    "dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Palette.d",
+    "object": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Palette.swift.o",
+    "swiftmodule": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Palette~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Palette.swiftdeps",
+    "diagnostics": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Palette.dia"
+  },
+  "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/TokenColor.swift": {
+    "dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/TokenColor.d",
+    "object": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/TokenColor.swift.o",
+    "swiftmodule": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/TokenColor~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/TokenColor.swiftdeps",
+    "diagnostics": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/TokenColor.dia"
+  },
+  "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Typography.swift": {
+    "dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Typography.d",
+    "object": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Typography.swift.o",
+    "swiftmodule": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Typography~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Typography.swiftdeps",
+    "diagnostics": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Typography.dia"
+  }
+}

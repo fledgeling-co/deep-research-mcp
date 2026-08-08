@@ -1,0 +1,12 @@
+{
+  "": {
+    "swift-dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build/primary.swiftdeps"
+  },
+  "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.derived/runner.swift": {
+    "dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build/runner.d",
+    "object": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build/runner.swift.o",
+    "swiftmodule": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build/runner~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build/runner.swiftdeps",
+    "diagnostics": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/DossierPackagePackageTests.build/runner.dia"
+  }
+}
