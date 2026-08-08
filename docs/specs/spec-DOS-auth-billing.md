@@ -252,3 +252,101 @@ settings*; both are facts about an already-linked account.
 - **Credits.** `DOS-credits` is gated on this and stays gated.
 - **Proration, plan switching, promo codes.** Not in the mocks, not in the brief.
 - **The admin console's subscription screens.** `DOS-admin`, separate trust domain.
+
+---
+
+## 8. What was verified, and what was not
+
+**Verified, forced, at this branch's head.**
+
+| Surface | Result |
+|---|---|
+| JS workspace (`turbo lint typecheck build test --force`) | 23/23 successful, **0 cached** |
+| `@dossier/contract` | 351 tests (was 295) |
+| `apps/api` | 149 tests (was 101) |
+| `apps/web` | 132 tests (was 124) |
+| `dossier-app-mcp` | 166 tests, unchanged |
+| `packages/dossier-kit` | 193 tests (was 179) |
+| `apps/macos` | 329 tests, BUILD SUCCEEDED |
+| `apps/ios` | BUILD SUCCEEDED, TEST SUCCEEDED |
+| `packages/mcp` | 2,684 tests, **0 diff lines** against the base |
+
+`pnpm-lock.yaml` is unchanged: nothing here added a dependency. Both the Stripe
+signature check and the Stripe Checkout call are written against `node:crypto`
+and `fetch` rather than the SDK, which is why.
+
+**A third way the gate lies, found while running it.** `pnpm gate` is
+`turbo run lint typecheck build` — it does **not** run `test`. A branch that runs
+only `pnpm gate` gets a green with zero tests executed, which is a different
+failure from the cached-replay one `CLAUDE.md` already records. `pnpm gate:all`
+does include tests, and every count above comes from a run that did.
+
+**Not verified, and why.**
+
+1. **`StoreKitSubscriptions`.** Compiles and is linked into both Swift targets;
+   not exercised. `Product` and `Transaction` need a StoreKit test configuration
+   and a signed build. The mitigation is structural rather than hopeful: every
+   decision worth getting wrong — which plans exist, what they cost, whether to
+   offer them at all, what a refund does — is in `Entitlement.swift` and is
+   tested against the same fixtures the server reads.
+2. **`JwsAppleWebhooks` on a genuine payload.** Every refusal path is tested —
+   no pin, no `signedPayload`, wrong segment count, `alg: none`, `alg: HS256`,
+   no `x5c`, unparseable certificates. The accepting path needs an Apple-signed
+   document or a generated CA, and this gate has neither. The security of this
+   endpoint is in what it refuses, which is what is covered.
+3. **No live Stripe or Apple call.** `Checkout` is a port; the adapter's URL
+   allowlist and price-configuration guards are unit-tested, the network call is
+   not.
+4. **The entitled `/pricing` state is not in the mocks.** The mocks draw the
+   offer state and the nav's `Subscribed · monthly` chip, and no entitled pricing
+   frame exists. It is assembled from the mocks' own vocabulary — the chip string
+   and the phone paywall's one-entitlement footnote — rather than invented
+   copy, and carries no red fill because there is nothing to buy. A mock would
+   settle it.
+
+## 9. Findings for the orchestrator
+
+1. **The dark red button misses AA by 0.008, and the palette is squeezed from
+   both sides.** With `--on-proof` (#FBFBF9) on dark `--proof`
+   `oklch(58% 0.17 27)` the label measures **4.492:1**. DESIGN.md's stated 4.65
+   is for *pure* white, which §2 forbids outside a form field. Measured window:
+
+   | dark `--proof` | label on fill | fill on `--paper` | fill on `--paper-shade` |
+   |---|---|---|---|
+   | `oklch(58%…)` — today | 4.492 ✗ | 3.961 ✓ | 3.661 ✓ |
+   | `oklch(57%…)` | 4.687 ✓ | 3.795 ✓ | 3.508 ✓ |
+   | **`oklch(56%…)`** | **4.896 ✓** | **3.633 ✓** | **3.359 ✓** |
+   | `oklch(54%…)` | 5.338 ✓ | 3.332 ✓ | 3.081 ✓ |
+   | `oklch(53%…)` | 5.541 ✓ | 3.211 ✓ | 2.968 ✗ |
+
+   56% is the middle of the legal window. Not changed here: dark `--proof` is
+   pinned by this runner's brief, and DESIGN.md is the orchestrator's surface.
+
+2. **Proof-red as TEXT on dark paper measures 3.96:1, and darkening `--proof`
+   makes it worse.** The wordmark's full stop is the instance — pre-existing in
+   the mocks and in the merged devices nav. It is the same token pulled in
+   opposite directions: readable as text on dark paper wants *lighter*, carrying
+   near-white as a fill wants *darker*. One value cannot do both, so either the
+   full stop is decorative by decision, or dark needs a separate text-weight red.
+
+3. **`$37.90`** for the App Store quarterly is 14.85%, not 15%. Shipped as the
+   mock draws it. If it was a typo for `$37.95`, the mock and the catalogue
+   change together.
+
+4. **`INTERNAL_NOTIFY_SECRET` and `WEB_INTERNAL_URL` are read by `apps/api` and
+   appear in no `.env.example`** — a pre-existing key-parity gap BP §6.8 asks for
+   a check on. Not fixed here (diff scope); the billing keys this item adds are
+   documented in both files.
+
+## 10. Deferred children
+
+- **The iOS paywall view.** The rules, the catalogue and the StoreKit seam are in
+  `packages/dossier-kit`; the screen belongs with `DOS-ios-shell`, which owns the
+  tabs, tokens and fonts it would live in. Same deferral `DOS-ledger` and
+  `DOS-keys-budgets` took, for the same reason.
+- **Linking a fleet to an account from the web UI.** `POST /v1/billing/link` and
+  its adoption logic exist and are tested; no screen calls them yet. That screen
+  is `DOS-cloud-sync`'s account-claiming surface, which should consume this link
+  rather than defining a second one.
+- **A Stripe billing-portal link** for the `entitled` state. The state names
+  where to manage the subscription; it does not yet deep-link there.
