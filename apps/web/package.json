@@ -30,7 +30,9 @@
     "@react-email/components": "catalog:",
     "@sentry/nextjs": "latest",
     "mongoose": "catalog:",
-    "ioredis": "catalog:"
+    "ioredis": "catalog:",
+    "@dossier/contract": "workspace:*",
+    "@dossier/design-tokens": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "catalog:",

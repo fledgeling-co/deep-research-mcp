@@ -28,7 +28,8 @@
     "helmet": "latest",
     "@nestjs/mongoose": "latest",
     "mongoose": "catalog:",
-    "ioredis": "catalog:"
+    "ioredis": "catalog:",
+    "@dossier/contract": "workspace:*"
   },
   "devDependencies": {
     "@nestjs/cli": "latest",
@@ -42,6 +43,7 @@
     "@typescript/native-preview": "catalog:",
     "jest": "latest",
     "@swc/jest": "latest",
-    "@types/jest": "latest"
+    "@types/jest": "latest",
+    "@types/express": "latest"
   }
 }

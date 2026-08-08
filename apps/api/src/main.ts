@@ -12,8 +12,13 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.use(helmet());
   // Global validation (CP §2): whitelist strips undeclared fields so an attacker
-  // can't slip extras into a DTO; transform materialises typed instances.
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  // can't slip extras into a DTO; forbidNonWhitelisted turns a stripped field
+  // into a 400 rather than a silent drop (the `.strict()` equivalent, so a
+  // client sending `fleetId` learns it is not a field the caller gets to set);
+  // transform materialises typed instances.
+  app.useGlobalPipes(
+    new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+  );
   const openapi = new DocumentBuilder()
     .setTitle('Dossier API')
     .setVersion('0.1.0')

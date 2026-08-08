@@ -4,6 +4,10 @@ import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { HealthController } from './health.controller';
+import { DevicesModule } from './devices/devices.module';
+import { PairingModule } from './pairing/pairing.module';
+import { PersistenceModule } from './persistence/persistence.module';
+import { SecretsModule } from './pairing/secrets.module';
 
 // The dAIolog platform baseline: global env config, in-process scheduling
 // (BP §16: a persistent process runs its own cron — no CRON_SECRET endpoints
@@ -13,6 +17,10 @@ import { HealthController } from './health.controller';
     ConfigModule.forRoot({ isGlobal: true }),
     ScheduleModule.forRoot(),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    SecretsModule,
+    PersistenceModule.forRoot(),
+    PairingModule,
+    DevicesModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
