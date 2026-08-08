@@ -1,6 +1,6 @@
 # spec-DOS-exports — a report you can put in your repo
 
-**Status:** Planned
+**Status:** In review
 **Brief:** `docs/features-to-triage/DOS-exports.md`
 **Master brief:** `docs/features-to-triage/APPS-00-product-brief.md` § iOS / iPadOS app, § Storage
 **Surfaces:** web · contract · dossier-kit — (api: no change needed, §7; ios/macos hosts deferred, §8)
@@ -311,3 +311,50 @@ and there is no per-backend artifact in the schema, the upload token's kind
 table, or the publish call. Including them would require `DOS-reports` to store
 them first. Recorded as a question for that feature rather than answered by
 inventing a fourth artifact kind here.
+
+---
+
+## 10. What the build found, and what it verified
+
+### 10.1 Every acceptance criterion, and how it is held
+
+| AC | Held by |
+|---|---|
+| AC1 four entries, one directory | `lib/reports/export.test.ts` reads the archive back through its local headers; `lib/reports/zip.test.ts` hands the same bytes to `unzip(1)` |
+| AC2 no address from a request | `ExportRecipient` has no string constructor, asserted by enumerating the module's own exports; `/api/reports/<slug>/email` returns 400 on a body carrying `to`, `email` or `cc` (e2e) |
+| AC3 revoked/expired unbundleable | Unit and e2e, on both routes, through the one `availabilityOf` |
+| AC4 unclaimed device unaddressable | e2e: 202 with `unaddressable: true`, never a reported send |
+| AC5 registry byte-identical | `export.fixtures.json`, read by `export.test.ts` and `ExportTests.swift` |
+| AC6 the control works, no JavaScript | `document.test.tsx` (the form replaces the disabled button, no `<script>`); e2e asserts `form-action 'self'` and no `script-src` |
+| AC7 offline in the type | `DossierKit.ReportExport` has no `URLSession`; `ExportTests` writes four files |
+| AC8 lockfile unchanged | `git diff … -- pnpm-lock.yaml` is 0 lines |
+
+### 10.2 Three defects this feature found in merged code
+
+1. **`/api/auth/dev-login` read `DEV_LOGIN_EMAIL` with `??`** while `.env.example`
+   ships it present-but-empty, so a developer who copied the example got a 500
+   instead of a session. BP §6.8 names this exact trap. One token, fixed — the
+   acceptance suite could not sign in until it was.
+2. **`underLimit`'s TTL was strandable.** `INCR` then `EXPIRE` only when
+   `n === 1` leaves a key with no expiry if the process dies between them, which
+   is a permanent rate-limit lockout (CP §6.11). It moved to
+   `lib/rate-limit.ts` as this feature's second consumer arrived, and re-asserts
+   the expiry when the key has none.
+3. **The four masthead controls were one pixel out of line.** Three are anchors
+   and the fourth is a `<button>`, which takes `line-height: normal` from the UA
+   — 38px against 36px. Found by measuring the rendered boxes, not by looking.
+
+### 10.3 What was NOT verified, stated plainly
+
+- **A successful send has never run.** It needs the artifact bytes back from
+  Vercel Blob and there is no local emulator; a test-only bypass in `isBlobUrl`
+  would weaken the SSRF guard that is the whole point of that function. Every
+  gate *before* the fetch is exercised end to end and stops at 502
+  `unfetchable`, and the archive's contents are pinned by the unit suites.
+  Resend has never been handed a real attachment by this code.
+- **`pnpm mcp:gate` did not run in this worktree** — `packages/mcp` keeps its
+  own npm `node_modules`, which a fresh worktree does not have. The constraint
+  it exists to check is verified directly instead: the diff against the
+  integration branch touches 0 lines under `packages/mcp`.
+- **The iOS and macOS hosts do not exist**, so the Swift engine is verified by
+  its own suite and not by a screen. §8 records who owns each host.
