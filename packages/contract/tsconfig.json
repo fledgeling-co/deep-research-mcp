@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // `nodenext` matches `apps/api`, the strictest consumer. The package ships
+    // no `"type": "module"`, so this emits CommonJS — which `apps/api`
+    // (nodenext/CJS) requires and which `apps/web`'s bundler resolution reads
+    // without complaint. `node10` was removed in TypeScript 7 and cannot be used.
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}

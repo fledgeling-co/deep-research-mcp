@@ -12,15 +12,23 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.use(helmet());
   // Global validation (CP §2): whitelist strips undeclared fields so an attacker
-  // can't slip extras into a DTO; transform materialises typed instances.
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  // can't slip extras into a DTO; forbidNonWhitelisted turns a stripped field
+  // into a 400 rather than a silent drop (the `.strict()` equivalent, so a
+  // client sending `fleetId` learns it is not a field the caller gets to set);
+  // transform materialises typed instances.
+  app.useGlobalPipes(
+    new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+  );
   const openapi = new DocumentBuilder()
     .setTitle('Dossier API')
     .setVersion('0.1.0')
     .build();
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, openapi));
   app.enableShutdownHooks();
-  await app.listen(3101);
-  console.log(`api listening on :3101 (http://api.dossier.local — OpenAPI at /docs)`);
+  // Overridable so a second checkout (a parallel branch, a reviewer's worktree)
+  // can run alongside the first instead of failing on EADDRINUSE.
+  const port = Number(process.env.PORT ?? 3101);
+  await app.listen(port);
+  console.log(`api listening on :${port} (http://api.dossier.local — OpenAPI at /docs)`);
 }
 void bootstrap();

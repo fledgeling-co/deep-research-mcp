@@ -1,18 +1,125 @@
 /* GENERATED from src/tokens.mjs — do not hand-edit (BP §22). */
+
 :root {
-  --color-bg: #ffffff;
-  --color-fg: #111114;
-  --color-muted: #6b6b76;
-  --color-accent: #2f6fed;
-  --color-accent-fg: #ffffff;
-  --space-xs: 4px;
-  --space-sm: 8px;
-  --space-md: 16px;
-  --space-lg: 24px;
-  --space-xl: 40px;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
-  --font-sans: system-ui, -apple-system, sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', monospace;
+  --paper: #FBFBF9;
+  --paper-shade: #F4F4F1;
+  --paper-deep: #ECECE8;
+  --ink: #17181A;
+  --ink-secondary: #43464B;
+  --ink-muted: #63676D;
+  --ink-faint: #63676D;
+  --proof: oklch(52% 0.19 27);
+  --proof-deep: oklch(44% 0.18 27);
+  --proof-wash: oklch(96% 0.02 27);
+  --hilite: oklch(92% 0.12 95);
+  --hilite-edge: oklch(70% 0.13 85);
+  --rule: rgba(23, 24, 26, .10);
+  --rule-strong: rgba(23, 24, 26, .22);
+  --ok: #1F7A4D;
+  --ok-wash: #E8F3ED;
+  --warn: #9A6A15;
+  --warn-wash: #F8F0DD;
+  --error: #B3261E;
+  --error-wash: #F9E9E7;
+  --info: #2B5A9E;
+  --info-wash: #E9EFF8;
+  --warn-ink: #7C540C;
+  --error-ink: #94180F;
+  --info-ink: #1F4880;
+  --term-dim: #8B8F95;
+  --shadow: 0 12px 32px rgba(23, 24, 26, .14);
+
+  --sans: "Bricolage Grotesque", "Albert Sans", ui-sans-serif, system-ui, sans-serif;
+  --mono: "Space Mono", ui-monospace, Menlo, monospace;
+  --reading: "Newsreader", ui-serif, Georgia, serif;
+  --text-12: 12px;
+  --text-15: 15px;
+  --text-17: 17px;
+  --text-20: 20px;
+  --text-25: 25px;
+  --text-32: 32px;
+  --text-44: 44px;
+  --text-13-5: 13.5px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-24: 96px;
+  --radius-control: 8px;
+  --radius-menu: 10px;
+  --radius-card: 14px;
+  --radius-panel: 20px;
+  --radius-pill: 999px;
+  --ease: cubic-bezier(.3, .7, .4, 1);
+  --motion-fast: 160ms;
+  --motion-slow: 220ms;
+}
+
+/* The default is "follow the system". An explicit [data-theme="light"] must
+   still win here, so the media block is guarded rather than bare. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #131416;
+    --paper-shade: #1B1C1F;
+    --paper-deep: #222327;
+    --ink: #ECEDEE;
+    --ink-secondary: #B9BCC0;
+    --ink-muted: #8B8F95;
+    --ink-faint: #8A8E94;
+    --proof: oklch(62% 0.17 27);
+    --proof-deep: oklch(52% 0.16 27);
+    --proof-wash: oklch(28% 0.05 27);
+    --hilite: oklch(38% 0.09 95);
+    --hilite-edge: oklch(60% 0.11 85);
+    --rule: rgba(236, 237, 238, .12);
+    --rule-strong: rgba(236, 237, 238, .24);
+    --ok: #4FB07E;
+    --ok-wash: #17281F;
+    --warn: #C79A45;
+    --warn-wash: #2A2313;
+    --error: #D8695F;
+    --error-wash: #2C1614;
+    --info: #7CA6DE;
+    --info-wash: #16202E;
+    --warn-ink: #C79A45;
+    --error-ink: #D8695F;
+    --info-ink: #7CA6DE;
+    --term-dim: #8B8F95;
+    --shadow: 0 12px 32px rgba(0, 0, 0, .5);
+  }
+}
+
+/* An explicit choice wins in both directions. */
+[data-theme="dark"] {
+  --paper: #131416;
+  --paper-shade: #1B1C1F;
+  --paper-deep: #222327;
+  --ink: #ECEDEE;
+  --ink-secondary: #B9BCC0;
+  --ink-muted: #8B8F95;
+  --ink-faint: #8A8E94;
+  --proof: oklch(62% 0.17 27);
+  --proof-deep: oklch(52% 0.16 27);
+  --proof-wash: oklch(28% 0.05 27);
+  --hilite: oklch(38% 0.09 95);
+  --hilite-edge: oklch(60% 0.11 85);
+  --rule: rgba(236, 237, 238, .12);
+  --rule-strong: rgba(236, 237, 238, .24);
+  --ok: #4FB07E;
+  --ok-wash: #17281F;
+  --warn: #C79A45;
+  --warn-wash: #2A2313;
+  --error: #D8695F;
+  --error-wash: #2C1614;
+  --info: #7CA6DE;
+  --info-wash: #16202E;
+  --warn-ink: #C79A45;
+  --error-ink: #D8695F;
+  --info-ink: #7CA6DE;
+  --term-dim: #8B8F95;
+  --shadow: 0 12px 32px rgba(0, 0, 0, .5);
 }

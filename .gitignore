@@ -11,6 +11,14 @@ coverage/
 # from the mocks and the site, and several MB per run.
 .playwright-cli/
 
+# Playwright run artifacts. `test-results/` is the default outputDir (traces,
+# screenshots, videos of failures) and `playwright-report/` is the HTML
+# reporter's output; both are written under the app that owns the suite, both
+# are regenerable from a re-run, and both are committable if left unignored.
+test-results/
+playwright-report/
+blob-report/
+
 # Env — everything except the tracked example (CP §6.8)
 .env
 .env.*
