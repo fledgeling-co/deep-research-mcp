@@ -271,7 +271,7 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 |---|---|---|---|---|
 | DOS-runners | Runner abstraction + skill install | P0 | To triage | Needs Wave 1 shell |
 | DOS-keys-budgets | Provider keys, per-key budgets | P0 | To triage | Needs Wave 1 shell |
-| DOS-reports | Blob storage, published URLs | P0 | **Released from hold** | `feature/DOS-reports` 20 commits. Must rebase onto `d66163d` and reconcile its device record to `packages/contract`'s deviceSchema — a real code change, not a rebase. |
+| DOS-reports | Blob storage, published URLs | P0 | **MERGED** `c91016b` | Device model reconciled into `packages/contract` — it had a real duplicate-key reproduction, not just a smell. |
 
 ### Wave 3 — the run, and what displays it
 
@@ -453,6 +453,9 @@ Journal-quiet plus a stable `-uall` hash, or do not proceed.
 | 2026-08-08 | Two dispatches onto DOS-pairing refused, correctly, because a runner from `wf_132ec0c7-0d9` outlived its own completed workflow and was mid-acceptance. Waited it out rather than killing it; its final edits are committed. Third dispatch `wf_2bfa01a4-f55` went out only after the three-signal precondition came back clear. |
 
 | 2026-08-08 | **DOS-pairing MERGED** (`d66163d`) after the corrected precondition cleared the worktree. Both recorded regressions fixed and verified independently. DOS-reports released from hold. |
+
+| 2026-08-08 | **WAVE 1 COMPLETE.** All three merged and verified together at the merged head, every gate forced uncached: turbo 16/16, contract 75 + web 83 + api 47 unit, macOS 149 native, engine 2,684 untouched. |
+| 2026-08-08 | **Dark accent fixed** (`d2a1aa1`). White on dark `--proof` measured 3.95:1 and failed AA on every surface; now `oklch(58% 0.17 27)` at 4.65. It survived two dark sweeps because the filter excluded white-on-oklch pairs by name rather than by measured ratio — a filter that cannot fail on the pair it filters. Found by the DOS-reports runner, not by the orchestrator that wrote the sweeps. |
 
 ## Suggested next step
 
