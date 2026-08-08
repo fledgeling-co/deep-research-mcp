@@ -23,6 +23,13 @@ import PackageDescription
 let package = Package(
     name: "DossierPackage",
     platforms: [.macOS(.v14)],
+    // `packages/dossier-kit` by path. It is the Swift half of
+    // `packages/contract`, pinned to the TypeScript side by a shared fixture
+    // table, and both the Mac and the phone need it. Depending on it here is
+    // what stops a THIRD copy of the same rules appearing in AppCore: the
+    // budget rules already exist twice (DossierKit and AppCore's
+    // BudgetPresentation, held together by a parity test), and repeating that
+    // for the ledger would mean three implementations of one sentence.
     products: [
         .library(name: "AppCore", targets: ["AppCore"]),
         .library(name: "DossierRunners", targets: ["DossierRunners"]),
@@ -37,7 +44,11 @@ let package = Package(
         .package(path: "../../packages/dossier-kit"),
     ],
     targets: [
-        .target(name: "AppCore", path: "Sources/AppCore"),
+        .target(
+            name: "AppCore",
+            dependencies: [.product(name: "DossierKit", package: "dossier-kit")],
+            path: "Sources/AppCore"
+        ),
         .target(
             name: "DossierRunners",
             dependencies: ["AppCore"],

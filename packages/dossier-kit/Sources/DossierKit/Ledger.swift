@@ -425,4 +425,23 @@ public struct LedgerPage: Codable, Sendable {
     /// The account's zone, so every client formats one instant identically.
     public let zone: String
     public let now: Int
+
+    /// Public because the synthesised memberwise initialiser is internal, and
+    /// the Mac's presentation tests build pages directly rather than round-
+    /// tripping every fixture through JSON.
+    public init(
+        entries: [LedgerEntry],
+        summary: LedgerSummary,
+        nextCursor: String?,
+        basisNote: String,
+        zone: String,
+        now: Int
+    ) {
+        self.entries = entries
+        self.summary = summary
+        self.nextCursor = nextCursor
+        self.basisNote = basisNote
+        self.zone = zone
+        self.now = now
+    }
 }
