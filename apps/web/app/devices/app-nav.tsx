@@ -10,7 +10,14 @@ import styles from './devices.module.css';
  * `DOS-auth-billing` lands. It is a hairline chip, not a fill, so it does not
  * spend the viewport's one red moment.
  */
-export function AppNav({ subscribed }: { subscribed: boolean }): React.ReactElement {
+export function AppNav({
+  subscribed,
+  current = 'devices',
+}: {
+  subscribed: boolean;
+  /** Which item is the current page. `aria-current` follows it, not the styling. */
+  current?: 'research' | 'reports' | 'spend' | 'devices' | 'settings';
+}): React.ReactElement {
   return (
     <nav className={styles.nav} aria-label="Main">
       <span className={styles.wordmark}>
@@ -22,10 +29,18 @@ export function AppNav({ subscribed }: { subscribed: boolean }): React.ReactElem
       <Link className={styles.navLink} href="/">
         Reports
       </Link>
-      <Link className={styles.navLink} href="/">
+      <Link
+        className={current === 'spend' ? `${styles.navLink} ${styles.navLinkOn}` : styles.navLink}
+        href="/budgets"
+        aria-current={current === 'spend' ? 'page' : undefined}
+      >
         Spend
       </Link>
-      <Link className={`${styles.navLink} ${styles.navLinkOn}`} href="/devices" aria-current="page">
+      <Link
+        className={current === 'devices' ? `${styles.navLink} ${styles.navLinkOn}` : styles.navLink}
+        href="/devices"
+        aria-current={current === 'devices' ? 'page' : undefined}
+      >
         Devices
       </Link>
       <Link className={styles.navLink} href="/">

@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { ApiError, fleetApi, readCredential } from '@/lib/fleet';
+import { BudgetApiError, budgetsApi } from '@/lib/budgets';
+import { BudgetsAside } from '../budgets/budgets-aside';
 import { AppNav } from './app-nav';
 import { DevicesClient } from './devices-client';
 import { PairPanel, type IssuedCode } from './pair-panel';
@@ -40,6 +42,17 @@ export default async function DevicesPage(): Promise<React.ReactElement> {
   const machines = fleet.devices.filter((device) => !device.isSelf);
   if (machines.length === 0) return <EmptyFleet subscribed={fleet.cloud.available} />;
 
+  // The web mock's dashboard carries devices and per-key budgets in one aside,
+  // and the product requires the position on all three clients — so the
+  // tightest budgets sit here, not only on /budgets. A failed read drops the
+  // card rather than the page: the fleet list is what this route is for.
+  let budgetRows: Awaited<ReturnType<typeof budgetsApi.list>>['rows'] = [];
+  try {
+    budgetRows = (await budgetsApi.list(credential)).rows;
+  } catch (error) {
+    if (!(error instanceof BudgetApiError)) throw error;
+  }
+
   let issued: IssuedCode | null = null;
   try {
     issued = await fleetApi.issueCode(credential);
@@ -57,11 +70,14 @@ export default async function DevicesPage(): Promise<React.ReactElement> {
         <div className={styles.main}>
           <DevicesClient fleet={{ ...fleet, devices: machines }} />
         </div>
-        <PairPanel
-          initial={issued}
-          heading="Pair a device"
-          footnote="Scan from the phone, or type it into the Mac app. Pairing your own machines is free and needs no account."
-        />
+        <div style={{ display: 'grid', gap: '1rem', alignContent: 'start' }}>
+          <PairPanel
+            initial={issued}
+            heading="Pair a device"
+            footnote="Scan from the phone, or type it into the Mac app. Pairing your own machines is free and needs no account."
+          />
+          <BudgetsAside rows={budgetRows} />
+        </div>
       </div>
     </div>
   );
