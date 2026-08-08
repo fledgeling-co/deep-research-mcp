@@ -1,6 +1,6 @@
 # spec-DOS-pairing — device pairing and the fleet
 
-**Status:** Ready for Work
+**Status:** In Review
 **Id:** DOS-pairing (pre-allocated by `ORCHESTRATOR.md`; not taken from the ledger)
 **Wave:** 1 — gates every other client feature
 **Brief:** `docs/features-to-triage/DOS-pairing.md`
@@ -241,3 +241,57 @@ take the ledger.
 | QR rendering per surface | Payload is fixed here; rendering is per-platform. |
 | Push-driven fleet invalidation | Latency, not correctness. Needs `DOS-run-lifecycle`'s push fan-out. |
 | Fleet claiming into an account | `DOS-cloud-sync`. |
+
+---
+
+## 8. Progress — delivered
+
+Branch `feature/DOS-pairing`, six slices, each committed as it went green.
+
+| Slice | What |
+|---|---|
+| `packages/contract` | The wire shape and the pure rules both transports enforce. 70 vitest. |
+| `packages/design-tokens` | Filled from DESIGN.md; both schemes; the generator refuses a set where light and dark define different tokens. |
+| `apps/api` | `pairing` + `devices` over storage ports, Mongo/Redis adapters, in-memory adapters for hermetic tests. 47 jest. |
+| `apps/web` | `/devices` and `/devices/pair` built to the mock, behind BFF route handlers. Real QR from the contract's own payload. |
+| acceptance | 16 Playwright specs traced to A1–A5, plus the design rules as permanent guards. |
+| `packages/dossier-kit` | The same rules in Swift, with `LanPairingHost` as A5's testable core. 50 XCTest. |
+
+### The five criteria, and where each is proved
+
+| # | Proof |
+|---|---|
+| A1 | `pairing.service.spec.ts` (typed refusal carrying `issuedAt`/`expiresAt`/attempts) · `devices.spec.ts` "shown as expired, struck, with its times" · `PairingTests.swift`. |
+| A2 | `devices.service.spec.ts` asserts what rename does NOT touch · `devices.spec.ts` reads the new name back through a *different* device's credential. |
+| A3 | `listByFleet` has no reachability filter · the row is dimmed to `opacity: .5` and states its evidence, asserted in the browser. |
+| A4 | `preflight` re-reads at dispatch time; refusal carries the reason, `charged:false` and the alternatives including the unreachable one · mirrored in `DispatchGuardTests.swift`. |
+| A5 | `LanPairingHost` decides identically to `apps/api` over the same pure rules, pinned by `PairingParityTests`. |
+
+### Defects found and fixed during the build
+
+1. `PairingSecrets` was per-module, so in development the credential store and
+   the credential check used different ephemeral keys and every request after a
+   pair returned 401. Now a `@Global()` module.
+2. The per-address attempt counter shared the per-device cap, so five wrong
+   codes from one phone paused every other device behind that address.
+3. Rate limits counted authenticated callers by IP, so one Mac consumed a whole
+   household's allowance.
+4. `New code` could fail without saying why.
+5. The pairing panel created two fleets on a first visit under StrictMode.
+6. `isPrivateLanHost` mangled the bare IPv6 loopback `::1`, classifying a pair
+   to the local machine as an attempt to reach a public host. Fixed in the
+   contract and in Swift, which is the divergence the parity tests exist for.
+
+### Assumption added during the build
+
+The browser is a fleet member of kind `web`, joining the same way a phone does.
+That is what keeps "free, no account" true with no sign-in in front of
+`/devices/pair`, and it introduces no new endpoint, screen or row type.
+`Your machines` filters the browser out of its own list, so a fleet holding
+only the browser reads as the empty state rather than a list of one.
+`DOS-cloud-sync` later claims an existing fleet rather than replacing this.
+
+### Deferred children (unchanged from §7, plus one)
+
+`Bonjour advertise/browse plumbing` now has a named seam: `LanPairingHost` is
+the decision half and the socket adapter is all that remains.
