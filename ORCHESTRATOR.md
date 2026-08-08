@@ -136,8 +136,8 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | ID | Item | Pri | Status | Notes |
 |---|---|---|---|---|
-| DOS-pairing | Device pairing and the fleet | P0 | **In progress** | `feature/DOS-pairing` · spec committed `016c162` · run `wf_132ec0c7-0d9` |
-| DOS-macos-shell | Menu bar + window, co-equal | P0 | **In progress** | `feature/DOS-macos-shell` · spec + plan committed `bcacd18` · Ready for Work |
+| DOS-pairing | Device pairing and the fleet | P0 | **In progress** | `feature/DOS-pairing` · 2 commits (spec + plan, five slices) · resumed in place |
+| DOS-macos-shell | Menu bar + window, co-equal | P0 | **In progress** | `feature/DOS-macos-shell` · 5 commits (spec, plan, tokens + rules-as-types, the file contract the UI cannot corrupt) · resumed in place |
 
 ### Wave 2 — the execution path
 
@@ -145,7 +145,7 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 |---|---|---|---|---|
 | DOS-runners | Runner abstraction + skill install | P0 | To triage | Needs Wave 1 shell |
 | DOS-keys-budgets | Provider keys, per-key budgets | P0 | To triage | Needs Wave 1 shell |
-| DOS-reports | Blob storage, published URLs | P0 | **In progress** | `feature/DOS-reports` · mocked the unavailable states first `0e750cb` |
+| DOS-reports | Blob storage, published URLs | P0 | **In progress** | `feature/DOS-reports` · 5 commits (mock, spec, plan, pure core, schemas) · resumed in place |
 
 ### Wave 3 — the run, and what displays it
 
@@ -226,6 +226,9 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | 2026-08-08 | Orchestrator closed the trivial half of DOS-brand-assets while the fleet ran — `packages/mcp` is off limits to *runners*, so there was no conflict risk. |
 | 2026-08-08 | Attempt 2 confirmed durable: three worktrees under `.worktrees/`, three `feature/DOS-*` branches, each already carrying committed spec/plan/mock work. The commit-early rule is doing its job — this state now survives an outage. |
+
+| 2026-08-08 | **Session exited mid-run; run `wf_132ec0c7-0d9` died.** Journal again `started=0 results=0`, so the resume cold-starts and replays nothing — but this time the commit-early rule held and 12 commits of real work survived across the three branches, including one runner's own note that it had "salvaged from attempt 2". |
+| 2026-08-08 | **Resumed in place.** The persisted script was edited before re-dispatch: its "create your worktree as your FIRST action" line would have invited runners to start over on top of existing commits. It now names each branch's exact surviving state and instructs work to continue on top of it, and carries the Swift-gate warning. |
 
 ## Suggested next step
 
