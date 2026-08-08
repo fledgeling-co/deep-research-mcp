@@ -230,7 +230,7 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | ID | Item | Pri | Status | Notes |
 |---|---|---|---|---|
-| DOS-pairing | Device pairing and the fleet | P0 | **In progress** | `feature/DOS-pairing` · 3 commits (spec, plan, slice 1: the shared contract) · adds `packages/contract/` — merge FIRST, see the lockfile hazard |
+| DOS-pairing | Device pairing and the fleet | P0 | **In progress** | `feature/DOS-pairing` 7 commits, WIP salvaged `13f03ec`. Finishing run `wf_6151c099-cd1`, sole runner. |
 | DOS-macos-shell | Menu bar + window, co-equal | P0 | **MERGED** `880bb3c` | Verified at merged head: 149 Swift tests 0 failures, BUILD SUCCEEDED, workspace 13/13 |
 
 ### Wave 2 — the execution path
@@ -239,7 +239,7 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 |---|---|---|---|---|
 | DOS-runners | Runner abstraction + skill install | P0 | To triage | Needs Wave 1 shell |
 | DOS-keys-budgets | Provider keys, per-key budgets | P0 | To triage | Needs Wave 1 shell |
-| DOS-reports | Blob storage, published URLs | P0 | **In progress** | `feature/DOS-reports` · 6 commits (spec, unavailable-state mock, device and report schemas) |
+| DOS-reports | Blob storage, published URLs | P0 | **HELD, ready-to-merge** | `feature/DOS-reports` 20 commits, gates green per its report. Held behind DOS-pairing by the device-model arbitration; must reconcile to `packages/contract` on rebase, which is a real code change not a rebase. |
 
 ### Wave 3 — the run, and what displays it
 
@@ -320,6 +320,34 @@ so it is invisible to every review gate.
 Handled by verifying it independently and committing it here with provenance. If
 it recurs, the fix is to make the design system a runner-read-only surface and
 route changes to it through this orchestrator.
+
+## The duplicate-dispatch mechanism, established 2026-08-08
+
+Not what either the orchestrator or the runner first concluded. The workflow
+harness's own stall detection retried agents that were merely slow:
+
+```
+[stall] ship:DOS-reports     stalled after 4292s — retrying (1/5)
+[stall] ship:DOS-macos-shell stalled after 4506s — retrying (1/5)
+[stall] ship:DOS-macos-shell stalled after 1235s — retrying (2/5)
+[stall] ship:DOS-pairing     stalled after 5958s — retrying (1/5)
+```
+
+Each retry spawned a second agent into a worktree the first was still writing.
+A `ship-feature` run is hours long and a single implementation slice can exceed
+70 minutes of apparent silence, so the threshold treats normal work as death.
+
+The orchestrator's earlier theory — that attempt 1's agents survived the
+`ConnectionRefused` — was wrong, and so was the runner's, which blamed the
+relaunch. The evidence was in `workflowProgress`: `attempt: 2` and `attempt: 3`
+with `lastAttemptReason: "stalled"`.
+
+**Mitigations now in force.** One item per workflow invocation, so a stall-retry
+can only collide with itself. Every runner prompt carries a collision interlock:
+stop and report on a commit you did not make, a file changing between read and
+write, or another run's journals written in the last three minutes. That
+interlock is what saved the pairing work — the runner detected it and stopped
+rather than writing through it.
 
 ## Fleet log
 
