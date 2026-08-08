@@ -1,6 +1,6 @@
 # spec-DOS-ledger — balance, usage, and a transaction list that says what it bought
 
-**Status:** Ready for Work
+**Status:** In review
 **Brief:** `docs/features-to-triage/DOS-ledger.md`
 **Master brief:** `docs/features-to-triage/APPS-00-product-brief.md` § The ledger is legible
 **Surfaces:** macos · web · api · contract · dossier-kit — (ios deferred, see §4)
@@ -283,7 +283,75 @@ message**, never a 500 from `new Date(garbage)`.
 - **macOS** — the section's presentation model, including that a `committed`
   row yields no terminal-block style and no meter.
 
-## 11. Deferred children
+## 11. Delivered, and what was found on the way
+
+**One correction to §6 and §7, made during implementation.** The spec said the
+engine and panel would travel separately from the commit, in their own record
+request. That was wrong and the code does not do it: a separate "now record the
+transaction" call opens a window in which money is reserved and nothing says
+what for, and every failure inside that window — a dropped connection, a
+crashed worker, a retry landing only the first half — produces exactly the
+unlabelled debit this feature exists to abolish. `commitWithRunRequestSchema`
+carries the label, the engine and the panel, and `BudgetsService.commit` writes
+the row in the same method that moves the number. The shape makes the window
+unreachable rather than making it rare.
+
+Five defects found, four of them in things that were already green:
+
+1. **A period heading computed its year in UTC from a zoned period start.**
+   Auckland's January period begins at `2025-12-31T11:00Z`, so the January 2026
+   ledger would have been headed *January 2025* — wrong once a year, on the one
+   screen where a person is reconciling money. Fixed with `ledgerLongLabel`,
+   which reads the year in the account's own zone.
+
+2. **`--hilite` was missing from three dark blocks** (web, iOS, iPadOS). The
+   light yellow inherited into dark and the annotated quote in each
+   published-report frame rendered near-white ink on `#FDE484` at **1.08:1**.
+   The macOS mock has had the right values since the dark repair; the deferred
+   fix list for the others named `--ink-faint` and the three `*-ink` tokens and
+   stopped there. It survived both earlier dark sweeps for the documented
+   reason — `--hilite` is an `oklch()` value and those sweeps could not read
+   one, so the pair was dropped rather than measured.
+
+3. **The contrast probe's own first draft was wrong twice**, and the negative
+   control is what surfaced both. Chromium serialises `oklch(58% 0.17 27)` back
+   as `oklch(0.58 0.17 27)`, so reading `ctx.fillStyle` and pulling numbers out
+   of it yields `rgb(0.58, 0.17, 27)` — very nearly black. Every red element
+   then measured about 1.1:1. The fix is to genuinely rasterise: paint a 1×1
+   canvas and read the pixel back. Separately, the mocks put
+   `transition: all .18s` on every button, so measuring immediately after
+   flipping `data-theme` returned each element's *previous* colour against its
+   new background — that alone produced **eleven false failures** against
+   `dossier-macos-mock.html`, a file this feature never touched. Transitions
+   are now settled before anything is measured.
+
+4. **A merged budget test had been weakened by this change.** `requires a run
+   id on a commit` asserted a rejection that, once `label` became required,
+   would have passed even if `runId` had been made optional. It now supplies a
+   valid label so it isolates the thing it names, and asserts the accepting
+   case too.
+
+5. **`--error-ink` and `--info-ink` were undefined in the web mock's light
+   `:root`.** Only `--warn-ink` was carried across in the dark repair, so any
+   light-mode `var(--error-ink)` silently fell through to inherit. The Spend
+   screen's meters are its first use, which is what surfaced it.
+
+**Recorded, not fixed** — different rules, in files this feature does not own:
+
+- `dossier-ios-mock.html` hard-codes `#6E7278` on `.ap` (the push-notification
+  rows), which is the exact `--ink-muted` value DESIGN.md retired. Measures
+  **4.32** on `#F2F2F2`. One line, but a different rule from the one above.
+- `dossier-widgets-mock.html` draws Lock Screen and StandBy widgets as white
+  text on `--paper-deep`, standing in for a photo wallpaper. Sixteen nodes
+  measure 1.18. Almost certainly a simulation artifact rather than a product
+  defect, but the stand-in should be dark so the sweep means something.
+- The `dossier.` wordmark's proof-red full stop measures **3.96** on dark paper
+  and **3.66** on dark shade. It is a logotype, which WCAG 1.4.3 exempts, and
+  DESIGN.md already records those two numbers as non-text values. Excluded from
+  the sweep by element role — never by colour, which is the mistake that hid a
+  real failure here twice.
+
+## 12. Deferred children
 
 Filed as briefs, taken serially through the orchestrator.
 
