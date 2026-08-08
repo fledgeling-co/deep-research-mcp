@@ -23,3 +23,6 @@ coverage/
 # ship-feature runner worktrees. They are git worktrees of this same repo;
 # committing one embeds a gitlink that clones cannot resolve.
 .worktrees/
+
+# Staged fleet launch scripts — orchestration state, not product code
+.fleet/
