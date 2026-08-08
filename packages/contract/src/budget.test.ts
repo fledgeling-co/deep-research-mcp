@@ -484,9 +484,16 @@ describe('the wire', () => {
   });
 
   it('requires a run id on a commit, so a retry cannot double-reserve', () => {
+    // The label is supplied so this isolates the run id. DOS-ledger made the
+    // label required too, and without it here the assertion would pass for the
+    // wrong reason — and would keep passing if `runId` ever became optional.
+    const label = { title: 'A run', summary: 'A summary.', provenance: 'generated' as const };
     expect(commitRequestSchema.safeParse({
-      estimate: { lowUsd: 1, highUsd: 3 }, requested: ['gemini'],
+      estimate: { lowUsd: 1, highUsd: 3 }, requested: ['gemini'], label,
     }).success).toBe(false);
+    expect(commitRequestSchema.safeParse({
+      estimate: { lowUsd: 1, highUsd: 3 }, requested: ['gemini'], label, runId: 'dr_1',
+    }).success).toBe(true);
   });
 
   it('accepts a fully-formed budget row', () => {

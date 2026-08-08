@@ -13,5 +13,7 @@ export * from './policy';
 export * from './device';
 export * from './dispatch';
 export * from './api';
+export * from './label';
 export * from './budget';
 export * from './lifecycle';
+export * from './ledger';

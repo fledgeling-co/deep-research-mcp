@@ -20,6 +20,7 @@
 
 import { z } from 'zod';
 import type { CostBand } from './device';
+import { runLabelSchema } from './label';
 
 // ── money ────────────────────────────────────────────────────────────────────
 
@@ -746,6 +747,25 @@ export type PreflightRequest = z.infer<typeof preflightRequestSchema>;
 export const commitRequestSchema = preflightRequestSchema.extend({
   /** Idempotency key: the run this commitment belongs to. */
   runId: z.string().min(1).max(64),
+  /**
+   * What this charge BOUGHT, in words. Required (DOS-ledger).
+   *
+   * This is the field that puts title generation on the billing path rather
+   * than only on the reports list. A commit is the moment money moves, and
+   * APPS-00 § The ledger is legible requires every transaction row to carry the
+   * run's title and one-line summary — so a commit that could omit one would
+   * make an unlabelled row representable, and the acceptance criterion would go
+   * back to being something a reviewer has to notice.
+   *
+   * Optional would defeat it. There is always a question to hand at commit
+   * time and `labelFromQuestion` turns any question into a valid label with no
+   * model call, so "nothing to put here" is never true.
+   *
+   * The engine and panel that go on the row travel separately, in
+   * `recordLedgerEntryRequestSchema`, because they are facts about the run
+   * rather than about the money.
+   */
+  label: runLabelSchema,
 }).strict();
 export type CommitRequest = z.infer<typeof commitRequestSchema>;
 
