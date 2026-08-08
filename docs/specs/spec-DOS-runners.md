@@ -1,6 +1,6 @@
 # spec-DOS-runners — the runner abstraction and skill install
 
-**Status:** In progress · **Brief:** `docs/features-to-triage/DOS-runners.md`
+**Status:** In review · **Brief:** `docs/features-to-triage/DOS-runners.md`
 **Surface:** macOS · native, logic-only · **Priority:** P0
 **Branch:** `feature/DOS-runners` · **Base:** `ai/monorepo-and-design-contract`
 
@@ -302,3 +302,29 @@ them the failure mode DESIGN.md warns about — a check built so it cannot fail.
 The generalisable rule, which is the one DESIGN.md already states in different
 words: assert the theme in the same probe that reports the result, **and prove
 the probe can fail before believing a zero.**
+
+---
+
+## 14. Deferred children
+
+Named rather than silently dropped. None is a gap in what the brief asked for;
+each is either explicitly out of scope or blocked on evidence this fleet could
+not obtain.
+
+| # | Item | Why it is not here |
+|---|---|---|
+| 1 | A CLI signed in to a **different account than expected** | The brief's second open question. Detecting it means opening a credential file to see whose it is, and the engine's probe deliberately never does — *"opening one to check would mean reading a token to decide whether a token exists."* Needs a design answer before code. |
+| 2 | **Codex's effort flag** | Displayed by the mock, not verified against a real install. `effortPlacement` records `.unverified` and sends nothing rather than inventing a flag that dies at argument parsing. This fleet is Anthropic-only, so it could not be measured here. |
+| 3 | **eve's identity signature and headless argv** | No eve install was available. The signature guesses no install path and the argv is inferred from its siblings; both are marked, and an unidentified `eve` is reported ambiguous rather than run. |
+| 4 | **On-demand model identity probing** | The brief's first open question is answered — probe on demand, never at install, because the engine's own equivalent *"SPENDS a short model round trip against each of those subscriptions"*. The on-demand probe itself belongs with whoever starts a run. |
+| 5 | **`VercelKeyChecking` has no real implementation** | `DOS-keys-budgets` owns provider keys and is running concurrently. This feature declares the protocol and ships `NoVercelKey`, which is the mock's own first-run state. |
+| 6 | **The picker is not yet on a screen** | "New research" belongs to `DOS-run-lifecycle` per `SectionCatalog.ownedBy`. The picker is a component for it to compose, and its accent budget of zero assumes that host spends the viewport's one red on `Start research`. |
+| 7 | **Nothing spawns a `RunnerInvocation`** | By design — §3. `DOS-run-lifecycle` executes; this feature decides what would be executed and refuses before spend. |
+
+### One finding outside this branch
+
+`packages/dossier-kit` has no `package.json`, so turbo cannot see it and
+`pnpm gate` does not run it; there is no `kit:gate` script either. The Swift
+tests `DOS-pairing` shipped there therefore run in **no gate**. Flagged rather
+than fixed — CP §5 diff-scope discipline, and the package belongs to another
+branch's work.
