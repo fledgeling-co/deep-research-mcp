@@ -280,3 +280,56 @@ Traced from the brief's own sketch.
 - `packages/dossier-kit` — the parity suite: the same fixture table as the
   TypeScript tests, so the two implementations are pinned to each other rather
   than each to itself (CP §6.10).
+
+---
+
+## 11. Delivered, and what was found on the way
+
+Two defects were found by the tests rather than by review, and both are the
+kind that ship silently.
+
+1. **`usdToCents(0)` returned `-0`.** `Math.ceil(0 * 100 - 1e-9)` is negative
+   zero, which is not `0` under `Object.is` and propagates as a poisoned zero
+   through every comparison and every serialisation downstream.
+2. **The two implementations disagreed about a percentage.** `17.40 / 20` is
+   `0.869999…` in binary, so `floor(fraction * 100)` yields **86** in Swift and
+   **87** in JavaScript. The Mac and the phone would have printed different
+   numbers for the same key. Both sides now compute it in exact arithmetic —
+   integer cents in TypeScript, `Decimal` in Swift — and the shared fixture
+   table is what caught it. That table now carries the provider list as well, so
+   `AppCore`'s deliberate restatement of it cannot drift either.
+
+A third thing was found by the contrast sweep and is worth recording as a rule
+rather than a fix: **a block that paints its own background must state its own
+ink.** Measuring the budgets stylesheet outside the app's `html { color }` rule
+produced black-on-dark at 1.14:1 across ten nodes. The stylesheet was correct
+inside the app and wrong as a component, and a component that is only legible
+because of an ancestor it does not control is one refactor from being
+illegible. `.page`, `.card`, `.aside`, `.refusal` and `.empty` now set
+`color: var(--ink)` themselves.
+
+## 12. Deferred children
+
+Each needs a brief in `docs/features-to-triage/LEDGER.md`, taken serially
+through the orchestrator.
+
+1. **Server-side provider key storage** — the cloud path genuinely needs the key
+   material and the web mock discloses it. A key vault is a key-encryption-key,
+   a rotation story and a compromise-recovery story; it belongs with
+   `DOS-cloud-sync` / `DOS-auth-billing`. The wire already declares
+   `keyState: 'held-in-cloud'` with no producer, so adding it is not a breaking
+   change.
+2. **The iOS Spend tab** — `apps/ios` is one `App.swift`; there is no shell to
+   put a tab in. Every rule it needs is in `packages/dossier-kit` and pinned to
+   the contract, so the shell that arrives finds the logic done.
+3. **The fleet-to-account link** — budget notices currently resolve a recipient
+   indirectly, through an account that has claimed reports from the fleet. A
+   fleet nobody has claimed reports `unaddressable: true` rather than reporting
+   a delivery that reached nobody. `DOS-auth-billing` owns the direct link.
+4. **The widget timeline** (`DOS-widgets`) consumes `tightestFirst`; **the
+   ledger rows** (`DOS-ledger`) consume the settled figures; **the composer's
+   refusal card** (`DOS-run-lifecycle`) consumes `BudgetRefusal` and
+   `POST /v1/budgets/commit`. All three are vended here and consumed there.
+5. **`rolling-30d` and `provider-cycle`** are on the wire with no
+   implementation. `periodWindow` throws `UnsupportedPeriodError` rather than
+   falling back to a month, so the gap is loud.

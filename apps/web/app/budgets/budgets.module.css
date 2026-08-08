@@ -4,6 +4,12 @@
 .page {
   min-height: 100vh;
   background: var(--paper-deep);
+  /* Stated rather than inherited from `globals.css`. A block that paints its
+     own background must state its own ink: a contrast sweep of these classes
+     outside the app's `html` rule measured black-on-dark at 1.14:1, and a
+     component that is only legible because of an ancestor it does not control
+     is one refactor away from being illegible. */
+  color: var(--ink);
   padding: var(--space-6) var(--space-4) var(--space-16);
 }
 
@@ -42,6 +48,7 @@
 
 .card {
   background: var(--paper);
+  color: var(--ink);
   border: 1px solid var(--rule);
   border-radius: var(--radius-card);
   padding: var(--space-4);
@@ -135,11 +142,7 @@
    allows one per viewport. The breach carries its role by this hatch, by the
    chip, by the wash and by the sentence underneath. */
 .meterFillHatched {
-  background: repeating-linear-gradient(
-    135deg,
-    var(--ink) 0 5px,
-    var(--ink-muted) 5px 10px
-  );
+  background: repeating-linear-gradient(135deg, var(--ink) 0 5px, var(--ink-muted) 5px 10px);
 }
 
 .statusLine {
@@ -306,6 +309,7 @@
 
 .aside {
   background: var(--paper);
+  color: var(--ink);
   border: 1px solid var(--rule);
   border-radius: var(--radius-card);
   padding: var(--space-4);
@@ -357,6 +361,7 @@
 
 .refusal {
   background: var(--paper);
+  color: var(--ink);
   border: 1px solid var(--error);
   border-radius: var(--radius-card);
   padding: var(--space-4);
@@ -388,6 +393,7 @@
 
 .empty {
   background: var(--paper);
+  color: var(--ink);
   border: 1px solid var(--rule);
   border-radius: var(--radius-card);
   padding: var(--space-8) var(--space-4);
