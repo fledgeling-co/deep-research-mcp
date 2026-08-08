@@ -25,7 +25,10 @@ async function bootstrap() {
     .build();
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, openapi));
   app.enableShutdownHooks();
-  await app.listen(3101);
-  console.log(`api listening on :3101 (http://api.dossier.local — OpenAPI at /docs)`);
+  // Overridable so a second checkout (a parallel branch, a reviewer's worktree)
+  // can run alongside the first instead of failing on EADDRINUSE.
+  const port = Number(process.env.PORT ?? 3101);
+  await app.listen(port);
+  console.log(`api listening on :${port} (http://api.dossier.local — OpenAPI at /docs)`);
 }
 void bootstrap();

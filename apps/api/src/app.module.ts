@@ -2,7 +2,8 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { DeviceThrottlerGuard } from './auth/device-throttler.guard';
 import { HealthController } from './health.controller';
 import { DevicesModule } from './devices/devices.module';
 import { PairingModule } from './pairing/pairing.module';
@@ -23,6 +24,6 @@ import { SecretsModule } from './pairing/secrets.module';
     DevicesModule,
   ],
   controllers: [HealthController],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [{ provide: APP_GUARD, useClass: DeviceThrottlerGuard }],
 })
 export class AppModule {}

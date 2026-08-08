@@ -43,6 +43,16 @@ export function PairPanel({
     return () => clearInterval(timer);
   }, []);
 
+  // Arriving with no code means the browser has no fleet yet. Asking for one on
+  // mount is what makes "free, no account" true without a sign-in step: the
+  // route handler creates the fleet, because only a handler may set the cookie.
+  useEffect(() => {
+    if (initial === null) void issue();
+    // Once, on mount. `issue` is stable enough for this and re-running it on
+    // every render would ask the server for a fresh code every second.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const state: PairingCodeState =
     code === null ? 'expired' : now >= code.expiresAt ? 'expired' : 'live';
   const spent = state !== 'live';
@@ -74,7 +84,7 @@ export function PairPanel({
       </h2>
 
       {code === null ? (
-        <p className={styles.panelNote}>No code yet.</p>
+        <p className={styles.panelNote}>{pending ? 'Getting a code…' : 'No code yet.'}</p>
       ) : (
         <>
           <PairingQr uri={code.uri} spent={spent} />

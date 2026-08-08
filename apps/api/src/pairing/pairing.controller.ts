@@ -34,13 +34,19 @@ export class PairingController {
    *
    * Callable without a credential, because the first Mac has none — that call
    * is what creates the fleet. That makes it the one unauthenticated write in
-   * this feature, so it carries its own tighter throttle on top of the global
-   * one: fleet creation is cheap for us and cheap for an abuser, and the global
+   * this feature, so it carries its own throttle on top of the global one:
+   * fleet creation is cheap for us and cheap for an abuser, and the global
    * 120/min is sized for authenticated reads.
+   *
+   * The limit is counted per DEVICE for a caller that has one and per address
+   * only for a caller that does not (`DeviceThrottlerGuard`). Counting an
+   * authenticated issue by address would mean one Mac adding machines to its
+   * fleet consumed the whole household's allowance — and the routes would be
+   * unusable from any office behind a single NAT address.
    */
   @Post('codes')
   @UseGuards(OptionalDeviceCredentialGuard)
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   async issue(
     @Body() body: IssueCodeDto,
     @CallerDevice() caller: DeviceIdentity | null,
@@ -83,10 +89,16 @@ export class PairingController {
    *
    * `passthrough: true` keeps Nest's serialisation while letting the lockout
    * set its own status.
+   *
+   * The HTTP throttle here is a flood stop, not the control. The real control
+   * is the attempt counter in the service, which is per device and per address
+   * with a fifteen-minute lockout and bites long before this does — so this
+   * limit is sized for a household or an office setting up several devices at
+   * once rather than for one person typing.
    */
   @Post('redeem')
   @HttpCode(200)
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   async redeem(
     @Body() body: RedeemDto,
     @Res({ passthrough: true }) res: Response,

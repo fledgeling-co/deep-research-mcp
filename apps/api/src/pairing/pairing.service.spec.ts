@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   CODE_TTL_MS,
   MAX_REDEEM_ATTEMPTS,
+  MAX_REDEEM_ATTEMPTS_PER_ADDRESS,
   REDEEM_LOCKOUT_MS,
   formatPairingCode,
   isWellFormedPairingCode,
@@ -281,9 +282,9 @@ describe('PairingService.redeem — the attempt cap', () => {
     expect(after.response).toMatchObject({ ok: false, reason: 'expired' });
   });
 
-  it('does not let a rotated installation id buy more attempts from the same address', async () => {
+  it('does not let a rotated installation id buy UNBOUNDED attempts from one address', async () => {
     const { service } = build();
-    for (let i = 0; i < MAX_REDEEM_ATTEMPTS; i += 1) {
+    for (let i = 0; i < MAX_REDEEM_ATTEMPTS_PER_ADDRESS; i += 1) {
       await service.redeem({
         submittedCode: wrong,
         kind: 'ios',
@@ -299,9 +300,31 @@ describe('PairingService.redeem — the attempt cap', () => {
       name: 'Phone',
       installationId: 'install-rotate-final',
       ip: '10.0.0.9',
-      now: T0 + 10,
+      now: T0 + 100,
     });
     expect(next.status).toBe(429);
+  });
+
+  it('does not lock out the rest of a household when one phone mistypes five times', async () => {
+    // One shared cap would do exactly that, and the other phones would have no
+    // way to find out why they had been paused.
+    const { service } = build();
+    const { issued } = await service.issue({ fleetId: null, transport: 'cloud', lanHost: null, now: T0 });
+
+    for (let i = 0; i < MAX_REDEEM_ATTEMPTS + 1; i += 1) {
+      await service.redeem({ submittedCode: wrong, ...redeemer, now: T0 + i });
+    }
+    expect((await service.redeem({ submittedCode: wrong, ...redeemer, now: T0 + 9 })).status).toBe(429);
+
+    const housemate = await service.redeem({
+      submittedCode: issued.code,
+      kind: 'ios',
+      name: 'Another phone in the house',
+      installationId: 'install-housemate',
+      ip: redeemer.ip,
+      now: T0 + 10,
+    });
+    expect(housemate.response.ok).toBe(true);
   });
 
   it('clears the counter when a device proves it was not guessing', async () => {

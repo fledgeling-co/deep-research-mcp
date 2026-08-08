@@ -4,6 +4,7 @@ import {
   CODE_TTL_MS,
   MAX_LIVE_CODES_PER_ISSUER,
   MAX_REDEEM_ATTEMPTS,
+  MAX_REDEEM_ATTEMPTS_PER_ADDRESS,
   attemptsRemaining,
   capabilitiesFor,
   decideRedemption,
@@ -24,7 +25,6 @@ import {
   DEVICE_STORE,
   PAIRING_CODE_STORE,
   REDEEM_ATTEMPT_STORE,
-  type AttemptState,
   type DeviceStore,
   type PairingCodeStore,
   type RedeemAttemptStore,
@@ -155,35 +155,40 @@ export class PairingService {
    * was careful not to say (CP §6.1). It costs an attempt to be told a code
    * expired, and that is deliberate.
    *
-   * Two counters are kept and the stricter of the two decides. The installation
-   * counter is what the mock's "this device waits 15 minutes" refers to; the IP
-   * counter exists because an installation id is client-generated, and an
-   * attacker who rotates it would otherwise have unbounded attempts.
+   * Two counters are kept, with different caps. The installation counter is the
+   * five the mock promises a device. The address counter exists only because an
+   * installation id is client-generated and an attacker who rotates it would
+   * otherwise have unbounded attempts — it is five devices' worth, because one
+   * shared cap would lock out a whole household the moment one person mistyped.
    */
   async redeem(input: RedeemInput): Promise<RedeemResult> {
     const { now } = input;
     const installKey = `redeem:install:${input.installationId}`;
     const ipKey = `redeem:ip:${input.ip}`;
 
-    const existing = strictest(
-      await this.attempts.peek(installKey, now),
-      await this.attempts.peek(ipKey, now),
-    );
+    const priorInstall = await this.attempts.peek(installKey, now);
+    const priorAddress = await this.attempts.peek(ipKey, now);
+    const priorLock = laterLock(priorInstall.lockedUntil, priorAddress.lockedUntil);
+    if (priorLock !== null && now < priorLock) return this.lockedOut(priorLock);
 
-    if (existing.lockedUntil !== null && now < existing.lockedUntil) {
-      return this.lockedOut(existing.lockedUntil);
+    const install = await this.attempts.recordAttempt(installKey, now);
+    const address = await this.attempts.recordAttempt(ipKey, now);
+
+    // The two counters have DIFFERENT caps on purpose. Five is what the mock
+    // promises a device. The address counter exists only to stop a rotated
+    // installation id buying unbounded attempts, so it is five devices' worth —
+    // one cap for both would lock out a whole household the moment one person
+    // mistyped five times.
+    if (install.attemptsUsed > MAX_REDEEM_ATTEMPTS) {
+      await this.attempts.lock(installKey, lockoutExpiryFrom(now));
+      return this.lockedOut(lockoutExpiryFrom(now));
+    }
+    if (address.attemptsUsed > MAX_REDEEM_ATTEMPTS_PER_ADDRESS) {
+      await this.attempts.lock(ipKey, lockoutExpiryFrom(now));
+      return this.lockedOut(lockoutExpiryFrom(now));
     }
 
-    const state = strictest(
-      await this.attempts.recordAttempt(installKey, now),
-      await this.attempts.recordAttempt(ipKey, now),
-    );
-
-    if (state.attemptsUsed > MAX_REDEEM_ATTEMPTS) {
-      const until = lockoutExpiryFrom(now);
-      await Promise.all([this.attempts.lock(installKey, until), this.attempts.lock(ipKey, until)]);
-      return this.lockedOut(until);
-    }
+    const state = { attemptsUsed: install.attemptsUsed, lockedUntil: null };
 
     const code = normalisePairingCode(input.submittedCode);
     const codeHmac = this.secrets.hashCode(code);
@@ -202,14 +207,13 @@ export class PairingService {
     });
 
     if (!decision.ok) {
-      if (state.attemptsUsed >= MAX_REDEEM_ATTEMPTS) {
+      if (install.attemptsUsed >= MAX_REDEEM_ATTEMPTS) {
         // The fifth wrong code both fails and starts the pause, so the device is
         // told the pause has begun instead of discovering it on the next try.
-        const until = lockoutExpiryFrom(now);
-        await Promise.all([
-          this.attempts.lock(installKey, until),
-          this.attempts.lock(ipKey, until),
-        ]);
+        await this.attempts.lock(installKey, lockoutExpiryFrom(now));
+      }
+      if (address.attemptsUsed >= MAX_REDEEM_ATTEMPTS_PER_ADDRESS) {
+        await this.attempts.lock(ipKey, lockoutExpiryFrom(now));
       }
       return { status: decision.reason === 'malformed' ? 200 : 200, response: refusal(decision) };
     }
@@ -285,12 +289,9 @@ export class PairingService {
   }
 }
 
-/** The stricter of two attempt states — more attempts used, later lockout. */
-function strictest(a: AttemptState, b: AttemptState): AttemptState {
-  return {
-    attemptsUsed: Math.max(a.attemptsUsed, b.attemptsUsed),
-    lockedUntil: Math.max(a.lockedUntil ?? 0, b.lockedUntil ?? 0) || null,
-  };
+/** Whichever lockout ends later, or null when neither is in force. */
+function laterLock(a: number | null, b: number | null): number | null {
+  return Math.max(a ?? 0, b ?? 0) || null;
 }
 
 /**
