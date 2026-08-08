@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import { BudgetApiError, budgetsApi } from '@/lib/budgets';
 import { readCredential } from '@/lib/fleet';
+import { LedgerApiError, ledgerApi } from '@/lib/ledger';
 import { AppNav } from '../devices/app-nav';
 import { BudgetsClient } from './budgets-client';
+import { LedgerSection } from './ledger-section';
 import styles from './budgets.module.css';
 
-export const metadata: Metadata = { title: 'Keys & budgets · Dossier' };
+export const metadata: Metadata = { title: 'Spend · Dossier' };
 
 /**
  * A budget position is live state. A cached render would show someone $18 of
@@ -22,9 +24,16 @@ export const dynamic = 'force-dynamic';
  * breakdown. One global cap cannot express "$60 on Gemini and $20 on
  * Perplexity", and the screen should not imply that it can.
  */
-export default async function BudgetsPage(): Promise<React.ReactElement> {
+export default async function BudgetsPage({
+  searchParams,
+}: {
+  // Async in Next 15+, and awaited below rather than read directly.
+  searchParams: Promise<{ cursor?: string }>;
+}): Promise<React.ReactElement> {
   const credential = await readCredential();
   if (credential === null) return <NotPaired />;
+
+  const { cursor } = await searchParams;
 
   let response;
   try {
@@ -32,6 +41,26 @@ export default async function BudgetsPage(): Promise<React.ReactElement> {
   } catch (error) {
     if (error instanceof BudgetApiError && error.status === 401) return <NotPaired />;
     throw error;
+  }
+
+  /**
+   * The ledger is fetched independently and its failure is not fatal.
+   *
+   * A budget board that will not render because the transaction list timed out
+   * is a worse screen than a transaction list that is missing: the board is the
+   * thing a person is about to make a spending decision against. So a ledger
+   * failure yields null and the section is simply absent, rather than taking
+   * the page down with it.
+   */
+  let ledger = null;
+  try {
+    ledger = await ledgerApi.page(credential, { cursor: cursor ?? null });
+  } catch (error: unknown) {
+    // Not swallowed silently (CP §1): the breadcrumb is what makes a
+    // permanently absent ledger visible to whoever is on call.
+    console.warn('ledger unavailable for this render', {
+      status: error instanceof LedgerApiError ? error.status : 'unknown',
+    });
   }
 
   return (
@@ -48,6 +77,10 @@ export default async function BudgetsPage(): Promise<React.ReactElement> {
         </header>
 
         <BudgetsClient initial={response} />
+
+        {/* Balances above, transactions below — the composition the iOS Spend
+            tab uses and the one the web mock's Spend screen was drawn to. */}
+        {ledger !== null && <LedgerSection page={ledger} />}
 
         {/* The disclosure sits with the budgets, where the keys are — not in a
             settings page nobody opens. Verbatim placement from the web mock. */}
