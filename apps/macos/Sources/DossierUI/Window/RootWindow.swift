@@ -1,0 +1,106 @@
+import SwiftUI
+import AppCore
+
+/// The window — a real `NavigationSplitView` with the mock's seven sections (R1, R10).
+///
+/// The sidebar is the one place vibrancy is used, and it drops to a flat
+/// `--paper-shade` under Reduce Transparency or Increase Contrast (R6). Content is
+/// paper, always (DESIGN.md §10).
+public struct RootWindow: View {
+    @Environment(\.theme) private var theme
+    @Binding private var selection: ShellSection
+
+    private let settings: ShellSettings
+    private let onIntent: (Intent.Kind) -> Void
+
+    public init(
+        selection: Binding<ShellSection>,
+        settings: ShellSettings,
+        onIntent: @escaping (Intent.Kind) -> Void
+    ) {
+        _selection = selection
+        self.settings = settings
+        self.onIntent = onIntent
+    }
+
+    public var body: some View {
+        NavigationSplitView {
+            sidebar
+        } detail: {
+            detail
+        }
+        .frame(
+            minWidth: WindowMetrics.windowMinWidth,
+            minHeight: WindowMetrics.windowMinHeight
+        )
+    }
+
+    private var sidebar: some View {
+        List(SectionCatalog.all, selection: Binding(
+            get: { Optional(selection) },
+            set: { if let new = $0 { selection = new } }
+        )) { section in
+            // Sidebar rows are chrome the OS owns, so they take the system font and
+            // the system's own selection material (DESIGN.md §10's shared rule).
+            Label(section.title, systemImage: section.symbol)
+                .tag(section)
+        }
+        .navigationSplitViewColumnWidth(
+            min: WindowMetrics.sidebarMinWidth,
+            ideal: WindowMetrics.sidebarIdealWidth,
+            max: 320
+        )
+        // Vibrancy on the sidebar only, and only when the user has not asked for
+        // less of it.
+        .scrollContentBackground(theme.sidebarIsVibrant ? .visible : .hidden)
+        .background(theme.sidebarIsVibrant ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(theme.paperShade))
+    }
+
+    private var detail: some View {
+        SectionDetail(section: selection, settings: settings, onIntent: onIntent)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(theme.paper)
+            .navigationTitle("Dossier")
+            .navigationSubtitle(selection.windowSubtitle)
+    }
+}
+
+/// One section's content. Six of the seven render the mock's own empty/first-run
+/// state, because a sibling feature owns the content; Settings is real.
+public struct SectionDetail: View {
+    @Environment(\.theme) private var theme
+
+    private let section: ShellSection
+    private let settings: ShellSettings
+    private let onIntent: (Intent.Kind) -> Void
+
+    public init(section: ShellSection, settings: ShellSettings, onIntent: @escaping (Intent.Kind) -> Void) {
+        self.section = section
+        self.settings = settings
+        self.onIntent = onIntent
+    }
+
+    public var body: some View {
+        Group {
+            if section == .settings {
+                SettingsView(settings: settings)
+            } else if let copy = section.emptyState {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Spacing.md) {
+                        EmptyBlock(copy) { onIntent(.startResearch) }
+                        if let owner = section.ownedBy {
+                            // The honest line. An empty section here is a scope
+                            // boundary, not an unfinished screen, and saying which
+                            // feature fills it in costs one mono line.
+                            Text("This section is the shell. \(owner) fills it in.")
+                                .font(theme.mono)
+                                .foregroundStyle(theme.inkFaint)
+                        }
+                    }
+                    .padding(Spacing.lg)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+}

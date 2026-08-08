@@ -1,0 +1,59 @@
+import Foundation
+
+/// Where the shell's file contract lives on disk.
+///
+/// One place, computed once, so no caller can point a reader or a writer somewhere
+/// else. `RunStoreBoundary` depends on that.
+public struct ShellPaths: Sendable, Equatable {
+    public let root: URL
+
+    /// `~/.dossier`.
+    public init(root: URL) { self.root = root }
+
+    public static func `default`(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> ShellPaths {
+        ShellPaths(root: home.appendingPathComponent(".dossier", isDirectory: true))
+    }
+
+    /// Written by the working part of the system, read by the shell. Never written here.
+    public var statusFile: URL { root.appendingPathComponent("status.json", isDirectory: false) }
+
+    /// Written by the shell, consumed by the working part of the system.
+    public var intentsDirectory: URL { root.appendingPathComponent("intents", isDirectory: true) }
+
+    /// The run store proper: journals, ledgers, in-flight state. Named here **only**
+    /// so `RunStoreBoundary` can assert nothing in the shell ever resolves into it.
+    public var runStoreDirectory: URL { root.appendingPathComponent("runs", isDirectory: true) }
+}
+
+/// The invariant the whole feature turns on.
+///
+/// The brief: *"The UI cannot corrupt an in-flight run (lifeline file-contract
+/// pattern)."* That is enforced structurally rather than by review — the shell has
+/// exactly one writer (`IntentWriter`), it computes its own destination, and this
+/// type is what proves the destination is inside the intents directory and nowhere
+/// near the run store.
+public enum RunStoreBoundary {
+    /// True only when `url` resolves inside the intents directory. Path traversal
+    /// (`../../runs/x.json`) resolves out and returns false.
+    public static func isWithinIntents(_ url: URL, paths: ShellPaths) -> Bool {
+        let target = url.standardizedFileURL.resolvingSymlinksInPath().path
+        let intents = paths.intentsDirectory.standardizedFileURL.resolvingSymlinksInPath().path
+        let prefix = intents.hasSuffix("/") ? intents : intents + "/"
+        return target.hasPrefix(prefix)
+    }
+
+    /// True when `url` resolves anywhere inside the run store. Nothing the shell
+    /// writes may ever satisfy this.
+    public static func touchesRunStore(_ url: URL, paths: ShellPaths) -> Bool {
+        let target = url.standardizedFileURL.resolvingSymlinksInPath().path
+        let store = paths.runStoreDirectory.standardizedFileURL.resolvingSymlinksInPath().path
+        return target == store || target.hasPrefix(store.hasSuffix("/") ? store : store + "/")
+    }
+
+    /// The status file is read-only to the shell. Asserted rather than assumed
+    /// because "the UI writes a status update" is the most natural wrong thing to
+    /// build next, and it is exactly what corrupts a live run.
+    public static func isReadOnlyToShell(_ url: URL, paths: ShellPaths) -> Bool {
+        url.standardizedFileURL.path == paths.statusFile.standardizedFileURL.path
+    }
+}

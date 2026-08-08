@@ -1,0 +1,117 @@
+import Foundation
+
+/// Something the person asked for.
+///
+/// The shell **records** intent; it never performs it. Pressing "Start research"
+/// writes one of these and the feature that runs research consumes it on its next
+/// tick. That indirection is what makes a wedged, confused or force-quit window
+/// unable to damage work already in flight — the worst it can do is leave a file
+/// nobody reads.
+public struct Intent: Codable, Equatable, Sendable, Identifiable {
+    public static let currentVersion = 1
+
+    public var version: Int
+    public var id: String
+    /// Milliseconds since the epoch, matching the status file's clock.
+    public var createdAt: Int
+    public var kind: Kind
+    /// Free-form string payload keyed by the kind. Deliberately not a nested enum
+    /// with associated values: this file crosses a process boundary to a sibling
+    /// feature, and a flat map survives one side adding a key.
+    public var payload: [String: String]
+
+    public init(
+        version: Int = Intent.currentVersion,
+        id: String = UUID().uuidString,
+        createdAt: Int,
+        kind: Kind,
+        payload: [String: String] = [:]
+    ) {
+        self.version = version
+        self.id = id
+        self.createdAt = createdAt
+        self.kind = kind
+        self.payload = payload
+    }
+
+    public enum Kind: String, Codable, Equatable, Sendable, CaseIterable {
+        /// The popover's and the Research menu's primary action.
+        case startResearch
+        /// Ask the running feature to stop a run. Still a request, not a kill.
+        case stopRun
+        /// Rename this Mac (DESIGN.md §7: renameable in place on macOS).
+        case renameDevice
+        /// The person opened the app; useful to the writer as a liveness signal.
+        case shellDidActivate
+    }
+}
+
+/// Writes intent files atomically into `~/.dossier/intents/`.
+///
+/// The destination is **computed, never passed in**, so no caller can redirect a
+/// write. `RunStoreBoundaryTests` asserts that every filename this type can produce
+/// resolves inside the intents directory and never inside the run store.
+public struct IntentWriter: Sendable {
+    private let paths: ShellPaths
+    private let now: @Sendable () -> Date
+    private let makeID: @Sendable () -> String
+
+    public init(
+        paths: ShellPaths = .default(),
+        now: @escaping @Sendable () -> Date = { Date() },
+        makeID: @escaping @Sendable () -> String = { UUID().uuidString }
+    ) {
+        self.paths = paths
+        self.now = now
+        self.makeID = makeID
+    }
+
+    public enum WriteError: Error, Equatable {
+        case couldNotCreateDirectory(String)
+        case couldNotWrite(String)
+    }
+
+    /// Builds the intent this writer would record, without touching the disk.
+    /// Exposed so the filename rule and the payload are testable directly.
+    public func compose(_ kind: Intent.Kind, payload: [String: String] = [:]) -> (Intent, URL) {
+        let timestamp = Int(now().timeIntervalSince1970 * 1000)
+        let intent = Intent(id: makeID(), createdAt: timestamp, kind: kind, payload: payload)
+        // `<epochMillis>-<uuid>.json` — the lifeline naming, which sorts
+        // chronologically and cannot collide within a millisecond.
+        let name = "\(timestamp)-\(intent.id).json"
+        return (intent, paths.intentsDirectory.appendingPathComponent(name, isDirectory: false))
+    }
+
+    /// Writes the intent. Atomic: encoded to a temporary file in the same directory
+    /// and then renamed, so a reader can never observe a half-written intent.
+    @discardableResult
+    public func record(_ kind: Intent.Kind, payload: [String: String] = [:]) throws -> Intent {
+        let (intent, destination) = compose(kind, payload: payload)
+
+        // Belt and braces against a future refactor moving the path computation:
+        // refuse to write anywhere but the intents directory.
+        guard RunStoreBoundary.isWithinIntents(destination, paths: paths),
+              !RunStoreBoundary.touchesRunStore(destination, paths: paths) else {
+            throw WriteError.couldNotWrite("destination escaped the intents directory")
+        }
+
+        do {
+            try FileManager.default.createDirectory(
+                at: paths.intentsDirectory, withIntermediateDirectories: true
+            )
+        } catch {
+            throw WriteError.couldNotCreateDirectory(error.localizedDescription)
+        }
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        do {
+            let data = try encoder.encode(intent)
+            // `.atomic` writes to a sibling temp file and renames.
+            try data.write(to: destination, options: .atomic)
+        } catch {
+            throw WriteError.couldNotWrite(error.localizedDescription)
+        }
+        return intent
+    }
+}
