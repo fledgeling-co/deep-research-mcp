@@ -139,6 +139,24 @@ integration branch is how a fleet corrupts a repo.
    reports the result**, and confirm 0 real contrast failures.
 6. Merge, update this ledger, then refill the freed slot.
 
+### Two concrete regressions to fix while merging `DOS-pairing`
+
+Found by reading the branch, not by waiting for its report:
+
+1. **`packages/design-tokens/src/tokens.mjs` carries a stale dark token.**
+   Line ~84 has `'ink-faint': '#7C8085'`, captured from `DESIGN.md` before the
+   dark-scheme repair. That value measures 4.29 on dark `--paper-shade` and 3.95
+   on `--paper-deep`; it must become `#8A8E94`. Merging as-is silently re-breaks
+   the dark scheme through the token package, which is worse than the original
+   bug because every surface would then inherit it from a generated file.
+   The branch got dark `warn-ink: '#C79A45'` right on its own — the same
+   conclusion the repair reached — so this is one value, not a rewrite.
+   After fixing, regenerate `tokens.css` and confirm the gate's drift check passes.
+
+2. **`apps/web/test-results/` is not gitignored.** Playwright writes there and the
+   directory is currently untracked-but-committable. Add it before merging, or
+   test artifacts land in the repo.
+
 ### ARBITRATION: the device model, and the merge order it forces
 
 Two Wave 1 branches are independently defining a device, and `DOS-reports`
