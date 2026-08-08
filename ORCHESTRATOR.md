@@ -399,10 +399,28 @@ proved it with live pids and port listeners rather than inference.
 2. Journal silence is not death. An agent blocked on a long Playwright run
    writes nothing for many minutes and looks identical to one that has stopped.
 
-**The dispatch precondition, from here on.** Before dispatching or committing
-into a worktree: `lsof -ti:<its dev ports>`, `ps` for processes whose path
-contains the worktree, and a `git status --porcelain | shasum` stability probe
-taken twice. All three clear, or do not proceed.
+**The dispatch precondition, corrected 2026-08-08 after it failed.**
+
+The first version used `ps`, port listeners, and `git status --porcelain | shasum`
+sampled twice. All three read clear while an agent was mid-slice, and a third
+runner was dispatched into a live worktree because of it. Each signal has a
+specific blind spot:
+
+| Signal | Why it went blind |
+|---|---|
+| `ps` for the worktree path | An agent works in short-lived bash calls; between calls there is no process to sample. |
+| Port listeners | Correct only during a server phase. It had finished Playwright and moved to Swift. |
+| `git status --porcelain \| shasum` | **Porcelain collapses an untracked directory to ONE line.** Six new files under `?? packages/dossier-kit/` cannot move the hash. Structurally blind to a runner creating a new package — which is what a bottom-up plan does in its later slices. |
+
+Use instead, in this order of trust:
+
+1. **Journal writes** — `find ~/.claude/projects/*/subagents/workflows/ -newermt '-3 minutes'`.
+   The only signal that was correct throughout. An agent that is thinking, waiting
+   on a build, or between bash calls still has a journal.
+2. `git status --porcelain **--untracked-files=all** | shasum`, sampled twice.
+3. `ps` and `lsof` as corroboration only — clear readings from these prove nothing.
+
+Journal-quiet plus a stable `-uall` hash, or do not proceed.
 
 ## Fleet log
 
