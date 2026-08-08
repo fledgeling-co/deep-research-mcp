@@ -15,13 +15,13 @@ final class LedgerModelTests: XCTestCase {
 
     private func makeEntry(
         runId: String = "dr_8fe3a686",
-        state: LedgerState = .settled,
+        state: LedgerRunState = .settled,
         amountCents: Int = 410,
         engine: LedgerEngine = .provider(id: "gemini", tier: .max),
         panel: LedgerPanel? = .providers(count: 5),
         label: RunLabel? = nil
     ) -> LedgerEntry {
-        LedgerEntry(
+        .run(LedgerRunEntry(
             runId: runId,
             label: label ?? RunLabel(
                 title: "Vector DB memory claims, vendor by vendor",
@@ -34,7 +34,21 @@ final class LedgerModelTests: XCTestCase {
             engine: engine,
             panel: panel,
             charges: amountCents == 0 ? [] : [LedgerCharge(provider: "gemini", cents: amountCents)]
-        )
+        ))
+    }
+
+    private func makePurchase(
+        purchaseId: String = "cp_7a21",
+        amountCents: Int = 2_500,
+        state: LedgerPurchaseState = .settled
+    ) -> LedgerEntry {
+        .creditPurchase(LedgerPurchaseEntry(
+            purchaseId: purchaseId,
+            label: LedgerPurchaseText.label(amountCents),
+            amountCents: amountCents,
+            state: state,
+            at: 1_786_160_000_000
+        ))
     }
 
     private func page(
@@ -181,4 +195,35 @@ final class LedgerModelTests: XCTestCase {
         XCTAssertEqual(model.rows[0].summary, "The title for this run could not be generated.")
         XCTAssertFalse(model.rows[0].title.isEmpty)
     }
+    // MARK: - A credit purchase, in the same list
+
+    func testAPurchaseRendersAsARowRatherThanAnException() {
+        let model = LedgerModel(page: page(entries: [makePurchase()]))
+        let row = model.rows[0]
+        XCTAssertEqual(row.kind, .creditPurchase)
+        XCTAssertEqual(row.entryId, "cp_7a21")
+        XCTAssertEqual(row.title, "Credit top-up")
+        XCTAssertTrue(row.summary.contains("$25.00 added"))
+        XCTAssertEqual(row.meta, "8 Aug 15:33 · credit top-up")
+        XCTAssertEqual(row.amount, "+$25.00")
+        XCTAssertEqual(row.amountStyle, .normal)
+    }
+
+    func testAPurchaseIsNeverABareRow() {
+        // The ledger's own rule covers the new kind without a new mechanism.
+        let model = LedgerModel(page: page(entries: [makePurchase(), makeEntry()]))
+        XCTAssertFalse(model.hasBareRow)
+    }
+
+    func testEveryRowKeysUniquelyAcrossBothKinds() {
+        // `ForEach` reuses a row whose id repeats, and a purchase keyed on a
+        // field only a run has would key `nil`.
+        let model = LedgerModel(
+            page: page(entries: [makePurchase(), makeEntry(), makePurchase(purchaseId: "cp_2")])
+        )
+        let ids = model.rows.map(\.id)
+        XCTAssertEqual(ids, ["cp_7a21", "dr_8fe3a686", "cp_2"])
+        XCTAssertEqual(Set(ids).count, 3)
+    }
+
 }

@@ -124,6 +124,25 @@ public enum KeyMask {
     }
 }
 
+// MARK: - Key storage
+
+/// Where the key material for a provider actually is — the mirror of
+/// `keyStorageStateSchema`.
+///
+/// `heldInCloud` has no producer yet: the web mock discloses server-side storage
+/// and the cloud path genuinely needs it, but a server-side key vault is a KEK,
+/// a rotation story and a compromise-recovery story. Declaring it here means
+/// adding it later is not a breaking wire change.
+///
+/// Read by `Funding.source(for:)`, which is the whole of "credits are spent only
+/// when no key of yours covers the run": a key of **either** kind means the key
+/// pays, and only `absent` reaches the balance.
+public enum KeyStorageState: String, Codable, Sendable, CaseIterable {
+    case absent
+    case heldLocally = "held-locally"
+    case heldInCloud = "held-in-cloud"
+}
+
 // MARK: - Position
 
 /// How the meter is painted. **There is deliberately no red-filled case.**

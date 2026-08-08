@@ -38,7 +38,12 @@ public struct LedgerModel: Equatable, Sendable {
     public let showing: String?
 
     public struct Row: Equatable, Sendable, Identifiable {
-        public let runId: String
+        /// The run id, or the purchase id. Taken from `LedgerEntry.id` rather
+        /// than read off the entry: the list now holds two kinds of row, and a
+        /// row keyed on a field only one of them has is a row `ForEach` will
+        /// reuse.
+        public let entryId: String
+        public let kind: LedgerEntryKind
         /// The run's AI-generated title, or a stated fallback. Never blank.
         public let title: String
         /// The one-line summary. Never blank, and never dropped for width —
@@ -52,7 +57,7 @@ public struct LedgerModel: Equatable, Sendable {
         /// case, because a cancelled run's money really was spent.
         public let amountStyle: LedgerRow.AmountStyle
 
-        public var id: String { runId }
+        public var id: String { entryId }
     }
 
     public init(page: LedgerPage) {
@@ -62,7 +67,8 @@ public struct LedgerModel: Equatable, Sendable {
         self.nextCursor = page.nextCursor
         self.rows = page.entries.map { entry in
             Row(
-                runId: entry.runId,
+                entryId: entry.id,
+                kind: entry.kind,
                 title: entry.label.title,
                 summary: entry.label.summary,
                 meta: LedgerRow.metaLine(entry, zone: page.zone),
