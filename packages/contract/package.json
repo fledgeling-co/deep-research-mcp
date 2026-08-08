@@ -5,6 +5,16 @@
   "description": "The pairing and fleet wire contract, shared by every TypeScript consumer",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./crypto": {
+      "types": "./dist/sync-crypto.d.ts",
+      "default": "./dist/sync-crypto.js"
+    }
+  },
   "files": [
     "dist",
     "src"

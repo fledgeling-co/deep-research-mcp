@@ -1,0 +1,64 @@
+{
+  "note": "Built by sync-crypto.test.ts. Read by that suite and by SyncSealTests.swift. Regenerate with SYNC_FIXTURES_WRITE=1 pnpm --filter @dossier/contract test.",
+  "version": 1,
+  "kdf": "pbkdf2-sha256",
+  "passphrase": "correct horse battery staple",
+  "salt": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+  "iterations": 1000,
+  "derivedKey": "JqXIadl_F3WYrJVB3FeHOgDNudx7PBEv2M2oN75F0t4",
+  "aad": "1|pbkdf2-sha256|1000|BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+  "cases": [
+    {
+      "name": "a provider key",
+      "plaintext": "sk-proj-0123456789abcdef0123456789abcdef",
+      "nonce": "AwMDAwMDAwMDAwMD",
+      "sealed": {
+        "v": 1,
+        "kdf": "pbkdf2-sha256",
+        "iterations": 1000,
+        "salt": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+        "nonce": "AwMDAwMDAwMDAwMD",
+        "box": "nO_T4v7sFvAyyIigVVUMcTa4zyGvprobtmOc7KHL9nQlHz6DzGEn0g6NeqEGnjM1n-ksec_DDEQ"
+      }
+    },
+    {
+      "name": "a short key",
+      "plaintext": "pplx-abc",
+      "nonce": "BAQEBAQEBAQEBAQE",
+      "sealed": {
+        "v": 1,
+        "kdf": "pbkdf2-sha256",
+        "iterations": 1000,
+        "salt": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+        "nonce": "BAQEBAQEBAQEBAQE",
+        "box": "EHmyeJ2OJmDOedXmYwD2pTvnXdk-4ddo"
+      }
+    },
+    {
+      "name": "an empty secret",
+      "plaintext": "",
+      "nonce": "BQUFBQUFBQUFBQUF",
+      "sealed": {
+        "v": 1,
+        "kdf": "pbkdf2-sha256",
+        "iterations": 1000,
+        "salt": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+        "nonce": "BQUFBQUFBQUFBQUF",
+        "box": "vYekDCpZrJK1idVUDRwvdg"
+      }
+    },
+    {
+      "name": "a non-ascii secret",
+      "plaintext": "clé-café-🔐",
+      "nonce": "BgYGBgYGBgYGBgYG",
+      "sealed": {
+        "v": 1,
+        "kdf": "pbkdf2-sha256",
+        "iterations": 1000,
+        "salt": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+        "nonce": "BgYGBgYGBgYGBgYG",
+        "box": "cSTFOAIdkPJ2xmjQESNbAMFPXNsCGLEuFAuWqo9M5Q"
+      }
+    }
+  ]
+}

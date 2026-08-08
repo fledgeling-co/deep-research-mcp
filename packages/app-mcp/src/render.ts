@@ -30,6 +30,7 @@ import {
   formatMoney,
   formatPair,
   isReachable,
+  keyLocationLabel,
   percentUsed,
   type BudgetRow,
   type BudgetsResponse,
@@ -179,10 +180,15 @@ export function renderFleet(fleet: Fleet): string {
 }
 
 function renderBudgetRow(row: BudgetRow): string {
+  // `keyLocationLabel` rather than a ternary. The ternary here read "in the
+  // cloud" for anything that was not `held-locally`, which `DOS-cloud-sync`'s
+  // `synced` would have inherited — telling an agent a sealed key was available
+  // to cloud execution when the server cannot open it. The contract's own
+  // exhaustive switch is the single place that mapping lives now.
   const keyState =
     row.keyState === 'absent'
-      ? 'no key set'
-      : `key ${row.maskedKey ?? 'set'} (${row.keyState === 'held-locally' ? 'on this device' : 'in the cloud'})`;
+      ? keyLocationLabel('absent')
+      : `key ${row.maskedKey ?? 'set'} (${keyLocationLabel(row.keyState)})`;
 
   if (row.budget === null) {
     return (
