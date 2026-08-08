@@ -80,6 +80,21 @@ describe('money', () => {
 });
 
 describe('providers', () => {
+  it.each(fixtures.providers)('matches the shared fixture for $id', (fixture) => {
+    // The same table apps/macos AppCore and packages/dossier-kit read. AppCore
+    // restates this list because it imports no other module by design; this is
+    // what stops the restatement drifting into a second opinion about which
+    // providers exist or where a stranger goes to get a key.
+    const descriptor = providerDescriptor(fixture.id as never);
+    expect(descriptor.label).toBe(fixture.label);
+    expect(descriptor.consoleUrl).toBe(fixture.consoleUrl);
+    expect(descriptor.keyPrefix).toBe(fixture.keyPrefix);
+  });
+
+  it('has exactly the providers the fixture names', () => {
+    expect(PROVIDERS.map((p) => p.id)).toEqual(fixtures.providers.map((p) => p.id));
+  });
+
   it('has a descriptor for every id in the enum', () => {
     for (const id of PROVIDER_IDS) {
       expect(() => providerDescriptor(id)).not.toThrow();

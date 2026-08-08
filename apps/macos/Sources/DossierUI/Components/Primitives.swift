@@ -174,6 +174,10 @@ public struct ShellButton: View {
         case primary
         /// `--paper-deep` on a strong hairline.
         case ghost
+        /// The mock's `.btn-text` — a tertiary verb with no fill and no border.
+        /// Used where a row already carries a stronger control and a second
+        /// bordered pill beside it would read as two equal choices.
+        case text
     }
 
     private let title: String
@@ -210,6 +214,7 @@ public struct ShellButton: View {
         case .proof: return .white
         case .primary: return theme.paper
         case .ghost: return theme.ink
+        case .text: return theme.inkSecondary
         }
     }
 
@@ -218,6 +223,7 @@ public struct ShellButton: View {
         case .proof: return theme.proof
         case .primary: return theme.ink
         case .ghost: return theme.paperDeep
+        case .text: return .clear
         }
     }
 

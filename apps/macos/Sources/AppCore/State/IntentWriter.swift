@@ -43,6 +43,16 @@ public struct Intent: Codable, Equatable, Sendable, Identifiable {
         case renameDevice
         /// The person opened the app; useful to the writer as a liveness signal.
         case shellDidActivate
+        /// Set or clear a provider's ceiling. Payload: `provider`, `limitCents`,
+        /// `warnThreshold`, `period`.
+        case setBudget
+        /// A provider key changed on this Mac.
+        ///
+        /// The payload carries `provider` and the MASKED string only. The key
+        /// itself goes to the Keychain and never to an intent file — an intent
+        /// is a plain JSON document in a directory the writer polls, and a
+        /// secret in one is a secret on disk in the clear (spec §3.3).
+        case providerKeyChanged
     }
 }
 

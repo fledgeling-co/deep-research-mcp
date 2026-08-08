@@ -114,13 +114,41 @@
     }
   ],
   "money": [
-    { "cents": 4120, "exact": "$41.20", "compact": "$41.20" },
-    { "cents": 6000, "exact": "$60.00", "compact": "$60" },
-    { "cents": 0, "exact": "$0.00", "compact": "$0" },
-    { "cents": 260, "exact": "$2.60", "compact": "$2.60" },
-    { "cents": 2500, "exact": "$25.00", "compact": "$25" },
-    { "cents": 5, "exact": "$0.05", "compact": "$0.05" },
-    { "cents": 100000000, "exact": "$1000000.00", "compact": "$1000000" }
+    {
+      "cents": 4120,
+      "exact": "$41.20",
+      "compact": "$41.20"
+    },
+    {
+      "cents": 6000,
+      "exact": "$60.00",
+      "compact": "$60"
+    },
+    {
+      "cents": 0,
+      "exact": "$0.00",
+      "compact": "$0"
+    },
+    {
+      "cents": 260,
+      "exact": "$2.60",
+      "compact": "$2.60"
+    },
+    {
+      "cents": 2500,
+      "exact": "$25.00",
+      "compact": "$25"
+    },
+    {
+      "cents": 5,
+      "exact": "$0.05",
+      "compact": "$0.05"
+    },
+    {
+      "cents": 100000000,
+      "exact": "$1000000.00",
+      "compact": "$1000000"
+    }
   ],
   "_masks": [
     "Every masked key is exactly MASKED_KEY_WIDTH (23) characters, whatever the",
@@ -132,11 +160,31 @@
     "publishes that length."
   ],
   "masks": [
-    { "key": "AIzaSyD-9tGf0xample3f9a", "prefix": "sk-", "masked": "sk-••••••••••••••••3f9a" },
-    { "key": "pplx-abcdefghijkl1c07", "prefix": "pplx-", "masked": "pplx-••••••••••••••1c07" },
-    { "key": "sk-proj-zzzzzzzzzzzzzzzzzzzz4b2e", "prefix": "sk-proj-", "masked": "sk-proj-•••••••••••4b2e" },
-    { "key": "xai-shortish-key-9999", "prefix": "xai-", "masked": "xai-•••••••••••••••9999" },
-    { "key": "vck_a_very_much_longer_key_than_any_other_here_0001", "prefix": "vck_", "masked": "vck_•••••••••••••••0001" }
+    {
+      "key": "AIzaSyD-9tGf0xample3f9a",
+      "prefix": "sk-",
+      "masked": "sk-••••••••••••••••3f9a"
+    },
+    {
+      "key": "pplx-abcdefghijkl1c07",
+      "prefix": "pplx-",
+      "masked": "pplx-••••••••••••••1c07"
+    },
+    {
+      "key": "sk-proj-zzzzzzzzzzzzzzzzzzzz4b2e",
+      "prefix": "sk-proj-",
+      "masked": "sk-proj-•••••••••••4b2e"
+    },
+    {
+      "key": "xai-shortish-key-9999",
+      "prefix": "xai-",
+      "masked": "xai-•••••••••••••••9999"
+    },
+    {
+      "key": "vck_a_very_much_longer_key_than_any_other_here_0001",
+      "prefix": "vck_",
+      "masked": "vck_•••••••••••••••0001"
+    }
   ],
   "notices": [
     {
@@ -145,9 +193,15 @@
       "settledCents": 1740,
       "committedCents": 0,
       "warnThreshold": 0.8,
-      "notice": { "periodStart": 1000, "warnedAt": null, "breachedAt": null },
+      "notice": {
+        "periodStart": 1000,
+        "warnedAt": null,
+        "breachedAt": null
+      },
       "periodStart": 1000,
-      "expect": ["warn"]
+      "expect": [
+        "warn"
+      ]
     },
     {
       "name": "a further run under the ceiling notifies again never",
@@ -155,7 +209,11 @@
       "settledCents": 1900,
       "committedCents": 0,
       "warnThreshold": 0.8,
-      "notice": { "periodStart": 1000, "warnedAt": 500, "breachedAt": null },
+      "notice": {
+        "periodStart": 1000,
+        "warnedAt": 500,
+        "breachedAt": null
+      },
       "periodStart": 1000,
       "expect": []
     },
@@ -165,9 +223,16 @@
       "settledCents": 2100,
       "committedCents": 0,
       "warnThreshold": 0.8,
-      "notice": { "periodStart": 1000, "warnedAt": null, "breachedAt": null },
+      "notice": {
+        "periodStart": 1000,
+        "warnedAt": null,
+        "breachedAt": null
+      },
       "periodStart": 1000,
-      "expect": ["warn", "breach"]
+      "expect": [
+        "warn",
+        "breach"
+      ]
     },
     {
       "name": "already breached and still spending notifies never",
@@ -175,7 +240,11 @@
       "settledCents": 3000,
       "committedCents": 0,
       "warnThreshold": 0.8,
-      "notice": { "periodStart": 1000, "warnedAt": 400, "breachedAt": 500 },
+      "notice": {
+        "periodStart": 1000,
+        "warnedAt": 400,
+        "breachedAt": 500
+      },
       "periodStart": 1000,
       "expect": []
     },
@@ -185,9 +254,15 @@
       "settledCents": 1900,
       "committedCents": 0,
       "warnThreshold": 0.8,
-      "notice": { "periodStart": 1000, "warnedAt": 400, "breachedAt": 500 },
+      "notice": {
+        "periodStart": 1000,
+        "warnedAt": 400,
+        "breachedAt": 500
+      },
       "periodStart": 9000,
-      "expect": ["warn"]
+      "expect": [
+        "warn"
+      ]
     },
     {
       "name": "an absent budget never notifies",
@@ -195,9 +270,52 @@
       "settledCents": 9999,
       "committedCents": 0,
       "warnThreshold": 0.8,
-      "notice": { "periodStart": 1000, "warnedAt": null, "breachedAt": null },
+      "notice": {
+        "periodStart": 1000,
+        "warnedAt": null,
+        "breachedAt": null
+      },
       "periodStart": 1000,
       "expect": []
+    }
+  ],
+  "_providers": [
+    "The provider list, shared by all three implementations: packages/contract's",
+    "PROVIDERS, packages/dossier-kit's Providers.all, and apps/macos AppCore's",
+    "ProviderDescriptorLite.all. AppCore imports no other module by design, so it",
+    "restates the list; this fixture is what stops the restatement drifting into a",
+    "second opinion about which providers exist or where to get a key."
+  ],
+  "providers": [
+    {
+      "id": "gemini",
+      "label": "Google Gemini",
+      "consoleUrl": "https://aistudio.google.com/apikey",
+      "keyPrefix": "sk-"
+    },
+    {
+      "id": "perplexity",
+      "label": "Perplexity",
+      "consoleUrl": "https://www.perplexity.ai/settings/api",
+      "keyPrefix": "pplx-"
+    },
+    {
+      "id": "openai",
+      "label": "OpenAI",
+      "consoleUrl": "https://platform.openai.com/api-keys",
+      "keyPrefix": "sk-proj-"
+    },
+    {
+      "id": "xai",
+      "label": "xAI",
+      "consoleUrl": "https://console.x.ai",
+      "keyPrefix": "xai-"
+    },
+    {
+      "id": "vercel",
+      "label": "Vercel AI Gateway",
+      "consoleUrl": "https://vercel.com/account/tokens",
+      "keyPrefix": "vck_"
     }
   ]
 }

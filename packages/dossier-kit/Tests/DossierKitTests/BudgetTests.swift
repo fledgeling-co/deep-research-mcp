@@ -54,6 +54,13 @@ final class BudgetParityTests: XCTestCase {
             let periodStart: Int
             let expect: [String]
         }
+        struct ProviderCase: Decodable {
+            let id: String
+            let label: String
+            let consoleUrl: String
+            let keyPrefix: String
+        }
+        let providers: [ProviderCase]
         let positions: [Position]
         let money: [MoneyCase]
         let masks: [MaskCase]
@@ -336,6 +343,20 @@ final class BudgetParityTests: XCTestCase {
     }
 
     // MARK: - Providers
+
+    func testProvidersMatchTheSharedFixture() throws {
+        let fixtures = try Self.loadFixtures()
+        XCTAssertEqual(Providers.all.map(\.id.rawValue), fixtures.providers.map(\.id))
+        for fixture in fixtures.providers {
+            guard let id = ProviderId(rawValue: fixture.id) else {
+                return XCTFail("unknown provider \(fixture.id)")
+            }
+            let descriptor = Providers.descriptor(id)
+            XCTAssertEqual(descriptor.label, fixture.label)
+            XCTAssertEqual(descriptor.consoleURL, fixture.consoleUrl)
+            XCTAssertEqual(descriptor.keyPrefix, fixture.keyPrefix)
+        }
+    }
 
     func testEveryProviderHasADescriptorAndSomewhereToGetAKey() {
         for id in ProviderId.allCases {

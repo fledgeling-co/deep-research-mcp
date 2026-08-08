@@ -11,15 +11,18 @@ public struct RootWindow: View {
     @Binding private var selection: ShellSection
 
     private let settings: ShellSettings
+    private let keysBudgets: KeysBudgetsModel
     private let onIntent: (Intent.Kind) -> Void
 
     public init(
         selection: Binding<ShellSection>,
         settings: ShellSettings,
+        keysBudgets: KeysBudgetsModel = KeysBudgetsModel(rows: []),
         onIntent: @escaping (Intent.Kind) -> Void
     ) {
         _selection = selection
         self.settings = settings
+        self.keysBudgets = keysBudgets
         self.onIntent = onIntent
     }
 
@@ -57,7 +60,12 @@ public struct RootWindow: View {
     }
 
     private var detail: some View {
-        SectionDetail(section: selection, settings: settings, onIntent: onIntent)
+        SectionDetail(
+            section: selection,
+            settings: settings,
+            keysBudgets: keysBudgets,
+            onIntent: onIntent
+        )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(theme.paper)
             .navigationTitle("Dossier")
@@ -73,10 +81,17 @@ public struct SectionDetail: View {
     private let section: ShellSection
     private let settings: ShellSettings
     private let onIntent: (Intent.Kind) -> Void
+    private let keysBudgets: KeysBudgetsModel
 
-    public init(section: ShellSection, settings: ShellSettings, onIntent: @escaping (Intent.Kind) -> Void) {
+    public init(
+        section: ShellSection,
+        settings: ShellSettings,
+        keysBudgets: KeysBudgetsModel = KeysBudgetsModel(rows: []),
+        onIntent: @escaping (Intent.Kind) -> Void
+    ) {
         self.section = section
         self.settings = settings
+        self.keysBudgets = keysBudgets
         self.onIntent = onIntent
     }
 
@@ -84,6 +99,14 @@ public struct SectionDetail: View {
         Group {
             if section == .settings {
                 SettingsView(settings: settings)
+            } else if section == .keys && !keysBudgets.isEmpty {
+                // The shell's empty state stands until this Mac actually holds a
+                // key or a ceiling; after that the real board replaces it.
+                KeysBudgetsView(
+                    model: keysBudgets,
+                    onSetKey: { _ in onIntent(.providerKeyChanged) },
+                    onEditBudget: { _ in onIntent(.setBudget) }
+                )
             } else if let copy = section.emptyState {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Spacing.md) {

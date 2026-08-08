@@ -367,6 +367,22 @@ export type BudgetPosition = {
  * has, even though nothing has settled. A position that ignores it lets two
  * runs started forty seconds apart both fit in the same last $5.
  */
+/**
+ * The whole number of percent spent, computed from CENTS rather than from the
+ * float fraction.
+ *
+ * This is not fussiness. `17.40 / 20` is `0.869999…` in binary, so
+ * `floor(fraction * 100)` yields **86** in Swift and **87** in JavaScript for
+ * the same budget — the two clients would print different percentages for the
+ * same key, which is exactly the drift the shared fixture table exists to
+ * catch. It did catch it. Integer arithmetic over minor units is exact and both
+ * implementations do it the same way.
+ */
+export function percentUsed(position: Pick<BudgetPosition, 'spentCents' | 'limitCents'>): number {
+  if (position.limitCents <= 0) return 0;
+  return Math.floor((position.spentCents * 100) / position.limitCents);
+}
+
 export function budgetPositionOf(input: {
   limitCents: Cents;
   settledCents: Cents;
@@ -637,7 +653,7 @@ export function noticeCopy(input: {
   periodResetLabel: string;
 }): { title: string; body: string } {
   const label = providerDescriptor(input.provider).label;
-  const percent = Math.floor(input.position.fraction * 100);
+  const percent = percentUsed(input.position);
 
   if (input.kind === 'breach') {
     return {

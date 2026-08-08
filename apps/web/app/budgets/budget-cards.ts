@@ -2,6 +2,7 @@ import {
   budgetPositionOf,
   formatMoney,
   formatPair,
+  percentUsed,
   type BudgetRow,
   type BudgetTone,
   type MeterStyle,
@@ -43,7 +44,7 @@ export function toCard(row: BudgetRow): BudgetCard {
   });
 
   const hasBudget = row.budget !== null && row.budget.limitCents > 0;
-  const percentUsed = Math.floor(position.fraction * 100);
+  const percent = percentUsed(position);
 
   return {
     row,
@@ -52,7 +53,7 @@ export function toCard(row: BudgetRow): BudgetCard {
     meterPercent: Math.round(position.meterFraction * 100),
     pairExact: formatPair(position.spentCents, position.limitCents, 'exact'),
     pairCompact: formatPair(position.spentCents, position.limitCents, 'compact'),
-    usedChip: hasBudget && position.tone === 'warning' ? `${percentUsed}% used` : null,
+    usedChip: hasBudget && position.tone === 'warning' ? `${percent}% used` : null,
     statusLine: statusLineFor(row, position.tone, position.remainingCents),
     hasKey: row.keyState !== 'absent',
     hasBudget,
