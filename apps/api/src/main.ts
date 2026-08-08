@@ -9,7 +9,10 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // `rawBody: true` keeps the untouched bytes on the request. Both webhook
+  // verifiers HMAC or JWS-verify the exact payload that was signed, and a body
+  // that has been through a JSON parse and back is a different string (CP §4 A08).
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   app.use(helmet());
   // Global validation (CP §2): whitelist strips undeclared fields so an attacker
   // can't slip extras into a DTO; forbidNonWhitelisted turns a stripped field

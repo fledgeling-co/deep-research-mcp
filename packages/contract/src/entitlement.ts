@@ -319,8 +319,52 @@ export function reconcile(records: readonly EntitlementRecord[], now: number): R
   };
 }
 
-// ── what a pricing surface may show ──────────────────────────────────────────
+// ── applying what a till just told us ────────────────────────────────────────
 
+/**
+ * Fold an incoming notification into what is already stored for that
+ * subscription.
+ *
+ * Two rules, and both of them are bugs waiting to happen if they live in a
+ * service rather than here.
+ *
+ * **A stale delivery changes nothing.** Both tills retry, and both can deliver
+ * out of order — a `DID_RENEW` arriving after the `REFUND` that followed it
+ * would otherwise restore access to a refunded subscription. `sequence` is the
+ * till's own ordering clock (Stripe's `event.created`, Apple's `signedDate`).
+ *
+ * **Revocation is terminal for the PERIOD it revoked, not for ever.** The
+ * obvious rule — once `revokedAt` is set it can never be cleared — is wrong on
+ * Apple, because `originalTransactionId` is stable across a resubscription: a
+ * user who is refunded and then buys again arrives on the same key, and a
+ * permanently-revoked record would refuse cloud runs to someone who has just
+ * paid. So a refund sticks while the period it applies to is the current one,
+ * and an event carrying a LATER period end is a new purchase that starts clean.
+ *
+ * `null` means "ignore this event", which the caller reports rather than
+ * treating as a failure — a duplicate is the expected case, not an error.
+ */
+export function mergeEntitlementRecord(input: {
+  stored: (EntitlementRecord & { sequence: number }) | null;
+  incoming: EntitlementRecord & { sequence: number };
+}): (EntitlementRecord & { sequence: number }) | null {
+  const { stored, incoming } = input;
+  if (stored === null) return incoming;
+  if (incoming.sequence <= stored.sequence) return null;
+  if (stored.source !== incoming.source || stored.sourceKey !== incoming.sourceKey) {
+    // Two different subscriptions cannot merge into one row. Reaching this means
+    // the caller looked the stored record up by the wrong key.
+    throw new Error('mergeEntitlementRecord: records describe different subscriptions');
+  }
+
+  const startsANewPeriod = incoming.currentPeriodEnd > stored.currentPeriodEnd;
+  return {
+    ...incoming,
+    revokedAt: startsANewPeriod ? incoming.revokedAt : (stored.revokedAt ?? incoming.revokedAt),
+  };
+}
+
+// ── what a pricing surface may show ──────────────────────────────────────────
 /** Where a subscription is cancelled or changed. Never both. */
 export const MANAGE_TARGETS = ['stripe-portal', 'app-store-settings'] as const;
 export const manageTargetSchema = z.enum(MANAGE_TARGETS);

@@ -1,0 +1,250 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  CLOUD_UNAVAILABLE_NOTE,
+  mergeEntitlementRecord,
+  purchaseOffer,
+  reconcile,
+  statusChip,
+  type BillingPlatform,
+  type CloudAccess,
+  type EntitlementRecord,
+  type PlanId,
+  type PurchaseOffer,
+  type Reconciliation,
+  type StatusChip,
+} from '@dossier/contract';
+import {
+  CHECKOUT,
+  ENTITLEMENT_STORE,
+  FLEET_LINK_STORE,
+  WEBHOOK_EVENT_LOG,
+  type BillingEvent,
+  type Checkout,
+  type EntitlementDoc,
+  type EntitlementStore,
+  type FleetLinkStore,
+  type WebhookEventLog,
+} from './ports';
+
+/** What `apply` did, so the controller can log a duplicate without calling it one. */
+export type ApplyOutcome =
+  | { kind: 'applied'; doc: EntitlementDoc }
+  | { kind: 'duplicate' }
+  | { kind: 'stale' };
+
+export type EntitlementView = {
+  reconciliation: Reconciliation;
+  offer: PurchaseOffer;
+  chip: StatusChip;
+};
+
+function toRecord(doc: EntitlementDoc): EntitlementRecord & { sequence: number } {
+  return {
+    source: doc.source,
+    sourceKey: doc.sourceKey,
+    planId: doc.planId,
+    currentPeriodEnd: doc.currentPeriodEnd,
+    graceUntil: doc.graceUntil,
+    revokedAt: doc.revokedAt,
+    cancelAtPeriodEnd: doc.cancelAtPeriodEnd,
+    sequence: doc.sequence,
+  };
+}
+
+/**
+ * Billing: two tills, one entitlement.
+ *
+ * Every decision worth arguing about is in `@dossier/contract` — which statuses
+ * entitle, which record wins when both tills are live, whether a late delivery
+ * may undo a refund, and whether a pricing surface may show a Subscribe button.
+ * What is here is the part a pure function cannot do: reading the stores,
+ * claiming an event id before acting on it, and resolving a fleet to the account
+ * that bought for it.
+ *
+ * The rule that shapes the whole class: **one `apply` for both tills.** Stripe
+ * and Apple differ in how they sign, how they name things and what they retry,
+ * and all of that is finished by the time a `BillingEvent` exists. Two apply
+ * paths would be two idempotency rules and two revocation rules, which is how
+ * one till ends up quietly more permissive than the other.
+ */
+@Injectable()
+export class BillingService {
+  private readonly logger = new Logger(BillingService.name);
+
+  constructor(
+    @Inject(ENTITLEMENT_STORE) private readonly entitlements: EntitlementStore,
+    @Inject(FLEET_LINK_STORE) private readonly links: FleetLinkStore,
+    @Inject(WEBHOOK_EVENT_LOG) private readonly events: WebhookEventLog,
+    @Inject(CHECKOUT) private readonly checkout: Checkout,
+  ) {}
+
+  /**
+   * Apply a verified notification.
+   *
+   * The order matters and is the reason this is not four lines. The event id is
+   * claimed FIRST, so a redelivery cannot race the read-merge-write below and
+   * produce two rows. Then the merge decides — in the contract, not here —
+   * whether this delivery is newer than what is stored and what it does to a
+   * refund. A `null` merge is a stale delivery: expected, logged at debug, and a
+   * 200.
+   */
+  async apply(event: BillingEvent): Promise<ApplyOutcome> {
+    const first = await this.events.claim(event.source, event.eventId);
+    if (!first) return { kind: 'duplicate' };
+
+    const stored = await this.entitlements.find(event.source, event.sourceKey);
+    const merged = mergeEntitlementRecord({
+      stored: stored === null ? null : toRecord(stored),
+      incoming: {
+        source: event.source,
+        sourceKey: event.sourceKey,
+        planId: event.planId,
+        currentPeriodEnd: event.currentPeriodEnd,
+        graceUntil: event.graceUntil,
+        revokedAt: event.revokedAt,
+        cancelAtPeriodEnd: event.cancelAtPeriodEnd,
+        sequence: event.sequence,
+      },
+    });
+    if (merged === null) return { kind: 'stale' };
+
+    // The subject is never downgraded. A record that has found its account keeps
+    // it even if a later notification arrives without the token — Apple omits
+    // `appAccountToken` from some notification types, and treating that as
+    // "unbind this subscription" would silently strip a paying user's access.
+    const accountId = stored?.accountId ?? event.accountId;
+
+    const doc = await this.entitlements.upsert({
+      ...merged,
+      accountId,
+      fleetId: stored?.fleetId ?? null,
+      updatedAt: Date.now(),
+    });
+    return { kind: 'applied', doc };
+  }
+
+  /**
+   * Bind an App Store purchase that had no account token to the fleet that made
+   * it, so the phone is entitled immediately rather than after a sign-in that
+   * the paywall never asked for.
+   */
+  async bindToFleet(
+    source: BillingEvent['source'],
+    sourceKey: string,
+    fleetId: string,
+  ): Promise<EntitlementDoc | null> {
+    const stored = await this.entitlements.find(source, sourceKey);
+    if (stored === null) return null;
+    if (stored.accountId !== null) return stored;
+    return this.entitlements.upsert({ ...stored, fleetId, updatedAt: Date.now() });
+  }
+
+  /**
+   * Link a fleet to an account, and adopt anything that fleet bought before it
+   * had one.
+   *
+   * Idempotent, and it never moves a record already bound to another account —
+   * that would be one account claiming another's subscription.
+   */
+  async linkFleet(fleetId: string, accountId: string): Promise<{ adopted: number }> {
+    await this.links.link(fleetId, accountId);
+    const adopted = await this.entitlements.adoptFleetRecords(fleetId, accountId);
+    if (adopted > 0) {
+      this.logger.log(`Adopted ${adopted} entitlement record(s) into an account`);
+    }
+    return { adopted };
+  }
+
+  /** Every record that could entitle this fleet: its account's, plus its own. */
+  private async recordsForFleet(fleetId: string): Promise<EntitlementRecord[]> {
+    const accountId = await this.links.accountFor(fleetId);
+    const own = await this.entitlements.listForFleet(fleetId);
+    const account = accountId === null ? [] : await this.entitlements.listForAccount(accountId);
+
+    // De-duplicated by the till's own key: an adopted record is returned by both
+    // reads, and counting it twice would put a phantom entry in `alsoActive` and
+    // tell a user they are paying twice when they are not.
+    const seen = new Set<string>();
+    const records: EntitlementRecord[] = [];
+    for (const doc of [...account, ...own]) {
+      const key = `${doc.source}:${doc.sourceKey}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      records.push(toRecord(doc));
+    }
+    return records;
+  }
+
+  /**
+   * What `apps/api`'s `Entitlements` port answers with.
+   *
+   * A fleet with no link and no purchase of its own is the free tier, and it
+   * gets the reason stated rather than a blank — which is what `NoEntitlements`
+   * did before this module existed, so no surface changes shape when it lands.
+   */
+  async cloudAccessForFleet(fleetId: string, now: number): Promise<CloudAccess> {
+    const records = await this.recordsForFleet(fleetId);
+    if (records.length === 0) {
+      return { available: false, unavailableReason: CLOUD_UNAVAILABLE_NOTE };
+    }
+    return reconcile(records, now).cloud;
+  }
+
+  async viewForFleet(
+    fleetId: string,
+    platform: BillingPlatform,
+    now: number,
+  ): Promise<EntitlementView> {
+    return this.viewOf(await this.recordsForFleet(fleetId), platform, now);
+  }
+
+  async viewForAccount(
+    accountId: string,
+    platform: BillingPlatform,
+    now: number,
+  ): Promise<EntitlementView> {
+    const docs = await this.entitlements.listForAccount(accountId);
+    return this.viewOf(docs.map(toRecord), platform, now);
+  }
+
+  private viewOf(
+    records: EntitlementRecord[],
+    platform: BillingPlatform,
+    now: number,
+  ): EntitlementView {
+    const reconciliation = reconcile(records, now);
+    return {
+      reconciliation,
+      offer: purchaseOffer(reconciliation, platform),
+      chip: statusChip(reconciliation.entitlement),
+    };
+  }
+
+  /**
+   * Start a web purchase — and refuse to start one for someone already entitled.
+   *
+   * `purchaseOffer` already makes a Subscribe button unrenderable for an
+   * entitled user, but a checkout endpoint is reachable by POST regardless of
+   * what the UI drew (CP §3). The same rule therefore holds at the server: no
+   * session is created for a caller whose reconciliation already entitles them,
+   * whichever till it came from. That is what "never sells the same entitlement
+   * twice" means once you take the button away.
+   */
+  async startCheckout(input: {
+    accountId: string;
+    planId: PlanId;
+    returnUrl: string;
+    now: number;
+  }): Promise<{ ok: true; url: string } | { ok: false; reason: string }> {
+    const view = await this.viewForAccount(input.accountId, 'web', input.now);
+    if (view.offer.kind !== 'offer') {
+      return { ok: false, reason: view.offer.note };
+    }
+    const session = await this.checkout.create({
+      accountId: input.accountId,
+      planId: input.planId,
+      returnUrl: input.returnUrl,
+    });
+    return { ok: true, url: session.url };
+  }
+}

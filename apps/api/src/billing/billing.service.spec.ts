@@ -1,0 +1,339 @@
+import { CLOUD_UNAVAILABLE_NOTE, decideDispatch, type Device } from '@dossier/contract';
+import { BillingService } from './billing.service';
+import type { BillingEvent, Checkout, CheckoutSession } from './ports';
+import {
+  MemoryEntitlementStore,
+  MemoryFleetLinkStore,
+  MemoryWebhookEventLog,
+} from '../persistence/billing.memory.stores';
+
+const NOW = 1_786_233_600_000; // 2026-08-09T00:00:00Z, the contract fixture's clock
+const MONTH = 30 * 24 * 60 * 60 * 1000;
+
+class RecordingCheckout implements Checkout {
+  readonly calls: { accountId: string; planId: string }[] = [];
+  create(input: { accountId: string; planId: string }): Promise<CheckoutSession> {
+    this.calls.push({ accountId: input.accountId, planId: input.planId });
+    return Promise.resolve({ url: 'https://checkout.stripe.com/c/pay/cs_test' });
+  }
+}
+
+function appleEvent(over: Partial<BillingEvent> = {}): BillingEvent {
+  return {
+    source: 'apple',
+    eventId: 'ntf-1',
+    sequence: NOW,
+    sourceKey: '2000000011111111',
+    accountId: 'acct_luke',
+    planId: 'monthly',
+    currentPeriodEnd: NOW + MONTH,
+    graceUntil: null,
+    revokedAt: null,
+    cancelAtPeriodEnd: false,
+    ...over,
+  };
+}
+
+function stripeEvent(over: Partial<BillingEvent> = {}): BillingEvent {
+  return appleEvent({ source: 'stripe', eventId: 'evt-1', sourceKey: 'sub_1', ...over });
+}
+
+describe('BillingService', () => {
+  let billing: BillingService;
+  let checkout: RecordingCheckout;
+
+  // Constructed directly against the real in-memory stores, as
+  // `ledger.service.spec.ts` does. The properties under test — a redelivered
+  // webhook granting one entitlement, a refund sticking, an account failing to
+  // adopt another's subscription — are properties of the STORES as much as of
+  // the service, and a mocked store would assert only that a method was called.
+  beforeEach(() => {
+    checkout = new RecordingCheckout();
+    billing = new BillingService(
+      new MemoryEntitlementStore(),
+      new MemoryFleetLinkStore(),
+      new MemoryWebhookEventLog(),
+      checkout,
+    );
+  });
+
+  // ── A1 ─────────────────────────────────────────────────────────────────────
+
+  describe('A1 — a purchase at one till is entitlement at the other', () => {
+    it('grants a linked fleet cloud access from an App Store purchase alone', async () => {
+      await billing.linkFleet('flt_1', 'acct_luke');
+      await billing.apply(appleEvent());
+
+      const cloud = await billing.cloudAccessForFleet('flt_1', NOW);
+      expect(cloud).toEqual({ available: true, unavailableReason: null });
+    });
+
+    it('shows that user their status on the web rather than a purchase button', async () => {
+      await billing.apply(appleEvent());
+      const view = await billing.viewForAccount('acct_luke', 'web', NOW);
+
+      expect(view.offer.kind).toBe('manage-elsewhere');
+      if (view.offer.kind !== 'offer') expect(view.offer.manageAt).toBe('app-store-settings');
+      expect(view.chip).toEqual({ text: 'Subscribed · monthly', tone: 'ok' });
+    });
+
+    it('entitles every fleet linked to that account, not just the buying one', async () => {
+      await billing.linkFleet('flt_office', 'acct_luke');
+      await billing.linkFleet('flt_home', 'acct_luke');
+      await billing.apply(appleEvent());
+
+      expect((await billing.cloudAccessForFleet('flt_office', NOW)).available).toBe(true);
+      expect((await billing.cloudAccessForFleet('flt_home', NOW)).available).toBe(true);
+    });
+  });
+
+  // ── idempotency and ordering ───────────────────────────────────────────────
+
+  describe('a webhook delivered twice, or late', () => {
+    it('applies a redelivered event exactly once', async () => {
+      expect((await billing.apply(appleEvent())).kind).toBe('applied');
+      expect((await billing.apply(appleEvent())).kind).toBe('duplicate');
+
+      const view = await billing.viewForAccount('acct_luke', 'web', NOW);
+      expect(view.reconciliation.alsoActive).toHaveLength(0);
+      expect(view.reconciliation.entitlement?.source).toBe('apple');
+    });
+
+    it('ignores a delivery older than what is stored', async () => {
+      await billing.apply(appleEvent({ eventId: 'ntf-new', sequence: NOW + 2000 }));
+      const stale = await billing.apply(
+        appleEvent({ eventId: 'ntf-old', sequence: NOW + 1000, planId: 'annual' }),
+      );
+
+      expect(stale.kind).toBe('stale');
+      const view = await billing.viewForAccount('acct_luke', 'web', NOW);
+      expect(view.reconciliation.entitlement?.planId).toBe('monthly');
+    });
+
+    /**
+     * The ordering bug worth a test of its own: a renewal that was emitted
+     * before the refund but arrives after it must not restore access.
+     */
+    it('does not let a late renewal undo a refund', async () => {
+      await billing.apply(appleEvent({ eventId: 'ntf-buy', sequence: NOW }));
+      await billing.apply(
+        appleEvent({ eventId: 'ntf-refund', sequence: NOW + 2000, revokedAt: NOW + 2000 }),
+      );
+      await billing.apply(appleEvent({ eventId: 'ntf-renew', sequence: NOW + 1000 }));
+
+      const cloud = await billing.cloudAccessForFleet('flt_1', NOW + 3000);
+      expect(cloud.available).toBe(false);
+    });
+  });
+
+  // ── A4 ─────────────────────────────────────────────────────────────────────
+
+  describe('A4 — refunds revoke', () => {
+    it('removes access the moment a refund lands, inside a paid period', async () => {
+      await billing.linkFleet('flt_1', 'acct_luke');
+      await billing.apply(appleEvent());
+      expect((await billing.cloudAccessForFleet('flt_1', NOW)).available).toBe(true);
+
+      await billing.apply(
+        appleEvent({ eventId: 'ntf-refund', sequence: NOW + 1000, revokedAt: NOW + 1000 }),
+      );
+
+      const cloud = await billing.cloudAccessForFleet('flt_1', NOW + 2000);
+      expect(cloud).toEqual({ available: false, unavailableReason: CLOUD_UNAVAILABLE_NOTE });
+    });
+
+    /**
+     * Apple reuses `originalTransactionId` across a resubscription, so "once
+     * revoked always revoked" would refuse cloud runs to someone who has just
+     * paid again.
+     */
+    it('lets the same subscription id come back after a refund', async () => {
+      await billing.linkFleet('flt_1', 'acct_luke');
+      await billing.apply(appleEvent());
+      await billing.apply(
+        appleEvent({ eventId: 'ntf-refund', sequence: NOW + 1000, revokedAt: NOW + 1000 }),
+      );
+      await billing.apply(
+        appleEvent({
+          eventId: 'ntf-resub',
+          sequence: NOW + 2000,
+          currentPeriodEnd: NOW + 2 * MONTH,
+        }),
+      );
+
+      expect((await billing.cloudAccessForFleet('flt_1', NOW + 3000)).available).toBe(true);
+    });
+  });
+
+  // ── A3 ─────────────────────────────────────────────────────────────────────
+
+  describe('A3 — a lapsed subscription degrades to the free tier', () => {
+    const mac: Device = {
+      id: 'dev_aaaaaaaaaaaaaaaa',
+      kind: 'mac',
+      name: 'Loft MacBook Pro',
+      pairedAt: NOW - MONTH,
+      lastSeenAt: NOW - 1000,
+      keyCount: 4,
+      signedInRunners: 3,
+      runningCount: 0,
+      isSelf: false,
+    };
+
+    it('states the reason rather than leaving the cloud row blank', async () => {
+      await billing.linkFleet('flt_1', 'acct_luke');
+      await billing.apply(appleEvent({ currentPeriodEnd: NOW - MONTH }));
+
+      const cloud = await billing.cloudAccessForFleet('flt_1', NOW);
+      expect(cloud.available).toBe(false);
+      expect(cloud.unavailableReason).toBe(CLOUD_UNAVAILABLE_NOTE);
+    });
+
+    /**
+     * The regression this feature could most plausibly cause. Pairing to your
+     * own Mac is free for ever, so the device branch of `decideDispatch` takes
+     * no entitlement input at all — and if anyone ever threads one in, this
+     * fails.
+     */
+    it('still dispatches to the user own Mac while unentitled', async () => {
+      await billing.linkFleet('flt_1', 'acct_luke');
+      await billing.apply(appleEvent({ currentPeriodEnd: NOW - MONTH }));
+      const cloud = await billing.cloudAccessForFleet('flt_1', NOW);
+
+      const toMac = decideDispatch({
+        targetId: mac.id,
+        devices: [mac],
+        cloud: { ...cloud, costBand: { lowUsd: 1, highUsd: 3 } },
+        now: NOW,
+        detail: () => 'idle',
+      });
+      expect(toMac.ok).toBe(true);
+
+      const toCloud = decideDispatch({
+        targetId: 'cloud',
+        devices: [mac],
+        cloud: { ...cloud, costBand: { lowUsd: 1, highUsd: 3 } },
+        now: NOW,
+        detail: () => 'idle',
+      });
+      expect(toCloud.ok).toBe(false);
+    });
+  });
+
+  // ── binding and adoption ───────────────────────────────────────────────────
+
+  describe('a purchase made before there is an account', () => {
+    it('entitles the fleet that made it, immediately', async () => {
+      await billing.apply(appleEvent({ accountId: null }));
+      await billing.bindToFleet('apple', '2000000011111111', 'flt_phone');
+
+      expect((await billing.cloudAccessForFleet('flt_phone', NOW)).available).toBe(true);
+    });
+
+    it('is adopted by the account when that fleet is linked', async () => {
+      await billing.apply(appleEvent({ accountId: null }));
+      await billing.bindToFleet('apple', '2000000011111111', 'flt_phone');
+
+      const { adopted } = await billing.linkFleet('flt_phone', 'acct_luke');
+      expect(adopted).toBe(1);
+
+      const view = await billing.viewForAccount('acct_luke', 'web', NOW);
+      expect(view.reconciliation.entitlement?.source).toBe('apple');
+    });
+
+    it('is never re-bound to a second account', async () => {
+      await billing.apply(appleEvent({ accountId: null }));
+      await billing.bindToFleet('apple', '2000000011111111', 'flt_phone');
+      await billing.linkFleet('flt_phone', 'acct_luke');
+
+      const { adopted } = await billing.linkFleet('flt_phone', 'acct_attacker');
+      expect(adopted).toBe(0);
+      const stolen = await billing.viewForAccount('acct_attacker', 'web', NOW);
+      expect(stolen.reconciliation.entitlement).toBeNull();
+    });
+
+    it('counts an adopted record once, not twice', async () => {
+      await billing.apply(appleEvent({ accountId: null }));
+      await billing.bindToFleet('apple', '2000000011111111', 'flt_phone');
+      await billing.linkFleet('flt_phone', 'acct_luke');
+
+      const view = await billing.viewForFleet('flt_phone', 'app-store', NOW);
+      // A phantom `alsoActive` would tell a user they are paying twice.
+      expect(view.reconciliation.alsoActive).toHaveLength(0);
+    });
+
+    it('keeps an account once a record has found one', async () => {
+      await billing.apply(appleEvent());
+      // Apple omits `appAccountToken` from some notification types; treating
+      // that as "unbind" would strip a paying user's access.
+      await billing.apply(appleEvent({ eventId: 'ntf-2', sequence: NOW + 1000, accountId: null }));
+
+      const view = await billing.viewForAccount('acct_luke', 'web', NOW);
+      expect(view.reconciliation.entitlement).not.toBeNull();
+    });
+  });
+
+  // ── A2, at the endpoint rather than the button ─────────────────────────────
+
+  describe('A2 — never sold the same entitlement twice', () => {
+    it('refuses to start a checkout for someone already subscribed on the web', async () => {
+      await billing.apply(stripeEvent());
+      const result = await billing.startCheckout({
+        accountId: 'acct_luke',
+        planId: 'annual',
+        returnUrl: 'https://app.dossier.test/pricing',
+        now: NOW,
+      });
+
+      expect(result.ok).toBe(false);
+      expect(checkout.calls).toHaveLength(0);
+    });
+
+    /**
+     * The one that matters: the button is gone on the web when the purchase was
+     * made on the App Store, but a POST does not need the button.
+     */
+    it('refuses to start a checkout for someone subscribed on the App Store', async () => {
+      await billing.apply(appleEvent());
+      const result = await billing.startCheckout({
+        accountId: 'acct_luke',
+        planId: 'monthly',
+        returnUrl: 'https://app.dossier.test/pricing',
+        now: NOW,
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.reason).toContain('App Store');
+      expect(checkout.calls).toHaveLength(0);
+    });
+
+    it('starts one for a lapsed subscriber', async () => {
+      await billing.apply(stripeEvent({ currentPeriodEnd: NOW - MONTH }));
+      const result = await billing.startCheckout({
+        accountId: 'acct_luke',
+        planId: 'monthly',
+        returnUrl: 'https://app.dossier.test/pricing',
+        now: NOW,
+      });
+
+      expect(result.ok).toBe(true);
+      expect(checkout.calls).toEqual([{ accountId: 'acct_luke', planId: 'monthly' }]);
+    });
+  });
+
+  // ── both tills at once ─────────────────────────────────────────────────────
+
+  it('reports the second subscription rather than hiding money someone is paying', async () => {
+    await billing.apply(appleEvent());
+    await billing.apply(stripeEvent({ planId: 'annual', currentPeriodEnd: NOW + 12 * MONTH }));
+
+    const view = await billing.viewForAccount('acct_luke', 'web', NOW);
+    expect(view.reconciliation.entitlement?.source).toBe('stripe');
+    expect(view.reconciliation.alsoActive.map((held) => held.source)).toEqual(['apple']);
+  });
+
+  it('answers the free tier for a fleet nobody has linked or bought for', async () => {
+    const cloud = await billing.cloudAccessForFleet('flt_stranger', NOW);
+    expect(cloud).toEqual({ available: false, unavailableReason: CLOUD_UNAVAILABLE_NOTE });
+  });
+});

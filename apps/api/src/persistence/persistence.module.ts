@@ -3,12 +3,35 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { Redis } from 'ioredis';
 import {
   DEVICE_STORE,
-  ENTITLEMENTS,
   PAIRING_CODE_STORE,
   REDEEM_ATTEMPT_STORE,
-  type CloudEntitlement,
-  type Entitlements,
 } from '../pairing/ports';
+import {
+  APPLE_WEBHOOKS,
+  CHECKOUT,
+  ENTITLEMENT_STORE,
+  FLEET_LINK_STORE,
+  STRIPE_WEBHOOKS,
+  WEBHOOK_EVENT_LOG,
+} from '../billing/ports';
+import { HmacStripeWebhooks, JwsAppleWebhooks } from '../billing/billing.webhooks';
+import { StripeCheckout } from '../billing/billing.adapters';
+import {
+  MemoryEntitlementStore,
+  MemoryFleetLinkStore,
+  MemoryWebhookEventLog,
+} from './billing.memory.stores';
+import {
+  MongoEntitlementStore,
+  MongoFleetLinkStore,
+  RedisWebhookEventLog,
+} from './billing.mongo.stores';
+import {
+  ENTITLEMENT_MODEL,
+  FLEET_LINK_MODEL,
+  entitlementSchema,
+  fleetLinkSchema,
+} from './billing.schemas';
 import {
   ACCOUNT_ZONE,
   BUDGET_NOTIFIER,
@@ -41,19 +64,14 @@ import { DEVICE_MODEL, PAIRING_CODE_MODEL, deviceSchema, pairingCodeSchema } fro
 const logger = new Logger('PersistenceModule');
 
 /**
- * Entitlement is read-only here and `DOS-auth-billing` owns writing it. Until
- * that lands the honest answer is "no subscription", stated rather than blank —
- * the mock's own no-subscription chip and the dispatch guard's cloud row both
- * render the reason, and a null reason would render as an empty row.
+ * Entitlement moved to `BillingModule`.
+ *
+ * The `NoEntitlements` stub that lived here — "always: no subscription" — was
+ * always a placeholder naming its own replacement, and `DOS-auth-billing` is it.
+ * The token is now bound in `BillingModule`, which is where the service that
+ * answers it lives; this module keeps providing the STORES that service reads,
+ * so the dependency points one way and needs no `forwardRef` (CP §2).
  */
-class NoEntitlements implements Entitlements {
-  forFleet(): Promise<CloudEntitlement> {
-    return Promise.resolve({
-      available: false,
-      unavailableReason: 'Cloud runs need a subscription. Your own Macs stay free.',
-    });
-  }
-}
 
 /**
  * Storage wiring.
@@ -83,7 +101,6 @@ export class PersistenceModule {
 
     const imports: DynamicModule['imports'] = [];
     const providers: Provider[] = [
-      { provide: ENTITLEMENTS, useClass: NoEntitlements },
       { provide: ACCOUNT_ZONE, useClass: ConfiguredAccountZone },
       { provide: BUDGET_NOTIFIER, useClass: HttpBudgetNotifier },
       // Runs are in memory in every configuration for now: the persistent store
@@ -94,6 +111,13 @@ export class PersistenceModule {
       { provide: RUN_STORE, useClass: MemoryRunStore },
       { provide: QUESTION_STORE, useClass: MemoryQuestionStore },
       { provide: RUN_NOTIFIER, useClass: RecordingRunNotifier },
+      // The two verifiers and the checkout adapter are stateless and identical
+      // in every configuration — they fail closed on missing secrets rather than
+      // having a development variant, because a webhook verifier with a
+      // development variant is a webhook verifier that can be switched off.
+      { provide: STRIPE_WEBHOOKS, useClass: HmacStripeWebhooks },
+      { provide: APPLE_WEBHOOKS, useClass: JwsAppleWebhooks },
+      { provide: CHECKOUT, useClass: StripeCheckout },
     ];
 
     if (mongoUri !== undefined) {
@@ -105,6 +129,8 @@ export class PersistenceModule {
           { name: BUDGET_MODEL, schema: budgetSchema },
           { name: USAGE_MODEL, schema: usageSchema },
           { name: LEDGER_MODEL, schema: ledgerSchema },
+          { name: ENTITLEMENT_MODEL, schema: entitlementSchema },
+          { name: FLEET_LINK_MODEL, schema: fleetLinkSchema },
         ]),
       );
       providers.push(
@@ -113,6 +139,8 @@ export class PersistenceModule {
         { provide: BUDGET_STORE, useClass: MongoBudgetStore },
         { provide: USAGE_STORE, useClass: MongoUsageStore },
         { provide: LEDGER_STORE, useClass: MongoLedgerStore },
+        { provide: ENTITLEMENT_STORE, useClass: MongoEntitlementStore },
+        { provide: FLEET_LINK_STORE, useClass: MongoFleetLinkStore },
       );
     } else {
       logger.warn('MONGODB_URI is unset — pairing state is in memory and will not survive a restart.');
@@ -126,6 +154,11 @@ export class PersistenceModule {
         { provide: BUDGET_STORE, useClass: MemoryBudgetStore },
         { provide: USAGE_STORE, useClass: MemoryUsageStore },
         { provide: LEDGER_STORE, useClass: MemoryLedgerStore },
+        // Entitlements in memory are the same hazard as budgets in memory: a
+        // restart would forget who had paid. Production already fails at boot
+        // without MONGODB_URI, above, which is what keeps that hypothetical.
+        { provide: ENTITLEMENT_STORE, useClass: MemoryEntitlementStore },
+        { provide: FLEET_LINK_STORE, useClass: MemoryFleetLinkStore },
       );
     }
 
@@ -139,10 +172,16 @@ export class PersistenceModule {
           useFactory: () => new Redis(redisUrl),
         },
         { provide: REDEEM_ATTEMPT_STORE, useClass: RedisRedeemAttemptStore },
+        { provide: WEBHOOK_EVENT_LOG, useClass: RedisWebhookEventLog },
       );
     } else {
       logger.warn('REDIS_URL is unset — redemption attempt counters are in memory and are per-process.');
-      providers.push({ provide: REDEEM_ATTEMPT_STORE, useClass: MemoryRedeemAttemptStore });
+      providers.push(
+        { provide: REDEEM_ATTEMPT_STORE, useClass: MemoryRedeemAttemptStore },
+        // Per-process, so two instances would each apply the same webhook once.
+        // Same production guard as above.
+        { provide: WEBHOOK_EVENT_LOG, useClass: MemoryWebhookEventLog },
+      );
     }
 
     return {
@@ -153,7 +192,12 @@ export class PersistenceModule {
         PAIRING_CODE_STORE,
         DEVICE_STORE,
         REDEEM_ATTEMPT_STORE,
-        ENTITLEMENTS,
+        ENTITLEMENT_STORE,
+        FLEET_LINK_STORE,
+        WEBHOOK_EVENT_LOG,
+        STRIPE_WEBHOOKS,
+        APPLE_WEBHOOKS,
+        CHECKOUT,
         BUDGET_STORE,
         USAGE_STORE,
         BUDGET_NOTIFIER,

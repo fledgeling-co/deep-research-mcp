@@ -366,6 +366,12 @@ extension Entitlements {
 /// exercised by `swift test`, and it is deliberately thin for that reason:
 /// everything it would be tempting to put there — which plans to show, what they
 /// cost, whether to show them at all — is already decided here.
+///
+/// There is deliberately no counterpart here to the server's
+/// `mergeEntitlementRecord`. Folding a notification into a stored record — the
+/// out-of-order and refund-then-resubscribe rules — is the server's job, because
+/// only the server sees both tills. A device that merged as well would be a
+/// second implementation of the rule with a partial view of the facts.
 public protocol SubscriptionPurchasing: Sendable {
     /// The product ids the App Store knows, one per plan.
     func productIds() -> [PlanId: String]

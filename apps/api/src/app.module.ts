@@ -5,6 +5,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { DeviceThrottlerGuard } from './auth/device-throttler.guard';
 import { HealthController } from './health.controller';
+import { BillingModule } from './billing/billing.module';
 import { BudgetsModule } from './budgets/budgets.module';
 import { DevicesModule } from './devices/devices.module';
 import { LedgerModule } from './ledger/ledger.module';
@@ -26,6 +27,7 @@ import { SecretsModule } from './pairing/secrets.module';
     PairingModule,
     DevicesModule,
     BudgetsModule,
+    BillingModule,
     RunsModule,
     LedgerModule,
   ],

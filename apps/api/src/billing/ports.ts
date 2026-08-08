@@ -1,0 +1,188 @@
+import type {
+  EntitlementSource,
+  PlanId,
+} from '@dossier/contract';
+
+/**
+ * The billing storage and provider ports.
+ *
+ * Same reasoning as the pairing and ledger ports: the rules are pure and live in
+ * `@dossier/contract`, so what remains is orchestration plus persistence, and
+ * persistence enters through an interface because the correctness this feature
+ * turns on is only testable if a test can drive the store.
+ *
+ * For billing that correctness is specifically: **a webhook delivered twice
+ * grants one entitlement, a webhook delivered late does not undo a refund, and
+ * a purchase at one till is readable at the other.** None of those are testable
+ * against a mocked Mongoose model; all of them are testable against a store that
+ * really is idempotent.
+ */
+
+export const ENTITLEMENT_STORE = Symbol('EntitlementStore');
+export const FLEET_LINK_STORE = Symbol('FleetLinkStore');
+export const WEBHOOK_EVENT_LOG = Symbol('WebhookEventLog');
+export const STRIPE_WEBHOOKS = Symbol('StripeWebhooks');
+export const APPLE_WEBHOOKS = Symbol('AppleWebhooks');
+export const CHECKOUT = Symbol('Checkout');
+
+// ── the stored entitlement ───────────────────────────────────────────────────
+
+/**
+ * One row per subscription, keyed by `{source, sourceKey}`.
+ *
+ * **Both `accountId` and `fleetId` are nullable, and at least one is set.** An
+ * entitlement's subject is normally the account — that is what makes "bought on
+ * the iPhone, entitled on the web" work. But a StoreKit purchase made before the
+ * phone has an account carries no `appAccountToken`, and refusing that purchase
+ * would be refusing money from a user the paywall never asked to sign in. Such a
+ * record binds to the fleet that presented it and is adopted by an account
+ * later.
+ *
+ * `sequence` is the till's own ordering clock, stored so a late delivery can be
+ * recognised as late. See `mergeEntitlementRecord` in the contract.
+ */
+export type EntitlementDoc = {
+  source: EntitlementSource;
+  sourceKey: string;
+  accountId: string | null;
+  fleetId: string | null;
+  planId: PlanId;
+  currentPeriodEnd: number;
+  graceUntil: number | null;
+  revokedAt: number | null;
+  cancelAtPeriodEnd: boolean;
+  sequence: number;
+  updatedAt: number;
+};
+
+export interface EntitlementStore {
+  /**
+   * Write the row for a subscription. **Idempotent on `{source, sourceKey}`.**
+   *
+   * `findOne` then `create` is the race CP §6.3 names, and it is not theoretical
+   * here: both tills retry, and two deliveries of one event landing on two
+   * instances at once is the ordinary case rather than the exotic one. This is
+   * an upsert against a unique index.
+   */
+  upsert(doc: EntitlementDoc): Promise<EntitlementDoc>;
+
+  find(source: EntitlementSource, sourceKey: string): Promise<EntitlementDoc | null>;
+
+  listForAccount(accountId: string): Promise<EntitlementDoc[]>;
+
+  /** Records bound to a fleet and not yet adopted by an account. */
+  listForFleet(fleetId: string): Promise<EntitlementDoc[]>;
+
+  /**
+   * Adopt every fleet-bound record into an account.
+   *
+   * Returns how many moved. A record already bound to a DIFFERENT account is
+   * never re-bound — that would be one account claiming another's subscription,
+   * which is the IDOR this whole flow is shaped to avoid.
+   */
+  adoptFleetRecords(fleetId: string, accountId: string): Promise<number>;
+}
+
+// ── the account ↔ fleet link ─────────────────────────────────────────────────
+
+/**
+ * Which account a fleet belongs to.
+ *
+ * `DOS-auth-billing` owns this because entitlement is unreadable without it —
+ * the API reads by fleet and the tills sell to an account. `DOS-cloud-sync` owns
+ * claiming reports and syncing settings, both of which are facts about an
+ * already-linked account, and should consume this rather than define a second
+ * link. Two device tables was this repo's most expensive mistake; two
+ * account links would be the same mistake with money attached.
+ */
+export interface FleetLinkStore {
+  /** Idempotent. Relinking a fleet to the same account is a no-op. */
+  link(fleetId: string, accountId: string): Promise<void>;
+  accountFor(fleetId: string): Promise<string | null>;
+}
+
+// ── idempotency ──────────────────────────────────────────────────────────────
+
+export interface WebhookEventLog {
+  /**
+   * True the FIRST time this event id is seen, false afterwards.
+   *
+   * Atomic — a check followed by a write lets two concurrent deliveries of one
+   * event both believe they are first, which is exactly the case the retry
+   * behaviour of both providers makes common.
+   */
+  claim(source: EntitlementSource, eventId: string): Promise<boolean>;
+}
+
+// ── what a verified webhook becomes ──────────────────────────────────────────
+
+/**
+ * One shape for both tills.
+ *
+ * Deliberately not "a Stripe event" and "an Apple notification": the
+ * idempotency, ordering and revocation rules must not be allowed to differ
+ * between the two, and the surest way to keep them identical is to have one
+ * function apply both. Everything provider-specific is finished by the time a
+ * value of this type exists.
+ */
+export type BillingEvent = {
+  source: EntitlementSource;
+  /** The provider's own event id. The idempotency key. */
+  eventId: string;
+  /** The till's ordering clock — Stripe `event.created`, Apple `signedDate`. */
+  sequence: number;
+  /** Stripe `sub_…` / Apple `originalTransactionId`. */
+  sourceKey: string;
+  /**
+   * Who bought it, when the till knows — Stripe's `client_reference_id`, Apple's
+   * `appAccountToken`. Null for an App Store purchase made before sign-in.
+   *
+   * Set by US at purchase time and echoed back, never read from a free-form
+   * body field. A body that could name an arbitrary account would be an IDOR
+   * with a valid signature on it.
+   */
+  accountId: string | null;
+  planId: PlanId;
+  currentPeriodEnd: number;
+  graceUntil: number | null;
+  revokedAt: number | null;
+  cancelAtPeriodEnd: boolean;
+};
+
+/**
+ * Verification and parsing in ONE call, and there is no other way in.
+ *
+ * BP §11 and CP §4 A08 both say verify the signature before parsing the body.
+ * Stating it as a rule leaves it to a reviewer to notice when someone reaches
+ * for `JSON.parse` first; making the parsed value unobtainable except as the
+ * return of the verifier means an unverified body has no type to become.
+ *
+ * `null` means "verified, but not an event that changes an entitlement" — Stripe
+ * sends dozens of types and Apple sends `TEST` — which is a 200, not an error.
+ */
+export interface StripeWebhooks {
+  verifyAndParse(rawBody: Buffer, signatureHeader: string | undefined): BillingEvent | null;
+}
+
+export interface AppleWebhooks {
+  verifyAndParse(rawBody: Buffer): Promise<BillingEvent | null>;
+}
+
+// ── starting a purchase ──────────────────────────────────────────────────────
+
+export type CheckoutSession = {
+  /** Where the browser is sent. Always the provider's own domain. */
+  url: string;
+};
+
+/**
+ * The web till's "start a purchase" call.
+ *
+ * A port rather than a direct SDK call so the service is testable without
+ * network access or a live Stripe key, and so the account id is threaded in one
+ * place — it becomes the `client_reference_id` that comes back on the webhook,
+ * which is the whole mechanism tying a web purchase to an account.
+ */
+export interface Checkout {
+  create(input: { accountId: string; planId: PlanId; returnUrl: string }): Promise<CheckoutSession>;
+}

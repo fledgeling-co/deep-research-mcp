@@ -1,0 +1,153 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Logger,
+  Post,
+  RawBody,
+  Req,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import type { Request } from 'express';
+import type { BillingPlatform } from '@dossier/contract';
+import {
+  CallerDevice,
+  DeviceCredentialGuard,
+  type DeviceIdentity,
+} from '../auth/device-credential.guard';
+import { InternalSignatureGuard } from '../auth/internal-signature.guard';
+import { BillingService, type EntitlementView } from './billing.service';
+import { WebhookVerificationError } from './billing.webhooks';
+import { APPLE_WEBHOOKS, STRIPE_WEBHOOKS, type AppleWebhooks, type StripeWebhooks } from './ports';
+import { LinkFleetDto, StartCheckoutDto } from './dto/billing.dto';
+
+/**
+ * Billing, over the wire. Three callers, three different proofs.
+ *
+ * - The **tills** prove themselves with their own signatures, over raw bytes.
+ * - The **web app** proves itself with the internal billing secret, because it
+ *   is the only thing that knows which account a session belongs to.
+ * - A **device** proves itself with its pairing credential and may read only its
+ *   own fleet's entitlement — the fleet id comes from the credential and never
+ *   from the request (CP §4 A01).
+ *
+ * Webhook routes answer 200 to anything they verified, including events they do
+ * not act on. A 4xx on an event we simply do not care about teaches the provider
+ * to retry it for a day.
+ */
+@Controller('v1/billing')
+export class BillingController {
+  private readonly logger = new Logger(BillingController.name);
+
+  constructor(
+    private readonly billing: BillingService,
+    @Inject(STRIPE_WEBHOOKS) private readonly stripe: StripeWebhooks,
+    @Inject(APPLE_WEBHOOKS) private readonly apple: AppleWebhooks,
+  ) {}
+
+  /**
+   * A provider retrying a burst after an outage is normal and must not be
+   * throttled into a longer outage; the idempotency log is what actually bounds
+   * the work a burst can do.
+   */
+  @Post('webhooks/stripe')
+  @Throttle({ default: { limit: 600, ttl: 60_000 } })
+  async stripeWebhook(
+    @RawBody() raw: Buffer | undefined,
+    @Req() request: Request,
+  ): Promise<{ ok: true; outcome: string }> {
+    const signature = request.headers['stripe-signature'];
+    const event = this.verified(() =>
+      this.stripe.verifyAndParse(raw ?? Buffer.from(''), typeof signature === 'string' ? signature : undefined),
+    );
+    if (event === null) return { ok: true, outcome: 'ignored' };
+    const result = await this.billing.apply(event);
+    return { ok: true, outcome: result.kind };
+  }
+
+  @Post('webhooks/apple')
+  @Throttle({ default: { limit: 600, ttl: 60_000 } })
+  async appleWebhook(@RawBody() raw: Buffer | undefined): Promise<{ ok: true; outcome: string }> {
+    const event = await this.verifiedAsync(() => this.apple.verifyAndParse(raw ?? Buffer.from('')));
+    if (event === null) return { ok: true, outcome: 'ignored' };
+    const result = await this.billing.apply(event);
+    return { ok: true, outcome: result.kind };
+  }
+
+  /** What this device's fleet is entitled to. Read-only, and its own only. */
+  @Get('entitlement')
+  @UseGuards(DeviceCredentialGuard)
+  async entitlement(@CallerDevice() caller: DeviceIdentity | null): Promise<EntitlementView> {
+    if (caller === null) throw new UnauthorizedException('A device credential is required');
+    return this.billing.viewForFleet(caller.fleetId, 'app-store', Date.now());
+  }
+
+  @Post('link')
+  @UseGuards(InternalSignatureGuard)
+  async link(@Body() body: LinkFleetDto): Promise<{ adopted: number }> {
+    return this.billing.linkFleet(body.fleetId, body.accountId);
+  }
+
+  /**
+   * Start a web purchase.
+   *
+   * A refusal is a 200 carrying `ok: false`, matching `POST /v1/runs`: the
+   * caller is a UI that has a screen for "you are already subscribed", and an
+   * error status would push it into an error path that has none of that.
+   */
+  @Post('checkout')
+  @UseGuards(InternalSignatureGuard)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async checkout(
+    @Body() body: StartCheckoutDto,
+  ): Promise<{ ok: true; url: string } | { ok: false; reason: string }> {
+    return this.billing.startCheckout({
+      accountId: body.accountId,
+      planId: body.planId,
+      returnUrl: body.returnUrl,
+      now: Date.now(),
+    });
+  }
+
+  /**
+   * A failed verification is a 400 and is logged WITHOUT the body.
+   *
+   * CP §4 A09: never log a full request body on a payment endpoint. The message
+   * says which check failed, which is the actionable part; the payload is the
+   * part that carries the customer's identifiers.
+   */
+  private verified<T>(run: () => T): T {
+    try {
+      return run();
+    } catch (error: unknown) {
+      throw this.asBadRequest(error);
+    }
+  }
+
+  private async verifiedAsync<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (error: unknown) {
+      throw this.asBadRequest(error);
+    }
+  }
+
+  private asBadRequest(error: unknown): Error {
+    if (error instanceof WebhookVerificationError) {
+      this.logger.warn(`Webhook rejected: ${error.message}`);
+      return new BadRequestException('Webhook rejected');
+    }
+    if (error instanceof SyntaxError) {
+      this.logger.warn('Webhook rejected: body is not JSON');
+      return new BadRequestException('Webhook rejected');
+    }
+    return error instanceof Error ? error : new Error('Webhook failed');
+  }
+}
+
+/** Exported for the spec, which asserts the platform each surface is priced at. */
+export const DEVICE_BILLING_PLATFORM: BillingPlatform = 'app-store';

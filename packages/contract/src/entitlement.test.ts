@@ -16,6 +16,7 @@ import {
   formatPlanPrice,
   isEntitledStatus,
   manageTargetFor,
+  mergeEntitlementRecord,
   planDescriptor,
   priceCents,
   purchaseOffer,
@@ -241,8 +242,84 @@ describe('purchase offers', () => {
   });
 });
 
-describe('the status chip', () => {
-  it.each(fixtures.chips)('$name', (row) => {
+describe('merging what a till just told us', () => {
+  const base = { source: 'apple', sourceKey: '2000000011111111', planId: 'monthly' } as const;
+  const stored = {
+    ...base,
+    currentPeriodEnd: NOW + 1_000,
+    graceUntil: null,
+    revokedAt: null,
+    cancelAtPeriodEnd: false,
+    sequence: 100,
+  };
+
+  it('takes the first record for a subscription it has never seen', () => {
+    expect(mergeEntitlementRecord({ stored: null, incoming: stored })).toEqual(stored);
+  });
+
+  it('ignores a redelivery and anything older than what is stored', () => {
+    expect(mergeEntitlementRecord({ stored, incoming: { ...stored, sequence: 100 } })).toBeNull();
+    expect(mergeEntitlementRecord({ stored, incoming: { ...stored, sequence: 99 } })).toBeNull();
+  });
+
+  /**
+   * The ordering bug this rule exists to stop: a renewal delivered late, after
+   * the refund that followed it, restoring access to a refunded subscription.
+   */
+  it('does not let a late renewal undo a refund that came after it', () => {
+    const refunded = mergeEntitlementRecord({
+      stored,
+      incoming: { ...stored, sequence: 200, revokedAt: NOW },
+    });
+    expect(refunded?.revokedAt).toBe(NOW);
+    const lateRenewal = mergeEntitlementRecord({
+      stored: refunded ?? stored,
+      incoming: { ...stored, sequence: 150, revokedAt: null },
+    });
+    expect(lateRenewal).toBeNull();
+  });
+
+  it('keeps a refund sticky for the period it applies to', () => {
+    const refunded = { ...stored, sequence: 200, revokedAt: NOW };
+    const samePeriod = mergeEntitlementRecord({
+      stored: refunded,
+      incoming: { ...stored, sequence: 300, revokedAt: null },
+    });
+    expect(samePeriod?.revokedAt).toBe(NOW);
+    expect(statusOf(samePeriod ?? refunded, NOW)).toBe('revoked');
+  });
+
+  /**
+   * And the mirror-image bug. Apple's `originalTransactionId` is stable across a
+   * resubscription, so "once revoked, always revoked" would refuse cloud runs to
+   * a refunded user who has since bought again.
+   */
+  it('lets a genuinely new period start clean after a refund', () => {
+    const refunded = { ...stored, sequence: 200, revokedAt: NOW };
+    const resubscribed = mergeEntitlementRecord({
+      stored: refunded,
+      incoming: {
+        ...stored,
+        sequence: 300,
+        revokedAt: null,
+        currentPeriodEnd: stored.currentPeriodEnd + 60_000,
+      },
+    });
+    expect(resubscribed?.revokedAt).toBeNull();
+    expect(statusOf(resubscribed ?? refunded, NOW)).toBe('active');
+  });
+
+  it('refuses to merge two different subscriptions into one row', () => {
+    expect(() =>
+      mergeEntitlementRecord({
+        stored,
+        incoming: { ...stored, sourceKey: 'other', sequence: 300 },
+      }),
+    ).toThrow(/different subscriptions/);
+  });
+});
+
+describe('the status chip', () => {  it.each(fixtures.chips)('$name', (row) => {
     const chip = statusChip(reconcile(recordsFor(row.recordKeys), NOW).entitlement);
     expect(chip.text).toBe(row.text);
     expect(chip.tone).toBe(row.tone);
