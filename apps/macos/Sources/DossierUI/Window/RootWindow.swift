@@ -11,17 +11,24 @@ public struct RootWindow: View {
     @Binding private var selection: ShellSection
 
     private let settings: ShellSettings
+    /// Required rather than defaulted. A default would have to invent a store,
+    /// and a Settings screen wired to an in-memory one would show the toggle
+    /// resetting to off on every launch — which looks exactly like the bug this
+    /// feature exists to prevent.
+    private let sync: CloudSyncSettings
     private let keysBudgets: KeysBudgetsModel
     private let onIntent: (Intent.Kind) -> Void
 
     public init(
         selection: Binding<ShellSection>,
         settings: ShellSettings,
+        sync: CloudSyncSettings,
         keysBudgets: KeysBudgetsModel = KeysBudgetsModel(rows: []),
         onIntent: @escaping (Intent.Kind) -> Void
     ) {
         _selection = selection
         self.settings = settings
+        self.sync = sync
         self.keysBudgets = keysBudgets
         self.onIntent = onIntent
     }
@@ -63,6 +70,7 @@ public struct RootWindow: View {
         SectionDetail(
             section: selection,
             settings: settings,
+            sync: sync,
             keysBudgets: keysBudgets,
             onIntent: onIntent
         )
@@ -80,6 +88,7 @@ public struct SectionDetail: View {
 
     private let section: ShellSection
     private let settings: ShellSettings
+    private let sync: CloudSyncSettings
     private let onIntent: (Intent.Kind) -> Void
     private let keysBudgets: KeysBudgetsModel
     private let ledger: LedgerModel
@@ -87,12 +96,14 @@ public struct SectionDetail: View {
     public init(
         section: ShellSection,
         settings: ShellSettings,
+        sync: CloudSyncSettings,
         keysBudgets: KeysBudgetsModel = KeysBudgetsModel(rows: []),
         ledger: LedgerModel = .unloaded,
         onIntent: @escaping (Intent.Kind) -> Void
     ) {
         self.section = section
         self.settings = settings
+        self.sync = sync
         self.keysBudgets = keysBudgets
         self.ledger = ledger
         self.onIntent = onIntent
@@ -109,7 +120,7 @@ public struct SectionDetail: View {
     @ViewBuilder
     private var content: some View {
         if section == .settings {
-            SettingsView(settings: settings)
+            SettingsView(settings: settings, sync: sync)
         } else if section == .keys && !keysBudgets.isEmpty {
             // The shell's empty state stands until this Mac actually holds a
             // key or a ceiling; after that the real board replaces it.

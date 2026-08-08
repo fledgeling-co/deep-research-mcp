@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { SEALED_KDF, SEALED_KDF_ITERATIONS, SEALED_SECRET_VERSION, sealedSecretSchema } from './sync';
+import {
+  BUDGET_CONFLICT_RULE,
+  SEALED_KDF,
+  SEALED_KDF_ITERATIONS,
+  SEALED_SECRET_VERSION,
+  SYNC_CONFLICT_RULE,
+  SYNC_EXCLUSIONS,
+  SYNC_PASSPHRASE_WARNING,
+  SYNC_SCOPE,
+  sealedSecretSchema,
+} from './sync';
 import { b64u, deriveKey, newSalt, open, sameBox, seal, sealAad, unb64u } from './sync-crypto';
 
 // A fixed salt, nonce and passphrase so the fixture is reproducible and the
@@ -221,6 +231,21 @@ describe('the cross-language fixture', () => {
       iterations: FIXTURE_ITERATIONS,
       salt: SALT,
     }).toString('utf8'),
+    // The disclosure list crosses the language boundary too, and it is the one
+    // place a drift would be invisible: the Mac renders the sheet and the Mac
+    // does the uploading, so a Swift list that fell behind this one would
+    // disclose five things and upload six with nothing failing. D5's guarantee
+    // is only as wide as the fixture that pins it.
+    scope: SYNC_SCOPE.map((entry) => ({
+      id: entry.id,
+      label: entry.label,
+      detail: entry.detail,
+      sealed: entry.sealed,
+    })),
+    exclusions: [...SYNC_EXCLUSIONS],
+    passphraseWarning: SYNC_PASSPHRASE_WARNING,
+    conflictRule: SYNC_CONFLICT_RULE,
+    budgetConflictRule: BUDGET_CONFLICT_RULE,
     cases: cases.map((c) => ({
       name: c.name,
       plaintext: c.plaintext,

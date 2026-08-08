@@ -18,6 +18,9 @@ final class ShellStore: ObservableObject {
     @Published private(set) var lastIntentError: String?
 
     let settings: ShellSettings
+    /// Backed by `UserDefaults` like `settings`. The toggle's OFF default lives in
+    /// `CloudSyncSettings`, so an unwritten preference reads as off here too.
+    let cloudSync: CloudSyncSettings
 
     private let reader: StatusReader
     private let writer: IntentWriter
@@ -33,11 +36,13 @@ final class ShellStore: ObservableObject {
         reader: StatusReader = StatusReader(),
         writer: IntentWriter = IntentWriter(),
         settings: ShellSettings = ShellSettings(store: UserDefaultsKeyValueStore()),
+        cloudSync: CloudSyncSettings = CloudSyncSettings(store: UserDefaultsKeyValueStore()),
         now: @escaping () -> Date = { Date() }
     ) {
         self.reader = reader
         self.writer = writer
         self.settings = settings
+        self.cloudSync = cloudSync
         self.now = now
         let load = reader.load()
         popover = PopoverModel.make(from: load, now: now())

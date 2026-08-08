@@ -2,13 +2,11 @@ import SwiftUI
 import AppCore
 import DossierRunners
 
-/// The Settings rows this shell owns, plus the skill-install row `DOS-runners`
-/// adds.
+/// The Settings rows, in the mock's own order.
 ///
-/// The mock's Settings screen carries five. Cloud sync belongs to
-/// `DOS-cloud-sync`; drawing it here would duplicate a sibling and collide with it
-/// at merge, so it does not appear. The rows that *are* here are the mock's own, in
-/// the mock's order.
+/// Cloud sync leads, as it does in the mock, and it is drawn by `CloudSyncRow`
+/// rather than inline: the row owns two sheets and a tri-state, and the whole of
+/// acceptance A2 lives in the disclosure it presents.
 public struct SettingsView: View {
     @Environment(\.theme) private var theme
 
@@ -22,10 +20,16 @@ public struct SettingsView: View {
     @State private var skillStatuses: [SkillTargetStatus] = []
 
     private let settings: ShellSettings
+    private let sync: CloudSyncSettings
     private let installer: SkillInstaller
 
-    public init(settings: ShellSettings, installer: SkillInstaller = SkillInstaller()) {
+    public init(
+        settings: ShellSettings,
+        sync: CloudSyncSettings,
+        installer: SkillInstaller = SkillInstaller()
+    ) {
         self.settings = settings
+        self.sync = sync
         self.installer = installer
         _keepRunning = State(initialValue: settings.keepRunningWhenWindowClosed)
         _appearance = State(initialValue: settings.appearance)
@@ -35,6 +39,10 @@ public struct SettingsView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                CloudSyncRow(settings: sync)
+
+                HairlineDivider()
+
                 row {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Keep running when the window is closed")
@@ -113,12 +121,6 @@ public struct SettingsView: View {
                     skillStatuses = installer.statusOfAll()
                 }
 
-                HairlineDivider()
-
-                Text("Cloud sync lands here with DOS-cloud-sync.")
-                    .font(theme.mono)
-                    .foregroundStyle(theme.inkFaint)
-                    .padding(.top, Spacing.md)
             }
             .padding(Spacing.lg)
             .frame(maxWidth: 720, alignment: .leading)
