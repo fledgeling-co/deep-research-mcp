@@ -84,6 +84,24 @@ exact failure class this product sits in: across 1,054 workflow runs, 646 had
 quietly lost at least one agent, and of 1,816 dead agents every cause but one was
 temporary. A 4–60 minute research run driven through a CLI is the same shape.
 
+## The merge gate, per surface
+
+`pnpm gate` is turbo over the JS workspace. **It does not compile Swift**, so a
+macOS or iOS item can report a green gate over a target that does not build.
+Before merging any branch touching `apps/macos` or `apps/ios`, run its own build
+and tests explicitly:
+
+```bash
+cd apps/macos && xcodegen generate && xcodebuild -scheme Dossier -destination 'platform=macOS' build test
+cd apps/ios   && xcodegen generate && xcodebuild -scheme Dossier -destination 'generic/platform=iOS Simulator' build
+```
+
+This is not hypothetical. While Wave 1 was in flight the macOS worktree produced
+`Type 'Bundle' has no member 'module'` (that member is only synthesised for an
+SPM target that actually declares resources) and `No such module 'XCTest'`. Both
+would sail past a green `pnpm gate`. A clean gate says no *known computable*
+defect in the surfaces it covers — it is not a verdict on the ones it does not.
+
 ## How this repo differs from the pipeline's assumptions
 
 - **Two package managers.** Root is pnpm + turbo (`pnpm gate`); `packages/mcp` is
