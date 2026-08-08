@@ -203,3 +203,60 @@ final class ViewConstructionTests: XCTestCase {
         }
     }
 }
+
+/// The menu bar mark, which has already been invisible once.
+///
+/// A `MenuBarExtra` whose label renders at zero width produces no icon, no error and
+/// no log line — the app simply has no menu bar presence and nothing says so. These
+/// assert the properties that failure had, so it cannot come back quietly.
+final class MenuBarImageTests: XCTestCase {
+
+    func testEveryStateProducesAnImageWithRealPixels() {
+        for state in MenuBarState.allCases {
+            let image = MenuBarIcon.image(for: state)
+            XCTAssertGreaterThan(image.size.width, 0, "\(state.rawValue) width")
+            XCTAssertGreaterThan(image.size.height, 0, "\(state.rawValue) height")
+            XCTAssertFalse(
+                image.representations.isEmpty,
+                "\(state.rawValue) has no representations — an empty NSImage renders as nothing"
+            )
+        }
+    }
+
+    func testEveryStateIsATemplateSoItInvertsOnADarkMenuBar() {
+        // R5. A coloured menu bar icon is the classic non-native tell, and a
+        // non-template one stops inverting over a tinted wallpaper.
+        for state in MenuBarState.allCases {
+            XCTAssertTrue(MenuBarIcon.image(for: state).isTemplate, state.rawValue)
+        }
+    }
+
+    func testTheStateReachesAScreenReaderThroughTheImage() {
+        // The breath is the only thing carrying "running" visually, and motion
+        // reaches nobody using VoiceOver — so the state must be in the name. It sits
+        // on the NSImage because the SwiftUI modifier collapses the status item.
+        for state in MenuBarState.allCases {
+            let description = MenuBarIcon.image(for: state).accessibilityDescription
+            XCTAssertEqual(description, MenuBarIcon.accessibilityDescription(for: state))
+            XCTAssertTrue(description?.hasPrefix("Dossier") == true, state.rawValue)
+        }
+        XCTAssertEqual(Set(MenuBarState.allCases.map(MenuBarIcon.accessibilityDescription(for:))).count, 3,
+                       "three states, three distinct names")
+    }
+
+    func testTheAttentionStateIsWiderBecauseItCarriesADotRatherThanATint() {
+        let idle = MenuBarIcon.image(for: .idle).size.width
+        let attention = MenuBarIcon.image(for: .attention).size.width
+        XCTAssertGreaterThan(attention, idle, "the dot is a shape; a template image has no colour to give")
+    }
+
+    func testTheBreathNeverFadesTheMarkToInvisible() {
+        // A status item that blinks out reads as a glitch, not as a heartbeat.
+        let samples = stride(from: 0.0, through: Motion.breathPeriod, by: 0.05).map {
+            MenuBarIcon.breathOpacity(at: Date(timeIntervalSinceReferenceDate: $0))
+        }
+        XCTAssertGreaterThanOrEqual(samples.min() ?? 0, 0.4)
+        XCTAssertLessThanOrEqual(samples.max() ?? 2, 1.0)
+        XCTAssertGreaterThan((samples.max() ?? 0) - (samples.min() ?? 0), 0.4, "it must visibly breathe")
+    }
+}

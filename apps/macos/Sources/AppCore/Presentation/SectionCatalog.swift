@@ -79,6 +79,7 @@ public enum ShellSection: String, CaseIterable, Identifiable, Sendable {
             // is `DOS-runners`' and is deliberately not offered by the shell.
             return EmptyStateCopy(
                 label: "Research your AI can be held to",
+                register: .heading,
                 body: "You can start without an API key — Dossier will use a coding CLI you already pay for. Add keys later for the paid backends.",
                 action: "Start research"
             )
@@ -126,16 +127,28 @@ public enum ShellSection: String, CaseIterable, Identifiable, Sendable {
 }
 
 public struct EmptyStateCopy: Equatable, Sendable {
-    /// The mono all-caps `.lab`, or a sentence-case heading for the first-run block.
+    /// How the first line is set. The mock uses both registers and they are not
+    /// interchangeable: the empty *list* cards head with a mono `.lab`, while the
+    /// first-run screen heads with a 25px heading. Rendering the heading as a
+    /// tracked, upper-cased mono label is the mistake this distinction prevents.
+    public enum Register: Sendable, Equatable {
+        /// Mono, 11pt, upper, tracked — the mock's `.lab`.
+        case label
+        /// Chrome, 25pt — the mock's first-run `<h3>`.
+        case heading
+    }
+
     public let label: String
+    public let register: Register
     public let body: String
     /// The one action the shell can actually honour — it records an intent. Nil
     /// where the only useful action belongs to a sibling feature, because a button
     /// that does nothing is worse than no button.
     public let action: String?
 
-    public init(label: String, body: String, action: String?) {
+    public init(label: String, register: Register = .label, body: String, action: String?) {
         self.label = label
+        self.register = register
         self.body = body
         self.action = action
     }

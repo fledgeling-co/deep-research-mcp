@@ -38,9 +38,11 @@ struct DossierApp: App {
         MenuBarExtra {
             MenuBarPanel(store: store, mainWindowID: Self.mainWindowID)
         } label: {
-            ThemedContainer(preference: store.settings.appearance) {
-                MenuBarIcon(state: store.menuBarState)
-            }
+            // Deliberately NOT wrapped in ThemedContainer. A MenuBarExtra label is
+            // rendered into an NSStatusItem, and a label that reads the environment
+            // or holds @State renders as nothing — the app then has no menu bar
+            // presence at all and nothing says so. Measured on this app.
+            MenuBarIcon(state: store.menuBarState, pulse: store.pulseStyle)
         }
         .menuBarExtraStyle(.window)
 

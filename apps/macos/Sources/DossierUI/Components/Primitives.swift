@@ -240,7 +240,18 @@ public struct EmptyBlock: View {
 
     public var body: some View {
         VStack(spacing: Spacing.xs) {
-            Lab(copy.label)
+            switch copy.register {
+            case .label:
+                Lab(copy.label)
+            case .heading:
+                // The mock's first-run `<h3>`: 25pt chrome, sentence case. Setting
+                // this as a mono label would shout a sentence at the one person most
+                // likely to be new here.
+                Text(copy.label)
+                    .font(theme.font(.chrome, size: 25, weight: .semibold))
+                    .foregroundStyle(theme.ink)
+                    .multilineTextAlignment(.center)
+            }
             Text(copy.body)
                 .font(theme.chrome)
                 .foregroundStyle(theme.inkMuted)

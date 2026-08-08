@@ -57,6 +57,16 @@ final class ShellStore: ObservableObject {
         menuBarState = MenuBarState.resolve(load.snapshot)
     }
 
+    /// The menu bar label cannot read the SwiftUI environment (see `MenuBarIcon`),
+    /// so Reduce Motion is read from the workspace instead — the same switch, one
+    /// layer down. Re-read on every tick so toggling it takes effect without a
+    /// relaunch.
+    var pulseStyle: PulseStyle {
+        MotionPolicy.resolve(
+            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        ).pulse
+    }
+
     /// Records what the person asked for. It does not perform it — that indirection
     /// is the whole point of the file contract.
     func record(_ kind: Intent.Kind, payload: [String: String] = [:]) {

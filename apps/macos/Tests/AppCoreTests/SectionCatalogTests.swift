@@ -213,3 +213,25 @@ final class FontResolverTests: XCTestCase {
         XCTAssertEqual(Typography.scale, [12, 13.5, 15, 17, 20, 25, 32, 44])
     }
 }
+
+/// The two registers the mock uses for an empty state's first line.
+final class EmptyStateRegisterTests: XCTestCase {
+
+    func testTheFirstRunScreenHeadsWithAHeadingNotAMonoLabel() {
+        // The mock sets it as a 25px <h3>. Rendered through `Lab` it becomes
+        // "RESEARCH YOUR AI CAN BE HELD TO" — a sentence shouted in tracked mono at
+        // the one person most likely to be new here. Caught on a real render.
+        XCTAssertEqual(ShellSection.research.emptyState?.register, .heading)
+    }
+
+    func testEveryEmptyListCardHeadsWithALab() {
+        for section in SectionCatalog.all where section != .settings && section != .research {
+            XCTAssertEqual(section.emptyState?.register, .label, "\(section.title)")
+        }
+    }
+
+    func testAHeadingIsSentenceCaseRatherThanShouted() {
+        let heading = ShellSection.research.emptyState!.label
+        XCTAssertNotEqual(heading, heading.uppercased())
+    }
+}
