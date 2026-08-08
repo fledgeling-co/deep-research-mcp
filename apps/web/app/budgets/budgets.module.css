@@ -1,0 +1,424 @@
+/* Keys & budgets — the web mock's budgets card, at page scale.
+   Every value is a token (BP §22); no literal hex appears below. */
+
+.page {
+  min-height: 100vh;
+  background: var(--paper-deep);
+  /* Stated rather than inherited from `globals.css`. A block that paints its
+     own background must state its own ink: a contrast sweep of these classes
+     outside the app's `html` rule measured black-on-dark at 1.14:1, and a
+     component that is only legible because of an ancestor it does not control
+     is one refactor away from being illegible. */
+  color: var(--ink);
+  padding: var(--space-6) var(--space-4) var(--space-16);
+}
+
+.shell {
+  max-width: 60rem;
+  margin: 0 auto;
+  display: grid;
+  gap: var(--space-6);
+}
+
+.head {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-25);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.subtitle {
+  margin: 0;
+  max-width: 46rem;
+  color: var(--ink-secondary);
+  font-size: var(--text-15);
+}
+
+.cards {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* ── the card, in its four treatments ─────────────────────────────────────── */
+
+.card {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.cardWarning {
+  border-color: var(--warn);
+}
+
+/* A breached card is a red WASH and a red BORDER — never a red fill on the
+   bar. DESIGN.md §7 calls that the single easiest thing here to get wrong. */
+.cardBreached {
+  border-color: var(--error);
+  background: var(--error-wash);
+}
+
+.cardAbsent {
+  border-style: dashed;
+}
+
+.cardTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.provider {
+  font-weight: 500;
+}
+
+.masked {
+  margin-top: var(--space-1);
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  color: var(--ink-faint);
+}
+
+.note {
+  margin: var(--space-1) 0 0;
+  color: var(--ink-muted);
+  font-size: var(--text-13-5);
+  max-width: 34rem;
+}
+
+/* ── the meter ────────────────────────────────────────────────────────────── */
+
+.meterRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-family: var(--mono);
+  font-size: var(--text-12);
+}
+
+.meterLabel {
+  color: var(--ink-muted);
+}
+
+.amount {
+  font-family: var(--mono);
+}
+
+.amountWarning {
+  color: var(--warn-ink);
+}
+
+.amountBreached {
+  color: var(--error-ink);
+}
+
+.meter {
+  height: 5px;
+  background: var(--paper-deep);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.meterFill {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
+
+/* At or over the ceiling. A HATCH, not a red fill: `--error` is close enough to
+   `--proof` by family to read as a second red moment, and the accent budget
+   allows one per viewport. The breach carries its role by this hatch, by the
+   chip, by the wash and by the sentence underneath. */
+.meterFillHatched {
+  background: repeating-linear-gradient(135deg, var(--ink) 0 5px, var(--ink-muted) 5px 10px);
+}
+
+.statusLine {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  line-height: 1.6;
+}
+
+.statusWarning {
+  color: var(--warn-ink);
+}
+
+.statusBreached {
+  color: var(--error-ink);
+}
+
+.footnote {
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  color: var(--ink-faint);
+}
+
+.cardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+/* ── chips ────────────────────────────────────────────────────────────────── */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.chipOk {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.chipWarn {
+  border-color: var(--warn);
+  color: var(--warn-ink);
+}
+
+.chipErr {
+  border-color: var(--error);
+  color: var(--error-ink);
+}
+
+/* ── buttons ──────────────────────────────────────────────────────────────── */
+
+.btn {
+  appearance: none;
+  border-radius: 999px;
+  border: 1px solid var(--rule-strong);
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--text-13-5);
+  padding: 6px var(--space-3);
+  cursor: pointer;
+  min-height: 32px;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--paper-shade);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--proof);
+  outline-offset: 2px;
+}
+
+.btnText {
+  border-color: transparent;
+  color: var(--ink-secondary);
+  padding-inline: var(--space-2);
+}
+
+.btnText:hover:not(:disabled) {
+  color: var(--ink);
+  background: transparent;
+  text-decoration: underline;
+}
+
+/* ── the editor ───────────────────────────────────────────────────────────── */
+
+.editor {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--rule);
+}
+
+.fields {
+  display: flex;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.fieldLabel {
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.input {
+  /* `--paper`, matching `.renameField` in the devices sheet. DESIGN.md §2
+     sanctions a true white for a field fill, but there is no token for one and
+     inventing a literal hex here would be the first in the app (BP §22). */
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: var(--text-15);
+  padding: 6px var(--space-2);
+  min-height: 32px;
+  width: 9rem;
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--proof);
+  outline-offset: 1px;
+}
+
+.error {
+  margin: 0;
+  color: var(--error-ink);
+  font-size: var(--text-13-5);
+}
+
+/* ── the aside, reused on the dashboard ───────────────────────────────────── */
+
+.aside {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.asideLabel {
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.asideRows {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.asideRow {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.asideTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-family: var(--mono);
+  font-size: var(--text-12);
+}
+
+.asideProvider {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.disclosure {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  line-height: 1.6;
+  color: var(--ink-faint);
+}
+
+/* ── the refusal card ─────────────────────────────────────────────────────── */
+
+.refusal {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--error);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+  max-width: 38rem;
+}
+
+.refusalTitle {
+  margin: 0;
+  font-size: var(--text-15);
+  font-weight: 500;
+}
+
+.refusalBody {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: var(--text-13-5);
+}
+
+.refusalActions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: var(--space-1);
+}
+
+/* ── empty ────────────────────────────────────────────────────────────────── */
+
+.empty {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  padding: var(--space-8) var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+.emptyLabel {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.emptyCopy {
+  margin: 0;
+  max-width: 42rem;
+  color: var(--ink-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
+}

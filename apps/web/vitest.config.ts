@@ -24,7 +24,10 @@ export default defineConfig({
   esbuild: { jsx: 'automatic', jsxImportSource: 'react' },
   test: {
     environment: 'node',
-    include: ['lib/**/*.test.ts', 'lib/**/*.test.tsx', 'app/**/*.test.tsx'],
+    // `app/**/*.test.ts` as well as `.tsx`: a pure decision module under `app/`
+    // (the budgets board's tone and meter resolution) has no JSX and should not
+    // be renamed to `.tsx` to be discovered.
+    include: ['lib/**/*.test.ts', 'lib/**/*.test.tsx', 'app/**/*.test.ts', 'app/**/*.test.tsx'],
   },
   resolve: {
     alias: {

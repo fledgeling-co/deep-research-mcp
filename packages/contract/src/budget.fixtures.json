@@ -1,0 +1,321 @@
+{
+  "_": [
+    "The cross-language fixture table. `packages/contract/src/budget.test.ts` and",
+    "`packages/dossier-kit/Tests/DossierKitTests/BudgetTests.swift` both read this",
+    "file, so the TypeScript and Swift implementations are pinned to each other",
+    "rather than each to itself (CP §6.10). A drift on either side fails the other",
+    "side's suite.",
+    "Amounts are integer cents. `fraction` is rounded to 6 places for comparison."
+  ],
+  "positions": [
+    {
+      "name": "the mock's Gemini row — normal",
+      "limitCents": 6000,
+      "settledCents": 4120,
+      "committedCents": 0,
+      "warnThreshold": 0.8,
+      "tone": "normal",
+      "meter": "ink-fill",
+      "meterFraction": 0.686667,
+      "remainingCents": 1880,
+      "pairExact": "$41.20 / $60.00",
+      "pairCompact": "$41.20 / $60"
+    },
+    {
+      "name": "the mock's Perplexity row — warned at 87%",
+      "limitCents": 2000,
+      "settledCents": 1740,
+      "committedCents": 0,
+      "warnThreshold": 0.8,
+      "tone": "warning",
+      "meter": "ink-fill",
+      "meterFraction": 0.87,
+      "remainingCents": 260,
+      "pairExact": "$17.40 / $20.00",
+      "pairCompact": "$17.40 / $20"
+    },
+    {
+      "name": "the mock's OpenAI row — breached exactly at the ceiling",
+      "limitCents": 2500,
+      "settledCents": 2500,
+      "committedCents": 0,
+      "warnThreshold": 0.8,
+      "tone": "breached",
+      "meter": "hatched",
+      "meterFraction": 1.0,
+      "remainingCents": 0,
+      "pairExact": "$25.00 / $25.00",
+      "pairCompact": "$25 / $25"
+    },
+    {
+      "name": "over the ceiling — still hatched, never a filled red bar",
+      "limitCents": 2500,
+      "settledCents": 3000,
+      "committedCents": 0,
+      "warnThreshold": 0.8,
+      "tone": "breached",
+      "meter": "hatched",
+      "meterFraction": 1.0,
+      "remainingCents": 0,
+      "pairExact": "$30.00 / $25.00",
+      "pairCompact": "$30 / $25"
+    },
+    {
+      "name": "exactly on the warn threshold — warned, not normal",
+      "limitCents": 10000,
+      "settledCents": 8000,
+      "committedCents": 0,
+      "warnThreshold": 0.8,
+      "tone": "warning",
+      "meter": "ink-fill",
+      "meterFraction": 0.8,
+      "remainingCents": 2000,
+      "pairExact": "$80.00 / $100.00",
+      "pairCompact": "$80 / $100"
+    },
+    {
+      "name": "one cent below the warn threshold — normal",
+      "limitCents": 10000,
+      "settledCents": 7999,
+      "committedCents": 0,
+      "warnThreshold": 0.8,
+      "tone": "normal",
+      "meter": "ink-fill",
+      "meterFraction": 0.7999,
+      "remainingCents": 2001,
+      "pairExact": "$79.99 / $100.00",
+      "pairCompact": "$79.99 / $100"
+    },
+    {
+      "name": "a committed estimate counts — two runs cannot share one remainder",
+      "limitCents": 2500,
+      "settledCents": 1800,
+      "committedCents": 700,
+      "warnThreshold": 0.8,
+      "tone": "breached",
+      "meter": "hatched",
+      "meterFraction": 1.0,
+      "remainingCents": 0,
+      "pairExact": "$25.00 / $25.00",
+      "pairCompact": "$25 / $25"
+    },
+    {
+      "name": "no limit set is an absent budget, not a zero one",
+      "limitCents": 0,
+      "settledCents": 4120,
+      "committedCents": 0,
+      "warnThreshold": 0.8,
+      "tone": "normal",
+      "meter": "ink-fill",
+      "meterFraction": 0.0,
+      "remainingCents": 0,
+      "pairExact": "$41.20 / $0.00",
+      "pairCompact": "$41.20 / $0"
+    }
+  ],
+  "money": [
+    {
+      "cents": 4120,
+      "exact": "$41.20",
+      "compact": "$41.20"
+    },
+    {
+      "cents": 6000,
+      "exact": "$60.00",
+      "compact": "$60"
+    },
+    {
+      "cents": 0,
+      "exact": "$0.00",
+      "compact": "$0"
+    },
+    {
+      "cents": 260,
+      "exact": "$2.60",
+      "compact": "$2.60"
+    },
+    {
+      "cents": 2500,
+      "exact": "$25.00",
+      "compact": "$25"
+    },
+    {
+      "cents": 5,
+      "exact": "$0.05",
+      "compact": "$0.05"
+    },
+    {
+      "cents": 100000000,
+      "exact": "$1000000.00",
+      "compact": "$1000000"
+    }
+  ],
+  "_masks": [
+    "Every masked key is exactly MASKED_KEY_WIDTH (23) characters, whatever the",
+    "real key's length. Two of the macOS mock's three rows measure 23 and the",
+    "third measures 22 — a hand-count in the HTML, not a third rule. Reproducing",
+    "the 22 would encode an off-by-one as a contract and would make the rendered",
+    "width vary with the prefix, which is the one thing DESIGN.md §7's 'fixed",
+    "bullet run' exists to prevent: a run whose length tracks the key's length",
+    "publishes that length."
+  ],
+  "masks": [
+    {
+      "key": "AIzaSyD-9tGf0xample3f9a",
+      "prefix": "sk-",
+      "masked": "sk-••••••••••••••••3f9a"
+    },
+    {
+      "key": "pplx-abcdefghijkl1c07",
+      "prefix": "pplx-",
+      "masked": "pplx-••••••••••••••1c07"
+    },
+    {
+      "key": "sk-proj-zzzzzzzzzzzzzzzzzzzz4b2e",
+      "prefix": "sk-proj-",
+      "masked": "sk-proj-•••••••••••4b2e"
+    },
+    {
+      "key": "xai-shortish-key-9999",
+      "prefix": "xai-",
+      "masked": "xai-•••••••••••••••9999"
+    },
+    {
+      "key": "vck_a_very_much_longer_key_than_any_other_here_0001",
+      "prefix": "vck_",
+      "masked": "vck_•••••••••••••••0001"
+    }
+  ],
+  "notices": [
+    {
+      "name": "crossing the warn threshold notifies once",
+      "limitCents": 2000,
+      "settledCents": 1740,
+      "committedCents": 0,
+      "warnThreshold": 0.8,
+      "notice": {
+        "periodStart": 1000,
+        "warnedAt": null,
+        "breachedAt": null
+      },
+      "periodStart": 1000,
+      "expect": [
+        "warn"
+      ]
+    },
+    {
+      "name": "a further run under the ceiling notifies again never",
+      "limitCents": 2000,
+      "settledCents": 1900,
+      "committedCents": 0,
+      "warnThreshold": 0.8,
+      "notice": {
+        "periodStart": 1000,
+        "warnedAt": 500,
+        "breachedAt": null
+      },
+      "periodStart": 1000,
+      "expect": []
+    },
+    {
+      "name": "one expensive run crossing both emits both, warn first",
+      "limitCents": 2000,
+      "settledCents": 2100,
+      "committedCents": 0,
+      "warnThreshold": 0.8,
+      "notice": {
+        "periodStart": 1000,
+        "warnedAt": null,
+        "breachedAt": null
+      },
+      "periodStart": 1000,
+      "expect": [
+        "warn",
+        "breach"
+      ]
+    },
+    {
+      "name": "already breached and still spending notifies never",
+      "limitCents": 2000,
+      "settledCents": 3000,
+      "committedCents": 0,
+      "warnThreshold": 0.8,
+      "notice": {
+        "periodStart": 1000,
+        "warnedAt": 400,
+        "breachedAt": 500
+      },
+      "periodStart": 1000,
+      "expect": []
+    },
+    {
+      "name": "a period rollover rearms both latches",
+      "limitCents": 2000,
+      "settledCents": 1900,
+      "committedCents": 0,
+      "warnThreshold": 0.8,
+      "notice": {
+        "periodStart": 1000,
+        "warnedAt": 400,
+        "breachedAt": 500
+      },
+      "periodStart": 9000,
+      "expect": [
+        "warn"
+      ]
+    },
+    {
+      "name": "an absent budget never notifies",
+      "limitCents": 0,
+      "settledCents": 9999,
+      "committedCents": 0,
+      "warnThreshold": 0.8,
+      "notice": {
+        "periodStart": 1000,
+        "warnedAt": null,
+        "breachedAt": null
+      },
+      "periodStart": 1000,
+      "expect": []
+    }
+  ],
+  "_providers": [
+    "The provider list, shared by all three implementations: packages/contract's",
+    "PROVIDERS, packages/dossier-kit's Providers.all, and apps/macos AppCore's",
+    "ProviderDescriptorLite.all. AppCore imports no other module by design, so it",
+    "restates the list; this fixture is what stops the restatement drifting into a",
+    "second opinion about which providers exist or where to get a key."
+  ],
+  "providers": [
+    {
+      "id": "gemini",
+      "label": "Google Gemini",
+      "consoleUrl": "https://aistudio.google.com/apikey",
+      "keyPrefix": "sk-"
+    },
+    {
+      "id": "perplexity",
+      "label": "Perplexity",
+      "consoleUrl": "https://www.perplexity.ai/settings/api",
+      "keyPrefix": "pplx-"
+    },
+    {
+      "id": "openai",
+      "label": "OpenAI",
+      "consoleUrl": "https://platform.openai.com/api-keys",
+      "keyPrefix": "sk-proj-"
+    },
+    {
+      "id": "xai",
+      "label": "xAI",
+      "consoleUrl": "https://console.x.ai",
+      "keyPrefix": "xai-"
+    },
+    {
+      "id": "vercel",
+      "label": "Vercel AI Gateway",
+      "consoleUrl": "https://vercel.com/account/tokens",
+      "keyPrefix": "vck_"
+    }
+  ]
+}

@@ -10,10 +10,20 @@ import {
   type Entitlements,
 } from '../pairing/ports';
 import {
+  ACCOUNT_ZONE,
+  BUDGET_NOTIFIER,
+  BUDGET_STORE,
+  USAGE_STORE,
+} from '../budgets/ports';
+import { ConfiguredAccountZone, HttpBudgetNotifier } from '../budgets/budget.notifier';
+import {
   MemoryDeviceStore,
   MemoryPairingCodeStore,
   MemoryRedeemAttemptStore,
 } from './memory.stores';
+import { MemoryBudgetStore, MemoryUsageStore } from './budget.memory.stores';
+import { MongoBudgetStore, MongoUsageStore } from './budget.mongo.stores';
+import { BUDGET_MODEL, USAGE_MODEL, budgetSchema, usageSchema } from './budget.schemas';
 import {
   MongoDeviceStore,
   MongoPairingCodeStore,
@@ -66,7 +76,11 @@ export class PersistenceModule {
     }
 
     const imports: DynamicModule['imports'] = [];
-    const providers: Provider[] = [{ provide: ENTITLEMENTS, useClass: NoEntitlements }];
+    const providers: Provider[] = [
+      { provide: ENTITLEMENTS, useClass: NoEntitlements },
+      { provide: ACCOUNT_ZONE, useClass: ConfiguredAccountZone },
+      { provide: BUDGET_NOTIFIER, useClass: HttpBudgetNotifier },
+    ];
 
     if (mongoUri !== undefined) {
       imports.push(
@@ -74,17 +88,27 @@ export class PersistenceModule {
         MongooseModule.forFeature([
           { name: PAIRING_CODE_MODEL, schema: pairingCodeSchema },
           { name: DEVICE_MODEL, schema: deviceSchema },
+          { name: BUDGET_MODEL, schema: budgetSchema },
+          { name: USAGE_MODEL, schema: usageSchema },
         ]),
       );
       providers.push(
         { provide: PAIRING_CODE_STORE, useClass: MongoPairingCodeStore },
         { provide: DEVICE_STORE, useClass: MongoDeviceStore },
+        { provide: BUDGET_STORE, useClass: MongoBudgetStore },
+        { provide: USAGE_STORE, useClass: MongoUsageStore },
       );
     } else {
       logger.warn('MONGODB_URI is unset — pairing state is in memory and will not survive a restart.');
       providers.push(
         { provide: PAIRING_CODE_STORE, useClass: MemoryPairingCodeStore },
         { provide: DEVICE_STORE, useClass: MemoryDeviceStore },
+        // Budgets in memory are a development convenience and a production
+        // hazard: a restart would forget every reservation and let a run that
+        // was refused a second ago through. Production already fails at boot
+        // without MONGODB_URI, above, which is what keeps that hypothetical.
+        { provide: BUDGET_STORE, useClass: MemoryBudgetStore },
+        { provide: USAGE_STORE, useClass: MemoryUsageStore },
       );
     }
 
@@ -108,7 +132,16 @@ export class PersistenceModule {
       module: PersistenceModule,
       imports,
       providers,
-      exports: [PAIRING_CODE_STORE, DEVICE_STORE, REDEEM_ATTEMPT_STORE, ENTITLEMENTS],
+      exports: [
+        PAIRING_CODE_STORE,
+        DEVICE_STORE,
+        REDEEM_ATTEMPT_STORE,
+        ENTITLEMENTS,
+        BUDGET_STORE,
+        USAGE_STORE,
+        BUDGET_NOTIFIER,
+        ACCOUNT_ZONE,
+      ],
     };
   }
 }
