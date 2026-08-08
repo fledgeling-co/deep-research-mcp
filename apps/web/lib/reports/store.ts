@@ -136,6 +136,39 @@ export type LoadedArtifact = {
   contentType: string;
 };
 
+export type LoadedPage = {
+  report: PublicReport;
+  availability: ReportAvailability;
+  /**
+   * The distilled markdown's blob URL, for the page to fetch and render. Null
+   * unless the report is readable. Scoped to this one return type and never
+   * serialised — `PublicReport` above still has no artifacts field.
+   */
+  distilledUrl: string | null;
+};
+
+/**
+ * The public page's loader: metadata, availability and the one artifact URL the
+ * page needs, in a single indexed query.
+ *
+ * One query rather than two because this is the hottest path in the feature —
+ * every reader of every shared link lands here.
+ */
+export async function loadReportForPage(slug: string, now: Date): Promise<LoadedPage | null> {
+  await db();
+  const row = await ReportModel.findOne({ slug })
+    .select(`${PUBLIC_FIELDS} artifacts.distilled.url`)
+    .lean<(PublicRow & { artifacts?: { distilled?: { url?: string } } }) | null>();
+  if (!row) return null;
+
+  const availability = availabilityOf({ status: row.status, expiresAt: row.expiresAt ?? null }, now);
+  return {
+    report: toPublic(row),
+    availability,
+    distilledUrl: availability.readable ? (row.artifacts?.distilled?.url ?? null) : null,
+  };
+}
+
 /**
  * The download route's loader.
  *
