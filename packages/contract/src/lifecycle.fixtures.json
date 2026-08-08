@@ -1,0 +1,663 @@
+{
+  "_": [
+    "The shared fixture table for the run lifecycle. Read by BOTH",
+    "packages/contract/src/lifecycle.test.ts and",
+    "packages/dossier-kit/Tests/DossierKitTests/RunLifecycleTests.swift, so the two",
+    "implementations are pinned to each other rather than each to itself (CP 6.10).",
+    "Editing one side alone fails the other side's suite.",
+    "",
+    "jitterFraction makes the backoff deterministic in both languages: the injected",
+    "jitter returns ceiling * fraction, so 1.0 is the full ceiling and 0.0 is no wait."
+  ],
+
+  "constants": {
+    "maxTransientAttempts": 30,
+    "stallWindowMs": 900000,
+    "backoffBaseMs": 2000,
+    "backoffCapMs": 300000,
+    "defaultParkMs": 300000,
+    "maxParkMs": 3600000
+  },
+
+  "classification": [
+    {
+      "name": "an http 429 is capacity",
+      "stderr": null,
+      "signal": null,
+      "httpStatus": 429,
+      "expected": "capacity"
+    },
+    {
+      "name": "a 503 is capacity, not a generic server error — it means full, and full clears",
+      "stderr": null,
+      "signal": null,
+      "httpStatus": 503,
+      "expected": "capacity"
+    },
+    {
+      "name": "Anthropic's 529 is capacity",
+      "stderr": null,
+      "signal": null,
+      "httpStatus": 529,
+      "expected": "capacity"
+    },
+    {
+      "name": "a 500 is transient",
+      "stderr": null,
+      "signal": null,
+      "httpStatus": 500,
+      "expected": "transient"
+    },
+    {
+      "name": "a 401 is permanent — a revoked key does not un-revoke on retry",
+      "stderr": null,
+      "signal": null,
+      "httpStatus": 401,
+      "expected": "permanent"
+    },
+    {
+      "name": "a 422 is permanent",
+      "stderr": null,
+      "signal": null,
+      "httpStatus": 422,
+      "expected": "permanent"
+    },
+    {
+      "name": "the status beats the text: a 429 body mentioning an invalid key is still a rate limit",
+      "stderr": "invalid api key",
+      "signal": null,
+      "httpStatus": 429,
+      "expected": "capacity"
+    },
+    {
+      "name": "rate limit in prose",
+      "stderr": "Error: rate limit exceeded, please retry shortly",
+      "signal": null,
+      "httpStatus": null,
+      "expected": "capacity"
+    },
+    {
+      "name": "usage limit is capacity, and is what parks a run rather than killing it",
+      "stderr": "You have reached your usage limit. Resets at 5pm.",
+      "signal": null,
+      "httpStatus": null,
+      "expected": "capacity"
+    },
+    {
+      "name": "overloaded is capacity",
+      "stderr": "Error: the model is overloaded",
+      "signal": null,
+      "httpStatus": null,
+      "expected": "capacity"
+    },
+    {
+      "name": "capacity is tested before permanent — an upstream proxy's 'unauthorized' in a rate-limit body must not kill the run",
+      "stderr": "Rate limit reached. Unauthorized to exceed quota.",
+      "signal": null,
+      "httpStatus": null,
+      "expected": "capacity"
+    },
+    {
+      "name": "dns failure is offline",
+      "stderr": "getaddrinfo ENOTFOUND api.example.com",
+      "signal": null,
+      "httpStatus": null,
+      "expected": "offline"
+    },
+    {
+      "name": "offline is tested before capacity — a dropped interface mentioning quota is still a dropped interface",
+      "stderr": "getaddrinfo EAI_AGAIN while checking quota",
+      "signal": null,
+      "httpStatus": null,
+      "expected": "offline"
+    },
+    {
+      "name": "no route to host is offline",
+      "stderr": "connect: no route to host",
+      "signal": null,
+      "httpStatus": null,
+      "expected": "offline"
+    },
+    {
+      "name": "an argument parse failure is permanent — the engine measured every headless codex run dying on one",
+      "stderr": "error: unknown option '--search'",
+      "signal": null,
+      "httpStatus": null,
+      "expected": "permanent"
+    },
+    {
+      "name": "a usage banner is a parse failure",
+      "stderr": "usage: cursor-agent [options] <prompt>",
+      "signal": null,
+      "httpStatus": null,
+      "expected": "permanent"
+    },
+    {
+      "name": "an invalid key is permanent",
+      "stderr": "Invalid API key provided",
+      "signal": null,
+      "httpStatus": null,
+      "expected": "permanent"
+    },
+    {
+      "name": "not signed in is permanent",
+      "stderr": "You are not signed in. Run `claude login`.",
+      "signal": null,
+      "httpStatus": null,
+      "expected": "permanent"
+    },
+    {
+      "name": "an unknown model is permanent",
+      "stderr": "model gpt-5.6-terra not found",
+      "signal": null,
+      "httpStatus": null,
+      "expected": "permanent"
+    },
+    {
+      "name": "THE DEFAULT: a bare non-zero exit with nothing to go on is transient, not permanent. 1,815 of 1,816.",
+      "stderr": "",
+      "signal": null,
+      "httpStatus": null,
+      "expected": "transient"
+    },
+    {
+      "name": "an unrecognised message is transient",
+      "stderr": "Something went wrong (code 7)",
+      "signal": null,
+      "httpStatus": null,
+      "expected": "transient"
+    },
+    {
+      "name": "a killed process is transient — an OOM kill is not evidence the job is impossible",
+      "stderr": "",
+      "signal": "SIGKILL",
+      "httpStatus": null,
+      "expected": "transient"
+    },
+    {
+      "name": "a reset connection is transient",
+      "stderr": "read ECONNRESET",
+      "signal": null,
+      "httpStatus": null,
+      "expected": "transient"
+    }
+  ],
+
+  "backoff": [
+    { "attempt": 1, "ceilingMs": 2000 },
+    { "attempt": 2, "ceilingMs": 4000 },
+    { "attempt": 3, "ceilingMs": 8000 },
+    { "attempt": 4, "ceilingMs": 16000 },
+    { "attempt": 5, "ceilingMs": 32000 },
+    { "attempt": 6, "ceilingMs": 64000 },
+    { "attempt": 7, "ceilingMs": 128000 },
+    { "attempt": 8, "ceilingMs": 256000 },
+    { "attempt": 9, "ceilingMs": 300000 },
+    { "attempt": 20, "ceilingMs": 300000 },
+    { "attempt": 30, "ceilingMs": 300000 }
+  ],
+
+  "recovery": [
+    {
+      "name": "first transient failure while dispatching retries — this is the mock's `attempt 2 of 30`",
+      "failure": "transient",
+      "phase": "dispatching",
+      "spendCommitted": false,
+      "transientAttemptsUsed": 1,
+      "retryAfterMs": null,
+      "now": 1000000,
+      "jitterFraction": 1.0,
+      "expectedAction": "retry",
+      "expectedAttempt": 2,
+      "expectedDelayMs": 2000,
+      "expectedResumeAt": null
+    },
+    {
+      "name": "full jitter can draw zero, and zero is a legal wait",
+      "failure": "transient",
+      "phase": "dispatching",
+      "spendCommitted": false,
+      "transientAttemptsUsed": 3,
+      "retryAfterMs": null,
+      "now": 1000000,
+      "jitterFraction": 0.0,
+      "expectedAction": "retry",
+      "expectedAttempt": 4,
+      "expectedDelayMs": 0,
+      "expectedResumeAt": null
+    },
+    {
+      "name": "the delay is capped however many attempts have gone by",
+      "failure": "transient",
+      "phase": "dispatching",
+      "spendCommitted": false,
+      "transientAttemptsUsed": 29,
+      "retryAfterMs": null,
+      "now": 1000000,
+      "jitterFraction": 0.5,
+      "expectedAction": "retry",
+      "expectedAttempt": 30,
+      "expectedDelayMs": 150000,
+      "expectedResumeAt": null
+    },
+    {
+      "name": "THE MONEY RULE: a re-dispatch of a job whose spend is committed is refused, whatever the cause",
+      "failure": "transient",
+      "phase": "dispatching",
+      "spendCommitted": true,
+      "transientAttemptsUsed": 1,
+      "retryAfterMs": null,
+      "now": 1000000,
+      "jitterFraction": 1.0,
+      "expectedAction": "fail",
+      "expectedAttempt": null,
+      "expectedDelayMs": null,
+      "expectedResumeAt": null
+    },
+    {
+      "name": "but RE-POLLING a paid job is free, and refusing to would abandon a report already paid for",
+      "failure": "transient",
+      "phase": "awaiting",
+      "spendCommitted": true,
+      "transientAttemptsUsed": 1,
+      "retryAfterMs": null,
+      "now": 1000000,
+      "jitterFraction": 1.0,
+      "expectedAction": "retry",
+      "expectedAttempt": 2,
+      "expectedDelayMs": 2000,
+      "expectedResumeAt": null
+    },
+    {
+      "name": "the attempt ceiling ends it",
+      "failure": "transient",
+      "phase": "dispatching",
+      "spendCommitted": false,
+      "transientAttemptsUsed": 30,
+      "retryAfterMs": null,
+      "now": 1000000,
+      "jitterFraction": 1.0,
+      "expectedAction": "fail",
+      "expectedAttempt": null,
+      "expectedDelayMs": null,
+      "expectedResumeAt": null
+    },
+    {
+      "name": "capacity parks for the default when the runner names no reset",
+      "failure": "capacity",
+      "phase": "dispatching",
+      "spendCommitted": false,
+      "transientAttemptsUsed": 0,
+      "retryAfterMs": null,
+      "now": 1000000,
+      "jitterFraction": 1.0,
+      "expectedAction": "park",
+      "expectedAttempt": null,
+      "expectedDelayMs": null,
+      "expectedResumeAt": 1300000
+    },
+    {
+      "name": "capacity honours a stated Retry-After",
+      "failure": "capacity",
+      "phase": "dispatching",
+      "spendCommitted": false,
+      "transientAttemptsUsed": 0,
+      "retryAfterMs": 45000,
+      "now": 1000000,
+      "jitterFraction": 1.0,
+      "expectedAction": "park",
+      "expectedAttempt": null,
+      "expectedDelayMs": null,
+      "expectedResumeAt": 1045000
+    },
+    {
+      "name": "a two-hour Retry-After is clamped: a park that never re-checks is indistinguishable from a dead run",
+      "failure": "capacity",
+      "phase": "dispatching",
+      "spendCommitted": false,
+      "transientAttemptsUsed": 0,
+      "retryAfterMs": 7200000,
+      "now": 1000000,
+      "jitterFraction": 1.0,
+      "expectedAction": "park",
+      "expectedAttempt": null,
+      "expectedDelayMs": null,
+      "expectedResumeAt": 4600000
+    },
+    {
+      "name": "capacity parks even with spend committed — waiting is not re-dispatching",
+      "failure": "capacity",
+      "phase": "dispatching",
+      "spendCommitted": true,
+      "transientAttemptsUsed": 0,
+      "retryAfterMs": null,
+      "now": 1000000,
+      "jitterFraction": 1.0,
+      "expectedAction": "park",
+      "expectedAttempt": null,
+      "expectedDelayMs": null,
+      "expectedResumeAt": 1300000
+    },
+    {
+      "name": "capacity never burns the attempt budget, so attempt 30 still parks",
+      "failure": "capacity",
+      "phase": "dispatching",
+      "spendCommitted": false,
+      "transientAttemptsUsed": 30,
+      "retryAfterMs": null,
+      "now": 1000000,
+      "jitterFraction": 1.0,
+      "expectedAction": "park",
+      "expectedAttempt": null,
+      "expectedDelayMs": null,
+      "expectedResumeAt": 1300000
+    },
+    {
+      "name": "offline pauses and costs nothing",
+      "failure": "offline",
+      "phase": "dispatching",
+      "spendCommitted": false,
+      "transientAttemptsUsed": 0,
+      "retryAfterMs": null,
+      "now": 1000000,
+      "jitterFraction": 1.0,
+      "expectedAction": "pause",
+      "expectedAttempt": null,
+      "expectedDelayMs": null,
+      "expectedResumeAt": null
+    },
+    {
+      "name": "offline pauses even with spend committed and the budget exhausted",
+      "failure": "offline",
+      "phase": "awaiting",
+      "spendCommitted": true,
+      "transientAttemptsUsed": 30,
+      "retryAfterMs": null,
+      "now": 1000000,
+      "jitterFraction": 1.0,
+      "expectedAction": "pause",
+      "expectedAttempt": null,
+      "expectedDelayMs": null,
+      "expectedResumeAt": null
+    },
+    {
+      "name": "permanent fails on the first one",
+      "failure": "permanent",
+      "phase": "dispatching",
+      "spendCommitted": false,
+      "transientAttemptsUsed": 0,
+      "retryAfterMs": null,
+      "now": 1000000,
+      "jitterFraction": 1.0,
+      "expectedAction": "fail",
+      "expectedAttempt": null,
+      "expectedDelayMs": null,
+      "expectedResumeAt": null
+    }
+  ],
+
+  "runState": [
+    {
+      "name": "every member terminal and one produced findings",
+      "members": [
+        { "id": "m1", "label": "gemini", "state": "done" },
+        { "id": "m2", "label": "codex-cli", "state": "done" }
+      ],
+      "cancelledAt": null,
+      "awaitingAnswer": false,
+      "offline": false,
+      "lastProgressAt": 0,
+      "now": 60000,
+      "expectedState": "done",
+      "expectedUnsettled": [],
+      "expectedFailed": []
+    },
+    {
+      "name": "a done run still names its failed member — recorded failure is not lost work",
+      "members": [
+        { "id": "m1", "label": "gemini", "state": "done" },
+        { "id": "m2", "label": "cursor-cli", "state": "failed", "failure": "permanent" }
+      ],
+      "cancelledAt": null,
+      "awaitingAnswer": false,
+      "offline": false,
+      "lastProgressAt": 0,
+      "now": 60000,
+      "expectedState": "done",
+      "expectedUnsettled": [],
+      "expectedFailed": ["m2"]
+    },
+    {
+      "name": "every member failed, so there is nothing to merge",
+      "members": [
+        { "id": "m1", "label": "gemini", "state": "failed", "failure": "permanent" },
+        { "id": "m2", "label": "codex-cli", "state": "failed", "failure": "transient" }
+      ],
+      "cancelledAt": null,
+      "awaitingAnswer": false,
+      "offline": false,
+      "lastProgressAt": 0,
+      "now": 60000,
+      "expectedState": "failed",
+      "expectedUnsettled": [],
+      "expectedFailed": ["m1", "m2"]
+    },
+    {
+      "name": "nothing was dispatched",
+      "members": [],
+      "cancelledAt": null,
+      "awaitingAnswer": false,
+      "offline": false,
+      "lastProgressAt": 0,
+      "now": 60000,
+      "expectedState": "failed",
+      "expectedUnsettled": [],
+      "expectedFailed": []
+    },
+    {
+      "name": "work in flight, inside the stall window",
+      "members": [
+        { "id": "m1", "label": "gemini", "state": "running" },
+        { "id": "m2", "label": "codex-cli", "state": "done" }
+      ],
+      "cancelledAt": null,
+      "awaitingAnswer": false,
+      "offline": false,
+      "lastProgressAt": 0,
+      "now": 60000,
+      "expectedState": "running",
+      "expectedUnsettled": ["m1"],
+      "expectedFailed": []
+    },
+    {
+      "name": "THE DEFECT THIS PREVENTS: a member that never reported settles the run stalled, never done",
+      "members": [
+        { "id": "m1", "label": "gemini", "state": "running" },
+        { "id": "m2", "label": "codex-cli", "state": "done" },
+        { "id": "m3", "label": "cursor-cli", "state": "done" }
+      ],
+      "cancelledAt": null,
+      "awaitingAnswer": false,
+      "offline": false,
+      "lastProgressAt": 0,
+      "now": 900001,
+      "expectedState": "stalled",
+      "expectedUnsettled": ["m1"],
+      "expectedFailed": []
+    },
+    {
+      "name": "a retrying member past the stall window is RETRYING, not stalled — treating a rate limit as death is the error this module exists against",
+      "members": [
+        { "id": "m1", "label": "grok-cli", "state": "retrying" },
+        { "id": "m2", "label": "codex-cli", "state": "done" }
+      ],
+      "cancelledAt": null,
+      "awaitingAnswer": false,
+      "offline": false,
+      "lastProgressAt": 0,
+      "now": 3600000,
+      "expectedState": "retrying",
+      "expectedUnsettled": ["m1"],
+      "expectedFailed": []
+    },
+    {
+      "name": "a parked member has a known resume time, so its silence is expected",
+      "members": [
+        { "id": "m1", "label": "gemini", "state": "parked" },
+        { "id": "m2", "label": "codex-cli", "state": "done" }
+      ],
+      "cancelledAt": null,
+      "awaitingAnswer": false,
+      "offline": false,
+      "lastProgressAt": 0,
+      "now": 3600000,
+      "expectedState": "retrying",
+      "expectedUnsettled": ["m1"],
+      "expectedFailed": []
+    },
+    {
+      "name": "offline pauses rather than fails, even long past the stall window",
+      "members": [
+        { "id": "m1", "label": "gemini", "state": "running" }
+      ],
+      "cancelledAt": null,
+      "awaitingAnswer": false,
+      "offline": true,
+      "lastProgressAt": 0,
+      "now": 3600000,
+      "expectedState": "paused",
+      "expectedUnsettled": ["m1"],
+      "expectedFailed": []
+    },
+    {
+      "name": "the interview is open and nothing has spent",
+      "members": [
+        { "id": "m1", "label": "gemini", "state": "pending" }
+      ],
+      "cancelledAt": null,
+      "awaitingAnswer": true,
+      "offline": false,
+      "lastProgressAt": 0,
+      "now": 3600000,
+      "expectedState": "awaitingAnswer",
+      "expectedUnsettled": ["m1"],
+      "expectedFailed": []
+    },
+    {
+      "name": "waiting on a person beats being offline — the answer is the blocker either way",
+      "members": [
+        { "id": "m1", "label": "gemini", "state": "pending" }
+      ],
+      "cancelledAt": null,
+      "awaitingAnswer": true,
+      "offline": true,
+      "lastProgressAt": 0,
+      "now": 3600000,
+      "expectedState": "awaitingAnswer",
+      "expectedUnsettled": ["m1"],
+      "expectedFailed": []
+    },
+    {
+      "name": "a person stopping it outranks a member still winding down",
+      "members": [
+        { "id": "m1", "label": "gemini", "state": "running" }
+      ],
+      "cancelledAt": 50000,
+      "awaitingAnswer": false,
+      "offline": false,
+      "lastProgressAt": 0,
+      "now": 60000,
+      "expectedState": "cancelled",
+      "expectedUnsettled": ["m1"],
+      "expectedFailed": []
+    },
+    {
+      "name": "a pending member alongside a running one is still work in flight",
+      "members": [
+        { "id": "m1", "label": "gemini", "state": "running" },
+        { "id": "m2", "label": "claude-cli", "state": "pending" },
+        { "id": "m3", "label": "grok-cli", "state": "retrying" }
+      ],
+      "cancelledAt": null,
+      "awaitingAnswer": false,
+      "offline": false,
+      "lastProgressAt": 30000,
+      "now": 60000,
+      "expectedState": "running",
+      "expectedUnsettled": ["m1", "m2", "m3"],
+      "expectedFailed": []
+    }
+  ],
+
+  "progress": [
+    {
+      "name": "the mock's own chip row: 2 running, 2 done, 1 retrying",
+      "members": [
+        { "id": "m1", "label": "gemini", "state": "running" },
+        { "id": "m2", "label": "claude-cli", "state": "running" },
+        { "id": "m3", "label": "codex-cli", "state": "done" },
+        { "id": "m4", "label": "cursor-cli", "state": "done" },
+        { "id": "m5", "label": "grok-cli", "state": "retrying" }
+      ],
+      "startedAt": 0,
+      "now": 724000,
+      "expectedElapsedMs": 724000,
+      "expectedRunning": 2,
+      "expectedDone": 2,
+      "expectedRetrying": 1
+    },
+    {
+      "name": "a parked member draws as retrying — to a reader, waiting to try again is one idea",
+      "members": [
+        { "id": "m1", "label": "gemini", "state": "parked" },
+        { "id": "m2", "label": "codex-cli", "state": "pending" }
+      ],
+      "startedAt": 1000,
+      "now": 1001000,
+      "expectedElapsedMs": 1000000,
+      "expectedRunning": 1,
+      "expectedDone": 0,
+      "expectedRetrying": 1
+    }
+  ],
+
+  "elapsed": [
+    { "millis": 724000, "clock": "12:04", "words": "12m 04s" },
+    { "millis": 221000, "clock": "3:41", "words": "3m 41s" },
+    { "millis": 41000, "clock": "0:41", "words": "41s" },
+    { "millis": 0, "clock": "0:00", "words": "0s" },
+    { "millis": 3725000, "clock": "1:02:05", "words": "1h 02m" },
+    { "millis": 252000, "clock": "4:12", "words": "4m 12s" }
+  ],
+
+  "routing": [
+    {
+      "name": "the origin leads, reachable others follow, an asleep Mac is not pushed to",
+      "originDeviceId": "d1",
+      "devices": [
+        { "id": "d1", "name": "Studio Mac", "reachable": true },
+        { "id": "d2", "name": "iPhone (Luke)", "reachable": true },
+        { "id": "d3", "name": "Mac mini (office)", "reachable": false }
+      ],
+      "expectedIds": ["d1", "d2"],
+      "expectedAlsoSentTo": "Also sent to · iPhone (Luke) · answered there, it continues here"
+    },
+    {
+      "name": "the origin is kept even when unreachable, so the record still says who was asked",
+      "originDeviceId": "d3",
+      "devices": [
+        { "id": "d3", "name": "Mac mini (office)", "reachable": false },
+        { "id": "d2", "name": "iPhone (Luke)", "reachable": true }
+      ],
+      "expectedIds": ["d3", "d2"],
+      "expectedAlsoSentTo": "Also sent to · iPhone (Luke) · answered there, it continues here"
+    },
+    {
+      "name": "one device alone gets no also-sent-to line rather than an empty one",
+      "originDeviceId": "d1",
+      "devices": [{ "id": "d1", "name": "Studio Mac", "reachable": true }],
+      "expectedIds": ["d1"],
+      "expectedAlsoSentTo": null
+    }
+  ]
+}
