@@ -320,8 +320,14 @@ describe('the instant is rendered in the account’s zone', () => {
 
 describe('the cursor is untrusted input', () => {
   it('round-trips', () => {
-    const cursor = { at: 1786154940000, runId: 'dr_8fe3a686' };
+    const cursor = { at: 1786154940000, entryId: 'dr_8fe3a686' };
     expect(decodeLedgerCursor(encodeLedgerCursor(cursor))).toEqual(cursor);
+  });
+
+  it('keys on the row identity, not on a run id, now that the list holds two kinds', () => {
+    // A cursor field named after one arm cannot page past a row of the other.
+    const stale = Buffer.from(JSON.stringify({ at: 1, runId: 'dr_1' })).toString('base64url');
+    expect(() => decodeLedgerCursor(stale)).toThrow(InvalidLedgerCursorError);
   });
 
   it('rejects garbage with a typed error rather than throwing from JSON.parse', () => {

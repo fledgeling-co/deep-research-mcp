@@ -30,6 +30,7 @@ import { MAX_LABEL_SUMMARY, runLabelSchema } from './label';
 import type { CommitRequest, Cents } from './budget';
 import type { RunLabel } from './label';
 import { runTierSchema } from './lifecycle';
+import { runExecutionSchema } from './run-execution';
 
 // ── the basis, stated once ───────────────────────────────────────────────────
 
@@ -555,6 +556,8 @@ export const commitWithRunRequestSchema = z
   .object({
     estimate: z.object({ lowUsd: z.number().min(0), highUsd: z.number().min(0) }),
     requested: z.array(providerSchema).min(1).max(16),
+    /** Where the run executes. Defaults to `local`; see `preflightRequestSchema`. */
+    execution: runExecutionSchema.default('local'),
     runId: z.string().min(1).max(64),
     label: runLabelSchema,
     engine: ledgerEngineSchema,

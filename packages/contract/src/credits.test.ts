@@ -18,6 +18,7 @@ import {
   decideFunding,
   fundingFor,
   isTopUpAmount,
+  isUnfundable,
   runsEstimate,
   startTopUpRequestSchema,
   topUpHandoffSchema,
@@ -26,6 +27,7 @@ import {
   type FundingDecision,
   type TopUpOption,
 } from './credits';
+import type { RunExecution } from './run-execution';
 import { formatMoney, type KeyStorageState, type ProviderId, type ProviderStanding } from './budget';
 
 // ── the arithmetic and the band ──────────────────────────────────────────────
@@ -205,6 +207,7 @@ function decideFromFixture(row: FundingRow): FundingDecision {
     },
     estimate: row.estimate,
     requested: row.requested as ProviderId[],
+    execution: row.execution as RunExecution | undefined,
   });
 }
 
@@ -234,10 +237,45 @@ describe('which money pays, decided per provider before anything spends', () => 
     }
   });
 
-  it('reads the rule literally: a key of any kind means the key pays', () => {
-    expect(fundingFor('absent')).toBe('credits');
-    expect(fundingFor('held-locally')).toBe('key');
-    expect(fundingFor('held-in-cloud')).toBe('key');
+  it('needs all three conditions: cloud, no key, and an entitlement', () => {
+    expect(fundingFor('absent', 'cloud', true)).toBe('credits');
+    expect(fundingFor('held-locally', 'cloud', true)).toBe('key');
+    expect(fundingFor('held-in-cloud', 'cloud', true)).toBe('key');
+
+    // Each condition, removed one at a time, flips the answer back to `key`.
+    // Asserted rather than reasoned about: this is the function that decides
+    // whose money moves.
+    expect(fundingFor('absent', 'local', true)).toBe('key');
+    expect(fundingFor('absent', 'cloud', false)).toBe('key');
+    expect(isUnfundable('absent', 'cloud', false)).toBe(true);
+    expect(isUnfundable('absent', 'local', false)).toBe(false);
+    expect(isUnfundable('held-in-cloud', 'cloud', false)).toBe(false);
+  });
+
+  it('never draws credits for a run executing on the user’s own machine', () => {
+    expect(fundingFor('absent', 'local', true)).toBe('key');
+    expect(fundingFor('absent', 'local', false)).toBe('key');
+    expect(fundingFor('held-locally', 'local', true)).toBe('key');
+  });
+
+  it('defaults to local when a caller does not say', () => {
+    // The safe direction: a caller that omits it never silently spends ours.
+    const row = fixtures.funding.find((entry) => entry.name.startsWith('an unkeyed provider'))!;
+    const decision = decideFromFixture({ ...row, execution: undefined } as unknown as FundingRow);
+    expect(decision.ok).toBe(true);
+    if (!decision.ok) throw new Error('unreachable');
+    expect(decision.creditCents).toBe(0);
+    expect(decision.allocations.every((allocation) => allocation.source === 'key')).toBe(true);
+  });
+
+  it('refuses a cloud run nobody can fund, naming both ways out', () => {
+    const decision = decideFromFixture(
+      fixtures.funding.find((row) => row.name.startsWith('a cloud run with no key'))!,
+    );
+    expect(decision.ok).toBe(false);
+    if (decision.ok) throw new Error('unreachable');
+    expect(decision.refusals[0]?.kind).toBe('not-subscribed');
+    expect(decision.message).toBe('This run needs a key or a subscription');
   });
 
   it('charges the estimate’s HIGH end against credits, never the low one', () => {

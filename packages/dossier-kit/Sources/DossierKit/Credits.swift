@@ -370,15 +370,25 @@ public enum FundingSource: String, Codable, Sendable { case key, credits }
 
 public enum Funding {
     /// "Credits are spent only when no key of the user's covers the run", read
-    /// literally and per provider.
+    /// literally — and with the second half of the sentence, which is that
+    /// credits only exist where we front the spend.
     ///
-    /// A key exists → the key pays, under its own budget, and a breached budget
-    /// refuses. **Credits never pay around a ceiling the user set.** Doing so
-    /// would override two of the user's own decisions at once — the limit they
-    /// chose and the money they bought — and would turn a budget refusal into a
-    /// suggestion.
-    public static func source(for keyState: KeyStorageState) -> FundingSource {
-        keyState == .absent ? .credits : .key
+    /// **Two conditions, not one.** A provider draws on credits when no key is
+    /// held *and* the account is entitled. Both matter:
+    ///
+    /// - A key exists → the key pays, under its own budget, and a breached
+    ///   budget refuses. **Credits never pay around a ceiling the user set.**
+    /// - No key *and* no entitlement → the key still pays. This is the free user
+    ///   on their own Mac, whose keys the cloud may never have been told about
+    ///   (`keyState` is what it was *told*, not what exists). Routing them to
+    ///   credits would refuse every free-tier run for lack of a balance they
+    ///   were never eligible for, and no money of ours is in that run.
+    ///
+    /// So `key` means "the user's own provider account pays" and `credits`
+    /// means "ours does". It is about whose money moves, not about which record
+    /// the cloud happens to hold.
+    public static func source(for keyState: KeyStorageState, entitled: Bool) -> FundingSource {
+        keyState == .absent && entitled ? .credits : .key
     }
 
     /// The sentence a shortfall renders, in the same register as the budget's

@@ -11,12 +11,16 @@
     "the composer states cannot produce. See `runsEstimate`.",
     "",
     "`funding` covers the routing rule the brief turns on: credits are spent only",
-    "where no key of the user's covers the run."
+    "`funding` covers the routing rule the brief turns on: credits are spent only where no key of the user's covers the run AND the run executes in our cloud."
   ],
   "balances": [
     {
       "name": "the macOS mock's balance",
-      "ledger": { "grantedCents": 5000, "settledCents": 2520, "committedCents": 0 },
+      "ledger": {
+        "grantedCents": 5000,
+        "settledCents": 2520,
+        "committedCents": 0
+      },
       "balanceCents": 2480,
       "committedCents": 0,
       "availableCents": 2480,
@@ -25,7 +29,11 @@
     },
     {
       "name": "a run in flight lowers what a new run may spend, not what was bought",
-      "ledger": { "grantedCents": 5000, "settledCents": 2520, "committedCents": 460 },
+      "ledger": {
+        "grantedCents": 5000,
+        "settledCents": 2520,
+        "committedCents": 460
+      },
       "balanceCents": 2480,
       "committedCents": 460,
       "availableCents": 2020,
@@ -34,7 +42,11 @@
     },
     {
       "name": "too little for a max run, and it says so rather than showing a zero",
-      "ledger": { "grantedCents": 2500, "settledCents": 2260, "committedCents": 0 },
+      "ledger": {
+        "grantedCents": 2500,
+        "settledCents": 2260,
+        "committedCents": 0
+      },
       "balanceCents": 240,
       "committedCents": 0,
       "availableCents": 240,
@@ -43,7 +55,11 @@
     },
     {
       "name": "exactly one cheap run — singular, never '1 runs'",
-      "ledger": { "grantedCents": 2500, "settledCents": 2400, "committedCents": 0 },
+      "ledger": {
+        "grantedCents": 2500,
+        "settledCents": 2400,
+        "committedCents": 0
+      },
       "balanceCents": 100,
       "committedCents": 0,
       "availableCents": 100,
@@ -52,7 +68,11 @@
     },
     {
       "name": "not enough for the cheapest run at all",
-      "ledger": { "grantedCents": 2500, "settledCents": 2450, "committedCents": 0 },
+      "ledger": {
+        "grantedCents": 2500,
+        "settledCents": 2450,
+        "committedCents": 0
+      },
       "balanceCents": 50,
       "committedCents": 0,
       "availableCents": 50,
@@ -61,7 +81,11 @@
     },
     {
       "name": "an entitled account that has never bought any",
-      "ledger": { "grantedCents": 0, "settledCents": 0, "committedCents": 0 },
+      "ledger": {
+        "grantedCents": 0,
+        "settledCents": 0,
+        "committedCents": 0
+      },
       "balanceCents": 0,
       "committedCents": 0,
       "availableCents": 0,
@@ -70,7 +94,11 @@
     },
     {
       "name": "commitments exceeding the balance clamp at zero rather than going negative",
-      "ledger": { "grantedCents": 1000, "settledCents": 0, "committedCents": 1400 },
+      "ledger": {
+        "grantedCents": 1000,
+        "settledCents": 0,
+        "committedCents": 1400
+      },
       "balanceCents": 1000,
       "committedCents": 1400,
       "availableCents": 0,
@@ -81,151 +109,358 @@
   "funding": [
     {
       "name": "a keyed provider pays from its own key, never from credits",
-      "estimate": { "lowUsd": 1, "highUsd": 3 },
-      "requested": ["gemini"],
+      "execution": "cloud",
+      "estimate": {
+        "lowUsd": 1,
+        "highUsd": 3
+      },
+      "requested": [
+        "gemini"
+      ],
       "entitled": true,
       "creditAvailableCents": 10000,
       "creditCommittedCents": 0,
       "standings": [
-        { "provider": "gemini", "keyState": "held-locally", "limitCents": 6000, "settledCents": 4120, "committedCents": 0 }
+        {
+          "provider": "gemini",
+          "keyState": "held-locally",
+          "limitCents": 6000,
+          "settledCents": 4120,
+          "committedCents": 0
+        }
       ],
       "ok": true,
-      "sources": { "gemini": "key" },
+      "sources": {
+        "gemini": "key"
+      },
       "creditCents": 0
     },
     {
       "name": "an unkeyed provider is paid from credits",
-      "estimate": { "lowUsd": 1, "highUsd": 3 },
-      "requested": ["perplexity"],
+      "execution": "cloud",
+      "estimate": {
+        "lowUsd": 1,
+        "highUsd": 3
+      },
+      "requested": [
+        "perplexity"
+      ],
       "entitled": true,
       "creditAvailableCents": 10000,
       "creditCommittedCents": 0,
       "standings": [
-        { "provider": "perplexity", "keyState": "absent", "limitCents": null, "settledCents": 0, "committedCents": 0 }
+        {
+          "provider": "perplexity",
+          "keyState": "absent",
+          "limitCents": null,
+          "settledCents": 0,
+          "committedCents": 0
+        }
       ],
       "ok": true,
-      "sources": { "perplexity": "credits" },
+      "sources": {
+        "perplexity": "credits"
+      },
       "creditCents": 300
     },
     {
       "name": "one panel, both kinds of money — the brief's second open question",
-      "estimate": { "lowUsd": 3, "highUsd": 7 },
-      "requested": ["gemini", "perplexity", "openai"],
+      "execution": "cloud",
+      "estimate": {
+        "lowUsd": 3,
+        "highUsd": 7
+      },
+      "requested": [
+        "gemini",
+        "perplexity",
+        "openai"
+      ],
       "entitled": true,
       "creditAvailableCents": 10000,
       "creditCommittedCents": 0,
       "standings": [
-        { "provider": "gemini", "keyState": "held-locally", "limitCents": 6000, "settledCents": 0, "committedCents": 0 },
-        { "provider": "perplexity", "keyState": "absent", "limitCents": null, "settledCents": 0, "committedCents": 0 },
-        { "provider": "openai", "keyState": "held-in-cloud", "limitCents": 0, "settledCents": 0, "committedCents": 0 }
+        {
+          "provider": "gemini",
+          "keyState": "held-locally",
+          "limitCents": 6000,
+          "settledCents": 0,
+          "committedCents": 0
+        },
+        {
+          "provider": "perplexity",
+          "keyState": "absent",
+          "limitCents": null,
+          "settledCents": 0,
+          "committedCents": 0
+        },
+        {
+          "provider": "openai",
+          "keyState": "held-in-cloud",
+          "limitCents": 0,
+          "settledCents": 0,
+          "committedCents": 0
+        }
       ],
       "ok": true,
-      "sources": { "gemini": "key", "perplexity": "credits", "openai": "key" },
+      "sources": {
+        "gemini": "key",
+        "perplexity": "credits",
+        "openai": "key"
+      },
       "creditCents": 700
     },
     {
       "name": "a breached budget on a keyed provider is refused, not paid around with credits",
-      "estimate": { "lowUsd": 3, "highUsd": 7 },
-      "requested": ["openai"],
+      "execution": "cloud",
+      "estimate": {
+        "lowUsd": 3,
+        "highUsd": 7
+      },
+      "requested": [
+        "openai"
+      ],
       "entitled": true,
       "creditAvailableCents": 100000,
       "creditCommittedCents": 0,
       "standings": [
-        { "provider": "openai", "keyState": "held-locally", "limitCents": 2500, "settledCents": 2500, "committedCents": 0 }
+        {
+          "provider": "openai",
+          "keyState": "held-locally",
+          "limitCents": 2500,
+          "settledCents": 2500,
+          "committedCents": 0
+        }
       ],
       "ok": false,
-      "refusalKinds": ["budget"],
+      "refusalKinds": [
+        "budget"
+      ],
       "message": "This run would exceed the OpenAI budget"
     },
     {
       "name": "credits short — the committed amount is stated, not folded away",
-      "estimate": { "lowUsd": 3, "highUsd": 7 },
-      "requested": ["perplexity"],
+      "execution": "cloud",
+      "estimate": {
+        "lowUsd": 3,
+        "highUsd": 7
+      },
+      "requested": [
+        "perplexity"
+      ],
       "entitled": true,
       "creditAvailableCents": 240,
       "creditCommittedCents": 460,
       "standings": [
-        { "provider": "perplexity", "keyState": "absent", "limitCents": null, "settledCents": 0, "committedCents": 0 }
+        {
+          "provider": "perplexity",
+          "keyState": "absent",
+          "limitCents": null,
+          "settledCents": 0,
+          "committedCents": 0
+        }
       ],
       "ok": false,
-      "refusalKinds": ["credits"],
+      "refusalKinds": [
+        "credits"
+      ],
       "message": "This run needs more credits than are available",
       "refusalMessage": "Estimated $3–7; $2.40 of your credit balance is available and $4.60 is already committed to runs in flight. Nothing has been charged."
     },
     {
       "name": "three unkeyed providers need three times the estimate, checked once against one balance",
-      "estimate": { "lowUsd": 3, "highUsd": 7 },
-      "requested": ["perplexity", "openai", "xai"],
+      "execution": "cloud",
+      "estimate": {
+        "lowUsd": 3,
+        "highUsd": 7
+      },
+      "requested": [
+        "perplexity",
+        "openai",
+        "xai"
+      ],
       "entitled": true,
       "creditAvailableCents": 1000,
       "creditCommittedCents": 0,
       "standings": [
-        { "provider": "perplexity", "keyState": "absent", "limitCents": null, "settledCents": 0, "committedCents": 0 },
-        { "provider": "openai", "keyState": "absent", "limitCents": null, "settledCents": 0, "committedCents": 0 },
-        { "provider": "xai", "keyState": "absent", "limitCents": null, "settledCents": 0, "committedCents": 0 }
+        {
+          "provider": "perplexity",
+          "keyState": "absent",
+          "limitCents": null,
+          "settledCents": 0,
+          "committedCents": 0
+        },
+        {
+          "provider": "openai",
+          "keyState": "absent",
+          "limitCents": null,
+          "settledCents": 0,
+          "committedCents": 0
+        },
+        {
+          "provider": "xai",
+          "keyState": "absent",
+          "limitCents": null,
+          "settledCents": 0,
+          "committedCents": 0
+        }
       ],
       "ok": false,
-      "refusalKinds": ["credits"],
+      "refusalKinds": [
+        "credits"
+      ],
       "message": "This run needs more credits than are available",
       "refusalMessage": "Estimated $3–7; $10.00 of your credit balance is available. Nothing has been charged."
     },
     {
-      "name": "no subscription and no key — the gate is stated on the refusal too",
-      "estimate": { "lowUsd": 1, "highUsd": 3 },
-      "requested": ["perplexity"],
+      "name": "a local run on an unkeyed provider is the user's own money, whatever the record says",
+      "execution": "local",
+      "estimate": {
+        "lowUsd": 1,
+        "highUsd": 3
+      },
+      "requested": [
+        "perplexity"
+      ],
       "entitled": false,
       "creditAvailableCents": 0,
       "creditCommittedCents": 0,
       "standings": [
-        { "provider": "perplexity", "keyState": "absent", "limitCents": null, "settledCents": 0, "committedCents": 0 }
+        {
+          "provider": "perplexity",
+          "keyState": "absent",
+          "limitCents": null,
+          "settledCents": 0,
+          "committedCents": 0
+        }
       ],
-      "ok": false,
-      "refusalKinds": ["not-subscribed"],
-      "message": "This run needs credits, which the plan does not include",
-      "refusalMessage": "Perplexity has no key of yours, and credits need a cloud subscription, because they spend our provider accounts rather than yours."
+      "ok": true,
+      "sources": {
+        "perplexity": "key"
+      },
+      "creditCents": 0
     },
     {
       "name": "no subscription but every provider keyed — credits are never reached, so the gate never fires",
-      "estimate": { "lowUsd": 1, "highUsd": 3 },
-      "requested": ["gemini"],
+      "execution": "cloud",
+      "estimate": {
+        "lowUsd": 1,
+        "highUsd": 3
+      },
+      "requested": [
+        "gemini"
+      ],
       "entitled": false,
       "creditAvailableCents": 0,
       "creditCommittedCents": 0,
       "standings": [
-        { "provider": "gemini", "keyState": "held-locally", "limitCents": 6000, "settledCents": 0, "committedCents": 0 }
+        {
+          "provider": "gemini",
+          "keyState": "held-locally",
+          "limitCents": 6000,
+          "settledCents": 0,
+          "committedCents": 0
+        }
       ],
       "ok": true,
-      "sources": { "gemini": "key" },
+      "sources": {
+        "gemini": "key"
+      },
       "creditCents": 0
     },
     {
       "name": "refused twice, and it says both — one reason would send a user round twice",
-      "estimate": { "lowUsd": 3, "highUsd": 7 },
-      "requested": ["openai", "perplexity"],
+      "execution": "cloud",
+      "estimate": {
+        "lowUsd": 3,
+        "highUsd": 7
+      },
+      "requested": [
+        "openai",
+        "perplexity"
+      ],
       "entitled": true,
       "creditAvailableCents": 100,
       "creditCommittedCents": 0,
       "standings": [
-        { "provider": "openai", "keyState": "held-locally", "limitCents": 2500, "settledCents": 2500, "committedCents": 0 },
-        { "provider": "perplexity", "keyState": "absent", "limitCents": null, "settledCents": 0, "committedCents": 0 }
+        {
+          "provider": "openai",
+          "keyState": "held-locally",
+          "limitCents": 2500,
+          "settledCents": 2500,
+          "committedCents": 0
+        },
+        {
+          "provider": "perplexity",
+          "keyState": "absent",
+          "limitCents": null,
+          "settledCents": 0,
+          "committedCents": 0
+        }
       ],
       "ok": false,
-      "refusalKinds": ["budget", "credits"],
+      "refusalKinds": [
+        "budget",
+        "credits"
+      ],
       "message": "This run would exceed the OpenAI budget, and needs more credits than are available"
     },
     {
       "name": "one provider named twice reserves once",
-      "estimate": { "lowUsd": 3, "highUsd": 7 },
-      "requested": ["perplexity", "perplexity"],
+      "execution": "cloud",
+      "estimate": {
+        "lowUsd": 3,
+        "highUsd": 7
+      },
+      "requested": [
+        "perplexity",
+        "perplexity"
+      ],
       "entitled": true,
       "creditAvailableCents": 1000,
       "creditCommittedCents": 0,
       "standings": [
-        { "provider": "perplexity", "keyState": "absent", "limitCents": null, "settledCents": 0, "committedCents": 0 }
+        {
+          "provider": "perplexity",
+          "keyState": "absent",
+          "limitCents": null,
+          "settledCents": 0,
+          "committedCents": 0
+        }
       ],
       "ok": true,
-      "sources": { "perplexity": "credits" },
+      "sources": {
+        "perplexity": "credits"
+      },
       "creditCents": 700
+    },
+    {
+      "name": "a cloud run with no key and no subscription can be funded by nobody",
+      "execution": "cloud",
+      "estimate": {
+        "lowUsd": 1,
+        "highUsd": 3
+      },
+      "requested": [
+        "perplexity"
+      ],
+      "entitled": false,
+      "creditAvailableCents": 0,
+      "creditCommittedCents": 0,
+      "standings": [
+        {
+          "provider": "perplexity",
+          "keyState": "absent",
+          "limitCents": null,
+          "settledCents": 0,
+          "committedCents": 0
+        }
+      ],
+      "ok": false,
+      "refusalKinds": [
+        "not-subscribed"
+      ],
+      "message": "This run needs a key or a subscription",
+      "refusalMessage": "Perplexity has no key stored for cloud runs, and credits need a cloud subscription, because they spend our provider accounts rather than yours."
     }
   ]
 }

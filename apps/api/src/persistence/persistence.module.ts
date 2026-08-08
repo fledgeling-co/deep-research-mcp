@@ -41,6 +41,7 @@ import {
 import { QUESTION_STORE, RUN_NOTIFIER, RUN_STORE } from '../runs/ports';
 import { LEDGER_STORE } from '../ledger/ports';
 import { SYNC_STORE } from '../sync/ports';
+import { CREDIT_PAYMENTS, CREDIT_STORE } from '../credits/ports';
 import { ConfiguredAccountZone, HttpBudgetNotifier } from '../budgets/budget.notifier';
 import {
   MemoryDeviceStore,
@@ -49,6 +50,9 @@ import {
 } from './memory.stores';
 import { MemoryBudgetStore, MemoryUsageStore } from './budget.memory.stores';
 import { MemoryQuestionStore, MemoryRunStore, RecordingRunNotifier } from './run.memory.stores';
+import { MemoryCreditStore, UnconnectedCreditPayments } from './credit.memory.stores';
+import { MongoCreditStore } from './credit.mongo.store';
+import { CREDIT_MODEL, creditSchema } from './credit.schemas';
 import { MemoryLedgerStore } from './ledger.memory.store';
 import { MemorySyncStore } from './sync.memory.store';
 import { MongoLedgerStore } from './ledger.mongo.store';
@@ -122,6 +126,10 @@ export class PersistenceModule {
       { provide: STRIPE_WEBHOOKS, useClass: HmacStripeWebhooks },
       { provide: APPLE_WEBHOOKS, useClass: JwsAppleWebhooks },
       { provide: CHECKOUT, useClass: StripeCheckout },
+      // No payment provider until `DOS-auth-billing` lands. This one refuses
+      // and states why; it does NOT grant credits, and there is deliberately no
+      // development shortcut that does (BP §26).
+      { provide: CREDIT_PAYMENTS, useClass: UnconnectedCreditPayments },
     ];
 
     if (mongoUri !== undefined) {
@@ -136,6 +144,7 @@ export class PersistenceModule {
           { name: ENTITLEMENT_MODEL, schema: entitlementSchema },
           { name: FLEET_LINK_MODEL, schema: fleetLinkSchema },
           { name: SYNC_MODEL, schema: syncSchema },
+          { name: CREDIT_MODEL, schema: creditSchema },
         ]),
       );
       providers.push(
@@ -147,6 +156,7 @@ export class PersistenceModule {
         { provide: ENTITLEMENT_STORE, useClass: MongoEntitlementStore },
         { provide: FLEET_LINK_STORE, useClass: MongoFleetLinkStore },
         { provide: SYNC_STORE, useClass: MongoSyncStore },
+        { provide: CREDIT_STORE, useClass: MongoCreditStore },
       );
     } else {
       logger.warn('MONGODB_URI is unset — pairing state is in memory and will not survive a restart.');
@@ -159,6 +169,11 @@ export class PersistenceModule {
         // without MONGODB_URI, above, which is what keeps that hypothetical.
         { provide: BUDGET_STORE, useClass: MemoryBudgetStore },
         { provide: USAGE_STORE, useClass: MemoryUsageStore },
+        // A credit balance in memory is a development convenience and a
+        // production hazard for the same reason budgets are: a restart would
+        // forget every reservation. Production already fails at boot without
+        // MONGODB_URI, above, which is what keeps that hypothetical.
+        { provide: CREDIT_STORE, useClass: MemoryCreditStore },
         { provide: LEDGER_STORE, useClass: MemoryLedgerStore },
         // Entitlements in memory are the same hazard as budgets in memory: a
         // restart would forget who had paid. Production already fails at boot
@@ -218,6 +233,8 @@ export class PersistenceModule {
         RUN_NOTIFIER,
         LEDGER_STORE,
         SYNC_STORE,
+        CREDIT_STORE,
+        CREDIT_PAYMENTS,
       ],
     };
   }

@@ -21,6 +21,7 @@
 import { z } from 'zod';
 import type { CostBand } from './device';
 import { runLabelSchema } from './label';
+import { runExecutionSchema } from './run-execution';
 
 // ── money ────────────────────────────────────────────────────────────────────
 
@@ -780,6 +781,17 @@ export const preflightRequestSchema = z
   .object({
     estimate: z.object({ lowUsd: z.number().min(0), highUsd: z.number().min(0) }),
     requested: z.array(providerSchema).min(1).max(16),
+    /**
+     * Where the run executes (DOS-credits). **Defaults to `local`.**
+     *
+     * It is here rather than inferred because it decides *whose money pays*: a
+     * run on the user's own Mac spends the user's own keys whether or not this
+     * service was ever told about them, and inferring funding from the key
+     * record alone would draw credits for a job executing on somebody's laptop.
+     * The default is the safe direction — a caller that omits it never silently
+     * spends ours.
+     */
+    execution: runExecutionSchema.default('local'),
   })
   .strict();
 export type PreflightRequest = z.infer<typeof preflightRequestSchema>;

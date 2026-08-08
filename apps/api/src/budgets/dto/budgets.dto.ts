@@ -17,8 +17,10 @@ import {
   MAX_LIMIT_CENTS,
   MIN_WARN_THRESHOLD,
   PROVIDER_IDS,
+  RUN_EXECUTIONS,
   type BudgetPeriod,
   type ProviderId,
+  type RunExecution,
 } from '@dossier/contract';
 import { LedgerEngineDto, LedgerPanelDto, RunLabelDto } from '../../ledger/dto/ledger.dto';
 
@@ -88,6 +90,19 @@ export class PreflightDto {
   @IsArray()
   @IsIn([...PROVIDER_IDS], { each: true })
   requested!: ProviderId[];
+
+  /**
+   * Where the run executes (DOS-credits). Optional, and **absent means local**.
+   *
+   * Optional rather than required because it decides whose money pays and the
+   * safe default is the user's own: a caller that omits it can never silently
+   * spend ours. Requiring it would also break every existing caller for a field
+   * whose correct default is the one they already assume (CP §6.14 — tighten a
+   * schema against what the producer emits, never by adding a required field).
+   */
+  @IsOptional()
+  @IsIn([...RUN_EXECUTIONS])
+  execution?: RunExecution;
 }
 
 export class CommitDto extends PreflightDto {

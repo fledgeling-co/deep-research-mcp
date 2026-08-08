@@ -1,4 +1,10 @@
-import { labelFromQuestion, type CommitWithRunRequest, type ProviderId } from '@dossier/contract';
+import {
+  labelFromQuestion,
+  type CommitWithRunRequest,
+  type FundingDecision,
+  type ProviderId,
+  type SpendRefusal,
+} from '@dossier/contract';
 import {
   MemoryBudgetStore,
   MemoryUsageStore,
@@ -6,6 +12,9 @@ import {
 } from '../persistence/budget.memory.stores';
 import { MemoryLedgerStore } from '../persistence/ledger.memory.store';
 import { LedgerService } from '../ledger/ledger.service';
+import { CreditsService } from '../credits/credits.service';
+import { MemoryCreditStore, UnconnectedCreditPayments } from '../persistence/credit.memory.stores';
+import type { CloudEntitlement, Entitlements } from '../pairing/ports';
 import { BudgetsService } from './budgets.service';
 import type { AccountZonePort } from './ports';
 
@@ -29,14 +38,59 @@ class FixedZone implements AccountZonePort {
   }
 }
 
-function harness() {
+
+/**
+ * The entitlement, stubbed. `DOS-auth-billing` owns the real producer and
+ * `DOS-pairing` declared the port; these tests read it exactly as production
+ * does rather than asking a second question about subscriptions.
+ */
+class FixedEntitlements implements Entitlements {
+  constructor(private readonly available: boolean) {}
+  forFleet(): Promise<CloudEntitlement> {
+    return Promise.resolve({
+      available: this.available,
+      unavailableReason: this.available ? null : 'Cloud runs need a subscription.',
+    });
+  }
+}
+
+/**
+ * `entitled` defaults to FALSE, which is the free tier and therefore the
+ * pre-DOS-credits behaviour: an unkeyed provider is the user's own money on
+ * their own Mac and goes down the budget path untouched. Every assertion in
+ * this file about budget arithmetic is therefore about the same code path it
+ * was written against, and the credit-funded path is exercised deliberately
+ * where it is the subject.
+ */
+/**
+ * The budget refusals out of a funding decision.
+ *
+ * `decideFunding` reports budget and credit refusals in one list so a caller
+ * renders whichever it is given; these tests are about budgets, so they narrow
+ * once here rather than at every assertion.
+ */
+function budgetRefusals(decision: FundingDecision): SpendRefusal[] {
+  if (decision.ok) return [];
+  return decision.refusals
+    .filter((refusal) => refusal.kind === 'budget')
+    .map((refusal) => refusal.refusal);
+}
+
+function harness(options: { entitled?: boolean; creditCents?: number } = {}) {
   const budgets = new MemoryBudgetStore();
   const usage = new MemoryUsageStore();
   const notifier = new RecordingBudgetNotifier();
   const entries = new MemoryLedgerStore();
   const ledger = new LedgerService(entries, new FixedZone());
-  const service = new BudgetsService(budgets, usage, notifier, new FixedZone(), ledger);
-  return { budgets, usage, notifier, entries, ledger, service };
+  const creditStore = new MemoryCreditStore();
+  const credits = new CreditsService(
+    creditStore,
+    new UnconnectedCreditPayments(),
+    new FixedEntitlements(options.entitled ?? false),
+    ledger,
+  );
+  const service = new BudgetsService(budgets, usage, notifier, new FixedZone(), ledger, credits);
+  return { budgets, usage, notifier, entries, ledger, credits, creditStore, service };
 }
 
 /**
@@ -52,9 +106,14 @@ function withRun(body: {
   runId: string;
   estimate: { lowUsd: number; highUsd: number };
   requested: ProviderId[];
+  execution?: 'local' | 'cloud';
 }): CommitWithRunRequest {
   return {
     ...body,
+    // Local unless a test says otherwise: that is the free tier, and it is the
+    // path every assertion in this file about budget arithmetic was written
+    // against. The credit-funded path is opted into where it is the subject.
+    execution: body.execution ?? 'local',
     label: labelFromQuestion(`Research run ${body.runId}`),
     engine: { kind: 'provider', provider: body.requested[0] ?? 'gemini', tier: 'fast' },
     panel: null,
@@ -192,7 +251,7 @@ describe('BudgetsService', () => {
     if (decision.ok) return;
     expect(decision.charged).toBe(false);
     expect(decision.message).toBe('This run would exceed the OpenAI budget');
-    expect(decision.refusals[0]).toMatchObject({
+    expect(budgetRefusals(decision)[0]).toMatchObject({
       provider: 'openai',
       estimateLowCents: 300,
       estimateHighCents: 700,
@@ -202,7 +261,7 @@ describe('BudgetsService', () => {
     });
 
     // Nothing was reserved: the refused run holds no commitment.
-    const row = await usage.find(FLEET, 'openai', decision.refusals[0]!.periodEnd - 1);
+    const row = await usage.find(FLEET, 'openai', budgetRefusals(decision)[0]!.periodEnd - 1);
     expect(row?.openRuns.some((r) => r.runId === 'refused') ?? false).toBe(false);
   });
 
@@ -433,7 +492,10 @@ describe('BudgetsService', () => {
     );
     expect(decision.ok).toBe(false);
     if (decision.ok) return;
-    expect(decision.refusals.map((r) => r.provider).sort()).toEqual(['gemini', 'openai']);
+    expect(budgetRefusals(decision).map((refusal) => refusal.provider).sort()).toEqual([
+      'gemini',
+      'openai',
+    ]);
   });
 
   it('does not reserve on the passing providers when another is refused', async () => {
@@ -455,7 +517,7 @@ describe('BudgetsService', () => {
     await setLimit(service, 'gemini', 6000);
     const decision = await service.preflight(
       FLEET,
-      { estimate: { lowUsd: 3, highUsd: 7 }, requested: ['gemini'] },
+      { estimate: { lowUsd: 3, highUsd: 7 }, requested: ['gemini'], execution: 'local' },
       NOW,
     );
     expect(decision.ok).toBe(true);

@@ -11,6 +11,8 @@ import { BudgetsService } from '../budgets/budgets.service';
 import { RunsService } from './runs.service';
 import { MemoryLedgerStore } from '../persistence/ledger.memory.store';
 import { LedgerService } from '../ledger/ledger.service';
+import { CreditsService } from '../credits/credits.service';
+import { MemoryCreditStore, UnconnectedCreditPayments } from '../persistence/credit.memory.stores';
 
 const FLEET = 'fleet-1';
 const NOW = 1_700_000_000_000;
@@ -50,6 +52,7 @@ async function build(entitlements: unknown = new AlwaysEntitled()) {
   // `budgets.service.spec.ts`: the DI container is not what these tests are
   // about, and the wiring is asserted by the app booting in the build gate.
   const fleet = new DevicesService(devices, entitlements as never);
+  const ledgerService = new LedgerService(new MemoryLedgerStore(), new FixedZone() as never);
   const budgets = new BudgetsService(
     budgetStore,
     new MemoryUsageStore(),
@@ -58,7 +61,17 @@ async function build(entitlements: unknown = new AlwaysEntitled()) {
     // BudgetsService took a LedgerService in DOS-ledger, so a commit writes its
     // labelled row in the same call that moves the money. This spec was written
     // on a sibling branch and only saw the new arity at the merge.
-    new LedgerService(new MemoryLedgerStore(), new FixedZone() as never),
+    ledgerService,
+    // DOS-credits: the commit routes through CreditsService so an unkeyed
+    // provider on an entitled account is paid from the balance. These tests are
+    // about dispatch rather than about money, and every provider they use is
+    // unkeyed, so the credit path must be present for them to run at all.
+    new CreditsService(
+      new MemoryCreditStore(),
+      new UnconnectedCreditPayments(),
+      entitlements as never,
+      ledgerService,
+    ),
   );
   const service = new RunsService(runs, questions, notifier, devices, fleet, budgets);
 

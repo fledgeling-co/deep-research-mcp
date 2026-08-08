@@ -43,6 +43,7 @@ import {
 } from './budget';
 import type { CostBand } from './device';
 import { RUN_TIERS, type RunTier } from './lifecycle';
+import type { RunExecution } from './run-execution';
 
 // ── the sentences, stated once ───────────────────────────────────────────────
 
@@ -350,15 +351,52 @@ export type FundingSource = z.infer<typeof fundingSourceSchema>;
 
 /**
  * "Credits are spent only when no key of the user's covers the run", read
- * literally and per provider.
+ * literally — with the second half of the sentence, which is that credits only
+ * exist where **we** front the spend.
  *
- * A key exists → the key pays, under its own budget, and a breached budget
- * refuses. **Credits never pay around a ceiling the user set.** Doing so would
- * override two of the user's own decisions at once — the limit they chose and
- * the money they bought — and would turn a budget refusal into a suggestion.
+ * **Three conditions, and each one earns its place.**
+ *
+ * - The run executes in the **cloud**. On the user's own Mac their own keys are
+ *   what runs the job, whether or not the cloud was ever told about them —
+ *   `keyState` is what this service has been *told*, not what exists. Inferring
+ *   funding from the record alone would draw credits for a run executing on
+ *   somebody's laptop against a key we never saw, which is the wrong money
+ *   entirely and the reason this parameter exists rather than being derived.
+ * - **No key is held.** A key exists → the key pays, under its own budget, and a
+ *   breached budget refuses. **Credits never pay around a ceiling the user set:**
+ *   that would override two of the user's own decisions at once — the limit they
+ *   chose and the money they bought — and turn a budget refusal into a
+ *   suggestion.
+ * - The account is **entitled**. Defence in depth rather than the primary guard:
+ *   the dispatch guard already refuses a cloud run without a subscription, so an
+ *   unentitled cloud run should be unreachable. Checking here means a future
+ *   caller that skips that guard is refused rather than funded.
+ *
+ * So `key` means "the user's own provider account pays" and `credits` means
+ * "ours does". It is about whose money moves.
  */
-export function fundingFor(keyState: KeyStorageState): FundingSource {
-  return keyState === 'absent' ? 'credits' : 'key';
+export function fundingFor(
+  keyState: KeyStorageState,
+  execution: RunExecution,
+  entitled: boolean,
+): FundingSource {
+  return execution === 'cloud' && keyState === 'absent' && entitled ? 'credits' : 'key';
+}
+
+/**
+ * A cloud run with no key and no subscription can be funded by nobody.
+ *
+ * Distinct from `fundingFor` returning `key`, which for a local run is the
+ * truth. Here there is no key for us to use and no entitlement for us to spend
+ * against, so the run is refused — and refused with the gate's own sentence,
+ * because "add a key or subscribe" is the actionable part.
+ */
+export function isUnfundable(
+  keyState: KeyStorageState,
+  execution: RunExecution,
+  entitled: boolean,
+): boolean {
+  return execution === 'cloud' && keyState === 'absent' && !entitled;
 }
 
 export const creditRefusalSchema = z.object({
@@ -396,6 +434,11 @@ export type CreditGateRefusal = z.infer<typeof creditGateRefusalSchema>;
  * given without knowing which combination it holds, and a run refused by both a
  * budget and a balance says both — the same reason `decideSpend` reports every
  * offending provider rather than only the first.
+ *
+ * The `not-subscribed` arm fires on exactly one situation and it is a real one:
+ * a **cloud** run naming a provider with no key, on an account with no
+ * subscription. Nobody can fund that — there is no key for us to use and no
+ * entitlement to spend against — and the honest answer names both ways out.
  */
 export const fundingRefusalSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('budget'), refusal: z.custom<SpendRefusal>() }),
@@ -403,6 +446,45 @@ export const fundingRefusalSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('not-subscribed'), refusal: creditGateRefusalSchema }),
 ]);
 export type FundingRefusal = z.infer<typeof fundingRefusalSchema>;
+
+/**
+ * The sentence a refusal renders, without the caller narrowing by hand.
+ *
+ * Both arms carry a stated `message` and neither reconstructs one from a code,
+ * so every surface — the run composer, the app MCP tool result, the Mac's card
+ * — prints the same words for the same event. Reaching into the arm at each
+ * call site is how three of them would end up printing two.
+ */
+export function fundingRefusalMessage(refusal: FundingRefusal): string {
+  switch (refusal.kind) {
+    case 'budget':
+      return refusal.refusal.message;
+    case 'credits':
+      return refusal.refusal.message;
+    case 'not-subscribed':
+      return refusal.refusal.message;
+    default: {
+      const _exhaustive: never = refusal;
+      return _exhaustive;
+    }
+  }
+}
+
+/** Which providers a refusal is about. Same reasoning as the message. */
+export function fundingRefusalProviders(refusal: FundingRefusal): ProviderId[] {
+  switch (refusal.kind) {
+    case 'budget':
+      return [refusal.refusal.provider];
+    case 'credits':
+      return refusal.refusal.providers;
+    case 'not-subscribed':
+      return refusal.refusal.providers;
+    default: {
+      const _exhaustive: never = refusal;
+      return _exhaustive;
+    }
+  }
+}
 
 export type FundingAllocation = { provider: ProviderId; source: FundingSource; cents: Cents };
 
@@ -448,6 +530,8 @@ export function decideFunding(input: {
   credits: CreditStanding;
   estimate: CostBand;
   requested: ProviderId[];
+  /** Defaults to `local`: a caller that does not say never spends our money. */
+  execution?: RunExecution;
 }): FundingDecision {
   const estimateLowCents = usdToCents(input.estimate.lowUsd);
   const estimateHighCents = usdToCents(input.estimate.highUsd);
@@ -455,14 +539,37 @@ export function decideFunding(input: {
   // Deduplicated for the same reason `standingsFor` deduplicates: a run naming
   // one provider twice must reserve once.
   const unique = [...new Set(input.requested)];
+  const execution = input.execution ?? 'local';
   const keyed: ProviderId[] = [];
   const credited: ProviderId[] = [];
+  const unfundable: ProviderId[] = [];
   for (const provider of unique) {
     const state = input.keyStates[provider] ?? 'absent';
-    (fundingFor(state) === 'key' ? keyed : credited).push(provider);
+    if (isUnfundable(state, execution, input.credits.entitled)) {
+      unfundable.push(provider);
+      continue;
+    }
+    (fundingFor(state, execution, input.credits.entitled) === 'key' ? keyed : credited).push(
+      provider,
+    );
   }
 
   const refusals: FundingRefusal[] = [];
+
+  if (unfundable.length > 0) {
+    const reason = input.credits.unavailableReason?.trim();
+    const stated = reason !== undefined && reason.length > 0 ? reason : CREDITS_GATE_REASON;
+    refusals.push({
+      kind: 'not-subscribed',
+      refusal: {
+        providers: unfundable,
+        reason: stated,
+        message:
+          `${namesOf(unfundable)} ${unfundable.length === 1 ? 'has' : 'have'} no key stored for ` +
+          `cloud runs, and ${lowerFirst(stated)}`,
+      },
+    });
+  }
 
   const budget: SpendDecision =
     keyed.length > 0
@@ -474,19 +581,7 @@ export function decideFunding(input: {
 
   const requiredCents = estimateHighCents * credited.length;
 
-  if (credited.length > 0 && !input.credits.entitled) {
-    const reason = input.credits.unavailableReason?.trim();
-    refusals.push({
-      kind: 'not-subscribed',
-      refusal: {
-        providers: credited,
-        reason: reason !== undefined && reason.length > 0 ? reason : CREDITS_GATE_REASON,
-        message:
-          `${namesOf(credited)} ${credited.length === 1 ? 'has' : 'have'} no key of yours, ` +
-          `and ${lowerFirst(reason !== undefined && reason.length > 0 ? reason : CREDITS_GATE_REASON)}`,
-      },
-    });
-  } else if (credited.length > 0 && requiredCents > input.credits.balance.availableCents) {
+  if (credited.length > 0 && requiredCents > input.credits.balance.availableCents) {
     refusals.push({
       kind: 'credits',
       refusal: {
@@ -550,32 +645,6 @@ export function creditRefusalMessage(input: {
   );
 }
 
-export const CREDIT_REFUSAL_HEADLINE = 'Not enough credits for this run';
-export const CREDIT_GATE_HEADLINE = 'This run needs credits';
-
-function headlineFor(refusals: FundingRefusal[]): string {
-  const budget = refusals.filter((r) => r.kind === 'budget');
-  const hasCredits = refusals.some((r) => r.kind === 'credits');
-  const hasGate = refusals.some((r) => r.kind === 'not-subscribed');
-
-  const parts: string[] = [];
-  if (budget.length > 0) {
-    const names = budget.map((r) => (r.refusal as SpendRefusal).providerLabel);
-    parts.push(
-      names.length === 1
-        ? `would exceed the ${names[0]} budget`
-        : `would exceed the ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} budgets`,
-    );
-  }
-  if (hasCredits) parts.push('needs more credits than are available');
-  if (hasGate) parts.push('needs credits, which the plan does not include');
-
-  // Never only the first. A run refused twice that names one reason sends a
-  // user to raise one limit and be refused again by the other, which reads as
-  // the product being broken rather than as a second guard doing its job.
-  return `This run ${parts.join(', and ')}`;
-}
-
 function namesOf(providers: ProviderId[]): string {
   const names = providers.map((provider) => providerDescriptor(provider).label);
   if (names.length === 1) return names[0] ?? '';
@@ -584,6 +653,29 @@ function namesOf(providers: ProviderId[]): string {
 
 function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+function headlineFor(refusals: FundingRefusal[]): string {
+  const budget = refusals.filter((refusal) => refusal.kind === 'budget');
+  const hasCredits = refusals.some((refusal) => refusal.kind === 'credits');
+  const hasGate = refusals.some((refusal) => refusal.kind === 'not-subscribed');
+
+  const parts: string[] = [];
+  if (hasGate) parts.push('needs a key or a subscription');
+  if (budget.length > 0) {
+    const names = budget.map((entry) => (entry.refusal as SpendRefusal).providerLabel);
+    parts.push(
+      names.length === 1
+        ? `would exceed the ${names[0]} budget`
+        : `would exceed the ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} budgets`,
+    );
+  }
+  if (hasCredits) parts.push('needs more credits than are available');
+
+  // Never only the first. A run refused twice that names one reason sends a
+  // user to raise one limit and be refused again by the other, which reads as
+  // the product being broken rather than as a second guard doing its job.
+  return `This run ${parts.join(', and ')}`;
 }
 
 // ── the wire ─────────────────────────────────────────────────────────────────

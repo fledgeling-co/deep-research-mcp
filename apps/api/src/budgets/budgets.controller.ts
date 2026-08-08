@@ -17,7 +17,7 @@ import {
   PROVIDER_IDS,
   type BudgetsResponse,
   type ProviderId,
-  type SpendDecision,
+  type FundingDecision,
 } from '@dossier/contract';
 import {
   CallerDevice,
@@ -111,15 +111,28 @@ export class BudgetsController {
    *
    * Feeds the composer's "Before you spend" card, which needs the remainder
    * before the person presses anything.
+   *
+   * A `FundingDecision` rather than a `SpendDecision` since `DOS-credits`: the
+   * answer now includes which money each provider would draw on, and a refusal
+   * can come from a budget, from a short credit balance, or from the gate. All
+   * three arrive in one `refusals` list so a client renders whichever it is
+   * given without knowing which combination it holds.
    */
   @Post('budgets/preflight')
   @HttpCode(200)
   async preflight(
     @Body() body: PreflightDto,
     @CallerDevice() caller: DeviceIdentity | null,
-  ): Promise<SpendDecision> {
+  ): Promise<FundingDecision> {
     const identity = required(caller);
-    return this.budgets.preflight(identity.fleetId, body, Date.now());
+    // The default is applied here rather than left to the service: `execution`
+    // is optional on the wire and required once parsed, and a boundary that
+    // resolves it once means no downstream caller has to remember which.
+    return this.budgets.preflight(
+      identity.fleetId,
+      { estimate: body.estimate, requested: body.requested, execution: body.execution ?? 'local' },
+      Date.now(),
+    );
   }
 
   /**
@@ -136,7 +149,7 @@ export class BudgetsController {
   async commit(
     @Body() body: CommitDto,
     @CallerDevice() caller: DeviceIdentity | null,
-  ): Promise<SpendDecision> {
+  ): Promise<FundingDecision> {
     const identity = required(caller);
     // The engine and panel are narrowed here rather than trusted: class-validator
     // cannot tie a discriminator to its dependent required fields (CP §6.14).
@@ -145,6 +158,7 @@ export class BudgetsController {
       {
         estimate: body.estimate,
         requested: body.requested,
+        execution: body.execution ?? 'local',
         runId: body.runId,
         label: body.label,
         engine: narrowEngine(body.engine),

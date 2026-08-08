@@ -14,6 +14,7 @@ export * from './device';
 export * from './dispatch';
 export * from './api';
 export * from './label';
+export * from './run-execution';
 export * from './budget';
 export * from './lifecycle';
 export * from './ledger';

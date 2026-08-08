@@ -193,10 +193,16 @@ final class CreditsParityTests: XCTestCase {
 
     // MARK: - Routing
 
-    func testTheRoutingRuleIsReadLiterally() {
-        XCTAssertEqual(Funding.source(for: .absent), .credits)
-        XCTAssertEqual(Funding.source(for: .heldLocally), .key)
-        XCTAssertEqual(Funding.source(for: .heldInCloud), .key)
+    func testTheRoutingRuleNeedsBothConditions() {
+        XCTAssertEqual(Funding.source(for: .absent, entitled: true), .credits)
+        XCTAssertEqual(Funding.source(for: .heldLocally, entitled: true), .key)
+        XCTAssertEqual(Funding.source(for: .heldInCloud, entitled: true), .key)
+
+        // The free user on their own Mac. `keyState` is what the cloud was told,
+        // not what exists, and routing them to credits would refuse every
+        // free-tier run for lack of a balance they were never eligible for.
+        XCTAssertEqual(Funding.source(for: .absent, entitled: false), .key)
+        XCTAssertEqual(Funding.source(for: .heldLocally, entitled: false), .key)
     }
 
     func testEveryFundingFixtureRoutesAsTheContractDoes() throws {
@@ -208,7 +214,7 @@ final class CreditsParityTests: XCTestCase {
             for standing in row.standings {
                 guard let expected = sources[standing.provider] else { continue }
                 XCTAssertEqual(
-                    Funding.source(for: standing.keyState).rawValue,
+                    Funding.source(for: standing.keyState, entitled: row.entitled).rawValue,
                     expected,
                     "\(row.name) · \(standing.provider)"
                 )
