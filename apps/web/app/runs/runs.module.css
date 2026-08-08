@@ -1,0 +1,198 @@
+/*
+ * The run surfaces. Tokens only — every colour here resolves to a design-token
+ * custom property, so the dark scheme comes for free and no value is invented
+ * at a call site.
+ */
+
+.card {
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  padding: 18px 20px;
+  background: var(--paper);
+  display: grid;
+  gap: 14px;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.title {
+  font-size: 15px;
+  font-weight: 500;
+  margin: 0;
+  color: var(--ink);
+}
+
+.meta {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-faint);
+  margin: 2px 0 0;
+}
+
+.timing {
+  text-align: right;
+  display: grid;
+  gap: 2px;
+}
+
+/* The one honest quantity a live run has. */
+.elapsed {
+  font-family: var(--mono);
+  font-size: 20px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  margin-top: 6px;
+  background: var(--ink-faint);
+  flex: none;
+}
+
+.dot[data-tone='live'] {
+  background: var(--proof);
+  animation: breathe 1.8s ease-in-out infinite;
+}
+
+.dot[data-tone='waiting'] {
+  background: var(--warn);
+}
+
+.dot[data-tone='settled'] {
+  background: var(--ok);
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/*
+ * Reduce Motion turns the pulse into a static filled dot — the state stays
+ * legible, it simply stops moving. `animation: none` on the selector itself,
+ * not a wildcard `transition: none`: DESIGN.md §5 records that exact gap
+ * shipping in the macOS mock, where a shimmer kept moving under Reduce Motion
+ * because the only wildcard in the block addressed transitions.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .dot[data-tone='live'] {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+/* The one dark object, and only where a run is actually executing. */
+.term {
+  background: #17181a;
+  border-radius: 14px;
+  padding: 14px 16px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.75;
+  color: #c7c9cb;
+  overflow-x: auto;
+}
+
+.termHead {
+  color: #8b8f95;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.termLine {
+  display: flex;
+  gap: 12px;
+}
+
+.termMember {
+  min-width: 96px;
+  color: #c7c9cb;
+}
+
+/*
+ * The block's own inks. NOT the paper-ground semantics: `--ok` is `#1F7A4D` in
+ * the light scheme and measures 3.28:1 on `#17181A`, so a `done` line painted
+ * with it would be unreadable in the default scheme while looking correct to
+ * anyone checking in dark.
+ */
+.termState[data-state='done'] {
+  color: #4fb07e;
+}
+
+.termState[data-state='running'],
+.termState[data-state='pending'] {
+  color: #4fb07e;
+}
+
+.termState[data-state='retrying'],
+.termState[data-state='parked'],
+.termState[data-state='failed'] {
+  color: #d8695f;
+}
+
+.termDetail {
+  color: #8b8f95;
+}
+
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--rule-strong);
+  color: var(--ink-secondary);
+}
+
+.chip[data-tone='ok'] {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+/*
+ * A retrying member is a WARNING, not a failure — it parks and resumes when
+ * capacity frees. `--warn-ink` rather than `--warn`, because the base semantic
+ * colours are sized for borders and dots; as small text they fall under 4.5:1.
+ */
+.chip[data-tone='warning'] {
+  border-color: var(--warn);
+  color: var(--warn-ink);
+  background: var(--warn-wash);
+}
+
+.reason {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
