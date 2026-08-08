@@ -269,8 +269,8 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | ID | Item | Pri | Status | Notes |
 |---|---|---|---|---|
-| DOS-runners | Runner abstraction + skill install | P0 | To triage | Needs Wave 1 shell |
-| DOS-keys-budgets | Provider keys, per-key budgets | P0 | To triage | Needs Wave 1 shell |
+| DOS-runners | Runner abstraction + skill install | P0 | **MERGED** `33c9ae4` | 242 macOS tests. Identity before execution: an unidentified binary is ambiguous and never run. |
+| DOS-keys-budgets | Provider keys, per-key budgets | P0 | **MERGED** `a4f5527` | MeterStyle has no red case — the design rule made structural. Integer cents, spend charged at the band's high end, notices latched. |
 | DOS-reports | Blob storage, published URLs | P0 | **MERGED** `c91016b` | Device model reconciled into `packages/contract` — it had a real duplicate-key reproduction, not just a smell. |
 
 ### Wave 3 — the run, and what displays it
@@ -456,6 +456,9 @@ Journal-quiet plus a stable `-uall` hash, or do not proceed.
 
 | 2026-08-08 | **WAVE 1 COMPLETE.** All three merged and verified together at the merged head, every gate forced uncached: turbo 16/16, contract 75 + web 83 + api 47 unit, macOS 149 native, engine 2,684 untouched. |
 | 2026-08-08 | **Dark accent fixed** (`d2a1aa1`). White on dark `--proof` measured 3.95:1 and failed AA on every surface; now `oklch(58% 0.17 27)` at 4.65. It survived two dark sweeps because the filter excluded white-on-oklch pairs by name rather than by measured ratio — a filter that cannot fail on the pair it filters. Found by the DOS-reports runner, not by the orchestrator that wrote the sweeps. |
+
+| 2026-08-09 | **WAVE 2 COMPLETE.** Verified at merged head, forced: turbo 16/16, contract 147 + web 102 + api 71, macOS 264 native, dossier-kit 73, engine 2,684. |
+| 2026-08-09 | Closed a gate gap the fleet found: `packages/dossier-kit` had 73 tests no gate ran — turbo cannot see it and macos:gate does not reach it. Added `swift:gate` and `gate:all`. Also documented that `pnpm gate` reports 16/16 while replaying a cached run, and that `swift test` prints a green `0 tests` summary alongside the real counts. |
 
 ## Suggested next step
 
