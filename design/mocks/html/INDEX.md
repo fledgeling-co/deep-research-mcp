@@ -139,8 +139,8 @@ out of the probe, because a filter that removes a pair by name is how a genuine
 3.95:1 failure survived two sweeps in this repo.
 ## Two dark-scheme defects found on 9 August 2026, and not fixed here
 
-Measured by rasterising each colour through a canvas and resolving the
-element's **own** painted background, with a known-bad pair injected as a
+Measured by `.probe-contrast.js` in this directory — it rasterises each colour
+through a canvas and resolves the element's **own** painted background, with a known-bad pair injected as a
 negative control on every page (a probe that cannot report the defect it exists
 to find is not a check — this repo has paid for that lesson once already).
 Light is clean on both mocks. Neither defect is new; both reproduce on
