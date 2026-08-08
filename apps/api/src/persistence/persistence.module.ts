@@ -42,6 +42,7 @@ import { QUESTION_STORE, RUN_NOTIFIER, RUN_STORE } from '../runs/ports';
 import { LEDGER_STORE } from '../ledger/ports';
 import { SYNC_STORE } from '../sync/ports';
 import { CREDIT_PAYMENTS, CREDIT_STORE } from '../credits/ports';
+import { AUDIT_LOG_STORE, SUSPENSION_STORE } from '../admin/ports';
 import { ConfiguredAccountZone, HttpBudgetNotifier } from '../budgets/budget.notifier';
 import {
   MemoryDeviceStore,
@@ -59,6 +60,14 @@ import { MongoLedgerStore } from './ledger.mongo.store';
 import { MongoSyncStore } from './sync.mongo.store';
 import { LEDGER_MODEL, ledgerSchema } from './ledger.schemas';
 import { SYNC_MODEL, syncSchema } from './sync.schemas';
+import { MemoryAuditLogStore, MemorySuspensionStore } from './admin.memory.stores';
+import { MongoAuditLogStore, MongoSuspensionStore } from './admin.mongo.stores';
+import {
+  ADMIN_AUDIT_MODEL,
+  SUSPENSION_MODEL,
+  adminAuditSchema,
+  suspensionSchema,
+} from './admin.schemas';
 import { MongoBudgetStore, MongoUsageStore } from './budget.mongo.stores';
 import { BUDGET_MODEL, USAGE_MODEL, budgetSchema, usageSchema } from './budget.schemas';
 import {
@@ -159,6 +168,8 @@ export class PersistenceModule {
           { name: FLEET_LINK_MODEL, schema: fleetLinkSchema },
           { name: SYNC_MODEL, schema: syncSchema },
           { name: CREDIT_MODEL, schema: creditSchema },
+          { name: SUSPENSION_MODEL, schema: suspensionSchema },
+          { name: ADMIN_AUDIT_MODEL, schema: adminAuditSchema },
         ]),
       );
       providers.push(
@@ -171,6 +182,8 @@ export class PersistenceModule {
         { provide: FLEET_LINK_STORE, useClass: MongoFleetLinkStore },
         { provide: SYNC_STORE, useClass: MongoSyncStore },
         { provide: CREDIT_STORE, useClass: MongoCreditStore },
+        { provide: SUSPENSION_STORE, useClass: MongoSuspensionStore },
+        { provide: AUDIT_LOG_STORE, useClass: MongoAuditLogStore },
       );
     } else {
       logger.warn('MONGODB_URI is unset — pairing state is in memory and will not survive a restart.');
@@ -199,6 +212,13 @@ export class PersistenceModule {
         // envelope is a replica rather than the original — so the failure mode
         // is 'the other Mac has to re-enter', not 'the keys are gone'.
         { provide: SYNC_STORE, useClass: MemorySyncStore },
+        // A suspension in memory is forgotten on restart, which would silently
+        // lift every abuse hold. Production already fails at boot without
+        // MONGODB_URI, above, which is what keeps that hypothetical — and the
+        // audit log in memory is worse still, since a log that does not survive
+        // the process is not one.
+        { provide: SUSPENSION_STORE, useClass: MemorySuspensionStore },
+        { provide: AUDIT_LOG_STORE, useClass: MemoryAuditLogStore },
       );
     }
 
@@ -249,6 +269,8 @@ export class PersistenceModule {
         SYNC_STORE,
         CREDIT_STORE,
         CREDIT_PAYMENTS,
+        SUSPENSION_STORE,
+        AUDIT_LOG_STORE,
       ],
     };
   }

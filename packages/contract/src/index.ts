@@ -28,3 +28,4 @@ export * from './sync';
 // subpath instead, which only server code can import.
 export * from './credits';
 export * from './export';
+export * from './admin';

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { CloudEntitlement, Entitlements } from '../pairing/ports';
+import { SuspensionService } from '../admin/suspension.service';
 import type { Checkout, CheckoutSession } from './ports';
 import { BillingService } from './billing.service';
 import { PLAN_IDS, planDescriptor, type PlanId } from '@dossier/contract';
@@ -7,18 +8,34 @@ import { PLAN_IDS, planDescriptor, type PlanId } from '@dossier/contract';
 /**
  * The real `Entitlements`, replacing `PersistenceModule`'s `NoEntitlements`.
  *
- * Deliberately one method delegating to one method. `DevicesService` renders the
- * fleet's cloud row and the dispatch guard's refusal from this port and knows
- * nothing about tills, plans or webhooks; keeping the adapter this thin is what
- * preserves that, and it is why the port's signature did not have to change when
- * billing arrived.
+ * Deliberately thin. `DevicesService` renders the fleet's cloud row and the
+ * dispatch guard's refusal from this port and knows nothing about tills, plans
+ * or webhooks; keeping the adapter this thin is what preserves that, and it is
+ * why the port's signature did not have to change when billing arrived.
+ *
+ * **This is where a suspension is enforced, and it is the only such place.**
+ * `ENTITLEMENTS` is bound to this class and nothing else, so every cloud
+ * decision in the product — the fleet row, the dispatch refusal,
+ * `CreditsService`'s gate — reads through this method. Enforcing the hold in
+ * the three consumers instead would be three chances to add a fourth and
+ * forget. `SuspensionService.foldFleet` uses the contract's `applySuspension`,
+ * the same call `AdminService` makes for the console, so what an admin sees and
+ * what a dispatch does cannot disagree.
+ *
+ * A suspension is folded into the ANSWER and changes no entitlement record. A
+ * suspended subscriber is still a subscriber: the row is intact, the till knows
+ * nothing about it, and reinstating restores access with no re-purchase.
  */
 @Injectable()
 export class StoredEntitlements implements Entitlements {
-  constructor(private readonly billing: BillingService) {}
+  constructor(
+    private readonly billing: BillingService,
+    private readonly suspensions: SuspensionService,
+  ) {}
 
-  forFleet(fleetId: string): Promise<CloudEntitlement> {
-    return this.billing.cloudAccessForFleet(fleetId, Date.now());
+  async forFleet(fleetId: string): Promise<CloudEntitlement> {
+    const cloud = await this.billing.cloudAccessForFleet(fleetId, Date.now());
+    return this.suspensions.foldFleet(fleetId, cloud);
   }
 }
 

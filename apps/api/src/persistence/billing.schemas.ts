@@ -55,3 +55,7 @@ export const fleetLinkSchema = new Schema(
 );
 
 fleetLinkSchema.index({ fleetId: 1 }, { unique: true });
+// The other direction, for `fleetsForAccount`: the support console looks an
+// account up and every usage-shaped collection is keyed by fleet. Without this
+// that read is a collection scan on the one screen somebody is waiting on.
+fleetLinkSchema.index({ accountId: 1 });

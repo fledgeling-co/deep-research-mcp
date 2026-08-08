@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ENTITLEMENTS } from '../pairing/ports';
+import { SuspensionModule } from '../admin/suspension.module';
 import { BillingController } from './billing.controller';
 import { BillingService } from './billing.service';
 import { StoredEntitlements } from './billing.adapters';
@@ -19,8 +20,15 @@ import { StoredEntitlements } from './billing.adapters';
  * `useExisting` rather than `useClass` on that binding: `useClass` would
  * instantiate `StoredEntitlements` a second time alongside the class provider,
  * which is the two-singletons-one-class trap CP §2 names.
+ *
+ * `SuspensionModule` is imported because `StoredEntitlements` folds an abuse
+ * hold into the answer. It is a separate module rather than part of
+ * `AdminModule` precisely so this import does not create a cycle — admin needs
+ * billing to compose the console's view, and billing needs suspension to
+ * enforce it (CP §2: extract shared logic into a third module).
  */
 @Module({
+  imports: [SuspensionModule],
   controllers: [BillingController],
   providers: [
     BillingService,
