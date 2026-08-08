@@ -26,3 +26,17 @@ coverage/
 
 # Staged fleet launch scripts — orchestration state, not product code
 .fleet/
+
+# Swift / Xcode. SPM's .build is a machine-local cache; DerivedData and .swiftpm
+# likewise. Scoped rules rather than a bare `.build/` so nothing in the JS
+# workspace is caught by accident.
+apps/*/.build/
+DerivedData/
+.swiftpm/
+
+# `apps/macos/project.yml` is the source of truth and `xcodegen generate`
+# reproduces the project (DOS-macos-shell R11). `apps/ios/Dossier.xcodeproj` is
+# still tracked and carries the same defect, but it belongs to another item's
+# surface, so this rule is deliberately scoped to macOS rather than repo-wide.
+apps/macos/*.xcodeproj/
+apps/macos/*.xcworkspace/
