@@ -139,6 +139,34 @@ integration branch is how a fleet corrupts a repo.
    reports the result**, and confirm 0 real contrast failures.
 6. Merge, update this ledger, then refill the freed slot.
 
+### ARBITRATION: the device model, and the merge order it forces
+
+Two Wave 1 branches are independently defining a device, and `DOS-reports`
+called it in its own spec before I found it: *"two independent device tables is
+the failure mode."*
+
+- `DOS-pairing` → `packages/contract/src/device.ts` — a Zod `deviceSchema`
+  described as "the device and fleet vocabulary", in a **new shared package**.
+- `DOS-reports` → `apps/web/lib/devices.ts` and `lib/models.ts` — a device record
+  for anonymous report ownership, local to the web app.
+
+**Decision: `packages/contract` owns the device vocabulary.** It is a shared
+package that `apps/web`, `apps/api` and eventually the native clients all need;
+a device type that lives inside one app is a type the other surfaces will copy.
+
+**Therefore `DOS-pairing` merges FIRST, ahead of `DOS-reports`**, even though
+`DOS-reports` will almost certainly be ready first — it is far ahead on commits.
+Merge order here follows the dependency, not the finish line. If `DOS-reports`
+reports ready first it is held, not merged.
+
+On the second merge, `DOS-reports` rebases and its device record conforms to
+`packages/contract`'s `deviceSchema` rather than duplicating it. Its own deferred
+item 5 says the same thing, so this is agreement rather than an imposition. The
+reconciliation is a real code change and must not be waved through as a rebase.
+
+Runners cannot be told this mid-flight — a fleet cannot message its own in-flight
+workflow agents, and this file is the only channel that reaches them.
+
 ### What the pre-merge audit found (8 August, all three Wave 1 branches)
 
 - **No constraint violations.** None of the three touches `packages/mcp`,
