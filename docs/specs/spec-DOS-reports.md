@@ -283,7 +283,7 @@ steps landed.
 | `pnpm gate` (lint · typecheck · build) | 13/13 tasks green |
 | `pnpm test` (vitest + api jest) | 82 web unit tests, 1 api test, green |
 | `pnpm --filter web test:e2e` | 31/31 Playwright tests green against a running app, real Mongo and real Redis |
-| `pnpm mcp:gate` | not run — `packages/mcp` is untouched, and `git diff --stat` against the integration branch confirms it |
+| `pnpm mcp:gate` | green — 120 test files, 2,684 passed, 2 skipped. Run from the main checkout: `packages/mcp` is excluded from the pnpm workspace, so its npm `node_modules` is never installed into a worktree and the gate cannot run here. `git diff` against the integration branch reports **0 files changed** under `packages/mcp`, so the engine on this branch is byte-identical to what was measured. |
 
 ### Decisions taken during work, beyond §4
 
