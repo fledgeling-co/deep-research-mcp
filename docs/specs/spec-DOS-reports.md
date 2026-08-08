@@ -97,19 +97,24 @@ cookie, no device credential.
 - No proof-red fill anywhere on this viewport. A published report is a document;
   the accent budget is spent by not spending it.
 
-### 3.2 The three unavailable states
+### 3.2 The unavailable states
 
-Mocked in this feature's own commit (`0e750cb`) before any code, per the fleet's
-build-against-the-mocks rule.
+Mocked in this feature's own commits (`0e750cb`, then `71afbd6` for the fourth)
+before any code, per the fleet's build-against-the-mocks rule.
 
 | Cause | HTTP | What the reader is told |
 |---|---|---|
 | No such slug | 404 | "No report at this address" |
 | Withdrawn by its publisher | 410 | "This report is no longer published", with the withdrawal date |
 | Past the anonymous retention window | 410 | "This report has passed its retention window" |
+| Published, but its stored text did not come back | 502 | "This report could not be loaded" — published and not withdrawn, try again |
+
+The fourth was found during work and is recorded as A14 in §7: it is a state the
+page can genuinely be in, and telling that reader "no report here" would be a lie
+they might act on by discarding the link.
 
 Each names which one it is rather than collapsing to a generic not-found. The
-download controls are absent on all three, because a withdrawn report withdraws
+download controls are absent on all four, because a withdrawn report withdraws
 its files with it.
 
 ### 3.3 Storage and the artifact set
