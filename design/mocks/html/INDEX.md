@@ -73,8 +73,8 @@ and the inspector's absent state on list surfaces.
 
 Dashboard · OTP sign-in · new research (cloud) · run in flight · reports ·
 **published report page** (the public URL, with MD/distilled downloads) ·
-**published report unavailable** (never published / withdrawn / expired, each
-named rather than collapsed to a generic 404) · pricing + Stripe subscribe ·
+**published report unavailable** (never published / withdrawn / expired /
+temporarily unfetchable, each named rather than collapsed to a generic 404) · pricing + Stripe subscribe ·
 pairing a Mac or phone · account linking for anonymous reports · admin is out of
 scope for these mocks.
 

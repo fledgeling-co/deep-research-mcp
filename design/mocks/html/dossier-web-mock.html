@@ -301,8 +301,19 @@ input,textarea,select{font-family:var(--sans);font-size:13.5px;padding:9px 12px;
       <p class="mono xs faint" style="margin:0 0 16px">HTTP 410 · expired 8 Aug 2026</p>
       <a href="#" class="btn btn-ghost sm" style="display:inline-block;text-decoration:none">About Dossier</a>
     </div></div>
+
+  <div class="bw doc"><div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+    <div class="url">dossier.fledgeling.app/r/8fe3a686 · unavailable</div></div>
+    <div class="pad" style="padding:34px 30px">
+      <div class="lab" style="margin-bottom:12px">Dossier report</div>
+      <span class="chip">Temporarily unavailable</span>
+      <div style="font-weight:500;margin:9px 0 5px">This report could not be loaded</div>
+      <p class="sm" style="margin:0 0 14px;color:var(--ink-secondary)">The report is published and has not been withdrawn — its stored text could not be fetched just now. Trying again in a moment usually resolves it.</p>
+      <p class="mono xs faint" style="margin:0 0 16px">HTTP 502 · storage did not answer</p>
+      <a href="#" class="btn btn-ghost sm" style="display:inline-block;text-decoration:none">About Dossier</a>
+    </div></div>
 </div>
-<figcaption><b>Published report — when it isn't there</b><span>The three ways a public URL can fail to resolve, each naming which one it is rather than collapsing to a generic 404: never published, withdrawn by its author, or expired out of the anonymous retention window. No red fill on this viewport — an unavailable report is a statement, not a call to action — and the download buttons are absent rather than present-and-broken, because a withdrawn report withdraws its files too.</span></figcaption>
+<figcaption><b>Published report — when it isn't there</b><span>The four ways a public URL can fail to resolve, each naming which one it is rather than collapsing to a generic 404: never published, withdrawn by its author, expired out of the anonymous retention window, or — the one transient case — published and intact but its stored text momentarily unfetchable, which says so rather than rendering an empty report. No red fill on this viewport — an unavailable report is a statement, not a call to action — and the download buttons are absent rather than present-and-broken, because a withdrawn report withdraws its files too.</span></figcaption>
 </figure>
 
 <!-- PRICING + PAIRING + CLAIM -->
