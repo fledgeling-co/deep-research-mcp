@@ -42,12 +42,24 @@ public enum WidgetPaths {
         ) {
             out.append(container.appendingPathComponent(statusFileName))
         }
-        let home = homeDirectory ?? fileManager.homeDirectoryForCurrentUser
+        let home = homeDirectory ?? Self.currentHome(fileManager)
         out.append(
             home.appendingPathComponent(".dossier", isDirectory: true)
                 .appendingPathComponent(statusFileName)
         )
         return out
+    }
+
+    /// `homeDirectoryForCurrentUser` is macOS-only. On iOS the equivalent is the
+    /// app's own container, which is also the only place an iOS process could
+    /// read from without the group — so the fallback stays meaningful on both
+    /// platforms rather than being a Mac-shaped hole in the phone build.
+    private static func currentHome(_ fileManager: FileManager) -> URL {
+        #if os(macOS)
+        return fileManager.homeDirectoryForCurrentUser
+        #else
+        return URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        #endif
     }
 
     public static func statusFile(

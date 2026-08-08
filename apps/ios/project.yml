@@ -8,6 +8,13 @@ options:
     iOS: "17.0"
   createIntermediateGroups: true
 
+packages:
+  # The shared timeline engine. The Mac's widget extension links the same
+  # package, which is what stops the two platforms' widgets becoming two
+  # implementations that drift.
+  DossierKit:
+    path: ../../packages/dossier-kit
+
 settings:
   base:
     SWIFT_VERSION: "5.9"
@@ -23,6 +30,16 @@ targets:
     platform: iOS
     sources:
       - path: Sources/App
+      # Compiled into BOTH targets: the app starts and ends the Activity, the
+      # extension renders it, and ActivityKit can only match one to the other if
+      # they share a type rather than two that happen to match today.
+      - path: Sources/Shared
+    dependencies:
+      - package: DossierKit
+        product: DossierKit
+      # A widget extension that is not embedded is a widget the system never sees.
+      - target: DossierWidgetsExtension
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.dossier.ios
@@ -33,8 +50,50 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        # Without this the app can render a Live Activity's views and never be
+        # allowed to start one.
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES
         # Privacy usage strings: declare an NS*UsageDescription ONLY for
         # capabilities the app actually exercises (App Store requirement).
+    info:
+      path: Signing/Info-App.plist
+      properties:
+        # The scheme every widget surface deep-links through. One scheme for the
+        # Mac and the phone: they are not sibling apps competing on one device,
+        # and one scheme keeps the links identical across the engine's two hosts.
+        CFBundleURLTypes:
+          - CFBundleURLName: app.dossier.ios
+            CFBundleURLSchemes: [dossier]
+
+  # Home Screen, Lock Screen accessories, the Live Activity (which is also what
+  # StandBy shows), and the Control Centre control.
+  #
+  # It holds no timeline logic. Every entry comes from DossierKit.
+  DossierWidgetsExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/Widgets
+      - path: Sources/Shared
+    dependencies:
+      - package: DossierKit
+        product: DossierKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dossier.ios.widgets
+        # NOT a name any linked module already uses: two products emitting one
+        # swiftmodule path fails the app build with "Multiple commands produce".
+        PRODUCT_NAME: DossierWidgetsExtension
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Dossier
+    info:
+      path: Signing/Info-WidgetsExtension.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
   DossierTests:
     type: bundle.unit-test
