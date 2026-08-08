@@ -139,6 +139,31 @@ integration branch is how a fleet corrupts a repo.
    reports the result**, and confirm 0 real contrast failures.
 6. Merge, update this ledger, then refill the freed slot.
 
+### What the pre-merge audit found (8 August, all three Wave 1 branches)
+
+- **No constraint violations.** None of the three touches `packages/mcp`,
+  `design/DESIGN.md` or this file. The boundaries held.
+- **All three are 13 commits behind the base** because the orchestrator kept
+  committing to it while they worked. Every one needs a rebase, not a
+  fast-forward, and step 1 is therefore not optional.
+- **`pnpm-lock.yaml` will conflict between `DOS-pairing` and `DOS-reports`** —
+  both changed it. Do not hand-resolve a lockfile: take either side, then run
+  `pnpm install` at the root and commit the regenerated result.
+- `DOS-pairing` introduces a new shared package, `packages/contract`. That is a
+  new workspace member, so the second branch to merge will need a fresh
+  `pnpm install` before its gate means anything.
+- `DOS-pairing` and `DOS-reports` both touch `design/mocks/` — the same two files
+  the deferred dark-scheme fix is waiting on. Sequence them: merge one, apply its
+  deferred fix, verify, then merge the next.
+
+**A method note on that audit.** The first version of it compared
+`base..branch` and reported all three branches touching `packages/mcp`,
+deleting 29 lines of DESIGN.md and 89 of this file. All false: `base` had moved
+ahead, so the orchestrator's own commits appeared as deletions on the branch
+side. The tell was that all three branches showed byte-identical deltas, which
+no three independent runners would produce. Compare against `git merge-base`,
+and treat suspiciously identical results as a bug in the measurement.
+
 ## How this repo differs from the pipeline's assumptions
 
 - **Two package managers.** Root is pnpm + turbo (`pnpm gate`); `packages/mcp` is
