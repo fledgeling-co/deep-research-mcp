@@ -42,9 +42,9 @@
     </filter>
     <linearGradient id="coreshade" gradientUnits="userSpaceOnUse"
                     x1="512" y1="413.0" x2="512" y2="576.0">
-      <stop offset="0" stop-color="#fff" stop-opacity="0.3"/>
+      <stop offset="0" stop-color="#fff" stop-opacity="0.58"/>
       <stop offset="0.4" stop-color="#fff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#A62E22" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#A62E22" stop-opacity="0.1"/>
     </linearGradient>
   </defs>
   <g clip-path="url(#mask)">

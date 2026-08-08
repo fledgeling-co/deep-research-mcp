@@ -157,8 +157,8 @@ RIM_BLUR       = 8      # …softened: the reference edge is a gradient, not a s
 AO_OP          = 0.80   # occlusion pooled under the cluster, on the tile
 AO_BLUR        = 30
 AO_DY          = 32     # …offset down: the light is above
-CORE_GLOSS_OP  = 0.30   # the finding's own top light
-CORE_DEEP_OP   = 0.55   # …and its lower body
+CORE_GLOSS_OP  = 0.58   # the finding's own top light
+CORE_DEEP_OP   = 0.10   # …and its lower body
 
 b_defs = '''    <clipPath id="d0"><circle cx="512" cy="368" r="208"/></clipPath>
     <clipPath id="d1"><circle cx="390.6" cy="581.8" r="208"/></clipPath>

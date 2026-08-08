@@ -44,6 +44,9 @@ td.v{width:52px;font-family:var(--mono)}
 .rec p{margin:0 0 8px;font-size:13.5px;max-width:70ch}
 .note{font-family:var(--mono);font-size:11px;color:var(--faint);line-height:1.65;max-width:88ch}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:8px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+td.num,th.num{font-family:var(--mono);font-size:12px;text-align:right}
+code{font-family:var(--mono);font-size:.92em}
 .chip{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.04em;
   text-transform:uppercase;padding:2px 8px;border-radius:999px;border:1px solid var(--strong);color:var(--muted)}
 .chip.win{color:var(--proof);border-color:var(--proof)}
@@ -52,7 +55,7 @@ td.v{width:52px;font-family:var(--mono)}
 <body><div class="wrap">
 
 <h1>Dossier — icon audit</h1>
-<p class="sub">Three directions, scored against the 12-point rubric (bar: ≥10/12, checks 1–4 non-negotiable). The previous mark — a vermillion wax seal impressed with a slab-serif D — is retired at the owner's direction and appears nowhere here. Margin owns the caret, so no direction uses one. Ground values are measured from the 14 porcelain-register icons in the macOS 26 corpus: 244→217 luminance, a −26 ramp, roughly double what the written recipe suggests.</p>
+<p class="sub"><b>Updated 2026-08-09 by the material pass — the before/after row and the engine takes are near the bottom.</b> Three directions, scored against the 12-point rubric (bar: ≥10/12, checks 1–4 non-negotiable). The previous mark — a vermillion wax seal impressed with a slab-serif D — is retired at the owner's direction and appears nowhere here. Margin owns the caret, so no direction uses one. Ground values are measured from the 14 porcelain-register icons in the macOS 26 corpus: 244→217 luminance, a −26 ramp, roughly double what the written recipe suggests.</p>
 
 <!-- ─────────────────────────────── A -->
 <div class="card">
@@ -144,6 +147,7 @@ td.v{width:52px;font-family:var(--mono)}
         <tr><td class="n">12</td><td>No text</td><td class="v part">watch</td></tr>
       </table>
       <p class="note" style="margin-top:10px"><b>Liabilities.</b> Three overlapping discs is adjacent to a Venn diagram and to the Mastercard/Olympic family — the defence is that the accent is confined to the triple intersection, which no generic trefoil does. Watch that the core stays a shape and never becomes a glyph or a numeral (#12).</p>
+      <p class="note" style="margin-top:8px"><b>Superseded by the material pass below.</b> The scores in this column are for the take as first authored. The geometry is unchanged and every one of these marks still holds; what changed is the material, and checks 4, 5, 7, 8, 9 and 10 are all measurably stronger than they were when they were scored here.</p>
     </div>
   </div>
 </div>
@@ -196,13 +200,84 @@ td.v{width:52px;font-family:var(--mono)}
 </div>
 
 <div class="card">
+  <div class="lab">The material pass · 2026-08-09</div>
+  <h2 style="margin-top:6px">Before and after <span class="chip win">shipped</span> <span class="chip">7 rounds · 5 blind judges</span></h2>
+  <p class="note">The mark below is unchanged in geometry — same three circles, same radius, same spacing, same triple intersection. Everything that moved is material, authored as named constants in <code>build-icons.py</code> and driven by <code>fidelity.py</code> against a raster reference. Composition was never the problem; the audit above says so, and DESIGN.md §6 fixes it.</p>
+
+  <div class="grid2">
+    <div>
+      <div class="lab" style="margin-bottom:8px">Before · hand-authored only</div>
+      <div class="sizes">
+        <div class="sz"><img src="before-corroboration.svg" width="192" height="192"><span>192</span></div>
+        <div class="sz"><img src="before-corroboration.svg" width="64" height="64"><span>64</span></div>
+        <div class="sz"><img src="before-corroboration.svg" width="32" height="32"><span>32</span></div>
+        <div class="sz"><img src="before-corroboration.svg" width="16" height="16"><span>16</span></div>
+        <div class="sz"><img class="squint" src="before-corroboration.svg" width="96" height="96"><span>16 ×6</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="lab" style="margin-bottom:8px">After · r07, panel-promoted</div>
+      <div class="sizes">
+        <div class="sz"><img src="icon.svg" width="192" height="192"><span>192</span></div>
+        <div class="sz"><img src="icon.svg" width="64" height="64"><span>64</span></div>
+        <div class="sz"><img src="icon.svg" width="32" height="32"><span>32</span></div>
+        <div class="sz"><img src="icon.svg" width="16" height="16"><span>16</span></div>
+        <div class="sz"><img class="squint" src="icon.svg" width="96" height="96"><span>16 ×6</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid2" style="margin-top:18px">
+    <div>
+      <div class="lab">What the loop measured</div>
+      <table>
+        <tr><th>Composite vs reference</th><th>before</th><th>after</th></tr>
+        <tr><td>1024 — the material gap</td><td class="num">0.5502</td><td class="num">0.6036</td></tr>
+        <tr><td>256</td><td class="num">0.5506</td><td class="num">0.6147</td></tr>
+        <tr><td>128</td><td class="num">0.5652</td><td class="num">0.6505</td></tr>
+        <tr><td>32</td><td class="num">0.7961</td><td class="num">0.8527</td></tr>
+        <tr><td>16</td><td class="num">0.8300</td><td class="num">0.8822</td></tr>
+        <tr><td>self-contrast @32 / @16</td><td class="num">0.384 / 0.355</td><td class="num">0.524 / 0.517</td></tr>
+      </table>
+    </div>
+    <div>
+      <div class="lab">What the rubric measured</div>
+      <table>
+        <tr><th>Against the tile ground</th><th>before</th><th>after</th></tr>
+        <tr><td>outline, median round the circle</td><td class="num">8.06:1</td><td class="num">9.13:1</td></tr>
+        <tr><td>outline, share clearing 3:1</td><td class="num">100%</td><td class="num">100%</td></tr>
+        <tr><td>mark body, median</td><td class="num">1.58:1</td><td class="num">2.86:1</td></tr>
+        <tr><td>mark body, share clearing 3:1</td><td class="num">16.3%</td><td class="num">48.0%</td></tr>
+        <tr><td>accent vs its neighbours @16</td><td class="num">2.20:1</td><td class="num part">1.51:1</td></tr>
+        <tr><td>accent vs its neighbours @32</td><td class="num">2.08:1</td><td class="num part">1.31:1</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <p class="note" style="margin-top:14px"><b>The rubric score does not move: 11/12, the same as before, with #12 still a watch.</b> That is the honest result rather than a disappointing one — the rubric was never what was broken. Six of the twelve checks are materially stronger (4, 5, 7, 8, 9, 10) and none regressed, but a score that only counts pass/fail cannot show it. Note especially #10: the file now carries four real named layers (<code>bg</code> / <code>mid</code> / <code>fg</code> / <code>highlight</code>), where before it carried none and the pass was a judgement about identity living in shape and value.</p>
+
+  <p class="note"><b>One new liability, introduced by this pass and measured.</b> The two rows in amber above. Deepening the overlaps moved the regions around the accent from light to dark, so the accent lost most of its <em>luminance</em> separation from its neighbours while keeping its chroma separation intact (r−g holds at 0.44 at 16px, and the red covers the same 4 pixels it always did). It reads in colour and it is weak in a grayscale render. A sweep of the two constants during r03 found the mechanism exactly: the accent-to-neighbour contrast passes through <b>1.00 — total disappearance in grayscale</b> — at ramp 0.26 / blend 0.21, and every path from the old values to the reference's crosses that null. The far side was chosen deliberately, because it is where both rasters and the era's own grammar put it.</p>
+
+  <div class="lab" style="margin-top:20px">The engines that were skipped, now run</div>
+  <div class="sizes" style="align-items:flex-start">
+    <div class="sz"><img src="engine-b-arrow.svg" width="128" height="128"><span>B · Arrow vector</span></div>
+    <div class="sz"><img src="engine-c-raster-1.png" width="128" height="128"><span>C1 · raster</span></div>
+    <div class="sz"><img src="engine-c-raster-2.png" width="128" height="128"><span>C2 · the reference</span></div>
+    <div class="sz"><img src="engine-c-raster-3.png" width="128" height="128"><span>C3 · raster</span></div>
+  </div>
+  <p class="note"><b>B · Arrow</b> loses on the rubric before it is scored: it bakes a rounded-corner mask and a drop shadow (#1, non-negotiable), misplaces the third disc, and renders the core as a plain circle rather than the triple intersection. Kept as an alternate, not salvaged. <b>C3</b> has the geometry closest to the master and is still rejected as the reference: it measures 1.11:1 disc-to-ground against the master's own 1.18:1, so converging on it would have dragged #7 down. <b>C2</b> wins the reference slot on measurement — 1.39:1 disc-to-ground, the strongest overlap multiplication at 0.202, and the red centroid closest to ours.</p>
+</div>
+
+<div class="card">
   <div class="lab">Recommendation</div>
   <div class="rec">
     <p><b>B · Corroboration</b>, at 11/12 with no failures on the non-negotiables. It is the only one of the three that says something specific about <em>this</em> product rather than about documents in general: the mark is the argument the whole engine makes, which is that agreement is not corroboration and support is counted in independent domains.</p>
     <p>It also solves the menu bar cleanly — three rings with a solid core is unusually legible as pure alpha at 16pt, where A's sheet edges thin out and C disappears entirely.</p>
     <p><b>A</b> is the safe runner-up and the one to take if the abstraction feels too cool for a consumer listing. <b>C</b> should not ship in its current form.</p>
   </div>
-  <p class="note" style="margin-top:16px"><b>Known gaps in this audit, stated rather than hidden.</b> These are hand-authored vector takes only — the skill's Engine B (Arrow SVG) and Engine C (raster material reference) were not run, so no fidelity loop has scored the master against a raster target, and the material read is therefore the weakest part of all three. No blind judge panel was run. Scores above are my own assessment against the written rubric, not a measured composite.</p>
+  <p class="note" style="margin-top:16px"><b>What this audit now rests on, and what it still does not.</b> The gaps this sheet used to declare are closed: Engine B (Arrow) and Engine C (three rasters) were run, the bounded fidelity loop scored the master against C2 at five sizes across seven rounds, and a blind panel judged it. Every round is on disk under <code>runs/rNN/</code> with its <code>score.json</code>, residual and edge maps; the panel's verdicts and the unblinding key are under <code>runs/panel/</code>.</p>
+  <p class="note"><b>The panel, and its honest limit.</b> Five independent Claude judges, each seeing renders only — never the SVG, the build script, or which take was which — scored blinded pairs at 1024/128/32/16. Baseline against final: <b>5–0 for the final</b>, including one judge run with the slots deliberately flipped as a position-bias control, which is the only reason the tally means anything (the seeded shuffle had handed the first three judges the same slot order). Two adjacent checkpoints, r04 vs r05 and r06 vs r07, came back <b>tie 4–0</b>: the core's own shading sits below the judges' discrimination threshold at every size they saw, so it ships on coherence with the rest of the mark rather than on evidence that anyone can see it. This fleet is Anthropic-only — codex, cursor-agent/grok and the OpenAI judge are all opted out — so these are five judges of <em>one</em> family, which is weaker against correlated error than three families would be.</p>
+  <p class="note"><b>Still not measured.</b> No human has reviewed this. <code>review_sheet.py</code> was not run, and the loop's own record is that gate &lt; panel &lt; human, with the human overruling both — on one documented fixture a human preferred a candidate the gate had rejected, and on another disagreed with the panel. The composite is a similarity score against one generated raster, not a measure of quality; where it and the rubric disagreed here, the rubric decided (r02 cost 0.0033 of composite to stop a specular cutting across the accent). LPIPS did not run — no torch on this machine — so every score is the <code>numpy</code> tier: luminance, SSIM and edges only, and <code>score.json</code> records that.</p>
 </div>
 
 </div></body></html>

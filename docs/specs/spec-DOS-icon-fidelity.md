@@ -115,3 +115,46 @@ spec.
   which lowers 32/16px legibility to buy similarity. The loop's `self_contrast`
   floor catches gross collapse only; the panel is the authority on localised
   flattening.
+
+## Progress — what was delivered, 2026-08-09
+
+Every acceptance criterion above is met except #8, which is staged rather than
+applied and is the one deferred item.
+
+| # | Criterion | Outcome |
+|---|---|---|
+| 1 | Engine B run | `design/icon/engine-b-arrow.svg` — real Arrow vector. Loses on rubric #1: bakes a corner mask and a drop shadow. Kept, not salvaged. |
+| 2 | Engine C run | Three rasters against four `apple-2026` exemplars. **C2 is the reference**, chosen on probe measurements. C3 rejected despite the closest geometry — 1.11:1 disc-to-ground would have dragged #7 below the master's own. |
+| 3 | The bounded loop ran | `structure` PASS after slice 1, seven rounds under the schedule, one edit class each, state on disk at `design/icon/runs/r00…r07/`. |
+| 4 | Rubric still passes | **11/12, unchanged, #12 still a watch.** Six checks measurably stronger, none regressed. The rubric was never what was broken. |
+| 5 | Blind panel, and it outranks the gate | Five Claude judges, renders only. Baseline vs final **5–0**, including a position-flipped control. r04/r05 and r06/r07 both **tie 4–0**. |
+| 6 | `audit.html` re-rendered | New "material pass" card with before/after at five sizes, both measurement tables, the four engine takes scored, and a rewritten gaps block. |
+| 7 | Menu-bar template inverts at 16pt and 18pt | Verified on light and dark strips at 1× and 2×. Alpha coverage 16.1–16.6% across all four rasters. |
+| 8 | `material-recipes.md` addition | **Deferred.** Four confirmed constructions written to `design/icon/material-recipe-addition.md`; not appended, because the skill lives in `~/Dev/fledgeling-plugins`, outside this fleet, on a dirty main branch. |
+| 9 | DESIGN.md §6 liability corrected | Closed with its numbers, and one honestly-new liability recorded in its place. |
+
+**The measured result.**
+
+| | before | after |
+|---|---|---|
+| composite @1024 — the material gap | 0.5502 | 0.6036 |
+| composite @16 | 0.8300 | 0.8822 |
+| self-contrast @32 / @16 | 0.384 / 0.355 | 0.524 / 0.517 |
+| mark body vs tile, median | 1.58:1 | 2.86:1 |
+| mark body, share clearing 3:1 | 16.3% | 48.0% |
+| outline vs tile, median round the circle | 8.06:1 | 9.13:1 |
+| accent vs its neighbours @16 | 2.20:1 | **1.51:1** |
+
+**The one thing that got worse, and why it was taken.** Deepening the overlaps
+moved the regions around the accent from light to dark, so the accent lost most
+of its luminance separation while keeping its chroma. A sweep during r03 found
+the mechanism exactly: accent-to-neighbour contrast passes through 1.00 — total
+grayscale disappearance — at ramp 0.26 / blend 0.21, and every path from the old
+values to the reference crosses that null. The far side was chosen because it is
+where both usable rasters and the era's overlap grammar put it. The cost is
+stated in DESIGN.md §6 rather than left in a run directory.
+
+**What is still unmeasured.** No human has reviewed it — `review_sheet.py` was
+not run, and the loop's own ordering is gate < panel < human. The panel is five
+judges of one family, because this fleet is Anthropic-only. LPIPS did not run
+(no torch), so every score is the `numpy` tier and `score.json` records it.

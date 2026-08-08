@@ -325,7 +325,15 @@ Master at `design/icon/icon.svg`, menu-bar template at
 comparison against the two rejected directions at `design/icon/audit.html`
 (11/12, no failures on the non-negotiable checks). Regenerate from
 `design/icon/build-icons.py` — geometry and material are named constants there,
-so a change is a parameter edit, never path surgery.
+so a change is a parameter edit, never path surgery. The build script emits the
+master itself, not just the three directions, which is what keeps that true.
+
+**The material is authored as four named layers** — `bg` the tile, `mid` the
+three planes, `fg` the finding, `highlight` the tile's own light. The plane
+material is the value stack, not hue: an upper-edge specular, an inner ramp
+deepening downward, the pairwise multiply, and a contact shadow masked out of
+the discs' union. Change any of those through the constants; adding a hue is a
+palette change and needs this section edited first.
 
 Rules for using it:
 
@@ -346,9 +354,24 @@ Margin owns the caret `‸` and Dossier never uses one. The previous Dossier mar
 Two liabilities, recorded rather than hidden: three overlapping discs sit near
 the Venn-diagram and Mastercard/Olympic trefoil families, and the defence is
 that the accent is confined to the triple intersection, which no generic trefoil
-does. And the material read is the weakest part of the master — it was
+does. And the accent now reads on **chroma more than on luminance**: the
+material pass deepened the overlaps, which moved the regions around the core
+from light to dark, so the core measures 1.51:1 against its neighbours at 16px
+where it used to measure 2.20:1. It is unmistakable in colour and it is weak in
+a grayscale render. That trade was taken deliberately — the mark's own body went
+from 1.58:1 to 2.86:1 against the tile and from 16% to 48% of its area clearing
+3:1 — and it is not free.
+
+~~And the material read is the weakest part of the master — it was
 hand-authored only, with no raster reference scored against it, so a fidelity
-pass is the obvious next improvement.
+pass is the obvious next improvement.~~ **Closed 2026-08-09 by
+`DOS-icon-fidelity`.** Engine B (Arrow) and Engine C (three rasters against
+same-register `apple-2026` exemplars) were run, the bounded loop scored the
+master against the winning raster at five sizes over seven rounds, and five
+blind Claude judges preferred the result over the original 5–0 including a
+position-flipped control. The 1024 composite moved 0.5502 → 0.6036 and 16px
+self-contrast 0.355 → 0.517. Detail, and what is still unmeasured — no human
+review, one judge family, no LPIPS — is in `design/icon/audit.html`.
 
 ## 7. Components — the app vocabulary
 
