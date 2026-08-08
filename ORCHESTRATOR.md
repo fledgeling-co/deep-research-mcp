@@ -277,10 +277,10 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | ID | Item | Pri | Status | Notes |
 |---|---|---|---|---|
-| DOS-run-lifecycle | Dispatch, progress, recovery | P0 | To triage | Needs runners + budgets |
-| DOS-app-mcp | The `dossier-app-mcp` package | P1 | To triage | Needs run-lifecycle + reports |
-| DOS-ledger | Balances, usage, transactions | P1 | To triage | Needs budgets; title/summary on the billing path |
-| DOS-widgets | Live Activities and widgets | P1 | To triage | Needs run-lifecycle. Mocked. |
+| DOS-run-lifecycle | Dispatch, progress, recovery | P0 | **MERGED** | Recovery is the feature. Settle invariant proved over 216 member-state combinations; the money rule discriminates on whether recovery re-dispatches, not on whether money moved. |
+| DOS-app-mcp | The `dossier-app-mcp` package | P1 | **MERGED** | `packages/app-mcp`, 10 tools, 1 paid. Found `z.string().url()` accepting `javascript:` for a URL handed to a human. |
+| DOS-ledger | Balances, usage, transactions | P1 | **MERGED** | A charge cannot be unlabelled — the label exists when the money moves, at commit. |
+| DOS-widgets | Live Activities and widgets | P1 | **MERGED** | Live Activity ends when the run settles, including on failure, stall and budget refusal. |
 
 ### Wave 4 — accounts and money
 
@@ -459,6 +459,9 @@ Journal-quiet plus a stable `-uall` hash, or do not proceed.
 
 | 2026-08-09 | **WAVE 2 COMPLETE.** Verified at merged head, forced: turbo 16/16, contract 147 + web 102 + api 71, macOS 264 native, dossier-kit 73, engine 2,684. |
 | 2026-08-09 | Closed a gate gap the fleet found: `packages/dossier-kit` had 73 tests no gate ran — turbo cannot see it and macos:gate does not reach it. Added `swift:gate` and `gate:all`. Also documented that `pnpm gate` reports 16/16 while replaying a cached run, and that `swift test` prints a green `0 tests` summary alongside the real counts. |
+
+| 2026-08-09 | **WAVE 3 COMPLETE.** Four merged. Verified at head: JS 23/23 forced (contract 295, app-mcp 166, web 124, api 101), Swift dossier-kit 179 + macOS 329, engine 2,684. |
+| 2026-08-09 | The merge created three integration breaks that existed on no branch: a duplicate `RunTier` across two contract modules, two `dependencies` blocks in Package.swift, and a spec constructing `BudgetsService` at the old arity. Two were the orchestrator's conflict resolutions. This is the class of defect a merge exists to surface — no single branch gate could see any of them. |
 
 ## Suggested next step
 
