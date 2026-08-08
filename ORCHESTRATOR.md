@@ -1,6 +1,17 @@
 # Orchestrator: the Dossier client apps
 
-**Started** 8 August 2026 · **Integration branch** `main` · **Fleet size** 18 items, up to 8 concurrent
+**Started** 8 August 2026 · **Integration branch** `ai/monorepo-and-design-contract` · **Fleet size** 18 items, up to 8 concurrent
+
+The integration branch is not `main`. The monorepo restructure and the whole
+design contract sit on `ai/monorepo-and-design-contract` (commit `17a026e`) and
+have not been merged to `main`; every fleet branch rebases onto that branch, and
+the whole stack merges to `main` as one reviewed change when the owner says so.
+
+**Ids are pre-allocated.** Every row below already carries its id, claimed in a
+single write at fleet start rather than allocated during triage — so the shared
+read-modify-write that normally forces serial pre-triage does not exist here, and
+runners triage in-run as `ship-feature`'s first stage. A runner creating a *child*
+spec for deferred work still takes the ledger serially, through this orchestrator.
 
 This file is the memory, not the transcript. A fresh session resumes the whole
 fleet from here alone. If context is compacted, re-read this file, `CLAUDE.md`,
