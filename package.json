@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "description": "Deep research control plane for macOS, iPhone, iPad and the web",
   "packageManager": "pnpm@10.14.0",
-  "engines": { "node": ">=20.9.0" },
+  "engines": {
+    "node": ">=20.9.0"
+  },
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
@@ -18,7 +20,10 @@
     "mcp:test": "npm --prefix packages/mcp test",
     "mcp:build": "npm --prefix packages/mcp run build",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,css,md}\"",
-    "prepare": "husky"
+    "prepare": "husky",
+    "kit:test": "swift test --package-path packages/dossier-kit",
+    "swift:gate": "pnpm kit:test && pnpm macos:gate",
+    "gate:all": "pnpm exec turbo run lint typecheck build test --force && pnpm swift:gate && pnpm mcp:gate"
   },
   "devDependencies": {
     "husky": "latest",

@@ -39,6 +39,29 @@ packages/mcp run gate`, or `pnpm mcp:gate` from the root.
 Everything else is a normal pnpm workspace: `pnpm gate` at the root runs
 typecheck, lint, test and build across `apps/*` and the other `packages/*`.
 
+## Gates, and the two that lie
+
+Four surfaces, four gates. `pnpm gate:all` runs every one.
+
+| Surface | Command |
+|---|---|
+| JS workspace | `pnpm gate` — **always with `--force`** |
+| Swift (macOS app + dossier-kit) | `pnpm swift:gate` |
+| Published engine | `pnpm mcp:gate` |
+
+**`pnpm gate` reports 16/16 successful while replaying a fully cached run.** A
+`FULL TURBO` line means nothing was executed, which across a merge proves
+nothing at all. Use `--force`.
+
+**`swift test` prints two summaries and one of them is a lie by omission.**
+swift-testing reports `Test run with 0 tests in 0 suites passed` because these
+suites are XCTest, whose real counts print separately per suite. Reading the tail
+of that output shows a green zero. Grep for `Executed [0-9]+ tests`.
+
+`packages/dossier-kit` had 73 tests that no gate ran at all until `swift:gate`
+existed — turbo cannot see it (no package.json) and `macos:gate` does not reach
+it. Found by the DOS-runners runner, not by the gate.
+
 ## Design contract
 
 `design/DESIGN.md` is authoritative on pixels and is **derived, not invented** —
