@@ -4,11 +4,11 @@
 
 <br>
 
-[![npm](https://img.shields.io/npm/v/dossier-research-mcp?color=C8321F&labelColor=1B1513)](https://www.npmjs.com/package/dossier-research-mcp)
-[![node](https://img.shields.io/badge/node-%E2%89%A520.11-1B1513?labelColor=1B1513&color=C8321F)](https://nodejs.org)
-[![MCP](https://img.shields.io/badge/MCP-2025--06--18-1B1513?labelColor=1B1513&color=C8321F)](https://modelcontextprotocol.io)
-[![tests](https://img.shields.io/badge/tests-479%20hermetic-1B1513?labelColor=1B1513&color=C8321F)](docs/test-plan.md)
-[![license](https://img.shields.io/badge/license-MIT-1B1513?labelColor=1B1513&color=C8321F)](LICENSE)
+[![npm](https://img.shields.io/npm/v/dossier-research-mcp?color=BE2323&labelColor=1B1513)](https://www.npmjs.com/package/dossier-research-mcp)
+[![node](https://img.shields.io/badge/node-%E2%89%A520.11-1B1513?labelColor=1B1513&color=BE2323)](https://nodejs.org)
+[![MCP](https://img.shields.io/badge/MCP-2025--06--18-1B1513?labelColor=1B1513&color=BE2323)](https://modelcontextprotocol.io)
+[![tests](https://img.shields.io/badge/tests-2%2C684%20hermetic-1B1513?labelColor=1B1513&color=BE2323)](docs/test-plan.md)
+[![license](https://img.shields.io/badge/license-MIT-1B1513?labelColor=1B1513&color=BE2323)](LICENSE)
 
 **Give Claude the ability to do proper research.**<br>
 Not a web search. A method it can't skip, citations you can check, and no API key required to start.
