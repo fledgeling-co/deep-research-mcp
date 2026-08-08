@@ -1,0 +1,393 @@
+{
+  "_": [
+    "The cross-language entitlement fixture table. `packages/contract/src/entitlement.test.ts`",
+    "and `packages/dossier-kit/Tests/DossierKitTests/EntitlementTests.swift` both read",
+    "this file, so TypeScript and Swift are pinned to each other rather than each to",
+    "itself (CP §6.10). A drift on either side fails the other side's suite.",
+    "",
+    "The prices reproduce `design/mocks/html/dossier-web-mock.html`'s /pricing card and",
+    "`dossier-ios-mock.html`'s paywall verbatim, including quarterly's $37.90 — which is",
+    "14.85% over the web price rather than exactly 15%. `upliftBasisPoints` records what",
+    "each plan actually carries; nothing computes the App Store price from a constant.",
+    "",
+    "`now` is 2026-08-09T00:00:00Z throughout. The status cases sit ON the period",
+    "boundary as well as either side of it, because 'access runs up to this instant and",
+    "not through it' is the kind of rule an implementation gets to within one",
+    "millisecond and then gets wrong for a whole billing period."
+  ],
+  "now": 1786233600000,
+  "instants": {
+    "jul09": 1783555200000,
+    "aug08": 1786147200000,
+    "aug09": 1786233600000,
+    "aug12": 1786492800000,
+    "sep08": 1788825600000,
+    "nov08": 1794096000000
+  },
+  "plans": [
+    {
+      "id": "monthly",
+      "label": "Monthly",
+      "months": 1,
+      "webCents": 1200,
+      "appStoreCents": 1380,
+      "webPrice": "$12.00",
+      "appStorePrice": "$13.80",
+      "noteOnWeb": "$13.80 on the App Store",
+      "noteOnAppStore": "$12 on the web. The difference is Apple's cut.",
+      "upliftBasisPoints": 1500
+    },
+    {
+      "id": "quarterly",
+      "label": "Quarterly",
+      "months": 3,
+      "webCents": 3300,
+      "appStoreCents": 3790,
+      "webPrice": "$33.00",
+      "appStorePrice": "$37.90",
+      "noteOnWeb": "$37.90 on the App Store",
+      "noteOnAppStore": "$33 on the web. The difference is Apple's cut.",
+      "upliftBasisPoints": 1485
+    },
+    {
+      "id": "annual",
+      "label": "Annual",
+      "months": 12,
+      "webCents": 12000,
+      "appStoreCents": 13800,
+      "webPrice": "$120.00",
+      "appStorePrice": "$138.00",
+      "noteOnWeb": "$138.00 on the App Store",
+      "noteOnAppStore": "$120 on the web. The difference is Apple's cut.",
+      "upliftBasisPoints": 1500
+    }
+  ],
+  "statuses": [
+    {
+      "name": "inside the paid period",
+      "record": {
+        "source": "stripe",
+        "sourceKey": "sub_live",
+        "planId": "monthly",
+        "currentPeriodEnd": 1788825600000,
+        "graceUntil": null,
+        "revokedAt": null,
+        "cancelAtPeriodEnd": false
+      },
+      "now": 1786233600000,
+      "status": "active",
+      "entitled": true
+    },
+    {
+      "name": "one millisecond before the period ends is still active",
+      "record": {
+        "source": "stripe",
+        "sourceKey": "sub_edge",
+        "planId": "monthly",
+        "currentPeriodEnd": 1786233600001,
+        "graceUntil": null,
+        "revokedAt": null,
+        "cancelAtPeriodEnd": false
+      },
+      "now": 1786233600000,
+      "status": "active",
+      "entitled": true
+    },
+    {
+      "name": "exactly at the period end it has ended",
+      "record": {
+        "source": "stripe",
+        "sourceKey": "sub_edge",
+        "planId": "monthly",
+        "currentPeriodEnd": 1786233600000,
+        "graceUntil": null,
+        "revokedAt": null,
+        "cancelAtPeriodEnd": false
+      },
+      "now": 1786233600000,
+      "status": "lapsed",
+      "entitled": false
+    },
+    {
+      "name": "a failed payment being retried is grace, and grace is entitled",
+      "record": {
+        "source": "stripe",
+        "sourceKey": "sub_pastdue",
+        "planId": "monthly",
+        "currentPeriodEnd": 1786147200000,
+        "graceUntil": 1786492800000,
+        "revokedAt": null,
+        "cancelAtPeriodEnd": false
+      },
+      "now": 1786233600000,
+      "status": "grace",
+      "entitled": true
+    },
+    {
+      "name": "the retry window closing is lapsed",
+      "record": {
+        "source": "apple",
+        "sourceKey": "2000000012345678",
+        "planId": "monthly",
+        "currentPeriodEnd": 1783555200000,
+        "graceUntil": 1786147200000,
+        "revokedAt": null,
+        "cancelAtPeriodEnd": false
+      },
+      "now": 1786233600000,
+      "status": "lapsed",
+      "entitled": false
+    },
+    {
+      "name": "a refund inside a paid period revokes immediately",
+      "record": {
+        "source": "apple",
+        "sourceKey": "2000000087654321",
+        "planId": "annual",
+        "currentPeriodEnd": 1794096000000,
+        "graceUntil": null,
+        "revokedAt": 1786147200000,
+        "cancelAtPeriodEnd": false
+      },
+      "now": 1786233600000,
+      "status": "revoked",
+      "entitled": false
+    },
+    {
+      "name": "revocation beats a grace window too",
+      "record": {
+        "source": "stripe",
+        "sourceKey": "sub_chargeback",
+        "planId": "monthly",
+        "currentPeriodEnd": 1786147200000,
+        "graceUntil": 1786492800000,
+        "revokedAt": 1786147200000,
+        "cancelAtPeriodEnd": false
+      },
+      "now": 1786233600000,
+      "status": "revoked",
+      "entitled": false
+    },
+    {
+      "name": "cancelled but paid to the end of the period is still active",
+      "record": {
+        "source": "stripe",
+        "sourceKey": "sub_cancelling",
+        "planId": "quarterly",
+        "currentPeriodEnd": 1788825600000,
+        "graceUntil": null,
+        "revokedAt": null,
+        "cancelAtPeriodEnd": true
+      },
+      "now": 1786233600000,
+      "status": "active",
+      "entitled": true
+    }
+  ],
+  "reconciliations": [
+    {
+      "name": "no records at all — the free tier, with the reason stated",
+      "recordKeys": [],
+      "now": 1786233600000,
+      "winner": null,
+      "alsoActive": 0,
+      "cloudAvailable": false,
+      "cloudReason": "Cloud runs need a subscription. Your own Macs stay free."
+    },
+    {
+      "name": "bought on the App Store, read anywhere",
+      "recordKeys": ["appleMonthly"],
+      "now": 1786233600000,
+      "winner": { "source": "apple", "planId": "monthly", "until": 1788825600000, "status": "active" },
+      "alsoActive": 0,
+      "cloudAvailable": true,
+      "cloudReason": null
+    },
+    {
+      "name": "bought on the web, read anywhere",
+      "recordKeys": ["stripeMonthly"],
+      "now": 1786233600000,
+      "winner": { "source": "stripe", "planId": "monthly", "until": 1788825600000, "status": "active" },
+      "alsoActive": 0,
+      "cloudAvailable": true,
+      "cloudReason": null
+    },
+    {
+      "name": "both tills active — the one running latest wins, and the other is reported",
+      "recordKeys": ["appleMonthly", "stripeAnnual"],
+      "now": 1786233600000,
+      "winner": { "source": "stripe", "planId": "annual", "until": 1794096000000, "status": "active" },
+      "alsoActive": 1,
+      "cloudAvailable": true,
+      "cloudReason": null
+    },
+    {
+      "name": "the same result whichever order the records arrive in",
+      "recordKeys": ["stripeAnnual", "appleMonthly"],
+      "now": 1786233600000,
+      "winner": { "source": "stripe", "planId": "annual", "until": 1794096000000, "status": "active" },
+      "alsoActive": 1,
+      "cloudAvailable": true,
+      "cloudReason": null
+    },
+    {
+      "name": "a dead-heat resolves to Apple rather than to array order",
+      "recordKeys": ["stripeMonthly", "appleMonthly"],
+      "now": 1786233600000,
+      "winner": { "source": "apple", "planId": "monthly", "until": 1788825600000, "status": "active" },
+      "alsoActive": 1,
+      "cloudAvailable": true,
+      "cloudReason": null
+    },
+    {
+      "name": "a refunded Apple purchase alongside a live web one keeps the web one",
+      "recordKeys": ["appleRefunded", "stripeMonthly"],
+      "now": 1786233600000,
+      "winner": { "source": "stripe", "planId": "monthly", "until": 1788825600000, "status": "active" },
+      "alsoActive": 0,
+      "cloudAvailable": true,
+      "cloudReason": null
+    },
+    {
+      "name": "every record lapsed degrades to the free tier",
+      "recordKeys": ["stripeLapsed"],
+      "now": 1786233600000,
+      "winner": null,
+      "alsoActive": 0,
+      "cloudAvailable": false,
+      "cloudReason": "Cloud runs need a subscription. Your own Macs stay free."
+    },
+    {
+      "name": "grace still entitles",
+      "recordKeys": ["stripePastDue"],
+      "now": 1786233600000,
+      "winner": { "source": "stripe", "planId": "monthly", "until": 1786492800000, "status": "grace" },
+      "alsoActive": 0,
+      "cloudAvailable": true,
+      "cloudReason": null
+    }
+  ],
+  "namedRecords": {
+    "appleMonthly": {
+      "source": "apple",
+      "sourceKey": "2000000011111111",
+      "planId": "monthly",
+      "currentPeriodEnd": 1788825600000,
+      "graceUntil": null,
+      "revokedAt": null,
+      "cancelAtPeriodEnd": false
+    },
+    "stripeMonthly": {
+      "source": "stripe",
+      "sourceKey": "sub_monthly",
+      "planId": "monthly",
+      "currentPeriodEnd": 1788825600000,
+      "graceUntil": null,
+      "revokedAt": null,
+      "cancelAtPeriodEnd": false
+    },
+    "stripeAnnual": {
+      "source": "stripe",
+      "sourceKey": "sub_annual",
+      "planId": "annual",
+      "currentPeriodEnd": 1794096000000,
+      "graceUntil": null,
+      "revokedAt": null,
+      "cancelAtPeriodEnd": false
+    },
+    "appleRefunded": {
+      "source": "apple",
+      "sourceKey": "2000000022222222",
+      "planId": "annual",
+      "currentPeriodEnd": 1794096000000,
+      "graceUntil": null,
+      "revokedAt": 1786147200000,
+      "cancelAtPeriodEnd": false
+    },
+    "stripeLapsed": {
+      "source": "stripe",
+      "sourceKey": "sub_lapsed",
+      "planId": "monthly",
+      "currentPeriodEnd": 1783555200000,
+      "graceUntil": null,
+      "revokedAt": null,
+      "cancelAtPeriodEnd": true
+    },
+    "stripePastDue": {
+      "source": "stripe",
+      "sourceKey": "sub_pastdue",
+      "planId": "monthly",
+      "currentPeriodEnd": 1786147200000,
+      "graceUntil": 1786492800000,
+      "revokedAt": null,
+      "cancelAtPeriodEnd": false
+    }
+  },
+  "offers": [
+    {
+      "name": "nobody entitled, on the web — three plans at web prices",
+      "recordKeys": [],
+      "platform": "web",
+      "kind": "offer",
+      "planCount": 3,
+      "firstPrice": "$12.00",
+      "note": "Priced to cover sandbox cost, not to profit. Running on your own Mac stays free, for ever — as does pointing the apps at your own deployment."
+    },
+    {
+      "name": "nobody entitled, on the App Store — the same three at the uplifted prices",
+      "recordKeys": [],
+      "platform": "app-store",
+      "kind": "offer",
+      "planCount": 3,
+      "firstPrice": "$13.80",
+      "note": "One subscription entitles you on iPhone, iPad, Mac and the web — bought once, wherever you buy it."
+    },
+    {
+      "name": "subscribed on the web, opening the web pricing page — status, no plans",
+      "recordKeys": ["stripeMonthly"],
+      "platform": "web",
+      "kind": "entitled",
+      "planCount": 0,
+      "manageAt": "stripe-portal"
+    },
+    {
+      "name": "subscribed on the App Store, opening the phone's paywall — status, no plans",
+      "recordKeys": ["appleMonthly"],
+      "platform": "app-store",
+      "kind": "entitled",
+      "planCount": 0,
+      "manageAt": "app-store-settings"
+    },
+    {
+      "name": "subscribed on the App Store, opening the web pricing page — never a second sale",
+      "recordKeys": ["appleMonthly"],
+      "platform": "web",
+      "kind": "manage-elsewhere",
+      "planCount": 0,
+      "manageAt": "app-store-settings"
+    },
+    {
+      "name": "subscribed on the web, opening the phone's paywall — never a second sale",
+      "recordKeys": ["stripeMonthly"],
+      "platform": "app-store",
+      "kind": "manage-elsewhere",
+      "planCount": 0,
+      "manageAt": "stripe-portal"
+    },
+    {
+      "name": "a lapsed subscriber is offered plans again",
+      "recordKeys": ["stripeLapsed"],
+      "platform": "web",
+      "kind": "offer",
+      "planCount": 3,
+      "firstPrice": "$12.00",
+      "note": "Priced to cover sandbox cost, not to profit. Running on your own Mac stays free, for ever — as does pointing the apps at your own deployment."
+    }
+  ],
+  "chips": [
+    { "name": "no subscription", "recordKeys": [], "text": "No subscription", "tone": "neutral" },
+    { "name": "monthly", "recordKeys": ["stripeMonthly"], "text": "Subscribed · monthly", "tone": "ok" },
+    { "name": "annual", "recordKeys": ["stripeAnnual"], "text": "Subscribed · annual", "tone": "ok" },
+    { "name": "grace still reads as subscribed", "recordKeys": ["stripePastDue"], "text": "Subscribed · monthly", "tone": "ok" }
+  ]
+}

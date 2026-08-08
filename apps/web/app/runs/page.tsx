@@ -47,7 +47,7 @@ export default async function RunsPage(): Promise<React.ReactElement> {
 
   return (
     <div className={styles.page}>
-      <AppNav subscribed={false} />
+      <AppNav />
       <div className={styles.shell} style={{ gridTemplateColumns: '1fr' }}>
         <div className={styles.main}>
           <h1 className={styles.label}>Research</h1>
@@ -65,7 +65,7 @@ export default async function RunsPage(): Promise<React.ReactElement> {
 function Empty(): React.ReactElement {
   return (
     <div className={styles.page}>
-      <AppNav subscribed={false} />
+      <AppNav />
       <div className={styles.shell} style={{ gridTemplateColumns: '1fr' }}>
         <div className={styles.main}>
           <div className={styles.empty}>

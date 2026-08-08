@@ -17,3 +17,4 @@ export * from './label';
 export * from './budget';
 export * from './lifecycle';
 export * from './ledger';
+export * from './entitlement';

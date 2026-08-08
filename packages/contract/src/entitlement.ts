@@ -1,0 +1,474 @@
+/**
+ * The entitlement: one thing, sold through two tills that cannot see each other.
+ *
+ * Apple requires StoreKit for a digital subscription consumed in its app, and
+ * Stripe is the only sane till on the web, so the same product is sold twice —
+ * at two different prices, on two different clocks, with two different refund
+ * mechanisms. APPS-00 § Commercial model requires that these reconcile to **one
+ * entitlement** and that the app never sells the same entitlement twice.
+ *
+ * Three decisions carry the whole file.
+ *
+ * **The subject is the ACCOUNT.** Not the device, not the fleet. A device is
+ * something you pair; an account is something you buy with. Keying entitlement
+ * on the fleet would make "subscribe on the iPhone, use it on the web" false by
+ * construction, which is the brief's first acceptance criterion.
+ *
+ * **Status is derived, never stored.** A persisted `active` is a lie the moment
+ * the clock passes it, and the failure mode is granting cloud runs to a
+ * subscription that ended last week.
+ *
+ * **`purchaseOffer` cannot offer a plan to someone who already holds one.** The
+ * plans live inside one case of a union that an entitled caller never reaches,
+ * so "never sell the same entitlement twice" is a property of the type rather
+ * than a rule a caller has to remember. This is the same discipline that gives
+ * `MeterStyle` no red case.
+ *
+ * Money is imported from `./budget` and never restated — `Cents`, `formatMoney`.
+ * Two money types in one product is the drift CP §6.10 exists to prevent, and
+ * this repo already has a duplicate-key reproduction from two device tables.
+ */
+
+import { z } from 'zod';
+import { centsSchema, formatMoney, type Cents } from './budget';
+
+// ── the catalogue ────────────────────────────────────────────────────────────
+
+export const PLAN_IDS = ['monthly', 'quarterly', 'annual'] as const;
+export const planSchema = z.enum(PLAN_IDS);
+export type PlanId = z.infer<typeof planSchema>;
+
+/**
+ * Which till a price is quoted at. Not "which device" — an iPad and an iPhone
+ * buy at the same App Store price, and a Mac browser and a phone browser buy at
+ * the same web price.
+ */
+export const BILLING_PLATFORMS = ['web', 'app-store'] as const;
+export const billingPlatformSchema = z.enum(BILLING_PLATFORMS);
+export type BillingPlatform = z.infer<typeof billingPlatformSchema>;
+
+export type PlanDescriptor = {
+  id: PlanId;
+  /** `Monthly`, as both mocks write it. */
+  label: string;
+  months: number;
+  /** The Stripe price. */
+  webCents: Cents;
+  /**
+   * The StoreKit price, carrying Apple's cut.
+   *
+   * A separate number rather than `webCents * 1.15`, because App Store price
+   * points are a rounded ladder rather than a continuum and the mock already
+   * shows a plan that does not land on exactly +15% (quarterly, at 14.85%).
+   * Computing it would make the catalogue disagree with the mock, and the mock
+   * is authoritative on behaviour.
+   */
+  appStoreCents: Cents;
+};
+
+/**
+ * Prices verbatim from the two mocks — `dossier-web-mock.html`'s `/pricing`
+ * card and `dossier-ios-mock.html`'s paywall.
+ *
+ * Quarterly is `$37.90` there, not the `$37.95` an exact +15% gives. It ships as
+ * drawn; `appStoreUplift` reports what each plan actually carries rather than
+ * asserting a constant that one plan would fail.
+ */
+export const PLANS: readonly PlanDescriptor[] = [
+  { id: 'monthly', label: 'Monthly', months: 1, webCents: 1200, appStoreCents: 1380 },
+  { id: 'quarterly', label: 'Quarterly', months: 3, webCents: 3300, appStoreCents: 3790 },
+  { id: 'annual', label: 'Annual', months: 12, webCents: 12000, appStoreCents: 13800 },
+];
+
+export function planDescriptor(id: PlanId): PlanDescriptor {
+  const found = PLANS.find((plan) => plan.id === id);
+  // Unreachable while `PlanId` is the enum over `PLANS`; the throw is what keeps
+  // the return type non-nullable at every call site rather than pushing a `?.`
+  // into every consumer.
+  if (found === undefined) throw new Error(`Unknown plan: ${id}`);
+  return found;
+}
+
+export function priceCents(id: PlanId, platform: BillingPlatform): Cents {
+  const plan = planDescriptor(id);
+  return platform === 'app-store' ? plan.appStoreCents : plan.webCents;
+}
+
+/** `$12.00`, `$13.80`. A subscription price is a fact, never a band. */
+export function formatPlanPrice(id: PlanId, platform: BillingPlatform): string {
+  return formatMoney(priceCents(id, platform), 'exact');
+}
+
+/** What the App Store price actually carries over the web price, as a fraction. */
+export function appStoreUplift(id: PlanId): number {
+  const plan = planDescriptor(id);
+  return (plan.appStoreCents - plan.webCents) / plan.webCents;
+}
+
+/**
+ * The other till's price, disclosed — in both directions, as both mocks do.
+ *
+ * The web card reads `$13.80 on the App Store`; the phone's reads
+ * `$12 on the web. The difference is Apple's cut.` The asymmetry in formatting
+ * is the mocks' own: the web quotes an exact figure because a buyer is comparing
+ * two numbers, and the phone rounds because it is explaining a difference. Both
+ * are copied rather than reasoned into a single rule.
+ *
+ * The mocks draw this on the featured card only. It is available for every plan
+ * because the disclosure requirement is per price, not per card; where it is
+ * rendered is the client's call.
+ */
+export function crossPlatformNote(id: PlanId, platform: BillingPlatform): string {
+  const plan = planDescriptor(id);
+  return platform === 'app-store'
+    ? `${formatMoney(plan.webCents, 'compact')} on the web. The difference is Apple's cut.`
+    : `${formatMoney(plan.appStoreCents, 'exact')} on the App Store`;
+}
+
+// ── the copy, stated once ────────────────────────────────────────────────────
+
+/**
+ * Why cloud cannot take work. Rendered on the fleet row, the dispatch refusal
+ * and the phone's paywall, so it is one constant for the same reason
+ * `LEDGER_BASIS_NOTE` is: a user who checks two clients must not read two
+ * claims.
+ *
+ * It deliberately does not distinguish "never subscribed" from "lapsed". The
+ * mocks draw one sentence, and the second half of it — *your own Macs stay
+ * free* — is the part that matters in both cases.
+ */
+export const CLOUD_UNAVAILABLE_NOTE = 'Cloud runs need a subscription. Your own Macs stay free.';
+
+/** The web pricing card's footnote, verbatim. */
+export const FREE_TIER_NOTE =
+  'Priced to cover sandbox cost, not to profit. Running on your own Mac stays free, for ever — as does pointing the apps at your own deployment.';
+
+/** The phone paywall's footnote, verbatim — the promise this file implements. */
+export const ONE_ENTITLEMENT_NOTE =
+  'One subscription entitles you on iPhone, iPad, Mac and the web — bought once, wherever you buy it.';
+
+// ── what a till told us ──────────────────────────────────────────────────────
+
+export const ENTITLEMENT_SOURCES = ['stripe', 'apple'] as const;
+export const entitlementSourceSchema = z.enum(ENTITLEMENT_SOURCES);
+export type EntitlementSource = z.infer<typeof entitlementSourceSchema>;
+
+export const entitlementRecordSchema = z
+  .object({
+    source: entitlementSourceSchema,
+    /**
+     * The till's own identifier for this subscription — Stripe's
+     * `sub_...`, Apple's `originalTransactionId`. Unique per source, and the
+     * key a retried webhook upserts on, so a redelivery updates one row instead
+     * of inserting a second.
+     */
+    sourceKey: z.string().min(1).max(128),
+    planId: planSchema,
+    /**
+     * Epoch ms. Access runs UP TO this instant and not through it — the moment
+     * a period ends it has ended, which is the boundary a renewal is expected to
+     * have already moved.
+     */
+    currentPeriodEnd: z.number().int(),
+    /**
+     * Set while the till is retrying a failed payment — Stripe `past_due`,
+     * Apple's `gracePeriodExpiresDate`. Null when there is no retry in flight.
+     *
+     * Grace is entitled. Both tills retry for days before giving up, and cutting
+     * cloud access at the instant a card bounces refuses runs to people whose
+     * bank is merely slow.
+     */
+    graceUntil: z.number().int().nullable(),
+    /**
+     * A refund, a chargeback, or Apple's `REVOKE`. Terminal.
+     *
+     * Its PRESENCE is the fact; the value records when. A refund inside a paid
+     * period removes access immediately, so this is checked before the clock is
+     * — and no later notification un-revokes a record, because a genuine
+     * resubscription writes a new one.
+     */
+    revokedAt: z.number().int().nullable(),
+    /** The user cancelled; access runs to the end of the period they paid for. */
+    cancelAtPeriodEnd: z.boolean(),
+  })
+  .strict();
+export type EntitlementRecord = z.infer<typeof entitlementRecordSchema>;
+
+// ── status ───────────────────────────────────────────────────────────────────
+
+export const ENTITLEMENT_STATUSES = ['active', 'grace', 'lapsed', 'revoked'] as const;
+export const entitlementStatusSchema = z.enum(ENTITLEMENT_STATUSES);
+export type EntitlementStatus = z.infer<typeof entitlementStatusSchema>;
+
+export function statusOf(record: EntitlementRecord, now: number): EntitlementStatus {
+  if (record.revokedAt !== null) return 'revoked';
+  if (now < record.currentPeriodEnd) return 'active';
+  if (record.graceUntil !== null && now < record.graceUntil) return 'grace';
+  return 'lapsed';
+}
+
+/** The one place that decides which statuses buy cloud runs. */
+export function isEntitledStatus(status: EntitlementStatus): boolean {
+  return status === 'active' || status === 'grace';
+}
+
+/**
+ * The last instant this record could still entitle, ignoring revocation.
+ *
+ * `graceUntil` can only extend a period, never shorten it, so the max is taken
+ * rather than assuming the till sends them in order.
+ */
+export function accessUntil(record: EntitlementRecord): number {
+  return Math.max(record.currentPeriodEnd, record.graceUntil ?? 0);
+}
+
+// ── the reconciled answer ────────────────────────────────────────────────────
+
+export type Entitlement = {
+  planId: PlanId;
+  source: EntitlementSource;
+  /** Only ever `active` or `grace` — an `Entitlement` that does not entitle is not one. */
+  status: Extract<EntitlementStatus, 'active' | 'grace'>;
+  /** When access runs out if nothing renews. */
+  until: number;
+  cancelAtPeriodEnd: boolean;
+};
+
+/**
+ * What `apps/api`'s `Entitlements` port answers with, and what the fleet's cloud
+ * row is built from. Defined here so the API's `CloudEntitlement` can alias it
+ * rather than restate it.
+ */
+export type CloudAccess = {
+  available: boolean;
+  /** Why it cannot take work, when it cannot. Stated, never blank. */
+  unavailableReason: string | null;
+};
+
+export type Reconciliation = {
+  /** Null when nothing entitles. */
+  entitlement: Entitlement | null;
+  /**
+   * Every OTHER record entitling right now.
+   *
+   * Carried rather than discarded because a user who double-subscribed is
+   * paying twice and has a right to be told so — silently ignoring the loser
+   * would hide real money from the person spending it.
+   */
+  alsoActive: Entitlement[];
+  cloud: CloudAccess;
+};
+
+function toEntitlement(record: EntitlementRecord, status: EntitlementStatus): Entitlement {
+  return {
+    planId: record.planId,
+    source: record.source,
+    // `reconcile` only ever passes an entitling status; the cast is narrowing a
+    // union the caller has already checked, not asserting over untrusted input.
+    status: status === 'grace' ? 'grace' : 'active',
+    until: accessUntil(record),
+    cancelAtPeriodEnd: record.cancelAtPeriodEnd,
+  };
+}
+
+/**
+ * Two tills, one answer.
+ *
+ * **The winner is the record whose access runs latest, and Apple on a tie.**
+ *
+ * The rule is about who can be refunded, not about who is senior. Both sources
+ * can be revoked, but only one of them can be revoked by a third party without
+ * asking us first — Apple refunds through its own support channel and tells us
+ * afterwards. Picking the latest expiry means a user who bought on both tills
+ * keeps the access they actually paid for until the last day either receipt
+ * covers, which is the only rule that never takes away something already bought.
+ *
+ * The Apple tie-break exists so the rule is total. Two records expiring in the
+ * same millisecond is not exotic — a user subscribing on both tills in one
+ * sitting produces exactly that — and a reconciliation that depends on array
+ * order is not a function.
+ */
+export function reconcile(records: readonly EntitlementRecord[], now: number): Reconciliation {
+  const entitling = records
+    .map((record) => ({ record, status: statusOf(record, now) }))
+    .filter((pair) => isEntitledStatus(pair.status));
+
+  if (entitling.length === 0) {
+    return {
+      entitlement: null,
+      alsoActive: [],
+      cloud: { available: false, unavailableReason: CLOUD_UNAVAILABLE_NOTE },
+    };
+  }
+
+  const ranked = [...entitling].sort((left, right) => {
+    const byExpiry = accessUntil(right.record) - accessUntil(left.record);
+    if (byExpiry !== 0) return byExpiry;
+    if (left.record.source === right.record.source) return 0;
+    return left.record.source === 'apple' ? -1 : 1;
+  });
+
+  const [winner, ...rest] = ranked;
+  // `entitling.length > 0` is checked above, so `ranked` is non-empty.
+  if (winner === undefined) throw new Error('unreachable: ranked is non-empty');
+
+  return {
+    entitlement: toEntitlement(winner.record, winner.status),
+    alsoActive: rest.map((pair) => toEntitlement(pair.record, pair.status)),
+    cloud: { available: true, unavailableReason: null },
+  };
+}
+
+// ── applying what a till just told us ────────────────────────────────────────
+
+/**
+ * Fold an incoming notification into what is already stored for that
+ * subscription.
+ *
+ * Two rules, and both of them are bugs waiting to happen if they live in a
+ * service rather than here.
+ *
+ * **A stale delivery changes nothing.** Both tills retry, and both can deliver
+ * out of order — a `DID_RENEW` arriving after the `REFUND` that followed it
+ * would otherwise restore access to a refunded subscription. `sequence` is the
+ * till's own ordering clock (Stripe's `event.created`, Apple's `signedDate`).
+ *
+ * **Revocation is terminal for the PERIOD it revoked, not for ever.** The
+ * obvious rule — once `revokedAt` is set it can never be cleared — is wrong on
+ * Apple, because `originalTransactionId` is stable across a resubscription: a
+ * user who is refunded and then buys again arrives on the same key, and a
+ * permanently-revoked record would refuse cloud runs to someone who has just
+ * paid. So a refund sticks while the period it applies to is the current one,
+ * and an event carrying a LATER period end is a new purchase that starts clean.
+ *
+ * `null` means "ignore this event", which the caller reports rather than
+ * treating as a failure — a duplicate is the expected case, not an error.
+ */
+export function mergeEntitlementRecord(input: {
+  stored: (EntitlementRecord & { sequence: number }) | null;
+  incoming: EntitlementRecord & { sequence: number };
+}): (EntitlementRecord & { sequence: number }) | null {
+  const { stored, incoming } = input;
+  if (stored === null) return incoming;
+  if (incoming.sequence <= stored.sequence) return null;
+  if (stored.source !== incoming.source || stored.sourceKey !== incoming.sourceKey) {
+    // Two different subscriptions cannot merge into one row. Reaching this means
+    // the caller looked the stored record up by the wrong key.
+    throw new Error('mergeEntitlementRecord: records describe different subscriptions');
+  }
+
+  const startsANewPeriod = incoming.currentPeriodEnd > stored.currentPeriodEnd;
+  return {
+    ...incoming,
+    revokedAt: startsANewPeriod ? incoming.revokedAt : (stored.revokedAt ?? incoming.revokedAt),
+  };
+}
+
+// ── what a pricing surface may show ──────────────────────────────────────────
+/** Where a subscription is cancelled or changed. Never both. */
+export const MANAGE_TARGETS = ['stripe-portal', 'app-store-settings'] as const;
+export const manageTargetSchema = z.enum(MANAGE_TARGETS);
+export type ManageTarget = z.infer<typeof manageTargetSchema>;
+
+export function manageTargetFor(source: EntitlementSource): ManageTarget {
+  return source === 'apple' ? 'app-store-settings' : 'stripe-portal';
+}
+
+export const planOfferSchema = z.object({
+  planId: planSchema,
+  label: z.string().max(40),
+  priceCents: centsSchema,
+  /** Pre-formatted so two clients cannot format one price two ways. */
+  price: z.string().max(20),
+  crossPlatformNote: z.string().max(120),
+});
+export type PlanOffer = z.infer<typeof planOfferSchema>;
+
+/**
+ * What a pricing surface is allowed to render.
+ *
+ * **Only `offer` carries plans.** An entitled caller cannot reach a plan list,
+ * so a Subscribe button cannot be rendered for someone who already holds the
+ * entitlement — the brief's "must never be sold the same entitlement twice",
+ * enforced by the compiler rather than by a reviewer noticing.
+ *
+ * `manage-elsewhere` is the case the two-till problem actually needs: a user
+ * entitled through Apple opening the web pricing page is shown their status and
+ * pointed at the App Store, because Stripe cannot cancel an Apple subscription
+ * and charging them again would be the second sale.
+ */
+export type PurchaseOffer =
+  | { kind: 'offer'; plans: PlanOffer[]; freeTierNote: string }
+  | { kind: 'entitled'; entitlement: Entitlement; manageAt: ManageTarget; note: string }
+  | { kind: 'manage-elsewhere'; entitlement: Entitlement; manageAt: ManageTarget; note: string };
+
+function platformOf(source: EntitlementSource): BillingPlatform {
+  return source === 'apple' ? 'app-store' : 'web';
+}
+
+export function purchaseOffer(
+  reconciliation: Reconciliation,
+  platform: BillingPlatform,
+): PurchaseOffer {
+  const held = reconciliation.entitlement;
+  if (held === null) {
+    return {
+      kind: 'offer',
+      plans: PLANS.map((plan) => ({
+        planId: plan.id,
+        label: plan.label,
+        priceCents: priceCents(plan.id, platform),
+        price: formatPlanPrice(plan.id, platform),
+        crossPlatformNote: crossPlatformNote(plan.id, platform),
+      })),
+      freeTierNote: platform === 'app-store' ? ONE_ENTITLEMENT_NOTE : FREE_TIER_NOTE,
+    };
+  }
+
+  const manageAt = manageTargetFor(held.source);
+  const boughtHere = platformOf(held.source) === platform;
+  return {
+    kind: boughtHere ? 'entitled' : 'manage-elsewhere',
+    entitlement: held,
+    manageAt,
+    note: boughtHere ? ONE_ENTITLEMENT_NOTE : manageElsewhereNote(manageAt),
+  };
+}
+
+function manageElsewhereNote(target: ManageTarget): string {
+  switch (target) {
+    case 'app-store-settings':
+      return 'Subscribed on the App Store. Manage it in your Apple account settings — it already covers this device.';
+    case 'stripe-portal':
+      return 'Subscribed on the web. Manage it in your Dossier account — it already covers this device.';
+    default: {
+      const _exhaustive: never = target;
+      return _exhaustive;
+    }
+  }
+}
+
+// ── the chip every client's nav renders ──────────────────────────────────────
+
+/**
+ * Two tones, and there is deliberately no `info` case.
+ *
+ * DESIGN.md §2: `--info` marks provenance and never run status — and never, by
+ * the same argument, account status. The web mock draws `Subscribed · monthly`
+ * as `chip-ok` and `No subscription` as a plain chip; nothing here can produce a
+ * third thing.
+ */
+export const statusChipToneSchema = z.enum(['ok', 'neutral']);
+export type StatusChipTone = z.infer<typeof statusChipToneSchema>;
+
+export const statusChipSchema = z.object({
+  text: z.string().max(40),
+  tone: statusChipToneSchema,
+});
+export type StatusChip = z.infer<typeof statusChipSchema>;
+
+/** `Subscribed · monthly` / `No subscription`, exactly as the web mock writes them. */
+export function statusChip(entitlement: Entitlement | null): StatusChip {
+  if (entitlement === null) return { text: 'No subscription', tone: 'neutral' };
+  return { text: `Subscribed · ${planDescriptor(entitlement.planId).id}`, tone: 'ok' };
+}

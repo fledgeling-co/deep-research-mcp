@@ -33,6 +33,15 @@ export const light = {
   proof: 'oklch(52% 0.19 27)',
   'proof-deep': 'oklch(44% 0.18 27)',
   'proof-wash': 'oklch(96% 0.02 27)',
+  // Text ON a proof-red fill, and the SAME value in both schemes.
+  //
+  // The red fill is a red fill in dark mode too, so its label must not follow
+  // the scheme: `--paper` was being used for it, which is #FBFBF9 in light and
+  // #131416 in dark — near-black text on a red button, measured at 3.96:1 by
+  // the DOS-auth-billing contrast probe. DESIGN.md records what this value has
+  // to clear: white on light --proof is 6.08 and on dark --proof 4.65, so one
+  // near-white token passes on both.
+  'on-proof': '#FBFBF9',
 
   // Highlighter — annotation only. Never a badge, chart series or confidence mark.
   hilite: 'oklch(92% 0.12 95)',
@@ -96,6 +105,10 @@ export const dark = {
   // and a button with no hover tone is not a shippable button.
   'proof-deep': 'oklch(52% 0.16 27)',
   'proof-wash': 'oklch(28% 0.05 27)',
+  // Deliberately identical to the light value. Restated rather than inherited
+  // so the dark block reads as a decision instead of an omission — the failure
+  // mode this whole dark block was rewritten to fix.
+  'on-proof': '#FBFBF9',
 
   hilite: 'oklch(38% 0.09 95)',
   'hilite-edge': 'oklch(60% 0.11 85)',

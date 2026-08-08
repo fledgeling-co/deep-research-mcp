@@ -22,7 +22,7 @@ them.
 | DOS-app-mcp | The `dossier-app-mcp` package | [brief](DOS-app-mcp.md) · [spec](../specs/spec-DOS-app-mcp.md) · [plan](../plans/plan-DOS-app-mcp.md) | api · macos · web | P1 | In review |
 | DOS-ledger | Balances, usage, legible transactions | [brief](DOS-ledger.md) · [spec](../specs/spec-DOS-ledger.md) · [plan](../plans/plan-DOS-ledger.md) | macos · web · api · contract (ios deferred) | P1 | In review |
 | DOS-cloud-sync | Settings sync and account claiming | [brief](DOS-cloud-sync.md) | all | P1 | To triage |
-| DOS-auth-billing | OTP, Stripe, StoreKit, one entitlement | [brief](DOS-auth-billing.md) | web · ios · api | P1 | To triage |
+| DOS-auth-billing | OTP, Stripe, StoreKit, one entitlement | [brief](DOS-auth-billing.md) · [spec](../specs/spec-DOS-auth-billing.md) · [plan](../plans/plan-DOS-auth-billing.md) | web · api · contract · dossier-kit (ios view deferred) | P1 | In review |
 | DOS-widgets | Live Activities and widgets | [brief](DOS-widgets.md) | ios · macos | P1 | To triage |
 | DOS-a11y-verification | The checks a machine could not make | [brief](DOS-a11y-verification.md) | all | P1 | To triage |
 | DOS-typefaces | The three faces are specified and absent | [brief](DOS-typefaces.md) | macos · ios · web | P1 | To triage |

@@ -1,7 +1,10 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import type { Entitlement } from '@dossier/contract';
 import { ApiError, fleetApi, readCredential } from '@/lib/fleet';
 import { BudgetApiError, budgetsApi } from '@/lib/budgets';
+import { getSession } from '@/lib/auth-server';
+import { entitlementFor } from '@/lib/entitlement';
 import { BudgetsAside } from '../budgets/budgets-aside';
 import { AppNav } from './app-nav';
 import { DevicesClient } from './devices-client';
@@ -25,14 +28,22 @@ export const dynamic = 'force-dynamic';
  */
 export default async function DevicesPage(): Promise<React.ReactElement> {
   const credential = await readCredential();
+  // The nav chip describes the ACCOUNT's subscription, which is why it is read
+  // from the session rather than from `fleet.cloud.available`. That boolean says
+  // whether cloud can take work; it does not carry a plan, and the chip used to
+  // print `Subscribed · monthly` for anyone it was true for — a guess that was
+  // wrong for every annual subscriber.
+  const entitlement = await accountEntitlement();
 
-  if (credential === null) return <EmptyFleet subscribed={false} />;
+  if (credential === null) return <EmptyFleet entitlement={entitlement} />;
 
   let fleet;
   try {
     fleet = await fleetApi.fleet(credential);
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) return <EmptyFleet subscribed={false} />;
+    if (error instanceof ApiError && error.status === 401) {
+      return <EmptyFleet entitlement={entitlement} />;
+    }
     throw error;
   }
 
@@ -40,7 +51,7 @@ export default async function DevicesPage(): Promise<React.ReactElement> {
   // `Your machines` is the heading — so a fleet holding only this browser is
   // the empty state, not a list of one.
   const machines = fleet.devices.filter((device) => !device.isSelf);
-  if (machines.length === 0) return <EmptyFleet subscribed={fleet.cloud.available} />;
+  if (machines.length === 0) return <EmptyFleet entitlement={entitlement} />;
 
   // The web mock's dashboard carries devices and per-key budgets in one aside,
   // and the product requires the position on all three clients — so the
@@ -65,7 +76,7 @@ export default async function DevicesPage(): Promise<React.ReactElement> {
 
   return (
     <div className={styles.page}>
-      <AppNav subscribed={fleet.cloud.available} />
+      <AppNav entitlement={entitlement} />
       <div className={styles.shell}>
         <div className={styles.main}>
           <DevicesClient fleet={{ ...fleet, devices: machines }} />
@@ -83,10 +94,10 @@ export default async function DevicesPage(): Promise<React.ReactElement> {
   );
 }
 
-function EmptyFleet({ subscribed }: { subscribed: boolean }): React.ReactElement {
+function EmptyFleet({ entitlement }: { entitlement: Entitlement | null }): React.ReactElement {
   return (
     <div className={styles.page}>
-      <AppNav subscribed={subscribed} />
+      <AppNav entitlement={entitlement} />
       <div className={styles.shell} style={{ gridTemplateColumns: '1fr' }}>
         <div className={styles.main}>
           <div className={styles.empty}>
@@ -106,4 +117,17 @@ function EmptyFleet({ subscribed }: { subscribed: boolean }): React.ReactElement
       </div>
     </div>
   );
+}
+
+/**
+ * The signed-in account's entitlement, or null.
+ *
+ * A visitor holding only a device credential has no account subscription to
+ * show, and that is not a failure state — pairing to your own Mac is free for
+ * ever, which is the product shape rather than a tier.
+ */
+async function accountEntitlement(): Promise<Entitlement | null> {
+  const session = await getSession();
+  if (session === null) return null;
+  return (await entitlementFor(session.userId)).reconciliation.entitlement;
 }

@@ -253,7 +253,10 @@
    the empty state it is `Pair a device`. Nothing else on these screens fills. */
 .btnRed {
   background: var(--proof);
-  color: var(--paper);
+  /* `--on-proof`, not `--paper`: in dark, `--paper` is #131416 and this button
+     rendered near-black text on red at 3.96:1. Same defect as the one the
+     DOS-auth-billing probe found on /pricing; fixed in both places (CP §5). */
+  color: var(--on-proof);
 }
 
 .btnRed:hover:not(:disabled) {
