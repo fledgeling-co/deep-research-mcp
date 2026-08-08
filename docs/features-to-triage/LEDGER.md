@@ -32,6 +32,7 @@ them.
 | DOS-icon-fidelity | Material pass on the corroboration mark | [brief](DOS-icon-fidelity.md) | design | P2 | To triage |
 | DOS-brand-assets | Retire the wax seal everywhere | [brief](DOS-brand-assets.md) | docs · package | P2 | To triage |
 | DOS-launch-prep | Fill the scaffolded launch docs | [brief](DOS-launch-prep.md) | web | P2 | To triage |
+| DOS-ios-shell | The iOS app: tabs, tokens, networking | [brief](DOS-ios-shell.md) | ios | P1 | To triage |
 
 ## Rough dependency order
 
