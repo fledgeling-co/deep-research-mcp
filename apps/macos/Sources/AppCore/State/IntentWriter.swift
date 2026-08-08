@@ -63,6 +63,18 @@ public struct Intent: Codable, Equatable, Sendable, Identifiable {
         /// cursor in an intent file would let the UI ask for a position the
         /// writer never issued.
         case loadOlderTransactions
+        /// Ask to begin buying credits. Payload: `cents`.
+        ///
+        /// An intent, not a purchase. The UI holds no state and reaches no
+        /// payment provider: it records that somebody pressed `+ $25`, and the
+        /// writer is what asks the API for a checkout. That separation is the
+        /// same one that stops a wedged UI damaging a run — and here it also
+        /// means the shell cannot be made to charge anybody, because it has no
+        /// path to the money at all.
+        case startTopUp
+        /// Ask to open the plans page. Recorded rather than opened here, so the
+        /// shell keeps its one rule: controls record intents, never execute.
+        case seePlans
     }
 }
 
