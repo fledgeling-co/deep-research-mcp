@@ -262,7 +262,7 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | ID | Item | Pri | Status | Notes |
 |---|---|---|---|---|
-| DOS-pairing | Device pairing and the fleet | P0 | **In progress** | `feature/DOS-pairing` 8 commits, slices 1-4 done, 36 behind. Finish run `wf_2bfa01a4-f55`, dispatched only after the worktree was verified clear by the three-signal precondition. |
+| DOS-pairing | Device pairing and the fleet | P0 | **MERGED** `d66163d` | Six slices. Verified at merged head: turbo 16/16 uncached, macOS 149 tests, engine 2,684. Survived three duplicate dispatches. |
 | DOS-macos-shell | Menu bar + window, co-equal | P0 | **MERGED** `880bb3c` | Verified at merged head: 149 Swift tests 0 failures, BUILD SUCCEEDED, workspace 13/13 |
 
 ### Wave 2 — the execution path
@@ -271,7 +271,7 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 |---|---|---|---|---|
 | DOS-runners | Runner abstraction + skill install | P0 | To triage | Needs Wave 1 shell |
 | DOS-keys-budgets | Provider keys, per-key budgets | P0 | To triage | Needs Wave 1 shell |
-| DOS-reports | Blob storage, published URLs | P0 | **HELD, ready-to-merge** | `feature/DOS-reports` 20 commits, gates green per its report. Held behind DOS-pairing by the device-model arbitration; must reconcile to `packages/contract` on rebase, which is a real code change not a rebase. |
+| DOS-reports | Blob storage, published URLs | P0 | **Released from hold** | `feature/DOS-reports` 20 commits. Must rebase onto `d66163d` and reconcile its device record to `packages/contract`'s deviceSchema — a real code change, not a rebase. |
 
 ### Wave 3 — the run, and what displays it
 
@@ -451,6 +451,8 @@ Journal-quiet plus a stable `-uall` hash, or do not proceed.
 | 2026-08-08 | **DOS-macos-shell MERGED** (`880bb3c`). Merged first despite the arbitration naming DOS-pairing first, because that arbitration is about the device model shared by pairing and reports; macos-shell's diff touches only `apps/macos`, its spec/plan, `.gitignore` and `package.json` — no lockfile, no shared package, no overlap. Gate re-verified at the merged head rather than taken on report. |
 
 | 2026-08-08 | Two dispatches onto DOS-pairing refused, correctly, because a runner from `wf_132ec0c7-0d9` outlived its own completed workflow and was mid-acceptance. Waited it out rather than killing it; its final edits are committed. Third dispatch `wf_2bfa01a4-f55` went out only after the three-signal precondition came back clear. |
+
+| 2026-08-08 | **DOS-pairing MERGED** (`d66163d`) after the corrected precondition cleared the worktree. Both recorded regressions fixed and verified independently. DOS-reports released from hold. |
 
 ## Suggested next step
 
