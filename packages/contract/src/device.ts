@@ -107,6 +107,54 @@ export const fleetSchema = z.object({
 });
 export type Fleet = z.infer<typeof fleetSchema>;
 
+// ── report ownership ─────────────────────────────────────────────────────────
+
+/**
+ * The id shape `apps/api` mints at redemption: `dev_` followed by 16 base64url
+ * characters (12 random bytes).
+ *
+ * It lives here because two surfaces need to *recognise* an id rather than only
+ * carry one, and one of them is a security check: `apps/web` embeds the id in
+ * the Blob pathname that decides which device may register which artifact, and
+ * embedding an unvalidated id in that pattern is a regex injection. A guard
+ * written twice is a guard that drifts, so it is written once, beside the schema
+ * whose `id` field it describes.
+ *
+ * `deviceSchema.id` deliberately stays `.max(64)` rather than adopting this
+ * pattern: the pairing tests seed readable ids (`d1`, `loft`, `studio`) and
+ * tightening the wire schema would fail them for saying what they mean.
+ */
+export const DEVICE_ID_PATTERN = /^dev_[A-Za-z0-9_-]{16}$/;
+
+export function isDeviceId(value: string): boolean {
+  return DEVICE_ID_PATTERN.test(value);
+}
+
+/**
+ * The owner a published report is stored against (DOS-reports).
+ *
+ * ORCHESTRATOR.md § ARBITRATION: this package owns the device vocabulary,
+ * because a device type living inside one app is a type every other surface
+ * copies. `DOS-reports` first minted a second device id of its own — its own
+ * spec named "two independent device tables" as the failure mode — and this
+ * type is what closes that seam: a report's owner IS a paired device, described
+ * in this package's own words.
+ *
+ * `.pick()` rather than a fresh `z.object`, so the id keeps `deviceSchema`'s
+ * own type and constraints by construction. If the device id ever changes
+ * shape, this changes with it and every consumer stops compiling — which is the
+ * whole reason the arbitration put the vocabulary here.
+ *
+ * `fleetId` rides along because the fleet is this system's authorisation scope
+ * everywhere else (`apps/api` filters every device query on it), and a report
+ * owner carrying only half of that key would be the one place that disagreed.
+ */
+export const reportOwnerSchema = deviceSchema
+  .pick({ id: true })
+  .extend({ fleetId: fleetSchema.shape.fleetId });
+
+export type ReportOwner = z.infer<typeof reportOwnerSchema>;
+
 // ── row rendering ────────────────────────────────────────────────────────────
 
 /** The dot in the device row. `live` is the pulsing one; there is no bar. */

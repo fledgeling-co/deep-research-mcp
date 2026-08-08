@@ -1,5 +1,6 @@
 import 'server-only';
-import { ReportModel } from '../models';
+import type { ReportOwner } from '@dossier/contract';
+import { ReportModel, UserModel } from '../models';
 import { db } from '../db';
 import { anonymousRetentionDays, availabilityOf, expiryFrom, type ReportAvailability } from './availability';
 import { newReportSlug } from './slug';
@@ -9,9 +10,18 @@ import { ARTIFACT_KINDS, contentTypeFor, type ArtifactKind } from './artifacts';
 
 // Every read here scopes its owner INTO the query filter rather than fetching
 // and then comparing (CP §4 A01). `revokeReport` is the one that matters: a
-// post-fetch `if (report.deviceId !== device.id)` is the same code one early
+// post-fetch `if (report.deviceId !== owner.id)` is the same code one early
 // return away from being an IDOR, and there is no way to write that mistake if
-// the deviceId is part of the filter.
+// the owner is part of the filter.
+//
+// The owner is `@dossier/contract`'s `ReportOwner` — a paired device id and its
+// fleet — rather than a device this app registered for itself. See
+// `lib/devices.ts` for the arbitration that settled that.
+
+/** The owner filter, in one place so no query can accidentally scope on half of it. */
+function ownedBy(owner: ReportOwner): { deviceId: string; fleetId: string } {
+  return { deviceId: owner.id, fleetId: owner.fleetId };
+}
 
 /**
  * The public projection. Note what is NOT here: `artifacts`.
@@ -158,9 +168,9 @@ export async function loadArtifact(
 }
 
 /** A device's own reports, newest first. Served by the `{ deviceId, publishedAt: -1 }` index. */
-export async function listDeviceReports(deviceId: string, limit = 100): Promise<PublicReport[]> {
+export async function listDeviceReports(owner: ReportOwner, limit = 100): Promise<PublicReport[]> {
   await db();
-  const rows = await ReportModel.find({ deviceId })
+  const rows = await ReportModel.find(ownedBy(owner))
     .select(PUBLIC_FIELDS)
     .sort({ publishedAt: -1 })
     .limit(Math.min(Math.max(limit, 1), 200))
@@ -175,7 +185,7 @@ export async function listDeviceReports(deviceId: string, limit = 100): Promise<
 export type SubmittedArtifact = { url: string };
 
 export type PublishInput = {
-  device: { id: string; publicId: string; claimedByUserId: string | null };
+  owner: ReportOwner;
   title: string;
   summary: string;
   panel: string[];
@@ -189,6 +199,21 @@ export type PublishInput = {
 export type PublishResult =
   | { ok: true; report: PublicReport }
   | { ok: false; reason: 'unverified-artifact' | 'foreign-artifact' };
+
+/**
+ * The account that has claimed this device, if any.
+ *
+ * Read from the account rather than from the device, because `apps/api` owns
+ * the device row and this app does not write to it (spec A6, re-sited by the
+ * device arbitration). One indexed query on the publish path buys a single
+ * source of truth for "are this device's reports kept or on a retention clock".
+ */
+async function claimingUserId(owner: ReportOwner): Promise<string | null> {
+  const user = await UserModel.findOne({ claimedDeviceIds: owner.id })
+    .select('_id')
+    .lean<{ _id: unknown } | null>();
+  return user ? String(user._id) : null;
+}
 
 /**
  * Register three already-uploaded blobs as a published report.
@@ -220,7 +245,7 @@ export async function publishReport(input: PublishInput): Promise<PublishResult>
     const submitted = input.artifacts[kind];
     const blob = await verifyBlob(submitted.url);
     if (!blob) return { ok: false, reason: 'unverified-artifact' };
-    if (!isOwnArtifactPathname(blob.pathname, input.device.publicId)) {
+    if (!isOwnArtifactPathname(blob.pathname, input.owner.id)) {
       return { ok: false, reason: 'foreign-artifact' };
     }
     verified[kind] = blob;
@@ -231,14 +256,14 @@ export async function publishReport(input: PublishInput): Promise<PublishResult>
   // Retention applies to anonymous reports only. A device already claimed to an
   // account publishes reports that never expire — claiming is what keeps them,
   // which is the sentence the expired page tells the reader (spec A4).
-  const expiresAt = input.device.claimedByUserId
-    ? null
-    : expiryFrom(publishedAt, anonymousRetentionDays());
+  const userId = await claimingUserId(input.owner);
+  const expiresAt = userId ? null : expiryFrom(publishedAt, anonymousRetentionDays());
 
   const created = await ReportModel.create({
     slug: newReportSlug(),
-    deviceId: input.device.id,
-    userId: input.device.claimedByUserId,
+    deviceId: input.owner.id,
+    fleetId: input.owner.fleetId,
+    userId,
     title: input.title,
     summary: input.summary,
     panel: input.panel,
@@ -281,18 +306,18 @@ export async function publishReport(input: PublishInput): Promise<PublishResult>
 }
 
 /**
- * Withdraw a report. The deviceId is in the FILTER, so a device that does not
- * own this slug matches nothing and gets the same `false` as a device asking
- * about a slug that never existed — no ownership oracle.
+ * Withdraw a report. The owner is in the FILTER, so a device that does not own
+ * this slug matches nothing and gets the same `false` as a device asking about
+ * a slug that never existed — no ownership oracle.
  *
  * Idempotent by `status: 'published'`: revoking twice reports false the second
  * time without moving `revokedAt`, so the date the reader is shown stays the
  * date the publisher actually withdrew it.
  */
-export async function revokeReport(deviceId: string, slug: string): Promise<boolean> {
+export async function revokeReport(owner: ReportOwner, slug: string): Promise<boolean> {
   await db();
   const res = await ReportModel.updateOne(
-    { slug, deviceId, status: 'published' },
+    { slug, ...ownedBy(owner), status: 'published' },
     { $set: { status: 'revoked', revokedAt: new Date() } },
   );
   return res.modifiedCount === 1;
@@ -302,14 +327,20 @@ export async function revokeReport(deviceId: string, slug: string): Promise<bool
  * Move a device's reports onto a signed-in account, and clear their expiry —
  * retention is for reports nobody has claimed. Returns how many moved.
  *
+ * The account also records the device, so reports the device publishes AFTER
+ * claiming are kept too. Without that, claiming would keep today's reports and
+ * silently put tomorrow's back on a 180-day clock.
+ *
  * `DOS-cloud-sync` owns the `/claim` page; this is the call it makes.
  */
-export async function claimDeviceReports(deviceId: string, userId: string): Promise<number> {
+export async function claimDeviceReports(owner: ReportOwner, userId: string): Promise<number> {
   await db();
   const res = await ReportModel.updateMany(
-    { deviceId, userId: null },
+    { ...ownedBy(owner), userId: null },
     { $set: { userId, expiresAt: null } },
   );
+  // `$addToSet`, so claiming twice does not grow the array.
+  await UserModel.updateOne({ _id: userId }, { $addToSet: { claimedDeviceIds: owner.id } });
   return res.modifiedCount;
 }
 

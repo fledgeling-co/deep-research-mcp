@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
-import { authenticateDevice } from '@/lib/devices';
+import { resolveOwner } from '@/lib/devices';
+import { ownerRefusal } from '@/lib/http';
 import { listDeviceReports, publishReport, reportPublicUrl } from '@/lib/reports/store';
 import { isBlobUrl } from '@/lib/reports/blob';
 
@@ -40,13 +41,13 @@ const bodySchema = z
 
 /** Register three uploaded blobs as a published report, and return its public URL. */
 export async function POST(req: NextRequest): Promise<NextResponse> {
-  const device = await authenticateDevice(req);
-  if (!device) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+  const resolved = await resolveOwner(req);
+  if (!resolved.ok) return ownerRefusal(resolved.status);
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
 
-  const result = await publishReport({ device, ...parsed.data });
+  const result = await publishReport({ owner: resolved.owner, ...parsed.data });
   if (!result.ok) {
     // Both refusals are the caller's fault and neither reveals whether the blob
     // exists or whose it is — the distinction stays in the reason string, which
@@ -62,12 +63,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   );
 }
 
-/** This device's own reports. The deviceId is the filter, so there is nothing else to see. */
+/** This device's own reports. The owner is the filter, so there is nothing else to see. */
 export async function GET(req: NextRequest): Promise<NextResponse> {
-  const device = await authenticateDevice(req);
-  if (!device) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+  const resolved = await resolveOwner(req);
+  if (!resolved.ok) return ownerRefusal(resolved.status);
 
-  const reports = await listDeviceReports(device.id);
+  const reports = await listDeviceReports(resolved.owner);
   return NextResponse.json(
     { reports: reports.map((r) => ({ ...r, url: reportPublicUrl(r.slug) })) },
     { headers: { 'Cache-Control': 'no-store' } },

@@ -7,6 +7,12 @@ const userSchema = new Schema(
     email: { type: String, required: true, unique: true, index: true, lowercase: true, trim: true },
     // APNs device tokens (push module); select:false keeps them out of default reads.
     pushTokens: { type: [String], default: [], select: false },
+    // Paired devices whose anonymous reports this account has claimed
+    // (DOS-reports A6). It lives on the account because that is what it is a
+    // fact about: `apps/api` owns the device row, and this app has no business
+    // writing to it. `publishReport` reads it to decide whether a new report
+    // gets a retention clock — a claimed device's reports are kept.
+    claimedDeviceIds: { type: [String], default: [], index: true },
   },
   { timestamps: true },
 );
@@ -17,36 +23,15 @@ export const UserModel: Model<UserDoc> =
   (mongoose.models.User as Model<UserDoc> | undefined) ?? mongoose.model<UserDoc>('User', userSchema);
 
 // ---------------------------------------------------------------------------
-// Device — the anonymous owner axis for reports (DOS-reports, spec A1).
-//
-// Deliberately anaemic: an opaque public id and a hashed secret, and nothing
-// else. It exists so a report can have an owner without an account, which is
-// what makes an account an upgrade rather than a precondition. Pairing, fleet
-// membership, reachability and device naming belong to DOS-pairing, which
-// should EXTEND this record rather than mint a second device id.
-// ---------------------------------------------------------------------------
-const deviceSchema = new Schema(
-  {
-    publicId: { type: String, required: true, unique: true, index: true },
-    // HMAC-SHA256 of the secret, keyed on JWT_SECRET — mirrors auth-server.ts.
-    // select:false so a stray .find() cannot serialise it.
-    secretHash: { type: String, required: true, select: false },
-    // Set when the holder signs in and claims their reports (DOS-cloud-sync
-    // owns that surface; this field and the claim endpoint are what it calls).
-    claimedByUserId: { type: Schema.Types.ObjectId, ref: 'User', index: true, default: null },
-    lastSeenAt: { type: Date, default: () => new Date() },
-  },
-  { timestamps: true },
-);
-
-export type DeviceDoc = InferSchemaType<typeof deviceSchema>;
-
-export const DeviceModel: Model<DeviceDoc> =
-  (mongoose.models.Device as Model<DeviceDoc> | undefined) ??
-  mongoose.model<DeviceDoc>('Device', deviceSchema);
-
-// ---------------------------------------------------------------------------
 // Report — a published report and its three blob artifacts.
+//
+// There is deliberately NO Device model here. This app had one, and
+// ORCHESTRATOR.md § ARBITRATION removed it: `packages/contract` owns the device
+// vocabulary and `apps/api` owns the row. A report's owner is a paired device,
+// identified by the contract's own `Device.id` and scoped by its fleet, and
+// `lib/devices.ts` resolves a credential to that pair. See that file's header
+// for why two `Device` models on one `devices` collection was a duplicate-key
+// bug rather than a tidiness complaint.
 // ---------------------------------------------------------------------------
 const artifactSchema = new Schema(
   {
@@ -65,7 +50,14 @@ const artifactSchema = new Schema(
 const reportSchema = new Schema(
   {
     slug: { type: String, required: true, unique: true, index: true },
-    deviceId: { type: Schema.Types.ObjectId, ref: 'Device', required: true, index: true },
+    // `@dossier/contract`'s `Device.id` — a string minted by apps/api, not a
+    // local ObjectId. There is no `ref`, because the document it names lives in
+    // another service's collection and a populate() across that boundary would
+    // be a lie the schema tells about where ownership is kept.
+    deviceId: { type: String, required: true, index: true },
+    // The fleet the owning device belongs to. Stored because the fleet is the
+    // authorisation scope everywhere else in this system.
+    fleetId: { type: String, required: true, index: true },
     // Null until the reports are claimed to an account.
     userId: { type: Schema.Types.ObjectId, ref: 'User', index: true, default: null },
 

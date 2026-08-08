@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
-import { authenticateDevice, uploadTokenAllowed } from '@/lib/devices';
+import { resolveOwner, uploadTokenAllowed } from '@/lib/devices';
+import { ownerRefusal } from '@/lib/http';
 import { isOwnArtifactPathname } from '@/lib/reports/paths';
 import { ALLOWED_UPLOAD_CONTENT_TYPES, MAX_ARTIFACT_BYTES } from '@/lib/reports/artifacts';
 
@@ -43,12 +44,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   // head()-ing the blob, which behaves identically in dev, where Blob webhooks
   // never fire at all (CP §3).
   if (body.type === 'blob.generate-client-token') {
-    const device = await authenticateDevice(req);
-    if (!device) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+    const resolved = await resolveOwner(req);
+    if (!resolved.ok) return ownerRefusal(resolved.status);
+    const { owner } = resolved;
 
     // The real guard on Blob spend: a stolen device credential can still only
     // burn 60 uploads an hour.
-    if (!(await uploadTokenAllowed(device.publicId))) {
+    if (!(await uploadTokenAllowed(owner.id))) {
       return NextResponse.json({ error: 'Too many uploads' }, { status: 429 });
     }
 
@@ -59,7 +61,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // back indistinguishable from a Blob outage — the caller is told 400 "try
     // again" when the truth is 403 "that is not yours to write".
     const { pathname } = body.payload;
-    if (!isOwnArtifactPathname(pathname, device.publicId)) {
+    if (!isOwnArtifactPathname(pathname, owner.id)) {
       return NextResponse.json({ error: 'Pathname is not yours to write' }, { status: 403 });
     }
 
@@ -70,7 +72,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         onBeforeGenerateToken: async (requested) => {
           // Checked again, against what the SDK actually parsed. Cheap, and it
           // means the guarantee does not rest on the two agreeing.
-          if (!isOwnArtifactPathname(requested, device.publicId)) {
+          if (!isOwnArtifactPathname(requested, owner.id)) {
             throw new Error(FORBIDDEN_PATHNAME);
           }
           return {
@@ -78,7 +80,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
             maximumSizeInBytes: MAX_ARTIFACT_BYTES,
             addRandomSuffix: true,
             validUntil: Date.now() + TOKEN_TTL_MS,
-            tokenPayload: JSON.stringify({ devicePublicId: device.publicId }),
+            tokenPayload: JSON.stringify({ deviceId: owner.id, fleetId: owner.fleetId }),
           };
         },
       });

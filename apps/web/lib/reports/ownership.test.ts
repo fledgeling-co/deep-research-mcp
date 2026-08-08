@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isDeviceId } from '@dossier/contract';
 import { artifactPathname, devicePrefix, isOwnArtifactPathname } from './paths';
 import { isBlobUrl } from './blob';
 
@@ -6,11 +7,20 @@ import { isBlobUrl } from './blob';
 // defence. Both are one regex-ish decision each, and both fail open in the
 // obvious wrong implementations, so they are worth pinning hard.
 
-const DEVICE_A = 'AAAAAAAAAAAAAAAAAAAAAA'; // 22 base64url chars
-const DEVICE_B = 'BBBBBBBBBBBBBBBBBBBBBB';
+// Real ids from `@dossier/contract` — `dev_` plus 16 base64url chars, the shape
+// apps/api mints at redemption. The ownership check interpolates the id into a
+// regex, so testing it with ids of any other shape would test nothing that runs.
+const DEVICE_A = 'dev_AAAAAAAAAAAAAAAA';
+const DEVICE_B = 'dev_BBBBBBBBBBBBBBBB';
 const UPLOAD = 'u1234567890abcdefghijk'; // 22 chars
 
 describe('blob pathname ownership (the register-time authorisation check)', () => {
+  it('uses ids the contract itself recognises', () => {
+    // If this fails, every other case below is passing for the wrong reason.
+    expect(isDeviceId(DEVICE_A)).toBe(true);
+    expect(isDeviceId(DEVICE_B)).toBe(true);
+  });
+
   it('builds a pathname under the device prefix', () => {
     expect(devicePrefix(DEVICE_A)).toBe(`reports/${DEVICE_A}/`);
     expect(artifactPathname(DEVICE_A, UPLOAD, 'source')).toBe(
@@ -68,6 +78,11 @@ describe('blob pathname ownership (the register-time authorisation check)', () =
     // Otherwise a caller controlling the id could inject regex metacharacters.
     expect(isOwnArtifactPathname('reports/.*/u/source.md', '.*')).toBe(false);
     expect(isOwnArtifactPathname(`reports//${UPLOAD}/source.md`, '')).toBe(false);
+    // The pre-arbitration id shape — 22 bare base64url chars, no `dev_` prefix.
+    // It is no longer an id this product mints, and it must not be honoured.
+    expect(isOwnArtifactPathname(`reports/AAAAAAAAAAAAAAAAAAAAAA/${UPLOAD}/source.md`, 'AAAAAAAAAAAAAAAAAAAAAA')).toBe(
+      false,
+    );
   });
 });
 

@@ -1,4 +1,4 @@
-import type { NextRequest } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 
 /**
  * Origin-vs-Host check for cookie-authenticated mutations.
@@ -29,4 +29,19 @@ export function sameOrigin(req: NextRequest): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * The refusal for a request whose device credential did not resolve.
+ *
+ * 401 means "your credential did not resolve"; 502 means "we could not ask" —
+ * `apps/api` is where a pairing credential is verified, and it can be down.
+ * Collapsing the two would have a caller retrying an outage as though it were
+ * their own bad credential, for ever. Written once so all four report routes
+ * cannot answer the same condition differently.
+ */
+export function ownerRefusal(status: 401 | 502): NextResponse {
+  return status === 401
+    ? NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
+    : NextResponse.json({ error: 'Could not verify the device right now' }, { status: 502 });
 }

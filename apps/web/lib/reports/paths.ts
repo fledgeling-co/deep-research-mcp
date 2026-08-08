@@ -1,3 +1,4 @@
+import { isDeviceId } from '@dossier/contract';
 import { ARTIFACT_KINDS, type ArtifactKind } from './artifacts';
 
 // The blob pathname is what binds an uploaded file to the device that uploaded
@@ -7,8 +8,13 @@ import { ARTIFACT_KINDS, type ArtifactKind } from './artifacts';
 // The upload-token route refuses to mint a token for a pathname outside the
 // authenticated device's own prefix, and `publishReport` refuses to register a
 // pathname outside the publishing device's prefix. Since the only way a blob
-// comes to exist under `reports/<publicId>/` is a token minted for that device,
+// comes to exist under `reports/<deviceId>/` is a token minted for that device,
 // a pathname under that prefix could only have been written by that device.
+//
+// The device id is `@dossier/contract`'s `Device.id`, and `isDeviceId` is its
+// guard. That matters here more than anywhere else in the feature: the id is
+// interpolated into a regex below, so an id of an unexpected shape would be a
+// regex injection into the check that carries the feature's authorisation.
 //
 // Kept pure and separate from the store so both call sites read the same rule
 // from the same place, and so it can be tested without Mongo or Blob.
@@ -21,17 +27,13 @@ const EXTENSION: Record<ArtifactKind, string> = {
 };
 
 /** Every blob this feature writes lives under this prefix, and nothing else does. */
-export function devicePrefix(devicePublicId: string): string {
-  return `reports/${devicePublicId}/`;
+export function devicePrefix(deviceId: string): string {
+  return `reports/${deviceId}/`;
 }
 
 /** The pathname a publisher must ask for, given its device, an upload id and a kind. */
-export function artifactPathname(
-  devicePublicId: string,
-  uploadId: string,
-  kind: ArtifactKind,
-): string {
-  return `${devicePrefix(devicePublicId)}${uploadId}/${kind}.${EXTENSION[kind]}`;
+export function artifactPathname(deviceId: string, uploadId: string, kind: ArtifactKind): string {
+  return `${devicePrefix(deviceId)}${uploadId}/${kind}.${EXTENSION[kind]}`;
 }
 
 const KINDS_ALTERNATION = ARTIFACT_KINDS.join('|');
@@ -45,10 +47,10 @@ const KINDS_ALTERNATION = ARTIFACT_KINDS.join('|');
  * `addRandomSuffix` is set, so the trailing extension is matched with an
  * optional suffix rather than pinned exactly.
  */
-export function isOwnArtifactPathname(pathname: string, devicePublicId: string): boolean {
-  if (!/^[A-Za-z0-9_-]{22}$/.test(devicePublicId)) return false;
+export function isOwnArtifactPathname(pathname: string, deviceId: string): boolean {
+  if (!isDeviceId(deviceId)) return false;
   const pattern = new RegExp(
-    `^reports/${devicePublicId}/${UPLOAD_ID_PATTERN}/(?:${KINDS_ALTERNATION})(?:-[A-Za-z0-9]+)?\\.(?:md|html)$`,
+    `^reports/${deviceId}/${UPLOAD_ID_PATTERN}/(?:${KINDS_ALTERNATION})(?:-[A-Za-z0-9]+)?\\.(?:md|html)$`,
   );
   return pattern.test(pathname);
 }

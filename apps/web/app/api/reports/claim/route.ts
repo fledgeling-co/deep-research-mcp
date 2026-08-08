@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { authenticateDevice, markDeviceClaimed } from '@/lib/devices';
+import { resolveOwner } from '@/lib/devices';
 import { getSession } from '@/lib/auth-server';
 import { claimDeviceReports } from '@/lib/reports/store';
-import { sameOrigin } from '@/lib/http';
+import { ownerRefusal, sameOrigin } from '@/lib/http';
 
 export const runtime = 'nodejs';
 
@@ -11,8 +11,8 @@ export const runtime = 'nodejs';
  * retention clock — claiming is what keeps them (spec A4, A6).
  *
  * Both credentials are required, and that pairing is the security of it: the
- * session proves who the account is, the device secret proves the caller is the
- * device whose reports are moving. Either alone would let one of the two be
+ * session proves who the account is, the device credential proves the caller is
+ * the device whose reports are moving. Either alone would let one of the two be
  * asserted rather than proven.
  *
  * `DOS-cloud-sync` owns the `/claim` page; this endpoint is what it calls.
@@ -23,14 +23,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
 
-  const device = await authenticateDevice(req);
-  if (!device) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+  const resolved = await resolveOwner(req);
+  if (!resolved.ok) return ownerRefusal(resolved.status);
 
-  const claimed = await claimDeviceReports(device.id, session.userId);
-  // Marked after the reports move: if the second call fails, the reports are
-  // already safe and the device is retried, rather than the device reading as
-  // claimed while its reports still carry an expiry.
-  await markDeviceClaimed(device.publicId, session.userId);
+  // Moving the reports and recording the device on the account happen together
+  // inside `claimDeviceReports`, in that order: if the second write fails the
+  // reports are already safe and the claim is retried, rather than the account
+  // reading as having claimed a device whose reports still carry an expiry.
+  const claimed = await claimDeviceReports(resolved.owner, session.userId);
 
   return NextResponse.json({ ok: true, claimed }, { headers: { 'Cache-Control': 'no-store' } });
 }
