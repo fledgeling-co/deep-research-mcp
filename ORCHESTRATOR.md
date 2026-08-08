@@ -104,8 +104,8 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | ID | Item | Pri | Status | Notes |
 |---|---|---|---|---|
-| DOS-pairing | Device pairing and the fleet | P0 | To triage | Gates every other client feature |
-| DOS-macos-shell | Menu bar + window, co-equal | P0 | To triage | The shell everything else renders into |
+| DOS-pairing | Device pairing and the fleet | P0 | **In progress** | Slot 1 · run `wf_6879f579-e31` · gates every other client feature |
+| DOS-macos-shell | Menu bar + window, co-equal | P0 | **In progress** | Slot 2 · run `wf_6879f579-e31` · the shell everything else renders into |
 
 ### Wave 2 — the execution path
 
@@ -113,7 +113,7 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 |---|---|---|---|---|
 | DOS-runners | Runner abstraction + skill install | P0 | To triage | Needs Wave 1 shell |
 | DOS-keys-budgets | Provider keys, per-key budgets | P0 | To triage | Needs Wave 1 shell |
-| DOS-reports | Blob storage, published URLs | P0 | To triage | Independent — may run in parallel with Wave 1 |
+| DOS-reports | Blob storage, published URLs | P0 | **In progress** | Slot 3 · run `wf_6879f579-e31` · independent of Wave 1 per the DAG |
 
 ### Wave 3 — the run, and what displays it
 
@@ -181,8 +181,16 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 - Nothing in this repo is committed. The migration is a large uncommitted rename
   set; putting it on a branch before further work is the safe move.
 
+## Fleet log
+
+| When | Event |
+|---|---|
+| 2026-08-08 | Baseline committed `17a026e`; header reconciled `5e8854f`. Preflight repaired: root `docs/CODING_PRACTICES.md`, `docs/NEW_PROJECT_BEST_PRACTICES.md`, `docs/deep-research/`. |
+| 2026-08-08 | **Wave 1 launched** — run `wf_6879f579-e31`, 3 slots: DOS-pairing, DOS-macos-shell, DOS-reports. Runners are Opus/high, stop before merge; this orchestrator serializes every merge. |
+
 ## Suggested next step
 
-Triage `DOS-pairing` and `DOS-macos-shell` together — they are Wave 1 and every
-other item waits on them. Both have mocks and a binding design contract, so
-triage should be short and planning should be concrete.
+Wave 1 is in flight. When it reports ready-to-merge: rebase each branch onto
+`ai/monorepo-and-design-contract` one at a time, run `pnpm gate`, merge, update
+these rows, then fill the freed slots from Wave 2 (`DOS-runners`,
+`DOS-keys-budgets`) — both of which wait on the Wave 1 shell.
