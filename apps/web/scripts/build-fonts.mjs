@@ -23,21 +23,32 @@
 //
 // The output is COMMITTED and this script is not part of `pnpm build` — a build
 // that needs Python to render text is a build that breaks on a machine without
-// it. `fonts.generated.test.ts` is what holds the committed output honest, and
-// it checks the invariants that matter (every rule resolves to a real woff2, no
-// file is orphaned, no Google host survives) rather than re-compressing and
-// comparing bytes, which would be a flaky check on the compressor's version.
+// it. `lib/fonts.generated.test.tsx` is what holds the committed output honest,
+// and it checks the invariants that matter — every rule resolves to a real
+// woff2, no file is orphaned, no Google host survives — rather than
+// re-compressing and comparing bytes.
+//
+// That is not fastidiousness: this script IS NOT REPRODUCIBLE. fontTools' subsetter
+// stamps `head.modified` with the current time, so the same input produces a
+// different file, a different hash and a different filename on every run. A
+// byte-drift gate would fail on a second run of an unchanged repo.
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB = resolve(HERE, '..');
 const REPO = resolve(WEB, '../..');
-const VENDOR = join(REPO, 'packages/typefaces/Sources/DossierTypefaces/Resources/Fonts');
+const TYPEFACES = join(REPO, 'packages/typefaces/Sources/DossierTypefaces');
+// The four faces the apps bundle, plus the one they deliberately do not: the
+// Newsreader italic lives in `WebOnly/` and is excluded from the Swift target's
+// resources, because a file left in `Resources/` ships inside every app binary
+// whether any code asks for it or not.
+const VENDOR = join(TYPEFACES, 'Resources/Fonts');
+const VENDOR_WEB_ONLY = join(TYPEFACES, 'WebOnly');
 const OUT_DIR = join(WEB, 'public/fonts');
 const OUT_MODULE = join(WEB, 'lib/fonts.generated.ts');
 
@@ -90,6 +101,7 @@ const FACES = [
     // something needs it.
     id: 'newsreader-italic',
     file: 'Newsreader-Italic[opsz,wght].ttf',
+    webOnly: true,
     family: 'Newsreader',
     style: 'italic',
     weight: '200 800',
@@ -207,7 +219,7 @@ function main() {
 
   const emitted = [];
   for (const face of FACES) {
-    const source = join(VENDOR, face.file);
+    const source = join(face.webOnly ? VENDOR_WEB_ONLY : VENDOR, face.file);
     const subsets = face.split
       ? Object.entries(SUBSETS)
       : [['full', Object.values(SUBSETS).join(',')]];

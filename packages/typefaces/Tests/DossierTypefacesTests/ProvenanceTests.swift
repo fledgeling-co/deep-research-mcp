@@ -22,9 +22,10 @@ final class ProvenanceTests: XCTestCase {
     }
 
     private static var provenanceURL: URL { packageRoot.appendingPathComponent("PROVENANCE.md") }
-    private static var resourcesRoot: URL {
-        packageRoot.appendingPathComponent("Sources/DossierTypefaces/Resources")
+    private static var vendorRoot: URL {
+        packageRoot.appendingPathComponent("Sources/DossierTypefaces")
     }
+    private static var resourcesRoot: URL { vendorRoot.appendingPathComponent("Resources") }
 
     /// One row of `PROVENANCE.md`'s file table.
     private struct Record {
@@ -59,8 +60,8 @@ final class ProvenanceTests: XCTestCase {
     func testProvenanceRecordsEveryVendoredFile() throws {
         let recorded = Set(try records().map(\.relativePath))
         var found: Set<String> = []
-        for subdirectory in ["Fonts", "Licences", "Upstream"] {
-            let directory = Self.resourcesRoot.appendingPathComponent(subdirectory)
+        for subdirectory in ["Resources/Fonts", "Resources/Licences", "Resources/Upstream", "WebOnly"] {
+            let directory = Self.vendorRoot.appendingPathComponent(subdirectory)
             let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
             for name in names where !name.hasPrefix(".") {
                 found.insert("\(subdirectory)/\(name)")
@@ -76,7 +77,7 @@ final class ProvenanceTests: XCTestCase {
         let all = try records()
         XCTAssertGreaterThanOrEqual(all.count, 14, "PROVENANCE.md's table did not parse")
         for record in all {
-            let url = Self.resourcesRoot.appendingPathComponent(record.relativePath)
+            let url = Self.vendorRoot.appendingPathComponent(record.relativePath)
             let data = try Data(contentsOf: url)
             XCTAssertEqual(data.count, record.bytes, "size differs for \(record.relativePath)")
             XCTAssertEqual(try sha256(of: url), record.sha256, "SHA-256 differs for \(record.relativePath)")
@@ -87,7 +88,7 @@ final class ProvenanceTests: XCTestCase {
     /// file that was hashed. A build step that rewrote a resource on its way into
     /// the bundle would make every check above true of something nobody installs.
     func testBundledCopiesMatchTheVendoredSources() throws {
-        for url in BundledTypefaces.allFontURLs() + BundledTypefaces.licenceURLs() {
+        for url in BundledTypefaces.registeredFontURLs() + BundledTypefaces.licenceURLs() {
             let subdirectory = url.deletingLastPathComponent().lastPathComponent
             let source = Self.resourcesRoot
                 .appendingPathComponent(subdirectory)

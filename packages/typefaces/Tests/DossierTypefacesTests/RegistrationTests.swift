@@ -107,16 +107,37 @@ final class RegistrationTests: XCTestCase {
         XCTAssertNil(BundledTypefaces.ctFont(family: "Dossier Not A Real Family", size: 13.5))
     }
 
-    /// The italic is vendored and deliberately not registered: it is the web build's
-    /// input and no native surface renders report prose yet (`PROVENANCE.md`). Held
-    /// by a test so that "we chose not to" cannot decay into "we forgot".
-    func testTheItalicIsVendoredButNotRegistered() {
-        XCTAssertTrue(BundledTypefaces.allFontFileNames.contains("Newsreader-Italic[opsz,wght].ttf"))
-        XCTAssertFalse(BundledTypefaces.registeredFontFileNames.contains("Newsreader-Italic[opsz,wght].ttf"))
-        XCTAssertTrue(
-            FileManager.default.fileExists(
-                atPath: BundledTypefaces.allFontURLs().first { $0.lastPathComponent.contains("Italic") }!.path
+    /// The italic is vendored, licensed and hashed like everything else, and is
+    /// deliberately NOT in the app bundle: it is the web build's input and no
+    /// native surface renders report prose yet (`PROVENANCE.md`).
+    ///
+    /// Asserted both ways, because "not registered" is the weaker half — a file
+    /// left in `Resources/` ships inside every app binary whether any code asks
+    /// for it or not, and half a megabyte with no call site is the cost this
+    /// arrangement exists to avoid.
+    func testTheItalicIsVendoredAndIsNotInTheAppBundle() throws {
+        XCTAssertEqual(BundledTypefaces.webOnlyFontFileNames, ["Newsreader-Italic[opsz,wght].ttf"])
+        for name in BundledTypefaces.webOnlyFontFileNames {
+            XCTAssertFalse(BundledTypefaces.registeredFontFileNames.contains(name))
+        }
+
+        let webOnly = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/DossierTypefaces/WebOnly")
+        for name in BundledTypefaces.webOnlyFontFileNames {
+            XCTAssertTrue(
+                FileManager.default.fileExists(atPath: webOnly.appendingPathComponent(name).path),
+                "\(name) is not vendored"
             )
+        }
+
+        // Nothing in the resource bundle's Fonts directory but the four we register.
+        let bundledFonts = try XCTUnwrap(
+            BundledTypefaces.registeredFontURLs().first?.deletingLastPathComponent()
         )
+        let shipped = try FileManager.default
+            .contentsOfDirectory(atPath: bundledFonts.path)
+            .filter { !$0.hasPrefix(".") }
+        XCTAssertEqual(Set(shipped), Set(BundledTypefaces.registeredFontFileNames))
     }
 }

@@ -13,11 +13,18 @@ import SwiftUI
 /// accessory families and the Control Centre control exist on iOS and not on
 /// macOS, and a `WidgetBundle` is an app-extension entry point.
 ///
-/// No `Font.custom` here. DESIGN.md §10 says to bundle Bricolage, Space Mono and
-/// Newsreader and the repo contains no font binaries — `DOS-typefaces` owns
-/// that. These views ask for `.system(design:)` so the register separation
-/// (mono for numbers, sans for chrome) is already expressed and swapping in the
-/// real faces is a one-line change per call site rather than a redesign.
+/// No `Font.custom` here, and the reason has changed. The binaries now exist —
+/// `DOS-typefaces` vendored them to `packages/typefaces` and the Mac and phone
+/// APPS register them at launch — but the widget extensions still draw with
+/// `.system(design:)`, deliberately. This package is dependency-free on purpose,
+/// and a widget extension is a separate process with a hard memory budget; giving
+/// one a megabyte of variable fonts to set ten words is a trade worth taking on
+/// purpose rather than by inheritance. It also changes `DOS-widgets`' surface,
+/// whose mocks would need re-checking.
+///
+/// The register separation (mono for numbers, sans for chrome) is already
+/// expressed through `.system(design:)`, so swapping in the real faces stays a
+/// one-line change per call site rather than a redesign.
 public extension Color {
     init(_ token: WidgetColor) {
         self.init(.sRGB, red: token.red, green: token.green, blue: token.blue, opacity: token.alpha)

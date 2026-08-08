@@ -25,7 +25,7 @@ them.
 | DOS-auth-billing | OTP, Stripe, StoreKit, one entitlement | [brief](DOS-auth-billing.md) · [spec](../specs/spec-DOS-auth-billing.md) · [plan](../plans/plan-DOS-auth-billing.md) | web · api · contract · dossier-kit (ios view deferred) | P1 | In review |
 | DOS-widgets | Live Activities and widgets | [brief](DOS-widgets.md) | ios · macos | P1 | To triage |
 | DOS-a11y-verification | The checks a machine could not make | [brief](DOS-a11y-verification.md) · [spec](../specs/spec-DOS-a11y-verification.md) · [plan](../plans/plan-DOS-a11y-verification.md) | all | P1 | In review |
-| DOS-typefaces | The three faces are specified and absent | [brief](DOS-typefaces.md) | macos · ios · web | P1 | To triage |
+| DOS-typefaces | The three faces are specified and absent | [brief](DOS-typefaces.md) · [spec](../specs/spec-DOS-typefaces.md) · [plan](../plans/plan-DOS-typefaces.md) | typefaces · macos · ios · web | P1 | In review |
 | DOS-credits | Prepaid AI credits | [brief](DOS-credits.md) · [spec](../specs/spec-DOS-credits.md) · [plan](../plans/plan-DOS-credits.md) | contract · dossier-kit · api · web · macos (ios deferred) | P2 | In review |
 | DOS-exports | Files, downloads, zip by email | [brief](DOS-exports.md) | ios · macos · web · api | P2 | To triage |
 | DOS-admin | Support and abuse console | [brief](DOS-admin.md) · [spec](../specs/spec-DOS-admin.md) · [plan](../plans/plan-DOS-admin.md) | admin · api · web · contract | P2 | In review |

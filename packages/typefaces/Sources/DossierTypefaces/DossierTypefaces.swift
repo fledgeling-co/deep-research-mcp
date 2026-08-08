@@ -36,12 +36,16 @@ public enum BundledTypefaces {
     /// `RegistrationTests` asserts it rather than trusting it.
     public static let families = ["Bricolage Grotesque", "Space Mono", "Newsreader"]
 
-    /// The files registered with CoreText.
+    /// The files registered with CoreText, and the only fonts in the app bundle.
     ///
-    /// `Newsreader-Italic[opsz,wght].ttf` is vendored beside these and deliberately
-    /// absent: it is the web build's input, and no native surface renders report
-    /// prose yet. Adding it here is the whole change when one does — see
-    /// `PROVENANCE.md`.
+    /// The Newsreader italic is vendored at `Sources/DossierTypefaces/WebOnly/`
+    /// and is excluded from this target's resources — `.copy("Resources")` copies
+    /// a directory, so leaving it there would ship half a megabyte inside every
+    /// app binary for a face nothing draws. It is the web build's input: the
+    /// published report page renders markdown, markdown emits `<em>`, and a
+    /// `unicode-range`d web face costs nothing until a page uses one. When a
+    /// native reading view lands, move the file into `Resources/Fonts/` and add it
+    /// here — see `PROVENANCE.md`.
     public static let registeredFontFileNames = [
         "BricolageGrotesque[opsz,wdth,wght].ttf",
         "Newsreader[opsz,wght].ttf",
@@ -49,8 +53,10 @@ public enum BundledTypefaces {
         "SpaceMono-Bold.ttf",
     ]
 
-    /// Every font file in the bundle, registered or not. The web build reads these.
-    public static let allFontFileNames = registeredFontFileNames + ["Newsreader-Italic[opsz,wght].ttf"]
+    /// Vendored in this package, licensed and hashed alongside the rest, and
+    /// deliberately not in the app bundle. Named rather than URL'd because it has
+    /// no bundle URL: the web build reads it from the repository.
+    public static let webOnlyFontFileNames = ["Newsreader-Italic[opsz,wght].ttf"]
 
     /// SIL OFL 1.1 §2: the licence travels with the font, in original or modified
     /// form. These ship *inside the app bundle*, not only in the repository.
@@ -106,17 +112,8 @@ public enum BundledTypefaces {
 
     /// URLs of the files `register()` hands to CoreText, in declaration order.
     public static func registeredFontURLs() -> [URL] {
-        fontURLs(for: registeredFontFileNames)
-    }
-
-    /// URLs of every vendored font file, registered or not.
-    public static func allFontURLs() -> [URL] {
-        fontURLs(for: allFontFileNames)
-    }
-
-    private static func fontURLs(for names: [String]) -> [URL] {
         guard let root = resourceRoot?.appendingPathComponent("Fonts", isDirectory: true) else { return [] }
-        return names.map { root.appendingPathComponent($0) }
+        return registeredFontFileNames.map { root.appendingPathComponent($0) }
     }
 
     /// URLs of the three OFL texts, which ship in the app bundle.

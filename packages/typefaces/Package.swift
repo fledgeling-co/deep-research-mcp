@@ -22,6 +22,12 @@ let package = Package(
     targets: [
         .target(
             name: "DossierTypefaces",
+            // `WebOnly` holds the Newsreader italic, which `apps/web` subsets and
+            // no native surface draws yet. Excluded rather than merely
+            // unregistered: `.copy("Resources")` copies the DIRECTORY, so a file
+            // sitting in it ships inside the app whether or not any code asks for
+            // it, and half a megabyte with no call site is payload for nothing.
+            exclude: ["WebOnly"],
             resources: [.copy("Resources")]
         ),
         .testTarget(name: "DossierTypefacesTests", dependencies: ["DossierTypefaces"]),

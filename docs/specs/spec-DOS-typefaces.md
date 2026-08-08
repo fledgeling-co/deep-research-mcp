@@ -233,3 +233,104 @@ behind it in a comment, not a runtime probe.
    Recorded, not silently skipped.
 7. **`design/DESIGN.md` is not edited.** Its §10 instruction is correct as
    written; this item carries it out. The design contract is orchestrator-owned.
+
+---
+
+## 5. What shipped, and the evidence
+
+### 5.1 The bundles
+
+| Surface | Payload | Faces |
+|---|---|---|
+| macOS / iOS app | 1,057,748 B of TTF in the resource bundle | Bricolage variable (all 3 axes), Newsreader variable, Space Mono 400 + 700 |
+| Web, committed | 656,576 B across 8 content-hashed woff2 | the same three, plus Newsreader Italic, split latin / latin-ext |
+| Web, per page | ~258 KB for a plain-English report | Bricolage latin 90 KB + Newsreader latin 138 KB + Space Mono 400 30 KB |
+
+The italic (154 KB latin) is fetched only when a page actually renders `<em>`;
+`latin-ext` only when a page renders a character in that range. A `@font-face`
+with a `unicode-range` is not downloaded until something needs it, which is why
+splitting the two big variable faces was worth two extra files each and Space
+Mono — where the split saves 10 KB — was left whole.
+
+**What was dropped, and what it costs.** The web subsets keep `latin` and
+`latin-ext` (with combining marks U+0300–036F folded into the latter) and drop
+nothing else, because these three families carry nothing else: their full
+coverage is 527–624 codepoints and every one of them falls inside those two
+ranges. There is no Greek, Cyrillic or Vietnamese in the upstream files to lose.
+The one real reduction is Bricolage's `wdth` axis, pinned to 100 — 41% of that
+file — and DESIGN.md never varies width. A report quoting a script none of these
+families covers falls back to the reader's system serif or sans, exactly as it
+did when the fonts came from Google.
+
+### 5.2 Rendered, not assumed
+
+`apps/web/scripts/verify-fonts-render.mjs` serves `public/fonts` over a real
+HTTP origin and loads the generated CSS in Chromium. Run 9 August 2026:
+
+```
+--- files fetched over HTTP ---
+  200  bricolage-grotesque-latin.f8a3a4fa.woff2      200  newsreader-latin.478d4ced.woff2
+  200  bricolage-grotesque-latin-ext.9586f25f.woff2  200  newsreader-latin-ext.ba5c8853.woff2
+  200  newsreader-italic-latin.39f8d96a.woff2        200  newsreader-italic-latin-ext.adec6a91.woff2
+  200  space-mono-400-full.34835e15.woff2            200  space-mono-700-full.b00dd4fd.woff2
+
+--- canvas measureText, "Handgloves 123" at 64px ---
+  CONTROL (absent family)  417.72
+  Bricolage Grotesque      433.28   RENDERED     Space Mono      548.35   RENDERED
+  Newsreader               461.05   RENDERED     Space Mono 700  548.35   RENDERED
+  Newsreader italic        429.79   RENDERED     Newsreader 700  500.34   RENDERED
+
+--- optical sizing: advance per em at 12px vs 96px ---
+  Bricolage Grotesque      7.2467 vs 6.4767   opsz ACTIVE
+  Newsreader               7.4965 vs 7.3045   opsz ACTIVE
+```
+
+Three things worth reading carefully.
+
+**`document.fonts.check()` was the obvious oracle and it is not one.** It returns
+`true` for `'DossierNoSuchFace'`, because the fallback that family would use is
+loaded. It cannot fail on the thing it is asked about, which is the same shape as
+the contrast filter that hid a genuine 3.95:1 failure through two sweeps in this
+repo. The check that decides here is glyph advances against a deliberately-absent
+family, which can fail and is shown failing.
+
+**Space Mono's two weights measure identically.** That is not a fallback: it is a
+monospaced family, where every glyph in every weight has the same advance by
+definition. Both files fetched, both `FontFace` entries report `loaded`.
+
+**Optical sizing is active on the web for both variable faces**, including
+Bricolage — CSS's `font-optical-sizing: auto` does what CoreText declines to do,
+so only the native path needed the explicit variation.
+
+### 5.3 Gates
+
+| Gate | Result |
+|---|---|
+| `turbo run lint typecheck build test --force` | 23/23 successful, 0 cached |
+| web unit | 207 tests (was 193) |
+| `swift test --package-path packages/typefaces` | 21 tests, 0 failures |
+| macOS `swift test` | 384 tests, 0 failures (was 380) |
+| macOS `xcodebuild` | BUILD SUCCEEDED |
+| iOS `xcodebuild test` | 9 tests, 0 failures (was 6) |
+
+### 5.4 Deferred, with the trigger named
+
+1. **Newsreader Italic on native.** Vendored and not registered. Trigger: the
+   first native surface that renders report prose. The change is one entry in
+   `BundledTypefaces.registeredFontFileNames`, and `RegistrationTests` holds the
+   current state so the choice cannot decay into an oversight.
+2. **Widget extensions still draw with the system font.**
+   `packages/dossier-kit`'s `PaperWidgetView` is shared by the Mac's and the
+   phone's widget extensions, and that package is deliberately dependency-free.
+   Wiring the faces in would give a separate process with a hard memory budget a
+   megabyte of variable fonts, and it changes `DOS-widgets`' surface, whose mocks
+   would need re-checking. Left alone; the stale comment in that file that said
+   the repo has no font binaries is corrected.
+3. **The mocks still load from Google Fonts.** Assumption 6. They are opened by
+   developers from a local http server, `design/mocks/html/` was being edited by
+   a live sibling branch, and removing a developer-only CDN call would mean a
+   third copy of the binaries in the repo.
+4. **The marketing site.** The brief's second open question. It is a different
+   repository (`~/Dev/dossier-website`) and out of this fleet's scope. What
+   `packages/typefaces` produces is directly reusable there — same licences, same
+   provenance record, same generator.
