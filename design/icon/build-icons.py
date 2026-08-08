@@ -151,13 +151,14 @@ DISC_STROKE_W  = 12
 BLEND_OP       = 0.22   # the authored pairwise multiply
 RAMP_TOP_OP    = 0.17   # per-disc inner ramp, light at the top edge
 RAMP_BOT_OP    = 0.60   # …deepening toward the lower edge
-RIM_OP         = 0.58   # specular arc along each plane's upper edge
-RIM_W          = 9
+RIM_OP         = 0.55   # specular arc along each plane's upper edge
+RIM_W          = 18
+RIM_BLUR       = 8      # …softened: the reference edge is a gradient, not a stroke
 AO_OP          = 0.80   # occlusion pooled under the cluster, on the tile
 AO_BLUR        = 30
 AO_DY          = 32     # …offset down: the light is above
-CORE_GLOSS_OP  = 0.00   # the finding's own top light
-CORE_DEEP_OP   = 0.00   # …and its lower body
+CORE_GLOSS_OP  = 0.30   # the finding's own top light
+CORE_DEEP_OP   = 0.55   # …and its lower body
 
 b_defs = '''    <clipPath id="d0"><circle cx="512" cy="368" r="208"/></clipPath>
     <clipPath id="d1"><circle cx="390.6" cy="581.8" r="208"/></clipPath>
@@ -182,6 +183,12 @@ if AO_OP:
       <rect width="1024" height="1024" fill="#fff"/>
 {_ao_holes}
     </mask>'''
+if RIM_BLUR:
+    b_defs += f'''
+    <filter id="rimsoft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="{RIM_BLUR}"/>
+    </filter>'''
+
 if CORE_GLOSS_OP or CORE_DEEP_OP:
     # Spanned across the core's OWN bounding box, computed from the circles
     # rather than borrowed from a disc's: a gradient sized to the disc puts its
@@ -248,11 +255,14 @@ if RIM_OP:
     import math
     _ax = 0.80                      # arc half-width as a fraction of R…
     _ay = math.sqrt(1 - _ax ** 2)   # …and the y that puts its ends exactly on the circle
+    _open = f'<g filter="url(#rimsoft)">' if RIM_BLUR else '<g>'
+    b_mid.append(f'    {_open}')
     for (cx, cy) in DISCS:
-        b_mid.append(f'    <path d="M {cx - R * _ax:.1f} {cy - R * _ay:.1f} '
+        b_mid.append(f'      <path d="M {cx - R * _ax:.1f} {cy - R * _ay:.1f} '
                      f'A {R} {R} 0 0 1 {cx + R * _ax:.1f} {cy - R * _ay:.1f}" '
                      f'fill="none" stroke="#fff" stroke-opacity="{RIM_OP}" '
                      f'stroke-width="{RIM_W}" stroke-linecap="round"/>')
+    b_mid.append('    </g>')
 
 B = shell("\n".join(b_mid), fg="\n".join(b_fg), highlight="\n".join(b_hl), defs=b_defs,
           title="Dossier",

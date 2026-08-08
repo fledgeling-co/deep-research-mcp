@@ -1,0 +1,6 @@
+{"C1":{"takeA":{"material":0,"silhouette":2,"small_size":1},
+       "takeB":{"material":1,"silhouette":2,"small_size":2},
+       "winner":"B","why":"A is a flat outlined diagram with no volume, no translucency in the overlaps and no contact shadow, so it neither matches the reference's seated glass domes nor holds contrast at 16px where its thin strokes wash out, while B carries gradient shading and a grounding shadow that survive the downscale — though B's overlaps go muddier and darker than the reference's luminous ones."},
+ "C2":{"takeA":{"material":1,"silhouette":2,"small_size":2},
+       "takeB":{"material":1,"silhouette":2,"small_size":2},
+       "winner":"tie","why":"The two takes are indistinguishable at all four sizes — same gradients, same bright rim-highlight arcs, same shadow, same red wedge — so there is nothing to separate them; both read as glassier and higher-contrast than the reference's soft porcelain lighting, with the silver edge arcs being an addition the reference does not have."}}

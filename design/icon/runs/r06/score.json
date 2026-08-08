@@ -1,0 +1,55 @@
+{
+  "candidate": "icon.svg",
+  "reference": "engine-c-raster-2.png",
+  "tier": "numpy (no torch: luminance+ssim+edges only)",
+  "metric_version": 2,
+  "label": "r06 material: the specular softened from a stroke to a gradient",
+  "sizes": {
+    "1024": {
+      "lum_delta": 0.0769,
+      "ssim": 0.8128,
+      "edge_f1": 0.1395,
+      "mask_iou": 0.9513,
+      "self_contrast": 0.5327,
+      "ref_self_contrast": 0.4599,
+      "composite": 0.6023
+    },
+    "256": {
+      "lum_delta": 0.0759,
+      "ssim": 0.6669,
+      "edge_f1": 0.4093,
+      "mask_iou": 0.954,
+      "self_contrast": 0.5328,
+      "ref_self_contrast": 0.4599,
+      "composite": 0.6128
+    },
+    "128": {
+      "lum_delta": 0.0739,
+      "ssim": 0.5866,
+      "edge_f1": 0.6684,
+      "mask_iou": 0.9572,
+      "self_contrast": 0.5302,
+      "ref_self_contrast": 0.458,
+      "composite": 0.6483
+    },
+    "32": {
+      "lum_delta": 0.0711,
+      "ssim": 0.6133,
+      "edge_f1": 0.9947,
+      "mask_iou": 0.9688,
+      "self_contrast": 0.5244,
+      "ref_self_contrast": 0.4594,
+      "composite": 0.851
+    },
+    "16": {
+      "lum_delta": 0.063,
+      "ssim": 0.691,
+      "edge_f1": 1.0,
+      "mask_iou": 0.9844,
+      "self_contrast": 0.5171,
+      "ref_self_contrast": 0.4597,
+      "composite": 0.881
+    }
+  },
+  "render_hash": "726c1e426aeaa5c1"
+}

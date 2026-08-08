@@ -1,0 +1,6 @@
+{"C1":{"takeA":{"material":0,"silhouette":2,"small_size":1},
+       "takeB":{"material":2,"silhouette":2,"small_size":2},
+       "winner":"B","why":"Take B carries the reference's volumetric dome shading, translucent overlap darkening and a contact shadow that seats it on the tile, while take A is a flat outlined diagram whose low contrast also washes out at 16 px."},
+ "C2":{"takeA":{"material":2,"silhouette":2,"small_size":2},
+       "takeB":{"material":2,"silhouette":2,"small_size":2},
+       "winner":"tie","why":"The two takes are pixel-indistinguishable at all four sizes — same dome gradients, same inset rim speculars, same red apex — so there is nothing to separate them."}}
