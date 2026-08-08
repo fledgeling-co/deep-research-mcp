@@ -8,7 +8,7 @@
     "start": "next start --port ${PORT:-3100}",
     "lint": "eslint .",
     "typecheck": "tsgo --noEmit",
-    "test": "echo 'unit tests: add vitest for pure lib/ logic (BP §15)'",
+    "test": "vitest run",
     "test:e2e": "playwright test"
   },
   "dependencies": {
@@ -25,6 +25,7 @@
     "date-fns": "catalog:",
     "ioredis": "catalog:",
     "jose": "catalog:",
+    "markdown-it": "^15.0.0",
     "mongoose": "catalog:",
     "next": "catalog:",
     "qrcode": "^1.5.4",
@@ -37,6 +38,7 @@
   },
   "devDependencies": {
     "@playwright/test": "latest",
+    "@types/markdown-it": "^14.1.2",
     "@types/node": "catalog:",
     "@types/qrcode": "^1.5.6",
     "@types/react": "catalog:",
@@ -44,6 +46,7 @@
     "@typescript/native-preview": "catalog:",
     "eslint": "catalog:",
     "eslint-config-next": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "^3.2.7"
   }
 }
