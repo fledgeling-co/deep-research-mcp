@@ -16,13 +16,14 @@
     "gate": "turbo run lint typecheck build",
     "macos:gate": "bash apps/macos/scripts/gate.sh",
     "macos:test": "swift test --package-path apps/macos",
+    "ios:gate": "bash apps/ios/scripts/gate.sh",
     "mcp:gate": "npm --prefix packages/mcp run gate",
     "mcp:test": "npm --prefix packages/mcp test",
     "mcp:build": "npm --prefix packages/mcp run build",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,css,md}\"",
     "prepare": "husky",
     "kit:test": "swift test --package-path packages/dossier-kit",
-    "swift:gate": "pnpm kit:test && pnpm macos:gate",
+    "swift:gate": "pnpm kit:test && pnpm macos:gate && pnpm ios:gate",
     "gate:all": "pnpm exec turbo run lint typecheck build test --force && pnpm swift:gate && pnpm mcp:gate"
   },
   "devDependencies": {

@@ -25,6 +25,10 @@ targets:
       # menu-bar template images in its resource bundle.
       - package: DossierPackage
         product: DossierUI
+      # The widget extension ships inside the app; a widget that is not embedded
+      # is a widget the system never sees.
+      - target: DossierWidgetExtension
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.dossier.mac
@@ -52,3 +56,33 @@ targets:
           CODE_SIGN_IDENTITY: "Apple Development"
         Release:
           CODE_SIGN_IDENTITY: "Developer ID Application"
+
+  # The Notification Centre / Desktop widget.
+  #
+  # A separate process with its own container, which is why it reads the status
+  # file through an App Group rather than through the app's sandbox. It holds no
+  # timeline logic: everything it shows is decided in DossierKit and drawn by
+  # DossierWidgets, which is what stops the Mac's widgets and the phone's from
+  # becoming two implementations that drift.
+  DossierWidgetExtension:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Sources/DossierWidgetExtension
+    dependencies:
+      - package: DossierPackage
+        product: DossierWidgets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dossier.mac.widgets
+        # NOT "DossierWidgets": that is the SPM module name, and two products
+        # emitting one swiftmodule path fails the app build with "Multiple
+        # commands produce".
+        PRODUCT_NAME: DossierWidgetExtension
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_FILE: Signing/Info-WidgetExtension.plist
+        CODE_SIGN_ENTITLEMENTS: Signing/WidgetExtension.entitlements
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ${DEVELOPMENT_TEAM}
+        SKIP_INSTALL: YES
