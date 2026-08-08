@@ -4,7 +4,7 @@ import { db } from '../db';
 import { anonymousRetentionDays, availabilityOf, expiryFrom, type ReportAvailability } from './availability';
 import { newReportSlug } from './slug';
 import { isOwnArtifactPathname } from './paths';
-import { verifyBlob } from './blob';
+import { verifyBlob, fetchArtifactText } from './blob';
 import { ARTIFACT_KINDS, contentTypeFor, type ArtifactKind } from './artifacts';
 
 // Every read here scopes its owner INTO the query filter rather than fetching
@@ -90,6 +90,43 @@ export async function getReportBySlug(slug: string): Promise<PublicReport | null
   await db();
   const row = await ReportModel.findOne({ slug }).select(PUBLIC_FIELDS).lean<PublicRow | null>();
   return row ? toPublic(row) : null;
+}
+
+export type ReportPage = {
+  report: PublicReport;
+  availability: ReportAvailability;
+  /** The distilled markdown. Null when unreadable, or when the fetch failed. */
+  prose: string | null;
+  /** Readable, but the prose could not be fetched — the page answers 502, not 200. */
+  degraded: boolean;
+};
+
+/**
+ * Everything `GET /r/<slug>` needs, in one round trip, with the Blob URL kept
+ * inside this module.
+ *
+ * The page renders the DISTILLED MARKDOWN, never the uploaded HTML (spec A2):
+ * the HTML artifact is LLM-produced and client-uploaded, so rendering it on our
+ * origin would be textbook stored XSS. Fetching the prose here rather than
+ * handing the route a URL is what keeps A3's "no reader ever sees a Blob
+ * address" true of the route layer as well as of the response body.
+ */
+export async function loadReportPage(slug: string, now: Date): Promise<ReportPage | null> {
+  await db();
+  const row = await ReportModel.findOne({ slug })
+    .select(`${PUBLIC_FIELDS} artifacts.distilled.url`)
+    .lean<(PublicRow & { artifacts?: { distilled?: { url?: string } } }) | null>();
+  if (!row) return null;
+
+  const report = toPublic(row);
+  const availability = availabilityOf({ status: row.status, expiresAt: row.expiresAt ?? null }, now);
+  if (!availability.readable) {
+    return { report, availability, prose: null, degraded: false };
+  }
+
+  const url = row.artifacts?.distilled?.url;
+  const prose = url ? await fetchArtifactText(url).catch(() => null) : null;
+  return { report, availability, prose, degraded: prose === null };
 }
 
 export type LoadedArtifact = {
@@ -230,9 +267,27 @@ export async function publishReport(input: PublishInput): Promise<PublishResult>
     expiresAt,
   });
 
+  // Built from what we just wrote rather than cast from the Mongoose document.
+  // A `created.toObject() as unknown as PublicRow` would compile whatever the
+  // schema actually contains, which is precisely the double-cast CP §1 warns
+  // about — and here it would cast a document that DOES carry `artifacts` into
+  // a type whose whole purpose is not carrying them.
   return {
     ok: true,
-    report: toPublic(created.toObject() as unknown as PublicRow),
+    report: {
+      slug: created.slug,
+      title: input.title,
+      summary: input.summary,
+      panel: input.panel,
+      sourceCount: input.sourceCount,
+      domainCount: input.domainCount,
+      citationsCheckedAt: input.citationsCheckedAt,
+      sources: input.sources,
+      status: 'published',
+      publishedAt,
+      revokedAt: null,
+      expiresAt,
+    },
   };
 }
 
@@ -281,6 +336,10 @@ export async function claimDeviceReports(deviceId: string, userId: string): Prom
  * env change, not a code change.
  */
 export function reportPublicUrl(slug: string): string {
-  const base = process.env.REPORT_PUBLIC_BASE_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? '';
+  // `||`, not `??`. A committed `.env.example` carries `REPORT_PUBLIC_BASE_URL=`
+  // — present but empty — which `??` passes straight through, and the published
+  // URL would come out as a bare `/r/<slug>` with no origin on it. CP §6.8 names
+  // this exact trap.
+  const base = process.env.REPORT_PUBLIC_BASE_URL || process.env.NEXT_PUBLIC_APP_URL || '';
   return `${base.replace(/\/+$/, '')}/r/${slug}`;
 }
