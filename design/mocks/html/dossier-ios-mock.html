@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dossier — iOS mock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&family=Space+Mono:wght@400;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#FBFBF9; --paper-shade:#F4F4F1; --paper-deep:#ECECE8;
+  --ink:#17181A; --ink-secondary:#43464B; --ink-muted:#63676D; --ink-faint:#63676D;
+  --proof:oklch(52% 0.19 27); --proof-deep:oklch(44% 0.18 27); --proof-wash:oklch(96% 0.02 27);
+  --hilite:oklch(92% 0.12 95); --hilite-edge:oklch(70% 0.13 85);
+  --rule:rgba(23,24,26,.10); --rule-strong:rgba(23,24,26,.22);
+  --ok:#1F7A4D; --ok-wash:#E8F3ED; --warn:#9A6A15; --warn-wash:#F8F0DD; --warn-ink:#7C540C;
+  --error:#B3261E; --error-wash:#F9E9E7; --info:#2B5A9E; --info-wash:#E9EFF8;
+  --sans:"Bricolage Grotesque","Albert Sans",ui-sans-serif,system-ui,sans-serif;
+  --mono:"Space Mono",ui-monospace,Menlo,monospace;
+  --reading:"Newsreader",ui-serif,Georgia,serif;
+  --shadow:0 12px 32px rgba(23,24,26,.14); --ease:cubic-bezier(.3,.7,.4,1);
+}
+[data-theme="dark"]{
+  --paper:#131416; --paper-shade:#1B1C1F; --paper-deep:#222327;
+  --ink:#ECEDEE; --ink-secondary:#B9BCC0; --ink-muted:#8B8F95; --ink-faint:#7C8085;
+  --proof:oklch(62% 0.17 27); --proof-wash:oklch(28% 0.05 27);
+  --rule:rgba(236,237,238,.12); --rule-strong:rgba(236,237,238,.24);
+  --ok:#4FB07E; --ok-wash:#17281F; --warn:#C79A45; --warn-wash:#2A2313;
+  --error:#D8695F; --error-wash:#2C1614; --info:#7CA6DE; --info-wash:#16202E;
+  --shadow:0 12px 32px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+html{background:var(--paper-deep);color:var(--ink);-webkit-font-smoothing:antialiased}
+body{margin:0;font-family:var(--sans);font-size:15px;line-height:1.45;padding:32px 28px 90px}
+h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.015em}
+.hdr{max-width:1180px;margin:0 auto 30px}
+.hdr h1{font-size:25px}
+.hdr p{margin:6px 0 0;font-size:13.5px;color:var(--ink-secondary);max-width:74ch}
+.themer{margin-top:14px;display:flex;gap:6px}
+.themer button{font-family:var(--mono);font-size:11px;padding:6px 14px;background:var(--paper);
+  border:1px solid var(--rule-strong);border-radius:999px;color:var(--ink);cursor:pointer}
+.grid{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;gap:34px 26px}
+figure{margin:0;width:290px}
+figcaption{margin-top:11px}
+figcaption b{display:block;font-size:13.5px;font-weight:600}
+figcaption>span{display:block;font-family:var(--mono);font-size:11px;color:var(--ink-secondary);
+  line-height:1.6;margin-top:3px}
+figcaption span span{display:inline}
+
+/* iPhone 16 Pro — 393x852pt */
+.ph{width:290px;height:629px;border-radius:40px;background:var(--paper);
+  border:1px solid var(--rule-strong);box-shadow:var(--shadow);overflow:hidden;
+  display:flex;flex-direction:column;position:relative}
+.island{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:88px;height:24px;
+  background:#0b0b0c;border-radius:999px;z-index:9}
+.stat{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;
+  padding:0 20px;font-family:var(--mono);font-size:10px;color:var(--ink-secondary)}
+.nav{flex:none;padding:2px 16px 10px;border-bottom:1px solid var(--rule)}
+.nav .t{font-size:20px;font-weight:600;letter-spacing:-.02em}
+.nav .s{font-family:var(--mono);font-size:10px;color:var(--ink-faint);
+  letter-spacing:.08em;text-transform:uppercase}
+.body{flex:1;overflow:hidden;padding:12px 16px}
+.tabs{flex:none;height:52px;border-top:1px solid var(--rule);background:var(--paper-shade);
+  display:flex;align-items:center;justify-content:space-around;padding-bottom:6px}
+.tabs a{font-family:var(--mono);font-size:9px;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--ink-faint);text-decoration:none;text-align:center;line-height:1.7}
+.tabs a b{display:block;font-size:14px}
+.tabs a.on{color:var(--ink)}
+/* the persistent live row — a run in flight is visible from every tab */
+.live{flex:none;display:flex;align-items:center;gap:8px;padding:8px 16px;
+  background:var(--paper-shade);border-top:1px solid var(--rule);font-size:12px}
+
+.mono{font-family:var(--mono)} .muted{color:var(--ink-muted)} .faint{color:var(--ink-faint)}
+.sm{font-size:12.5px} .xs{font-size:11px}
+.lab{font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint)}
+.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.row:last-child{border-bottom:none}
+.grow{flex:1;min-width:0}
+.trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;display:inline-block}
+.dot-live{background:var(--proof);animation:pulse 1.8s var(--ease) infinite}
+.dot-ok{background:var(--ok)} .dot-off{background:var(--ink-faint)} .dot-warn{background:var(--warn)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.dot-live{animation:none}}
+.chip{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:9.5px;
+  letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px;
+  border:1px solid var(--rule-strong);color:var(--ink-secondary)}
+.chip-ok{color:var(--ok);border-color:var(--ok);background:var(--ok-wash)}
+.chip-warn{color:var(--warn-ink);border-color:var(--warn);background:var(--warn-wash)}
+.chip-err{color:var(--error);border-color:var(--error);background:var(--error-wash)}
+.chip-info{color:var(--info);border-color:var(--info);background:var(--info-wash)}
+/* 44pt minimum touch target on iOS — raises the parent's 36px floor */
+.btn{font-family:var(--sans);font-size:13.5px;border-radius:999px;padding:11px 18px;
+  min-height:44px;border:1px solid transparent;cursor:pointer;width:100%}
+.btn-red{background:var(--proof);color:#fff}
+.btn-primary{background:var(--ink);color:var(--paper)}
+.btn-ghost{background:var(--paper-deep);color:var(--ink);border-color:var(--rule-strong)}
+.card{border:1px solid var(--rule);border-radius:14px;padding:12px}
+.meter{height:5px;background:var(--paper-deep);border-radius:999px;overflow:hidden;border:1px solid var(--rule)}
+.meter i{display:block;height:100%;background:var(--ink)}
+.meter.over i{background:repeating-linear-gradient(135deg,var(--ink) 0 5px,var(--ink-muted) 5px 10px)}
+.term{background:#17181A;border-radius:12px;padding:11px 12px;font-family:var(--mono);
+  font-size:9.5px;line-height:1.8;color:#C7C9CB;overflow:hidden}
+.term .g{color:#4FB07E} .term .r{color:#D8695F} .term .w{color:#ECEDEE} .term .d{color:#8B8F95}
+.read{font-family:var(--reading);font-size:15px;line-height:1.62;text-wrap:pretty}
+.read h3{font-family:var(--reading);font-weight:500;font-size:20px;letter-spacing:0;margin:0 0 6px}
+.cite{font-family:var(--mono);font-size:9px;color:var(--info);vertical-align:super;text-decoration:none}
+.qr{width:118px;height:118px;margin:0 auto;border:1px solid var(--rule-strong);border-radius:10px;
+  background:repeating-linear-gradient(0deg,var(--ink) 0 7px,transparent 7px 14px),
+             repeating-linear-gradient(90deg,var(--ink) 0 7px,transparent 7px 14px);
+  background-color:var(--paper);opacity:.86}
+.code{font-family:var(--mono);font-size:23px;letter-spacing:.12em;font-weight:700;text-align:center}
+.empty{text-align:center;padding:30px 12px;border:1px dashed var(--rule-strong);border-radius:14px}
+.stack{display:grid;gap:11px}
+.between{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.wrap{display:flex;flex-wrap:wrap;gap:6px}
+textarea,input,select{font-family:var(--sans);font-size:13px;padding:9px 11px;border-radius:8px;
+  border:1px solid var(--rule-strong);background:#fff;color:var(--ink);width:100%}
+[data-theme="dark"] textarea,[data-theme="dark"] input,[data-theme="dark"] select{background:#0E0F11}
+/* lock-screen / notification */
+.lock{background:linear-gradient(160deg,#2c2e33,#17181a);padding:16px 12px;height:629px;
+  border-radius:40px;border:1px solid var(--rule-strong);box-shadow:var(--shadow);
+  display:flex;flex-direction:column;gap:10px}
+.lock .clock{color:#fff;text-align:center;font-size:44px;font-weight:600;letter-spacing:-.03em;margin:44px 0 30px}
+.push{background:rgba(255,255,255,.94);border-radius:16px;padding:11px 13px}
+.push .ap{font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:#6E7278}
+.push .ti{font-size:13px;font-weight:600;margin:3px 0 2px;color:#17181A}
+.push .bd{font-size:12px;color:#43464B;line-height:1.45}
+/* Live Activity */
+.la{background:rgba(20,20,22,.96);border-radius:20px;padding:12px 14px;color:#ECEDEE}
+:focus-visible{outline:2px solid var(--proof);outline-offset:2px}
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <h1>Dossier — iPhone</h1>
+  <p>iPhone 16 Pro · 393×852pt · Dynamic Island present, so nothing load-bearing sits in the top 59pt. Touch targets are 44pt minimum, which raises the design system's 36px button floor. A run in flight shows on every tab via the persistent slim status row — a user who opened the app during a run wants that first.</p>
+  <div class="themer">
+    <button onclick="document.documentElement.dataset.theme='light'">Light</button>
+    <button onclick="document.documentElement.dataset.theme='dark'">Dark</button>
+  </div>
+</div>
+
+<div class="grid">
+
+<!-- FLEET -->
+<figure><div class="ph"><div class="island"></div>
+  <div class="stat"><span>9:41</span><span>▮▮▮ ◉</span></div>
+  <div class="nav"><div class="s">Dispatch to</div><div class="t">Fleet</div></div>
+  <div class="body">
+    <div class="row"><span class="dot dot-ok"></span>
+      <span class="grow"><div class="sm" style="font-weight:500">Studio Mac</div>
+        <div class="mono xs faint">4 keys · 2 running</div></span>
+      <span class="chip chip-ok">Ready</span></div>
+    <div class="row"><span class="dot dot-ok"></span>
+      <span class="grow"><div class="sm" style="font-weight:500">Loft MacBook Pro</div>
+        <div class="mono xs faint">4 keys · idle</div></span>
+      <span class="chip chip-ok">Ready</span></div>
+    <div class="row" style="opacity:.5"><span class="dot dot-off"></span>
+      <span class="grow"><div class="sm" style="font-weight:500">Mac mini (office)</div>
+        <div class="mono xs faint">last seen 3 days ago</div></span>
+      <span class="chip">Asleep</span></div>
+    <div class="row"><span class="dot dot-ok"></span>
+      <span class="grow"><div class="sm" style="font-weight:500">Cloud</div>
+        <div class="mono xs faint">subscription · always on</div></span>
+      <span class="chip chip-info">Default</span></div>
+    <button class="btn btn-red" style="margin-top:16px">Start research</button>
+  </div>
+  <div class="live"><span class="dot dot-live"></span>
+    <span class="grow trunc sm">Vector DB memory claims</span>
+    <span class="mono xs faint">12:04</span></div>
+  <div class="tabs"><a href="#" class="on"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
+    <a href="#"><b>≡</b>Spend</a><a href="#"><b>⚙</b>Settings</a></div>
+</div>
+<figcaption><b>Fleet</b><span>Which Macs can take work, by name. An asleep machine is dimmed, never hidden. Cloud is the default for subscribers.</span></figcaption></figure>
+
+<!-- NEW RESEARCH -->
+<figure><div class="ph"><div class="island"></div>
+  <div class="stat"><span>9:41</span><span>▮▮▮ ◉</span></div>
+  <div class="nav"><div class="s">Nothing spends yet</div><div class="t">New research</div></div>
+  <div class="body stack">
+    <textarea rows="4" style="font-size:13px">What do vector database vendors claim about memory at 10M vectors, and which claims are corroborated?</textarea>
+    <div><div class="lab" style="margin-bottom:5px">Run on</div>
+      <select><option>Cloud — recommended</option><option>Studio Mac</option><option>Loft MacBook Pro</option></select></div>
+    <div><div class="lab" style="margin-bottom:5px">Depth</div>
+      <select><option>fast — 4–20 min</option><option>max — 10–60 min</option></select></div>
+    <div class="card" style="background:var(--paper-shade)">
+      <div class="between sm"><span class="muted">Estimated</span><span class="mono">~$1–3</span></div>
+      <div class="between sm" style="margin-top:4px"><span class="muted">Credits left</span><span class="mono">$24.80</span></div>
+      <p class="mono xs faint" style="margin:8px 0 0;line-height:1.55">A band, not a quote.</p>
+    </div>
+    <button class="btn btn-red">Start research</button>
+  </div>
+  <div class="tabs"><a href="#"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
+    <a href="#"><b>≡</b>Spend</a><a href="#"><b>⚙</b>Settings</a></div>
+</div>
+<figcaption><b>New research</b><span>The cost band appears before the button, never after. This viewport spends its one red fill on Start.</span></figcaption></figure>
+
+<!-- PUSH -->
+<figure><div class="lock">
+  <div class="clock">9:41</div>
+  <div class="push">
+    <div class="ap">Dossier · now</div>
+    <div class="ti">One question before I spend</div>
+    <div class="bd">What decision does this inform, and for whom? Tap to answer — the run is waiting.</div>
+  </div>
+  <div class="push">
+    <div class="ap">Dossier · 12m ago</div>
+    <div class="ti">Perplexity budget at 87%</div>
+    <div class="bd">$2.60 left of $20 this month. A max run would be refused.</div>
+  </div>
+  <div class="push">
+    <div class="ap">Dossier · 1h ago</div>
+    <div class="ti">Report ready — Vector DB memory claims</div>
+    <div class="bd">Five vendors publish figures; two are corroborated outside their own docs. 23 domains.</div>
+  </div>
+</div>
+<figcaption><b>Push notifications</b><span>The three that matter: a clarifying question mid-run, a budget warning on approach rather than at breach, and a finished report carrying its own one-line summary.</span></figcaption></figure>
+
+<!-- CLARIFY -->
+<figure><div class="ph"><div class="island"></div>
+  <div class="stat"><span>9:41</span><span>▮▮▮ ◉</span></div>
+  <div class="nav"><div class="s">Question 2 of 4</div><div class="t">Before we spend</div></div>
+  <div class="body stack">
+    <span class="chip chip-info" style="align-self:flex-start">Free · nothing has spent</span>
+    <div style="font-size:16px;font-weight:600;letter-spacing:-.01em;line-height:1.3">
+      What decision does this inform, and for whom?</div>
+    <p class="sm muted" style="margin:0">This is the single field that most changes what comes back.</p>
+    <textarea rows="4" style="font-size:13px">Choosing a vector store for a 10M-vector workload on a fixed memory budget.</textarea>
+    <button class="btn btn-primary">Next</button>
+    <button class="btn btn-ghost">Skip the rest and run</button>
+  </div>
+  <div class="tabs"><a href="#"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
+    <a href="#"><b>≡</b>Spend</a><a href="#"><b>⚙</b>Settings</a></div>
+</div>
+<figcaption><b>Clarifying questions</b><span>Answered on the phone, the run continues on the Mac. The interview is free and says so.</span></figcaption></figure>
+
+<!-- RUNNING + LIVE ACTIVITY -->
+<figure><div class="ph"><div class="island"></div>
+  <div class="stat"><span>9:41</span><span>▮▮▮ ◉</span></div>
+  <div class="nav"><div class="s">On Studio Mac</div><div class="t">Running</div></div>
+  <div class="body stack">
+    <div class="between">
+      <span class="grow"><div class="sm" style="font-weight:500">Vector DB memory claims</div>
+        <div class="mono xs faint">panel · 1 paid + 4 free</div></span>
+      <div style="text-align:right"><div class="mono" style="font-size:17px">12:04</div>
+        <div class="mono xs faint">elapsed</div></div>
+    </div>
+    <div class="term">
+      <div><span class="d">14:14</span> codex-cli   <span class="g">done</span>  18 findings</div>
+      <div><span class="d">14:17</span> cursor-cli  <span class="g">done</span>  11 findings</div>
+      <div><span class="d">14:19</span> grok-cli    <span class="r">retrying</span> 2/30</div>
+      <div><span class="d">14:21</span> <span class="w">merge pending</span></div>
+    </div>
+    <div class="wrap"><span class="chip"><span class="dot dot-live"></span>2 running</span>
+      <span class="chip chip-ok">2 done</span><span class="chip chip-warn">1 retrying</span></div>
+    <div class="la">
+      <div class="between"><span class="mono" style="font-size:9px;letter-spacing:.08em;opacity:.7">LIVE ACTIVITY</span>
+        <span class="dot dot-live"></span></div>
+      <div style="font-size:12.5px;font-weight:500;margin:5px 0 2px">Vector DB memory claims</div>
+      <div class="between"><span class="mono" style="font-size:10px;opacity:.7">2 running · 1 retrying</span>
+        <span class="mono" style="font-size:14px">12:04</span></div>
+    </div>
+    <p class="mono xs faint" style="margin:0;line-height:1.55">No percentage. A 4–60 minute job cannot honestly compute one.</p>
+  </div>
+  <div class="tabs"><a href="#"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
+    <a href="#"><b>≡</b>Spend</a><a href="#"><b>⚙</b>Settings</a></div>
+</div>
+<figcaption><b>Run in flight + Live Activity</b><span>The dark terminal block travels to the phone unchanged. The Live Activity carries the pulsing dot and elapsed time, never a fake percentage.</span></figcaption></figure>
+
+<!-- REPORTS -->
+<figure><div class="ph"><div class="island"></div>
+  <div class="stat"><span>9:41</span><span>▮▮▮ ◉</span></div>
+  <div class="nav"><div class="s">14 saved</div><div class="t">Reports</div></div>
+  <div class="body">
+    <div class="row"><span class="grow">
+      <div class="sm" style="font-weight:500">Vector DB memory claims, vendor by vendor</div>
+      <div class="xs muted" style="line-height:1.4">Five vendors publish figures at 10M vectors; two are corroborated outside their own docs.</div>
+      <div class="wrap" style="margin-top:5px"><span class="chip chip-info">23 domains</span>
+        <span class="mono xs faint">8 Aug</span></div></span></div>
+    <div class="row"><span class="grow">
+      <div class="sm" style="font-weight:500">Australian AI procurement rules for SMEs</div>
+      <div class="xs muted" style="line-height:1.4">The 2026 guidance binds agencies, not suppliers; the burden lands at tender stage.</div>
+      <div class="wrap" style="margin-top:5px"><span class="chip chip-info">31 domains</span>
+        <span class="mono xs faint">8 Aug</span></div></span></div>
+    <div class="row"><span class="grow">
+      <div class="sm" style="font-weight:500">Scrollytelling performance budgets</div>
+      <div class="xs muted" style="line-height:1.4">LCP under 2.5s survives scroll animation only off the critical path.</div>
+      <div class="wrap" style="margin-top:5px"><span class="chip chip-info">17 domains</span>
+        <span class="mono xs faint">2 Aug</span></div></span></div>
+  </div>
+  <div class="tabs"><a href="#"><b>◇</b>Fleet</a><a href="#" class="on"><b>▤</b>Reports</a>
+    <a href="#"><b>≡</b>Spend</a><a href="#"><b>⚙</b>Settings</a></div>
+</div>
+<figcaption><b>Reports</b><span>Title plus one-line summary on every row — the same pair the ledger reuses.</span></figcaption></figure>
+
+<!-- READER + EXPORT -->
+<figure><div class="ph"><div class="island"></div>
+  <div class="stat"><span>9:41</span><span>▮▮▮ ◉</span></div>
+  <div class="nav"><div class="s">Technical · 8 Aug</div><div class="t" style="font-size:17px">Vector DB memory claims</div></div>
+  <div class="body">
+    <div class="read">
+      <p style="margin:0 0 12px">Five vendors publish a memory figure for a 10-million-vector index. Only two appear anywhere outside the vendor's own documentation<a href="#" class="cite">[4]</a>, and both disagree with the vendor by more than a factor of two<a href="#" class="cite">[11]</a>.</p>
+      <p style="margin:0">Where a vendor states <span style="background:var(--hilite);box-shadow:0 2px 0 var(--hilite-edge)">“under 4 GB at 10M”</span> the figure assumes quantisation the page never names<a href="#" class="cite">[7]</a>.</p>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <div class="lab" style="margin-bottom:8px">Export</div>
+      <div class="wrap"><span class="chip">Save to Files</span><span class="chip">Markdown</span>
+        <span class="chip">Distilled</span><span class="chip">HTML</span><span class="chip">Zip by email</span></div>
+    </div>
+  </div>
+  <div class="tabs"><a href="#"><b>◇</b>Fleet</a><a href="#" class="on"><b>▤</b>Reports</a>
+    <a href="#"><b>≡</b>Spend</a><a href="#"><b>⚙</b>Settings</a></div>
+</div>
+<figcaption><b>Report reader + export</b><span>The serif reading register survives onto the phone. Citation numerals are the provenance blue and nothing else uses it.</span></figcaption></figure>
+
+<!-- SPEND -->
+<figure><div class="ph"><div class="island"></div>
+  <div class="stat"><span>9:41</span><span>▮▮▮ ◉</span></div>
+  <div class="nav"><div class="s">August 2026</div><div class="t">Spend</div></div>
+  <div class="body">
+    <div class="lab">Balances</div>
+    <div style="display:grid;gap:9px;margin:8px 0 16px">
+      <div><div class="between xs" style="margin-bottom:3px"><span class="mono">GEMINI</span>
+        <span class="mono muted">$41.20 / $60</span></div><div class="meter"><i style="width:69%"></i></div></div>
+      <div><div class="between xs" style="margin-bottom:3px"><span class="mono">PERPLEXITY</span>
+        <span class="mono" style="color:var(--warn)">$17.40 / $20</span></div><div class="meter"><i style="width:87%"></i></div></div>
+      <div><div class="between xs" style="margin-bottom:3px"><span class="mono">OPENAI</span>
+        <span class="mono" style="color:var(--error)">$25 / $25</span></div><div class="meter over"><i style="width:100%"></i></div></div>
+    </div>
+    <div class="lab">Transactions</div>
+    <div class="row"><span class="grow"><div class="sm" style="font-weight:500">Vector DB memory claims</div>
+      <div class="xs muted trunc">Five vendors publish figures; two corroborated.</div></span>
+      <span class="mono sm">$4.10</span></div>
+    <div class="row"><span class="grow"><div class="sm" style="font-weight:500">AI procurement rules for SMEs</div>
+      <div class="xs muted trunc">Binds agencies, not suppliers.</div></span>
+      <span class="mono sm">$2.35</span></div>
+  </div>
+  <div class="tabs"><a href="#"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
+    <a href="#" class="on"><b>≡</b>Spend</a><a href="#"><b>⚙</b>Settings</a></div>
+</div>
+<figcaption><b>Spend</b><span>Per-key budgets and a legible ledger. The breached key is hatched, not a filled red bar — <span style="color:var(--error)">--error</span> next to <span style="color:var(--proof)">--proof</span> would read as a second red.</span></figcaption></figure>
+
+<!-- PAIRING -->
+<figure><div class="ph"><div class="island"></div>
+  <div class="stat"><span>9:41</span><span>▮▮▮ ◉</span></div>
+  <div class="nav"><div class="s">Free · no account needed</div><div class="t">Pair a Mac</div></div>
+  <div class="body stack" style="text-align:center">
+    <p class="sm muted" style="margin:4px 0 0">Point this at the code on your Mac, or type it in.</p>
+    <div class="qr"></div>
+    <div class="code">K7M · 4QP · 92X</div>
+    <p class="mono xs faint" style="margin:0">Expires in 4:51</p>
+    <input type="text" placeholder="Or enter the code" style="text-align:center;font-family:var(--mono);letter-spacing:.1em">
+    <button class="btn btn-primary">Pair</button>
+    <p class="xs faint" style="margin:2px 0 0;line-height:1.5">Pairing to your own Mac is free, for ever. A subscription only buys cloud runs.</p>
+  </div>
+  <div class="tabs"><a href="#" class="on"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
+    <a href="#"><b>≡</b>Spend</a><a href="#"><b>⚙</b>Settings</a></div>
+</div>
+<figcaption><b>Pairing</b><span>The code is mono, tracked, grouped in threes — it gets read aloud across a room, which is its whole job.</span></figcaption></figure>
+
+<!-- PAYWALL -->
+<figure><div class="ph"><div class="island"></div>
+  <div class="stat"><span>9:41</span><span>▮▮▮ ◉</span></div>
+  <div class="nav"><div class="s">Or keep using your own Macs, free</div><div class="t">Run in the cloud</div></div>
+  <div class="body stack">
+    <p class="sm muted" style="margin:0">Your Macs are asleep. Cloud runs happen on our machines with our provider accounts.</p>
+    <div class="card" style="border-color:var(--ink)">
+      <div class="between"><b class="sm">Monthly</b><span class="mono">$13.80</span></div>
+      <p class="mono xs faint" style="margin:5px 0 0">$12 on the web. The difference is Apple's cut.</p></div>
+    <div class="card"><div class="between"><b class="sm">Quarterly</b><span class="mono">$37.90</span></div></div>
+    <div class="card"><div class="between"><b class="sm">Annual</b><span class="mono">$138.00</span></div></div>
+    <button class="btn btn-red">Subscribe</button>
+    <button class="btn btn-ghost">Use my own endpoint instead</button>
+    <p class="xs faint" style="margin:0;line-height:1.5">One subscription entitles you on iPhone, iPad, Mac and the web — bought once, wherever you buy it.</p>
+  </div>
+  <div class="tabs"><a href="#"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
+    <a href="#"><b>≡</b>Spend</a><a href="#" class="on"><b>⚙</b>Settings</a></div>
+</div>
+<figcaption><b>Subscription</b><span>StoreKit price carries the +15%, and the free path stays on screen rather than being buried.</span></figcaption></figure>
+
+<!-- STATES -->
+<figure><div class="ph"><div class="island"></div>
+  <div class="stat"><span>9:41</span><span>▮▮▮ ◉</span></div>
+  <div class="nav"><div class="s">Nothing yet</div><div class="t">Reports</div></div>
+  <div class="body">
+    <div class="empty" style="margin-top:40px">
+      <div class="lab">No reports yet</div>
+      <p class="sm muted" style="margin:8px 0 14px;line-height:1.5">Your first run lands here with a title and a summary, and stays readable offline.</p>
+      <button class="btn btn-red">Start research</button>
+    </div>
+  </div>
+  <div class="tabs"><a href="#"><b>◇</b>Fleet</a><a href="#" class="on"><b>▤</b>Reports</a>
+    <a href="#"><b>≡</b>Spend</a><a href="#"><b>⚙</b>Settings</a></div>
+</div>
+<figcaption><b>Empty</b><span>Says what will appear and why it is worth starting, rather than “nothing here”.</span></figcaption></figure>
+
+<figure><div class="ph"><div class="island"></div>
+  <div class="stat"><span>9:41</span><span>▮▮ ◉</span></div>
+  <div class="nav"><div class="s">No connection</div><div class="t">Fleet</div></div>
+  <div class="body stack">
+    <div class="card" style="border-color:var(--warn);background:var(--warn-wash)">
+      <span class="chip chip-warn">Offline</span>
+      <div class="sm" style="font-weight:500;margin:7px 0 3px">1 run paused</div>
+      <p class="xs" style="margin:0;color:var(--ink-secondary);line-height:1.5">It resumes on its own when you're back. Nothing is lost and nothing is re-charged.</p>
+    </div>
+    <div class="lab" style="margin-top:4px">Available offline</div>
+    <div class="row"><span class="grow sm">14 saved reports</span><span class="chip chip-ok">Readable</span></div>
+    <div class="row"><span class="grow sm">Spend history</span><span class="chip chip-ok">Readable</span></div>
+    <div class="row" style="opacity:.5"><span class="grow sm">Start a new run</span><span class="chip">Needs a connection</span></div>
+  </div>
+  <div class="tabs"><a href="#" class="on"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
+    <a href="#"><b>≡</b>Spend</a><a href="#"><b>⚙</b>Settings</a></div>
+</div>
+<figcaption><b>Offline</b><span>Paused, not failed — and it names what still works rather than greying the whole app.</span></figcaption></figure>
+
+</div>
+</body>
+</html>

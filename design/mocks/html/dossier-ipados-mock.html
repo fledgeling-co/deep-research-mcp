@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dossier — iPadOS mock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&family=Space+Mono:wght@400;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#FBFBF9; --paper-shade:#F4F4F1; --paper-deep:#ECECE8;
+  --ink:#17181A; --ink-secondary:#43464B; --ink-muted:#63676D; --ink-faint:#63676D;
+  --proof:oklch(52% 0.19 27); --proof-deep:oklch(44% 0.18 27);
+  --hilite:oklch(92% 0.12 95); --hilite-edge:oklch(70% 0.13 85);
+  --rule:rgba(23,24,26,.10); --rule-strong:rgba(23,24,26,.22);
+  --ok:#1F7A4D; --ok-wash:#E8F3ED; --warn:#9A6A15; --warn-wash:#F8F0DD; --warn-ink:#7C540C;
+  --error:#B3261E; --error-wash:#F9E9E7; --info:#2B5A9E; --info-wash:#E9EFF8;
+  --sans:"Bricolage Grotesque","Albert Sans",ui-sans-serif,system-ui,sans-serif;
+  --mono:"Space Mono",ui-monospace,Menlo,monospace;
+  --reading:"Newsreader",ui-serif,Georgia,serif;
+  --shadow:0 12px 32px rgba(23,24,26,.14); --ease:cubic-bezier(.3,.7,.4,1);
+  /* Liquid Glass — chrome only, never behind reading text */
+  --glass:rgba(251,251,249,.72);
+}
+[data-theme="dark"]{
+  --paper:#131416; --paper-shade:#1B1C1F; --paper-deep:#222327;
+  --ink:#ECEDEE; --ink-secondary:#B9BCC0; --ink-muted:#8B8F95; --ink-faint:#7C8085;
+  --proof:oklch(62% 0.17 27);
+  --rule:rgba(236,237,238,.12); --rule-strong:rgba(236,237,238,.24);
+  --ok:#4FB07E; --ok-wash:#17281F; --warn:#C79A45; --warn-wash:#2A2313;
+  --error:#D8695F; --error-wash:#2C1614; --info:#7CA6DE; --info-wash:#16202E;
+  --glass:rgba(27,28,31,.72); --shadow:0 12px 32px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+html{background:var(--paper-deep);color:var(--ink);-webkit-font-smoothing:antialiased}
+body{margin:0;font-family:var(--sans);font-size:15px;line-height:1.45;padding:32px 28px 90px}
+h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.015em}
+.hdr{max-width:1240px;margin:0 auto 28px}
+.hdr h1{font-size:25px}
+.hdr p{margin:6px 0 0;font-size:13.5px;color:var(--ink-secondary);max-width:80ch}
+.themer{margin-top:14px;display:flex;gap:6px}
+.themer button{font-family:var(--mono);font-size:11px;padding:6px 14px;background:var(--paper);
+  border:1px solid var(--rule-strong);border-radius:999px;color:var(--ink);cursor:pointer}
+.wrapfig{max-width:1240px;margin:0 auto}
+figure{margin:0 0 40px}
+figcaption{margin-top:12px}
+figcaption b{display:block;font-size:13.5px;font-weight:600}
+figcaption>span{display:block;font-family:var(--mono);font-size:11px;color:var(--ink-secondary);
+  line-height:1.6;margin-top:3px;max-width:96ch}
+figcaption span span{display:inline}
+
+/* iPad Pro 11" — 1194x834pt landscape, no Dynamic Island */
+.pad{width:1194px;max-width:100%;height:834px;border-radius:22px;background:var(--paper);
+  border:1px solid var(--rule-strong);box-shadow:var(--shadow);overflow:hidden;
+  display:flex;flex-direction:column}
+.pad.port{width:834px;height:1000px}
+.status{flex:none;height:26px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 22px;font-family:var(--mono);font-size:10px;color:var(--ink-secondary);
+  background:var(--glass);backdrop-filter:blur(20px);border-bottom:1px solid var(--rule)}
+.cols{flex:1;display:grid;grid-template-columns:250px 1fr 300px;overflow:hidden}
+.cols.noinspect{grid-template-columns:250px 1fr}
+.cols.portrait{grid-template-columns:1fr}
+/* Glass on chrome only */
+.src{background:var(--glass);backdrop-filter:blur(24px);border-right:1px solid var(--rule);
+  padding:14px 0;overflow:hidden}
+.src .grp{font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--ink-faint);padding:14px 18px 5px}
+.src a{display:flex;align-items:center;gap:9px;padding:7px 14px;margin:0 9px;border-radius:9px;
+  font-size:13.5px;color:var(--ink-secondary);text-decoration:none}
+.src a.on{background:var(--paper-deep);color:var(--ink);font-weight:500}
+.tool{flex:none;display:flex;align-items:center;gap:10px;padding:9px 20px;
+  background:var(--glass);backdrop-filter:blur(24px);border-bottom:1px solid var(--rule)}
+/* Content stays paper — never glass */
+.content{background:var(--paper);overflow:hidden;display:flex;flex-direction:column}
+.cbody{flex:1;padding:22px 30px;overflow:hidden}
+.inspect{background:var(--glass);backdrop-filter:blur(24px);border-left:1px solid var(--rule);
+  padding:18px 18px;overflow:hidden}
+
+.mono{font-family:var(--mono)} .muted{color:var(--ink-muted)} .faint{color:var(--ink-faint)}
+.sm{font-size:13px} .xs{font-size:11px}
+.lab{font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint)}
+.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.row:last-child{border-bottom:none}
+.grow{flex:1;min-width:0} .trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;display:inline-block}
+.dot-live{background:var(--proof);animation:pulse 1.8s var(--ease) infinite}
+.dot-ok{background:var(--ok)} .dot-off{background:var(--ink-faint)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.dot-live{animation:none}}
+.chip{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:9.5px;
+  letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;
+  border:1px solid var(--rule-strong);color:var(--ink-secondary)}
+.chip-ok{color:var(--ok);border-color:var(--ok);background:var(--ok-wash)}
+.chip-warn{color:var(--warn-ink);border-color:var(--warn);background:var(--warn-wash)}
+.chip-info{color:var(--info);border-color:var(--info);background:var(--info-wash)}
+.btn{font-family:var(--sans);font-size:13.5px;border-radius:999px;padding:11px 18px;min-height:44px;
+  border:1px solid transparent;cursor:pointer}
+.btn-red{background:var(--proof);color:#fff}
+.btn-ghost{background:var(--paper-deep);color:var(--ink);border-color:var(--rule-strong)}
+.meter{height:5px;background:var(--paper-deep);border-radius:999px;overflow:hidden;border:1px solid var(--rule)}
+.meter i{display:block;height:100%;background:var(--ink)}
+.read{font-family:var(--reading);font-size:17px;line-height:1.62;max-width:68ch;text-wrap:pretty}
+.read h2,.read h3{font-family:var(--reading);font-weight:500;font-size:27px;letter-spacing:0;margin:0 0 8px}
+.read p{margin:0 0 14px}
+.cite{font-family:var(--mono);font-size:10px;color:var(--info);vertical-align:super;text-decoration:none}
+.term{background:#17181A;border-radius:12px;padding:12px 14px;font-family:var(--mono);
+  font-size:10.5px;line-height:1.8;color:#C7C9CB}
+.term .g{color:#4FB07E} .term .r{color:#D8695F} .term .w{color:#ECEDEE} .term .d{color:#8B8F95}
+.between{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.wrapx{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.stack{display:grid;gap:12px}
+.emptyins{text-align:center;color:var(--ink-faint);font-family:var(--mono);font-size:10px;
+  padding:30px 12px;line-height:1.7}
+.overlaybtn{font-family:var(--mono);font-size:11px;padding:7px 13px;border-radius:999px;
+  background:var(--paper-deep);border:1px solid var(--rule-strong);color:var(--ink)}
+:focus-visible{outline:2px solid var(--proof);outline-offset:2px}
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <h1>Dossier — iPad</h1>
+  <p>iPad Pro 11" · 834×1194pt · no Dynamic Island. The Mac's <b>structure</b> with the phone's <b>material</b>: a persistent source list, a content pane, a trailing inspector. Landscape is primary — three columns do not fit 834pt of portrait width. Liquid Glass carries the chrome only; content stays paper, which is the one sanctioned exception to “no dark-glass panels”. This is neither a scaled phone nor a windowed Mac.</p>
+  <div class="themer">
+    <button onclick="document.documentElement.dataset.theme='light'">Light</button>
+    <button onclick="document.documentElement.dataset.theme='dark'">Dark</button>
+  </div>
+</div>
+
+<div class="wrapfig">
+
+<!-- LANDSCAPE — REPORT + INSPECTOR -->
+<figure>
+<div class="pad">
+  <div class="status"><span>Dossier</span><span>9:41 Tue 8 Aug</span><span>Wi-Fi ▮▮▮ 87%</span></div>
+  <div class="cols">
+    <nav class="src">
+      <div class="grp">Library</div>
+      <a href="#" class="on">▤ Reports</a><a href="#">◈ Running · 2</a><a href="#">≡ Spend</a>
+      <div class="grp">Devices</div>
+      <a href="#">◇ Studio Mac</a><a href="#">◇ Loft MacBook Pro</a>
+      <a href="#" style="opacity:.5">◇ Mac mini (asleep)</a><a href="#">☁ Cloud</a>
+      <div class="grp">Recent</div>
+      <a href="#">Vector DB memory claims</a><a href="#">AI procurement rules</a>
+      <a href="#">Scrollytelling budgets</a>
+    </nav>
+    <div class="content">
+      <div class="tool">
+        <span class="sm" style="font-weight:500">Vector DB memory claims, vendor by vendor</span>
+        <span class="grow"></span>
+        <span class="wrapx"><button class="overlaybtn">Export</button>
+          <button class="overlaybtn">Copy URL</button></span>
+      </div>
+      <div class="cbody">
+        <div class="lab" style="margin-bottom:12px">Technical · 8 August 2026 · panel of 5 · 23 independent domains</div>
+        <div class="read">
+          <h2>Vector DB memory claims, vendor by vendor</h2>
+          <p>Five vendors publish a memory figure for a 10-million-vector index. Only two of those figures appear anywhere outside the vendor's own documentation<a href="#" class="cite">[4]</a><a href="#" class="cite">[11]</a>, and the two that do disagree with the vendor's number by more than a factor of two<a href="#" class="cite">[11]</a>.</p>
+          <p>The gap is not dishonesty so much as an unstated quantisation default. Where a vendor states <span style="background:var(--hilite);box-shadow:0 2px 0 var(--hilite-edge)">“under 4&nbsp;GB at 10M vectors”</span> the figure assumes product quantisation at a compression ratio the page does not name<a href="#" class="cite">[7]</a>. A reader budgeting real memory against that sentence will be wrong by the compression ratio, which is the whole quantity in question.</p>
+          <p>Two vendors publish no figure at all. That is the honest position, and it is worth saying so rather than scoring it as a gap.</p>
+        </div>
+      </div>
+    </div>
+    <aside class="inspect">
+      <div class="lab" style="margin-bottom:10px">Sources · 23 domains</div>
+      <div class="sm" style="line-height:1.65">
+        <div style="display:flex;gap:7px;margin-bottom:10px"><span class="mono xs" style="color:var(--info)">04</span>
+          <span><span class="trunc" style="display:block">ANN-benchmarks, independent</span>
+            <span class="chip chip-ok" style="margin-top:3px">Live</span></span></div>
+        <div style="display:flex;gap:7px;margin-bottom:10px"><span class="mono xs" style="color:var(--info)">07</span>
+          <span><span class="trunc" style="display:block">Vendor documentation</span>
+            <span class="chip" style="margin-top:3px">Primary · self</span></span></div>
+        <div style="display:flex;gap:7px"><span class="mono xs" style="color:var(--info)">11</span>
+          <span><span class="trunc" style="display:block">VLDB 2025 conference paper</span>
+            <span class="chip chip-ok" style="margin-top:3px">Live</span></span></div>
+      </div>
+      <div class="lab" style="margin:20px 0 8px">Panel</div>
+      <div class="wrapx"><span class="chip chip-ok">gemini</span><span class="chip chip-ok">claude</span>
+        <span class="chip chip-ok">codex</span><span class="chip chip-ok">cursor</span>
+        <span class="chip chip-warn">grok · partial</span></div>
+      <p class="mono xs faint" style="margin-top:16px;line-height:1.6">Support is counted in independent registrable domains, never in how many backends agreed.</p>
+    </aside>
+  </div>
+</div>
+<figcaption><b>Landscape — report with inspector</b><span>Three columns: source list, reading pane, sources inspector. Glass on the rails and toolbar; the reading column is paper with a 68ch measure and no proof-red anywhere in it.</span></figcaption>
+</figure>
+
+<!-- LANDSCAPE — RUNNING, INSPECTOR PRESENT -->
+<figure>
+<div class="pad" style="height:620px">
+  <div class="status"><span>Dossier</span><span>9:41 Tue 8 Aug</span><span>Wi-Fi ▮▮▮ 87%</span></div>
+  <div class="cols">
+    <nav class="src">
+      <div class="grp">Library</div>
+      <a href="#">▤ Reports</a><a href="#" class="on">◈ Running · 2</a><a href="#">≡ Spend</a>
+      <div class="grp">Devices</div>
+      <a href="#">◇ Studio Mac</a><a href="#">◇ Loft MacBook Pro</a><a href="#">☁ Cloud</a>
+    </nav>
+    <div class="content">
+      <div class="tool"><span class="dot dot-live"></span>
+        <span class="sm" style="font-weight:500">Vector DB memory claims</span>
+        <span class="grow"></span><span class="mono sm">12:04 elapsed</span></div>
+      <div class="cbody stack">
+        <div class="term">
+          <div><span class="d">14:09:02</span> <span class="w">panel reserved</span> — 5 members, worst case <span class="r">$7.00</span></div>
+          <div><span class="d">14:09:04</span> gemini      <span class="g">running</span>   plan accepted, 41 searches issued</div>
+          <div><span class="d">14:14:12</span> codex-cli   <span class="g">done</span>      18 findings · 14 domains</div>
+          <div><span class="d">14:17:55</span> cursor-cli  <span class="g">done</span>      11 findings · 9 domains</div>
+          <div><span class="d">14:19:20</span> grok-cli    <span class="r">retrying</span>  rate limited, attempt 2 of 30</div>
+          <div><span class="w">▋</span></div>
+        </div>
+        <div class="wrapx"><span class="chip"><span class="dot dot-live"></span>2 running</span>
+          <span class="chip chip-ok">2 done</span><span class="chip chip-warn">1 retrying</span>
+          <span class="chip chip-info">23 domains</span></div>
+        <p class="mono xs faint" style="margin:0">Progress is a state change, not choreography — no percentage, because a 4–60 minute job cannot honestly compute one.</p>
+      </div>
+    </div>
+    <aside class="inspect">
+      <div class="lab" style="margin-bottom:10px">This run</div>
+      <div class="row"><span class="grow sm muted">On</span><span class="mono xs">Studio Mac</span></div>
+      <div class="row"><span class="grow sm muted">Depth</span><span class="mono xs">max</span></div>
+      <div class="row"><span class="grow sm muted">Estimate</span><span class="mono xs">~$3–7</span></div>
+      <div class="row"><span class="grow sm muted">Started</span><span class="mono xs">14:09</span></div>
+      <div class="lab" style="margin:18px 0 8px">Gemini budget</div>
+      <div class="between xs" style="margin-bottom:4px"><span class="mono muted">August</span>
+        <span class="mono">$41.20 / $60</span></div>
+      <div class="meter"><i style="width:69%"></i></div>
+      <button class="btn btn-ghost" style="width:100%;margin-top:18px">Stop this run</button>
+    </aside>
+  </div>
+</div>
+<figcaption><b>Landscape — run in flight</b><span>The dark terminal block is the one dark object and appears only where a run is actually executing. The inspector carries run metadata and the budget it is drawing against.</span></figcaption>
+</figure>
+
+<!-- LANDSCAPE — LIST SURFACE, INSPECTOR ABSENT -->
+<figure>
+<div class="pad" style="height:520px">
+  <div class="status"><span>Dossier</span><span>9:41 Tue 8 Aug</span><span>Wi-Fi ▮▮▮ 87%</span></div>
+  <div class="cols noinspect">
+    <nav class="src">
+      <div class="grp">Library</div>
+      <a href="#" class="on">▤ Reports</a><a href="#">◈ Running · 2</a><a href="#">≡ Spend</a>
+      <div class="grp">Devices</div>
+      <a href="#">◇ Studio Mac</a><a href="#">☁ Cloud</a>
+    </nav>
+    <div class="content">
+      <div class="tool"><span class="sm" style="font-weight:500">Reports</span>
+        <span class="grow"></span><span class="mono xs faint">14 saved</span></div>
+      <div class="cbody">
+        <div class="row"><span class="grow">
+          <div style="font-weight:500">Vector DB memory claims, vendor by vendor</div>
+          <div class="sm muted trunc">Five vendors publish memory figures at 10M vectors; two are corroborated outside their own docs.</div></span>
+          <span class="chip chip-info">23 domains</span><span class="mono xs faint">8 Aug</span></div>
+        <div class="row"><span class="grow">
+          <div style="font-weight:500">Australian AI procurement rules for SMEs</div>
+          <div class="sm muted trunc">The 2026 guidance binds agencies, not suppliers, and the burden lands at tender stage.</div></span>
+          <span class="chip chip-info">31 domains</span><span class="mono xs faint">8 Aug</span></div>
+        <div class="row"><span class="grow">
+          <div style="font-weight:500">Scrollytelling performance budgets in 2026</div>
+          <div class="sm muted trunc">LCP under 2.5s survives scroll-driven animation only off the critical path.</div></span>
+          <span class="chip chip-info">17 domains</span><span class="mono xs faint">2 Aug</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+<figcaption><b>Landscape — a list surface has no inspector</b><span>The inspector is for surfaces with something to inspect. On a list it goes away entirely rather than showing an empty shell — the failure this rule exists to prevent.</span></figcaption>
+</figure>
+
+<!-- PORTRAIT -->
+<figure>
+<div class="pad port" style="height:760px">
+  <div class="status"><span>Dossier</span><span>9:41 Tue 8 Aug</span><span>Wi-Fi ▮▮▮ 87%</span></div>
+  <div class="cols portrait">
+    <div class="content">
+      <div class="tool"><button class="overlaybtn">☰ Library</button>
+        <span class="sm" style="font-weight:500;margin-left:4px">Vector DB memory claims</span>
+        <span class="grow"></span><button class="overlaybtn">Export</button></div>
+      <div class="cbody">
+        <div class="lab" style="margin-bottom:12px">Technical · 8 August 2026 · panel of 5</div>
+        <div class="read">
+          <h2>Vector DB memory claims, vendor by vendor</h2>
+          <p>Five vendors publish a memory figure for a 10-million-vector index. Only two of those figures appear anywhere outside the vendor's own documentation<a href="#" class="cite">[4]</a>, and the two that do disagree with the vendor's number by more than a factor of two<a href="#" class="cite">[11]</a>.</p>
+          <p>The gap is not dishonesty so much as an unstated quantisation default. Where a vendor states <span style="background:var(--hilite);box-shadow:0 2px 0 var(--hilite-edge)">“under 4&nbsp;GB at 10M vectors”</span> the figure assumes product quantisation at a ratio the page does not name<a href="#" class="cite">[7]</a>.</p>
+          <p>Two vendors publish no figure at all. That is the honest position.</p>
+        </div>
+        <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--rule)">
+          <div class="lab" style="margin-bottom:8px">Sources · 23 domains</div>
+          <div class="wrapx"><span class="chip chip-info">04 ANN-benchmarks</span>
+            <span class="chip">07 Vendor docs</span><span class="chip chip-info">11 VLDB 2025</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<figcaption><b>Portrait</b><span>The source list collapses to an overlay behind ☰ and the inspector drops entirely, folding the sources beneath the prose. The content pane keeps its measure — the reading column does not stretch to fill 834pt just because the space exists.</span></figcaption>
+</figure>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,490 @@
+{
+ ".claude/settings.json": {
+  "sha256": "6b9fabf020fc0522b432f8467e35326fd39e2320bf9851d02596d8e2d2cd3cb4",
+  "ownership": "starter"
+ },
+ ".gitignore": {
+  "sha256": "d66e6ff8e91f5a08013837d1d5124a3959b79c78e22df69cf3466681f2a9f2cb",
+  "ownership": "starter"
+ },
+ ".husky/pre-push": {
+  "sha256": "331a8d45eff9d05092d3bf265a9d34b1e873d15629d7b7a10531c6db8b6445f9",
+  "ownership": "generator"
+ },
+ ".prettierrc": {
+  "sha256": "f583ff6d8ba542b76af46c4c024a0941b77aee51133bb0f69ec6eb1fa613de7e",
+  "ownership": "starter"
+ },
+ ".slipway/manifest.json": {
+  "sha256": "dd09f3aa07cdd378156440d459437fb10e03186ef46823efa92c01082095f41c",
+  "ownership": "generator"
+ },
+ "AGENTS.md": {
+  "sha256": "3d794e8992f486c3ea06fc51b905ebf7a7c997a289b127ca6b679179c95458b3",
+  "ownership": "starter"
+ },
+ "CLAUDE.md": {
+  "sha256": "3d794e8992f486c3ea06fc51b905ebf7a7c997a289b127ca6b679179c95458b3",
+  "ownership": "starter"
+ },
+ "Caddyfile": {
+  "sha256": "d749845d30629e402aaeeb67c5d0ff583f2f9d035d9fdadd288017c9caf3fb90",
+  "ownership": "starter"
+ },
+ "OVERVIEW.md": {
+  "sha256": "6ad359e0c814f8f7726be15714e55b1ab8fc574d05a89ed131af8dd9f80691d6",
+  "ownership": "starter"
+ },
+ "README.md": {
+  "sha256": "d898b26b0fcb52ca870de6b6cdda6f45cd9d6491f02c1b47cd0fcc7de2735b22",
+  "ownership": "starter"
+ },
+ "apps/admin/.env.example": {
+  "sha256": "2e6795fe03ae77a07ee079a04888bed01ae69b091c74454df3d12c9daa3ba867",
+  "ownership": "starter"
+ },
+ "apps/admin/app/api/admin-auth/request-code/route.ts": {
+  "sha256": "b66fd80eaeadb9d9608c647043574e52ff4f219b7b1c4a2babe8e43cfc395af5",
+  "ownership": "starter"
+ },
+ "apps/admin/app/api/admin-auth/signout/route.ts": {
+  "sha256": "5dc1f1400f43fa39a5ae8392ee44667ec27a271525f1db58cee67095d951770e",
+  "ownership": "starter"
+ },
+ "apps/admin/app/api/admin-auth/verify/route.ts": {
+  "sha256": "0a3f00f29b469e7135465c9becad62c9a034e5770ab8e9a5521a28b1e033610b",
+  "ownership": "starter"
+ },
+ "apps/admin/app/api/health/route.ts": {
+  "sha256": "213c4b58deac24f1a872bea07db056fdb177b60a8b95973446dddd34420b182c",
+  "ownership": "starter"
+ },
+ "apps/admin/app/layout.tsx": {
+  "sha256": "88c95806247c76be2ac70411b6e4b2511c42f951c18faa445a7da6a3e12b1233",
+  "ownership": "starter"
+ },
+ "apps/admin/app/login/page.tsx": {
+  "sha256": "5a9a838a8d71add2cc8b79c36859f420c57a8eff168fe10a4be9d2cd4fc1a4d4",
+  "ownership": "starter"
+ },
+ "apps/admin/app/page.tsx": {
+  "sha256": "390b6c7450b25fc95b6ad9c5646fe77ae6835c2fe51abe29f3eaa2eff8d05ecc",
+  "ownership": "starter"
+ },
+ "apps/admin/eslint.config.mjs": {
+  "sha256": "4826747b804989fe60eaf16aa8ab9eb71ced13a00e6e17aaf7faff8cbfcd901d",
+  "ownership": "starter"
+ },
+ "apps/admin/lib/auth-admin.ts": {
+  "sha256": "1cd7d08d5cddbb1ace9906340351ebe10a9cf91bfd91274f2d961173ac71d0d4",
+  "ownership": "starter"
+ },
+ "apps/admin/lib/redis.ts": {
+  "sha256": "f6f17c56ce1f384b6bcec4f6bb493a2225e7ad5ab845642de1bbfe74f2163c23",
+  "ownership": "starter"
+ },
+ "apps/admin/next.config.ts": {
+  "sha256": "79194d3af0b372d224b59020b4298d38090eb5200a11a2d3da9bcea286041e51",
+  "ownership": "starter"
+ },
+ "apps/admin/package.json": {
+  "sha256": "04941046b926384a7f74dcd48f8a2cf29ca0b1e209b0434f8fecb06d2f2fd3da",
+  "ownership": "starter"
+ },
+ "apps/admin/tsconfig.json": {
+  "sha256": "1a143e221a15a658407d42467786fe0def801d6fd1192ee18a37598692d60575",
+  "ownership": "starter"
+ },
+ "apps/admin/vercel.json": {
+  "sha256": "c987781ca4fdf622fed2ce00eeeda5cd46d2307148f5b7cf97a11ac50253c507",
+  "ownership": "starter"
+ },
+ "apps/api/.swcrc": {
+  "sha256": "074429d43bcbed96312a5904058327a2a0b025f8b21102bedb433da1f4c6cdf3",
+  "ownership": "starter"
+ },
+ "apps/api/Dockerfile": {
+  "sha256": "d156bd5158b671901b4c304e162fac4f6a05907232b90b9acdb244d3cd175127",
+  "ownership": "starter"
+ },
+ "apps/api/eslint.config.mjs": {
+  "sha256": "cbcd21f24717cc94b9d83ff93469e4b78d4e72b59c3a21001d30459108bec0a2",
+  "ownership": "starter"
+ },
+ "apps/api/jest.config.js": {
+  "sha256": "c7b909a9bd17b09069ec183d9d7ba95a26c3eb42514763fab86904ec838594d6",
+  "ownership": "starter"
+ },
+ "apps/api/nest-cli.json": {
+  "sha256": "74adf52ff39d80a19fe92f00cae540ab59115be94918a9247b65f83aaed9faf5",
+  "ownership": "starter"
+ },
+ "apps/api/package.json": {
+  "sha256": "d31c9f6d9bcb203f7ed9f80f02babe800d5a165e8a812c7e995339652a5f7ea3",
+  "ownership": "starter"
+ },
+ "apps/api/src/ai.ts": {
+  "sha256": "d342f2d785b6892c7f1c4b87f10d40d255068b7d7366785ef7e12f46ba1c122a",
+  "ownership": "starter"
+ },
+ "apps/api/src/app.module.ts": {
+  "sha256": "8b089ca0216b80baf4130ea059299219d6e7e183e94465cc8dd01ba983717eff",
+  "ownership": "starter"
+ },
+ "apps/api/src/health.controller.ts": {
+  "sha256": "5910bfd5e1a48bdba9bc1eae88455efeff6509daa4bfd60f2fe33a55a825ec56",
+  "ownership": "starter"
+ },
+ "apps/api/src/main.ts": {
+  "sha256": "bf041c533513466de98a243163c249493cf092e61c50d73bbc93bef917e5c78a",
+  "ownership": "starter"
+ },
+ "apps/api/test/health.controller.spec.ts": {
+  "sha256": "7fa102b3d3c3defae0152396e8b152c79a9539388eceb73d073c56500a5fa574",
+  "ownership": "starter"
+ },
+ "apps/api/tsconfig.json": {
+  "sha256": "daad65824d2fd8cbb44ca0f07b3d10ea7f28d1d57838826dc77304b547677720",
+  "ownership": "starter"
+ },
+ "apps/ios/Gemfile": {
+  "sha256": "c020be42c3e111b33bc9194a3cd638cc976e80d001d6c8c73359f10d3bef6bff",
+  "ownership": "starter"
+ },
+ "apps/ios/Sources/App/App.swift": {
+  "sha256": "7a21b46b1512590a44c13abd1833db74eeddf02dc087fad036034ccf149a9e02",
+  "ownership": "starter"
+ },
+ "apps/ios/Tests/AppTests/AppTests.swift": {
+  "sha256": "9b8b032786852fa49f21ed4672b9da1c2c24b1a162248082ed92af7f1ea54aa7",
+  "ownership": "starter"
+ },
+ "apps/ios/fastlane/.env.example": {
+  "sha256": "f9cae17b3d4e52cf8cd9ad1a85fcdb6fef33b8b26e99ec09aea2a4a645a4a2f8",
+  "ownership": "starter"
+ },
+ "apps/ios/fastlane/Appfile": {
+  "sha256": "c52f98e10ba87527f21bac3471d3d76a23fcfc5e4aff70e42921b5b51fe29ed3",
+  "ownership": "starter"
+ },
+ "apps/ios/fastlane/Fastfile": {
+  "sha256": "33f68c5243827bfdeb3af79a7bd4227934459696961826b2a16d7ba199445972",
+  "ownership": "starter"
+ },
+ "apps/ios/project.yml": {
+  "sha256": "774e89eea3f4e7329b7c71c6d6e9c8264e58e26e48ede7e608d8156eef39528d",
+  "ownership": "starter"
+ },
+ "apps/ios/scripts/build.sh": {
+  "sha256": "91620b73af1bb670f2249d1e7fcac52899921e0acf1ce229951c12750a5a3ad6",
+  "ownership": "starter"
+ },
+ "apps/macos/Gemfile": {
+  "sha256": "c020be42c3e111b33bc9194a3cd638cc976e80d001d6c8c73359f10d3bef6bff",
+  "ownership": "starter"
+ },
+ "apps/macos/Package.swift": {
+  "sha256": "8930f604b7b89827389443eaa0083039b8cc7b12af08667edbb39ea77da53822",
+  "ownership": "starter"
+ },
+ "apps/macos/Signing/App.entitlements": {
+  "sha256": "9b9c57e05e37b8fa40f087b0c8f69bc3f674b40eea56cb081cac216096058487",
+  "ownership": "starter"
+ },
+ "apps/macos/Signing/Info-App.plist": {
+  "sha256": "ed511cdd8fbc489e673255d02992275c3a20addd6d6ab7ae267273d8cc882c35",
+  "ownership": "starter"
+ },
+ "apps/macos/Sources/AppCore/AppCore.swift": {
+  "sha256": "166c024088a0eea62cd4b54b2da456ceed731d1885a924decf1ee00d0c91803e",
+  "ownership": "starter"
+ },
+ "apps/macos/Sources/AppMain/App.swift": {
+  "sha256": "f921e80991ac71d538ba6c95569b77bd5964f86239d999a03e6add15cac3a4c3",
+  "ownership": "starter"
+ },
+ "apps/macos/Tests/AppCoreTests/AppCoreTests.swift": {
+  "sha256": "6609fcfb9f228078467bcb2c622f4aed3516e576fbb19c0b25489c9996ce1f9f",
+  "ownership": "starter"
+ },
+ "apps/macos/fastlane/.env.example": {
+  "sha256": "f9cae17b3d4e52cf8cd9ad1a85fcdb6fef33b8b26e99ec09aea2a4a645a4a2f8",
+  "ownership": "starter"
+ },
+ "apps/macos/fastlane/Appfile": {
+  "sha256": "3deb9e47a549212f16a7c1e1d4de53474463bbf6bc21967d3c0564a6dedc671f",
+  "ownership": "starter"
+ },
+ "apps/macos/fastlane/Fastfile": {
+  "sha256": "4d8f786457f230eb60b540348b2c15c54fc712e247d32ef329f0e643973f5a87",
+  "ownership": "starter"
+ },
+ "apps/macos/project.yml": {
+  "sha256": "a3fa248b88bf68bb0ef4c8d30a84f900ce5d8ca6b6f4e42e41a378a932257e18",
+  "ownership": "starter"
+ },
+ "apps/macos/scripts/build-dmg.sh": {
+  "sha256": "04e452e4fb71e60f32cf9b196c5bd8013ae25368b390c804354129804d9ac224",
+  "ownership": "starter"
+ },
+ "apps/macos/scripts/build.sh": {
+  "sha256": "bd2f4769b959cf6a0fc5a217b2937bfb540beb67585aeee1714cc244e1218694",
+  "ownership": "starter"
+ },
+ "apps/macos/scripts/notarize.sh": {
+  "sha256": "82433151d15c73beca18015280fdd58c7adb79eefdbb6c0beedc6f3a302c0747",
+  "ownership": "starter"
+ },
+ "apps/macos/scripts/sign.sh": {
+  "sha256": "9ad7e7cf1e5d781c3764744994492b2617d490743c0c82fe3a26ec3e9ab49b18",
+  "ownership": "starter"
+ },
+ "apps/web/.env.example": {
+  "sha256": "8556e275cd0ef5130065a8d46747b80bcc38b6889c08d6c2aa01b811d894c6e2",
+  "ownership": "starter"
+ },
+ "apps/web/.env.local": {
+  "sha256": "7703b923f92392bfd1619ff5d2b8ad729d0e54d33417f8835c06e65246f3b51b",
+  "ownership": "starter"
+ },
+ "apps/web/Dockerfile": {
+  "sha256": "4517aacf253c9afe363f3e432dee9cb403132bc04ca44562401866619999605b",
+  "ownership": "starter"
+ },
+ "apps/web/app/api/auth/dev-login/route.ts": {
+  "sha256": "a008bd9cc59a8ee28905a570a274cd9ffe0abb9a5fcbbf439ddd175f5e1cbb52",
+  "ownership": "starter"
+ },
+ "apps/web/app/api/auth/me/route.ts": {
+  "sha256": "751f0e5516e4b6fd822eb27c07d758f6f624727ace83bd88e8af9b70985862a6",
+  "ownership": "starter"
+ },
+ "apps/web/app/api/auth/refresh/route.ts": {
+  "sha256": "ffa0c620b3602f4323d6b1ce708a03c31890293f2304db1f4772358a3575422d",
+  "ownership": "starter"
+ },
+ "apps/web/app/api/auth/request-code/route.ts": {
+  "sha256": "7a2bd0c3a3443a9eab751b71d46df783bd7e0f64f0fa9197ddbbbd9cadfba50e",
+  "ownership": "starter"
+ },
+ "apps/web/app/api/auth/signout/route.ts": {
+  "sha256": "4d35d3899d29d924121c8be0a13fdc862476dabfb98d13e5b2c2a5173b6bd81f",
+  "ownership": "starter"
+ },
+ "apps/web/app/api/auth/verify/route.ts": {
+  "sha256": "7a4b5ad962393af178778a300014d4553197d781103b726a1d76fa2dcc10fb93",
+  "ownership": "starter"
+ },
+ "apps/web/app/api/health/route.ts": {
+  "sha256": "213c4b58deac24f1a872bea07db056fdb177b60a8b95973446dddd34420b182c",
+  "ownership": "starter"
+ },
+ "apps/web/app/api/me/push-token/route.ts": {
+  "sha256": "e37654ff9a04f4d2f5ab9c4fdc7ed240a87890e37ce86ec314df20956088c720",
+  "ownership": "starter"
+ },
+ "apps/web/app/globals.css": {
+  "sha256": "249b3f54962fcef711e5a2c6685c0fb2754b7c90984807ad4a7302a493b4fef7",
+  "ownership": "starter"
+ },
+ "apps/web/app/layout.tsx": {
+  "sha256": "17f4d8d5425b395a0f8788e4a71164e96add84e35104c638c388621f6930bb45",
+  "ownership": "starter"
+ },
+ "apps/web/app/login/page.tsx": {
+  "sha256": "c1434617fa77fb994d40b05fd7f7a19a32350ad5d940a50821e03aef0893adf4",
+  "ownership": "starter"
+ },
+ "apps/web/app/page.tsx": {
+  "sha256": "25411f4aa94fed3bec33dd19be1d004d9daaf46e4af3306f631120b0831bba69",
+  "ownership": "starter"
+ },
+ "apps/web/app/privacy/page.tsx": {
+  "sha256": "1d28a2f4edd4bc779cbaa5e174c1f620087017e01ed850404b618a31a51629fe",
+  "ownership": "starter"
+ },
+ "apps/web/app/terms/page.tsx": {
+  "sha256": "46211a9b6ec5fb2e80acc40667df38aab18e44272657505ae40534e5da3c2707",
+  "ownership": "starter"
+ },
+ "apps/web/e2e/smoke.spec.ts": {
+  "sha256": "0ac7a1c66659353e5db97713de0470d955c1480b3632f0ab87c937105db6fcaa",
+  "ownership": "starter"
+ },
+ "apps/web/emails/sign-in-code.tsx": {
+  "sha256": "1bc326f83f4e6f65d79da545c7061189ac6cf85302b677e4fbf89a8e6dc676c4",
+  "ownership": "starter"
+ },
+ "apps/web/emails/welcome.tsx": {
+  "sha256": "f4d8a4b3fcabfc88661f15889cef3d6a6248c793b44554aee2dfcf50fbd0d999",
+  "ownership": "starter"
+ },
+ "apps/web/eslint.config.mjs": {
+  "sha256": "4826747b804989fe60eaf16aa8ab9eb71ced13a00e6e17aaf7faff8cbfcd901d",
+  "ownership": "starter"
+ },
+ "apps/web/instrumentation-client.ts": {
+  "sha256": "c2fafd26892ae0ab35bb19602fa70abf69a02541acacf56181bcc40fe3109c75",
+  "ownership": "starter"
+ },
+ "apps/web/instrumentation.ts": {
+  "sha256": "878f9c5d6ff48414cde6026e139edd82a65f8d63e509c94547aced803800eb9e",
+  "ownership": "starter"
+ },
+ "apps/web/lib/ai.ts": {
+  "sha256": "c2f3e15dfa93889c378858eea15c0691edd2350651635ebe9e4fccfd4640a32d",
+  "ownership": "starter"
+ },
+ "apps/web/lib/auth-server.ts": {
+  "sha256": "717aea369d05b1beb6a3c7440bee76238a58b07a0a161d74860dee2520c8d4ba",
+  "ownership": "starter"
+ },
+ "apps/web/lib/db.ts": {
+  "sha256": "639be876cf44d87355d353ceca07c19196f4b8fda945932f903f64266d96bc01",
+  "ownership": "starter"
+ },
+ "apps/web/lib/email.ts": {
+  "sha256": "15f0eaaeebf47084beccdaa1a4d9304ce002220e00d4f23ab6e17ee4823018b4",
+  "ownership": "starter"
+ },
+ "apps/web/lib/models.ts": {
+  "sha256": "abdb52415df30f338b176a145dddeee966c4d01fd93d84dc0660f23bb546d4a3",
+  "ownership": "starter"
+ },
+ "apps/web/lib/push.ts": {
+  "sha256": "256fe716313d81bac78732c2da8e927dcafdc1552502ab4d4aee272a5936fc64",
+  "ownership": "starter"
+ },
+ "apps/web/lib/redis.ts": {
+  "sha256": "868b6580b4df730ecbed431e79a2d180e2448aa78e18a9c981eea7f5d009ddf5",
+  "ownership": "starter"
+ },
+ "apps/web/lib/types.ts": {
+  "sha256": "1ebdc5749dcce65f6e5d64afc650b63b728cbce9bbce9621d6e72890cb1073ac",
+  "ownership": "starter"
+ },
+ "apps/web/lib/users.ts": {
+  "sha256": "5c94343d7d16c06f4df895cd55380d1544c2d28552be0e494a5d8a3e76957a22",
+  "ownership": "starter"
+ },
+ "apps/web/next.config.ts": {
+  "sha256": "c9170c20f69b93617a5a01710481724709ccd69298024584a6d45e33ee19a9e2",
+  "ownership": "starter"
+ },
+ "apps/web/package.json": {
+  "sha256": "6f5896ea2e4d3f2f17d3f3af1fe76aa26250cc17ad3067d33475bbf0e9ef7028",
+  "ownership": "starter"
+ },
+ "apps/web/playwright.config.ts": {
+  "sha256": "724f3de8841fdb42ac1a4af5184c90dbf680f2b7bc2a5d070831df81098931d4",
+  "ownership": "starter"
+ },
+ "apps/web/sentry.edge.config.ts": {
+  "sha256": "1444ae24d4ed6fd7c7ac46ea551b94fd24e5092eca824b7850c6d8797f36de55",
+  "ownership": "starter"
+ },
+ "apps/web/sentry.server.config.ts": {
+  "sha256": "1444ae24d4ed6fd7c7ac46ea551b94fd24e5092eca824b7850c6d8797f36de55",
+  "ownership": "starter"
+ },
+ "apps/web/tsconfig.json": {
+  "sha256": "1a143e221a15a658407d42467786fe0def801d6fd1192ee18a37598692d60575",
+  "ownership": "starter"
+ },
+ "apps/web/vercel.json": {
+  "sha256": "c987781ca4fdf622fed2ce00eeeda5cd46d2307148f5b7cf97a11ac50253c507",
+  "ownership": "starter"
+ },
+ "design/icon/audit.html": {
+  "sha256": "a353b18c41fe18d6fdfccdab1fa00699454393a1b64ffa6eeb037058e842750f",
+  "ownership": "starter"
+ },
+ "docker-compose.dev.yml": {
+  "sha256": "097e3f7e13253904d8b490849e6043801db0b72de528a10eaa0fdd0c2a350fe9",
+  "ownership": "starter"
+ },
+ "docs/AI-MODEL-USAGE.md": {
+  "sha256": "542472b78c15e5a4f9ce4605934f48e355b9a557d19b533625ed164ab8f80850",
+  "ownership": "starter"
+ },
+ "docs/ARCHITECTURE.md": {
+  "sha256": "67d349142962637bfdc6b8bbff17b9cdb5d7a6b4072c6150d96b8380aa78fe98",
+  "ownership": "starter"
+ },
+ "docs/CODING_PRACTICES.md": {
+  "sha256": "61269ca53545a38208035e73dc6e85b9cf65d83f8e6d4fcce94698659e888a79",
+  "ownership": "generator"
+ },
+ "docs/DEPLOYMENT.md": {
+  "sha256": "38082c440d2f12f2f5feeb263a4eb0d6acd3fc0d6eb15d6be18a3d87003d2bb8",
+  "ownership": "starter"
+ },
+ "docs/LAUNCH.md": {
+  "sha256": "0c92e2571e4d0734aef89954545e00d3ef538e329e90d0eb54f6bff3df494145",
+  "ownership": "starter"
+ },
+ "docs/MARKETING-FEATURES.md": {
+  "sha256": "5c13884d6015475e4ec5d35f62140da90fe747b3fce04b309e2c77e5a4ad0fef",
+  "ownership": "starter"
+ },
+ "docs/NEW_PROJECT_BEST_PRACTICES.md": {
+  "sha256": "bb043e10aa72995c18e0742c3d380dc1db2032864f93656e9f08d5a19c185a52",
+  "ownership": "generator"
+ },
+ "docs/TESTING.md": {
+  "sha256": "6f64d2dd2ca8d0eee44af4360ce088343f28bcb3945650678d0c0ca86ca8d19a",
+  "ownership": "starter"
+ },
+ "docs/features-to-triage/BRIEF-TEMPLATE.md": {
+  "sha256": "1d5c063a72468cdba796401d692bc0fbf25f48ca511d2377c3d7f1ea1fb3e274",
+  "ownership": "starter"
+ },
+ "docs/features-to-triage/LEDGER.md": {
+  "sha256": "349bda6a0f7290b7eebb8531e9d74899aae7d295f9a29780d1e0ea63cde61e81",
+  "ownership": "starter"
+ },
+ "docs/features-to-triage/README.md": {
+  "sha256": "31b935048ee6e7a8d14c7caae2edd0b685aa0b3d66f3da80da09d6a5c25526dc",
+  "ownership": "starter"
+ },
+ "package.json": {
+  "sha256": "0bfcc2d407ce14c97c624ff31943a2e793c7373f3b37e3ae86dbf5676a6cf0fb",
+  "ownership": "starter"
+ },
+ "packages/design-tokens/build.mjs": {
+  "sha256": "b973f320e5be1ea8a7880cb5c4c7bbd07b589e6222b8dcb0bda3cc29cd3ea565",
+  "ownership": "starter"
+ },
+ "packages/design-tokens/package.json": {
+  "sha256": "542a7fcae5c957448745943eac63da9c01bf0fec4b8637de0161f04f24839047",
+  "ownership": "starter"
+ },
+ "packages/design-tokens/src/tokens.mjs": {
+  "sha256": "5ff6a7a810362f404f24ab8506d4c6b2ebeba0ddb368db4136660b3a12729359",
+  "ownership": "starter"
+ },
+ "packages/design-tokens/tokens.css": {
+  "sha256": "58db8fe2779ad5d00d86914e532ea8b42e5db29dc0ca1eb9d13145140c612760",
+  "ownership": "starter"
+ },
+ "packages/design-tokens/turbo.json": {
+  "sha256": "bdd896c9a53ed96b3d9b1ab00171f4c70a20e62a96f46902b364d87e7e4ad0db",
+  "ownership": "starter"
+ },
+ "pnpm-workspace.yaml": {
+  "sha256": "6e3887a5520ea7963badfae57dabdf82a38141b13ca83bec73be7ea85fac74a5",
+  "ownership": "starter"
+ },
+ "scripts/env-pull.sh": {
+  "sha256": "7beb4e7d1153f1a7547bef8a7be1c3069fb1d63ef6e8869879b0241fe4ca8881",
+  "ownership": "generator"
+ },
+ "tsconfig.base.json": {
+  "sha256": "ac106e0785a670a7438dbac3b54a09b3e0f54215351145709f380a2c1b9205d7",
+  "ownership": "starter"
+ },
+ "turbo.json": {
+  "sha256": "377f3613bce3b3899c24f832cee74f7fd6084e5d831186f04657526c431257d4",
+  "ownership": "starter"
+ }
+}

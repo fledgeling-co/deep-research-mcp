@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dossier — widgets &amp; Live Activities mock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#FBFBF9; --paper-shade:#F4F4F1; --paper-deep:#ECECE8;
+  --ink:#17181A; --ink-secondary:#43464B; --ink-muted:#63676D; --ink-faint:#63676D;
+  --proof:oklch(52% 0.19 27); --proof-deep:oklch(44% 0.18 27);
+  --rule:rgba(23,24,26,.10); --rule-strong:rgba(23,24,26,.22);
+  --ok:#1F7A4D; --ok-wash:#E8F3ED; --warn:#9A6A15; --warn-wash:#F8F0DD; --warn-ink:#7C540C;
+  --error:#B3261E; --error-wash:#F9E9E7; --info:#2B5A9E; --info-wash:#E9EFF8;
+  --term-dim:#8B8F95;
+  --sans:"Bricolage Grotesque","Albert Sans",ui-sans-serif,system-ui,sans-serif;
+  --mono:"Space Mono",ui-monospace,Menlo,monospace;
+  --shadow:0 12px 32px rgba(23,24,26,.14); --ease:cubic-bezier(.3,.7,.4,1);
+}
+[data-theme="dark"]{
+  --paper:#131416; --paper-shade:#1B1C1F; --paper-deep:#222327;
+  --ink:#ECEDEE; --ink-secondary:#B9BCC0; --ink-muted:#9CA0A6; --ink-faint:#9CA0A6;
+  --proof:oklch(62% 0.17 27);
+  --rule:rgba(236,237,238,.12); --rule-strong:rgba(236,237,238,.24);
+  --ok:#4FB07E; --ok-wash:#17281F; --warn:#C79A45; --warn-wash:#2A2313; --warn-ink:#E4BE79;
+  --error:#D8695F; --error-wash:#2C1614; --info:#7CA6DE; --info-wash:#16202E;
+  --shadow:0 12px 32px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+html{background:var(--paper-deep);color:var(--ink);-webkit-font-smoothing:antialiased}
+body{margin:0;font-family:var(--sans);font-size:15px;line-height:1.45;padding:32px 28px 90px}
+h1,h2{margin:0;font-weight:600;letter-spacing:-.015em}
+.hdr{max-width:1240px;margin:0 auto 30px}
+.hdr h1{font-size:25px}
+.hdr p{margin:6px 0 0;font-size:13.5px;color:var(--ink-secondary);max-width:84ch}
+.themer{margin-top:14px;display:flex;gap:6px}
+.themer button{font-family:var(--mono);font-size:11px;padding:6px 14px;background:var(--paper);
+  border:1px solid var(--rule-strong);border-radius:999px;color:var(--ink);cursor:pointer}
+.wrapfig{max-width:1240px;margin:0 auto}
+h2.sec{font-size:20px;margin:34px 0 4px}
+p.secsub{font-family:var(--mono);font-size:11px;color:var(--ink-secondary);margin:0 0 18px;max-width:92ch;line-height:1.65}
+.grid{display:flex;flex-wrap:wrap;gap:30px 24px;align-items:flex-start}
+figure{margin:0}
+figcaption{margin-top:10px;max-width:280px}
+figcaption b{display:block;font-size:13px;font-weight:600}
+figcaption>span{display:block;font-family:var(--mono);font-size:11px;color:var(--ink-secondary);line-height:1.6;margin-top:3px}
+figcaption span span{display:inline}
+
+.mono{font-family:var(--mono)} .muted{color:var(--ink-secondary)}
+.lab{font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-secondary)}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;display:inline-block}
+.dot-live{background:var(--proof);animation:pulse 1.8s var(--ease) infinite}
+.dot-ok{background:var(--ok)} .dot-warn{background:var(--warn)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+@keyframes breathe{0%,100%{opacity:1}50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.dot-live,.breathe{animation:none}}
+.between{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.flex{display:flex;align-items:center;gap:8px}
+.grow{flex:1;min-width:0}
+.trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meter{height:4px;background:rgba(255,255,255,.18);border-radius:999px;overflow:hidden}
+.meter i{display:block;height:100%;background:#fff}
+.meter.paper{background:var(--paper-deep);border:1px solid var(--rule)}
+.meter.paper i{background:var(--ink)}
+.meter.over i{background:repeating-linear-gradient(135deg,var(--ink) 0 5px,var(--ink-muted) 5px 10px)}
+
+/* ── iPhone lock screen ──────────────────────────────────── */
+.lock{width:290px;height:600px;border-radius:40px;padding:16px 12px;
+  background:linear-gradient(165deg,#3a3d44,#191a1d 62%,#0f1012);
+  border:1px solid var(--rule-strong);box-shadow:var(--shadow);
+  display:flex;flex-direction:column;gap:10px;position:relative;overflow:hidden}
+.island{position:absolute;top:10px;left:50%;transform:translateX(-50%);
+  width:92px;height:26px;background:#000;border-radius:999px;z-index:9}
+.lockclock{color:#fff;text-align:center;margin:52px 0 22px}
+.lockclock .d{font-size:12px;opacity:.72;font-family:var(--mono)}
+.lockclock .t{font-size:46px;font-weight:600;letter-spacing:-.03em;line-height:1.05}
+
+/* Live Activity card — dark glass on the Lock Screen */
+.la{background:rgba(22,23,25,.92);border:1px solid rgba(255,255,255,.10);
+  border-radius:20px;padding:12px 14px;color:#ECEDEE}
+.la .top{font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;
+  color:#9CA0A6;display:flex;align-items:center;gap:6px}
+.la .ti{font-size:13px;font-weight:500;margin:6px 0 3px;line-height:1.3}
+.la .el{font-family:var(--mono);font-size:17px}
+
+/* Dynamic Island */
+.di{background:#000;border-radius:999px;color:#ECEDEE;display:flex;align-items:center;
+  font-family:var(--mono)}
+.di.compact{width:216px;height:37px;padding:0 14px;justify-content:space-between;font-size:11px}
+.di.minimal{width:44px;height:37px;justify-content:center}
+.di.expanded{width:290px;height:auto;border-radius:34px;padding:14px 18px;display:block;font-family:var(--sans)}
+
+/* Home Screen widgets */
+.hs{background:linear-gradient(165deg,#3a3d44,#191a1d);border-radius:34px;padding:18px 14px 22px;display:grid;place-items:center;
+  border:1px solid var(--rule-strong);box-shadow:var(--shadow)}
+.wg{background:var(--paper);border-radius:20px;padding:12px 13px;box-shadow:0 6px 18px rgba(0,0,0,.28);
+  color:var(--ink);display:flex;flex-direction:column}
+.wg.sm{width:150px;height:150px}
+.wg.md{width:322px;height:150px}
+.wg.lg{width:322px;height:322px}
+.wg .wt{font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--ink-secondary);display:flex;align-items:center;gap:5px}
+
+/* Lock Screen accessory widgets (rendered as the system's vibrant white) */
+.acc{color:#fff;font-family:var(--mono)}
+.acc .circ{width:58px;height:58px;border-radius:50%;border:2.5px solid rgba(255,255,255,.55);
+  display:grid;place-items:center;text-align:center;line-height:1.1}
+.acc .rect{width:158px;height:58px;display:flex;flex-direction:column;justify-content:center;gap:3px}
+.acc .inline{font-size:12px;opacity:.9}
+
+/* StandBy */
+.standby{width:340px;height:200px;border-radius:22px;background:#0a0a0b;color:#fff;
+  border:1px solid var(--rule-strong);padding:20px 24px;display:flex;flex-direction:column;
+  justify-content:space-between;box-shadow:var(--shadow)}
+
+/* Control Centre */
+.cc{background:linear-gradient(165deg,#43464d,#1c1d20);border-radius:34px;padding:20px;
+  border:1px solid var(--rule-strong);display:grid;grid-template-columns:repeat(4,58px);gap:14px}
+.ccbtn{width:58px;height:58px;border-radius:18px;background:rgba(255,255,255,.16);
+  display:grid;place-items:center;color:#fff;font-size:20px}
+.ccbtn.on{background:var(--proof)}
+
+/* Mac */
+.nc{width:320px;background:rgba(246,246,244,.86);backdrop-filter:blur(24px);
+  border:1px solid var(--rule-strong);border-radius:20px;padding:14px 16px;box-shadow:var(--shadow)}
+[data-theme="dark"] .nc{background:rgba(27,28,31,.86)}
+.mbar{background:linear-gradient(#e9e9e6,#e2e2df);border:1px solid var(--rule-strong);
+  border-radius:9px;padding:5px 13px;display:flex;align-items:center;gap:14px;font-size:12.5px;color:#3a3a3a}
+[data-theme="dark"] .mbar{background:linear-gradient(#2a2b2e,#232427);color:#d6d7d9}
+.mbar .sp{flex:1}
+.breathe{animation:breathe 2.6s var(--ease) infinite}
+:focus-visible{outline:2px solid var(--proof);outline-offset:2px}
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <h1>Dossier — widgets &amp; Live Activities</h1>
+  <p>The surfaces that report a run <em>outside</em> the app. A run lasts 4–60 minutes and the whole point of dispatching one is that you stop watching it, which makes the app the wrong place for its status — the user is by definition somewhere else. Brief: <span class="mono">DOS-widgets</span>. Every surface here obeys the same rules as the apps: no fake progress percentage, costs as bands, one proof-red filled moment, and the dark terminal block does not travel.</p>
+  <div class="themer">
+    <button onclick="document.documentElement.dataset.theme='light'">Light</button>
+    <button onclick="document.documentElement.dataset.theme='dark'">Dark</button>
+  </div>
+</div>
+
+<div class="wrapfig">
+
+<h2 class="sec">iPhone · Live Activity</h2>
+<p class="secsub">Starts when a run starts and <b>ends when it settles — including when it fails, stalls, or is refused for budget</b>. A Live Activity still showing "running" an hour after the run died is the failure this surface exists to avoid.</p>
+<div class="grid">
+
+  <figure>
+    <div class="lock"><div class="island"></div>
+      <div class="lockclock"><div class="d">Saturday 8 August</div><div class="t">9:41</div></div>
+      <div class="la">
+        <div class="top"><span class="dot dot-live"></span> Dossier · running on Studio Mac</div>
+        <div class="ti">Vector DB memory claims, vendor by vendor</div>
+        <div class="between" style="margin-top:8px">
+          <span class="mono" style="font-size:10px;color:#9CA0A6">2 running · 2 done · 1 retrying</span>
+          <span class="el">12:04</span>
+        </div>
+        <div class="mono" style="font-size:9px;color:#9CA0A6;margin-top:6px">~$3–7 estimated · panel of 5</div>
+      </div>
+      <div class="la" style="opacity:.55">
+        <div class="top"><span class="dot dot-ok"></span> Dossier · 41m ago</div>
+        <div class="ti" style="font-size:12px">Report ready — AI procurement rules for SMEs</div>
+      </div>
+    </div>
+    <figcaption><b>Lock Screen — run in flight</b><span>Elapsed time in mono, member states, and the cost band. No percentage: a 4–60 minute job cannot honestly compute one.</span></figcaption>
+  </figure>
+
+  <figure>
+    <div style="display:grid;gap:20px;padding-top:8px">
+      <div>
+        <div class="lab" style="margin-bottom:8px">Compact</div>
+        <div class="di compact"><span class="flex"><span class="dot dot-live"></span> dossier</span><span>12:04</span></div>
+      </div>
+      <div>
+        <div class="lab" style="margin-bottom:8px">Minimal</div>
+        <div class="di minimal"><span class="dot dot-live"></span></div>
+      </div>
+      <div>
+        <div class="lab" style="margin-bottom:8px">Expanded</div>
+        <div class="di expanded">
+          <div class="between">
+            <span class="mono" style="font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:#9CA0A6">Running · Studio Mac</span>
+            <span class="dot dot-live"></span>
+          </div>
+          <div style="font-size:13px;font-weight:500;margin:7px 0 3px;line-height:1.3">Vector DB memory claims</div>
+          <div class="between" style="margin-top:8px">
+            <span class="mono" style="font-size:10px;color:#9CA0A6">2 running · 1 retrying</span>
+            <span class="mono" style="font-size:18px">12:04</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>Dynamic Island — three presentations</b><span>Compact carries the dot and the elapsed clock; minimal is the dot alone. Legible at real size, which is why the compact form drops the title rather than truncating it to nothing.</span></figcaption>
+  </figure>
+
+  <figure>
+    <div class="lock"><div class="island"></div>
+      <div class="lockclock"><div class="d">Saturday 8 August</div><div class="t">9:41</div></div>
+      <div class="la" style="border-color:rgba(216,105,95,.45)">
+        <div class="top"><span class="dot dot-warn"></span> Dossier · stopped</div>
+        <div class="ti">Reddit sentiment on managed Postgres pricing</div>
+        <div class="mono" style="font-size:10px;color:#D8695F;margin-top:6px">Stalled after 4m 12s — $0.90 committed is not refunded</div>
+      </div>
+      <div class="la" style="border-color:rgba(199,154,69,.45)">
+        <div class="top"><span class="dot dot-warn"></span> Dossier · budget</div>
+        <div class="ti" style="font-size:12px">Perplexity at 87% — $2.60 left this month</div>
+      </div>
+    </div>
+    <figcaption><b>Terminal states</b><span>The Activity has to end on failure and refusal too, not only on success — otherwise it hangs forever showing work that stopped.</span></figcaption>
+  </figure>
+</div>
+
+<h2 class="sec">iPhone · Home Screen widgets</h2>
+<p class="secsub">Three families. Each answers a different standing question: what is running, how much is left, and what did I last learn.</p>
+<div class="grid">
+  <figure>
+    <div class="hs"><div class="wg sm">
+      <div class="wt"><span class="dot dot-live"></span> Running</div>
+      <div class="grow" style="display:flex;flex-direction:column;justify-content:center">
+        <div class="mono" style="font-size:26px;letter-spacing:-.02em">12:04</div>
+        <div style="font-size:11px;line-height:1.3;margin-top:4px" class="trunc">Vector DB memory claims</div>
+      </div>
+      <div class="mono" style="font-size:9px;color:var(--ink-secondary)">on Studio Mac · ~$3–7</div>
+    </div></div>
+    <figcaption><b>Small — the run</b><span>Elapsed time is the number; the title is the context.</span></figcaption>
+  </figure>
+
+  <figure>
+    <div class="hs"><div class="wg md">
+      <div class="wt">Budgets · August</div>
+      <div class="grow" style="display:grid;gap:9px;align-content:center">
+        <div><div class="between" style="font-size:10px"><span class="mono">GEMINI</span><span class="mono muted">$41.20 / $60</span></div>
+          <div class="meter paper" style="margin-top:3px"><i style="width:69%"></i></div></div>
+        <div><div class="between" style="font-size:10px"><span class="mono">PERPLEXITY</span><span class="mono" style="color:var(--warn-ink)">$17.40 / $20</span></div>
+          <div class="meter paper" style="margin-top:3px"><i style="width:87%"></i></div></div>
+        <div><div class="between" style="font-size:10px"><span class="mono">OPENAI</span><span class="mono" style="color:var(--error)">$25 / $25</span></div>
+          <div class="meter paper over" style="margin-top:3px"><i style="width:100%"></i></div></div>
+      </div>
+    </div></div>
+    <figcaption><b>Medium — budgets</b><span>Per key, as everywhere else. The breached row is hatched, never a filled red bar.</span></figcaption>
+  </figure>
+
+  <figure>
+    <div class="hs"><div class="wg lg">
+      <div class="wt"><span class="dot dot-live"></span> Dossier</div>
+      <div style="margin-top:12px;padding-bottom:12px;border-bottom:1px solid var(--rule)">
+        <div class="mono" style="font-size:22px">12:04</div>
+        <div style="font-size:12px;line-height:1.35;margin-top:3px">Vector DB memory claims, vendor by vendor</div>
+        <div class="mono" style="font-size:9px;color:var(--ink-secondary);margin-top:4px">2 running · 2 done · 1 retrying</div>
+      </div>
+      <div class="lab" style="margin:12px 0 7px">Latest report</div>
+      <div style="font-size:12px;font-weight:500;line-height:1.3">Australian AI procurement rules for SMEs</div>
+      <div style="font-size:11px;color:var(--ink-secondary);line-height:1.4;margin-top:3px">The 2026 guidance binds agencies, not suppliers, and the burden lands at tender stage.</div>
+      <div class="grow"></div>
+      <div class="between"><span class="mono" style="font-size:9px;color:var(--ink-secondary)">31 domains</span>
+        <span class="mono" style="font-size:9px;color:var(--ink-secondary)">$58.60 spent · Aug</span></div>
+    </div></div>
+    <figcaption><b>Large — everything</b><span>The run, the last report with its one-line summary, and the month's spend. The summary is what makes this worth a home-screen slot rather than an app icon.</span></figcaption>
+  </figure>
+
+  <figure>
+    <div class="hs"><div class="wg sm">
+      <div class="wt">Dossier</div>
+      <div class="grow" style="display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center">
+        <div class="mono" style="font-size:11px;color:var(--ink-secondary);line-height:1.5">Nothing running</div>
+        <div style="font-size:11px;line-height:1.35;margin-top:6px">Last landed 41m ago</div>
+      </div>
+      <div class="mono" style="font-size:9px;color:var(--ink-secondary)">3 Macs · 2 ready</div>
+    </div></div>
+    <figcaption><b>Small — empty</b><span>Says what is true and what is available, never a blank tile.</span></figcaption>
+  </figure>
+</div>
+
+<h2 class="sec">iPhone · Lock Screen accessory widgets &amp; StandBy</h2>
+<p class="secsub">The accessory families render in the system's vibrant monochrome, so these carry no colour at all — which means the state has to be legible from shape and number alone.</p>
+<div class="grid">
+  <figure>
+    <div class="lock" style="height:340px"><div class="island"></div>
+      <div class="lockclock" style="margin:52px 0 16px"><div class="d">Saturday 8 August</div><div class="t">9:41</div></div>
+      <div class="acc" style="display:flex;gap:16px;align-items:center;justify-content:center">
+        <div class="circ"><div><div style="font-size:13px;font-weight:700">12:04</div><div style="font-size:8px;opacity:.8">RUN</div></div></div>
+        <div class="rect">
+          <div style="font-size:10px;opacity:.75;letter-spacing:.06em">DOSSIER · RUNNING</div>
+          <div style="font-size:12px;font-weight:700">Vector DB memory claims</div>
+          <div style="font-size:10px;opacity:.8">12:04 · 2 of 5 done</div>
+        </div>
+      </div>
+      <div class="acc inline" style="text-align:center;margin-top:10px">◈ 1 running · 12:04</div>
+    </div>
+    <figcaption><b>Circular, rectangular, inline</b><span>No colour available, so the breached-budget and running states must differ by glyph and number rather than by hue.</span></figcaption>
+  </figure>
+
+  <figure>
+    <div class="standby">
+      <div class="between">
+        <span class="mono" style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:.65">Dossier · Studio Mac</span>
+        <span class="dot dot-live"></span>
+      </div>
+      <div>
+        <div class="mono" style="font-size:52px;letter-spacing:-.03em;line-height:1">12:04</div>
+        <div style="font-size:14px;margin-top:6px;opacity:.9">Vector DB memory claims</div>
+      </div>
+      <div class="between mono" style="font-size:11px;opacity:.6">
+        <span>2 running · 2 done · 1 retrying</span><span>~$3–7</span>
+      </div>
+    </div>
+    <figcaption><b>StandBy</b><span>A propped-up phone watching a long job is exactly the case this mode is for. Elapsed time becomes the hero at glance distance.</span></figcaption>
+  </figure>
+
+  <figure>
+    <div class="cc">
+      <div class="ccbtn">◇</div><div class="ccbtn">▤</div>
+      <div class="ccbtn on breathe">◈</div><div class="ccbtn">≡</div>
+    </div>
+    <figcaption><b>Control Centre control</b><span>Start a research run from anywhere. Lit and breathing while one is in flight — the control doubles as a status light.</span></figcaption>
+  </figure>
+</div>
+
+<h2 class="sec">Mac · Notification Centre, Desktop, and the menu bar</h2>
+<p class="secsub">Same timeline code as iOS, so the two cannot drift. The Mac has no Live Activity, and it does not need one: <b>the menu bar icon is the Mac's Live Activity</b> — it breathes while a run is live, and the popover is its expanded presentation.</p>
+<div class="grid">
+  <figure>
+    <div class="nc">
+      <div class="between" style="margin-bottom:10px">
+        <span class="lab">Dossier</span><span class="flex"><span class="dot dot-live"></span><span class="mono" style="font-size:11px">12:04</span></span>
+      </div>
+      <div style="font-size:13px;font-weight:500;line-height:1.3">Vector DB memory claims, vendor by vendor</div>
+      <div class="mono" style="font-size:10px;color:var(--ink-secondary);margin-top:4px">Studio Mac · panel of 5 · ~$3–7</div>
+      <div style="margin-top:12px;padding-top:11px;border-top:1px solid var(--rule);display:grid;gap:8px">
+        <div><div class="between" style="font-size:10px"><span class="mono">GEMINI</span><span class="mono muted">$41.20 / $60</span></div>
+          <div class="meter paper" style="margin-top:3px"><i style="width:69%"></i></div></div>
+        <div><div class="between" style="font-size:10px"><span class="mono">PERPLEXITY</span><span class="mono" style="color:var(--warn-ink)">$17.40 / $20</span></div>
+          <div class="meter paper" style="margin-top:3px"><i style="width:87%"></i></div></div>
+      </div>
+    </div>
+    <figcaption><b>Notification Centre / Desktop widget</b><span>The run and the tightest budgets. Shares its timeline with the iOS widgets rather than being a second implementation.</span></figcaption>
+  </figure>
+
+  <figure>
+    <div style="display:grid;gap:14px">
+      <div><div class="lab" style="margin-bottom:7px">Idle</div>
+        <div class="mbar"><span style="font-weight:600">Dossier</span><span class="sp"></span><span>◈</span><span class="mono" style="font-size:11px">14:22</span></div></div>
+      <div><div class="lab" style="margin-bottom:7px">Run in flight — breathing</div>
+        <div class="mbar"><span style="font-weight:600">Dossier</span><span class="sp"></span><span class="breathe">◈</span><span class="mono" style="font-size:11px">14:22</span></div></div>
+      <div><div class="lab" style="margin-bottom:7px">Needs attention — budget or a question</div>
+        <div class="mbar"><span style="font-weight:600">Dossier</span><span class="sp"></span><span class="flex" style="gap:4px"><span>◈</span><span class="dot dot-warn"></span></span><span class="mono" style="font-size:11px">14:22</span></div></div>
+    </div>
+    <figcaption><b>Menu bar — the Mac's Live Activity</b><span>The only animated thing in the product. A template image, so it inverts on a dark menu bar; the attention state adds a dot rather than a colour, because a template image has no colour to give.</span></figcaption>
+  </figure>
+</div>
+
+<h2 class="sec">What these surfaces may not do</h2>
+<p class="secsub">Recorded here because a widget is exactly where these rules get broken first.</p>
+<div class="grid">
+  <figure style="max-width:560px">
+    <div style="background:var(--paper);border:1px solid var(--rule);border-radius:16px;padding:18px 20px">
+      <div style="display:grid;gap:11px;font-size:13.5px">
+        <div><b>No progress percentage.</b> <span class="muted">A widget is the most tempting place to invent one. Elapsed time and member counts only.</span></div>
+        <div><b>The terminal block does not travel.</b> <span class="muted">It is the app's one dark object and it depicts a CLI executing; a widget has neither the room nor the reason.</span></div>
+        <div><b>Costs stay bands.</b> <span class="muted">"~$3–7", never "$4.20", even where the tighter number would fit better.</span></div>
+        <div><b>Stale is stated.</b> <span class="muted">Timeline budgets mean a widget will sometimes hold old data. It says so rather than showing a stale number as current.</span></div>
+        <div><b>Every surface deep-links.</b> <span class="muted">Tapping the run opens the run, the budget opens that key, the report opens the report.</span></div>
+      </div>
+    </div>
+    <figcaption><b>Constraints</b><span>Carried from DESIGN.md §5 and §7 and from the DOS-widgets acceptance sketch.</span></figcaption>
+  </figure>
+</div>
+
+</div>
+</body>
+</html>

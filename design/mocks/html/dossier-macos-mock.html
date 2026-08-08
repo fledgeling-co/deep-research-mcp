@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dossier — macOS mock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=Space+Mono:wght@400;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+<style>
+/* ─────────────────────────────────────────────────────────────
+   Dossier — macOS design contract mock
+   Tokens are DESIGN.md verbatim. Do not invent values here.
+   ───────────────────────────────────────────────────────────── */
+:root{
+  --paper:#FBFBF9; --paper-shade:#F4F4F1; --paper-deep:#ECECE8;
+  --ink:#17181A; --ink-secondary:#43464B; --ink-muted:#63676D; --ink-faint:#63676D;
+  --proof:oklch(52% 0.19 27); --proof-deep:oklch(44% 0.18 27); --proof-wash:oklch(96% 0.02 27);
+  --hilite:oklch(92% 0.12 95); --hilite-edge:oklch(70% 0.13 85);
+  --rule:rgba(23,24,26,.10); --rule-strong:rgba(23,24,26,.22);
+  --ok:#1F7A4D; --ok-wash:#E8F3ED;
+  --warn:#9A6A15; --warn-wash:#F8F0DD; --warn-ink:#7C540C;
+  --error:#B3261E; --error-wash:#F9E9E7;
+  --info:#2B5A9E; --info-wash:#E9EFF8;
+  --sans:"Bricolage Grotesque","Albert Sans",ui-sans-serif,system-ui,sans-serif;
+  --mono:"Space Mono",ui-monospace,Menlo,monospace;
+  --reading:"Newsreader",ui-serif,Georgia,serif;
+  --shadow:0 12px 32px rgba(23,24,26,.14);
+  --ease:cubic-bezier(.3,.7,.4,1);
+}
+[data-theme="dark"]{
+  --paper:#131416; --paper-shade:#1B1C1F; --paper-deep:#222327;
+  --ink:#ECEDEE; --ink-secondary:#B9BCC0; --ink-muted:#8B8F95; --ink-faint:#7C8085;
+  --proof:oklch(62% 0.17 27); --proof-wash:oklch(28% 0.05 27);
+  --hilite:oklch(38% 0.09 95); --hilite-edge:oklch(60% 0.11 85);
+  --rule:rgba(236,237,238,.12); --rule-strong:rgba(236,237,238,.24);
+  --ok:#4FB07E; --ok-wash:#17281F;
+  --warn:#C79A45; --warn-wash:#2A2313;
+  --error:#D8695F; --error-wash:#2C1614;
+  --info:#7CA6DE; --info-wash:#16202E;
+  --shadow:0 12px 32px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+html{background:var(--paper);color:var(--ink);-webkit-font-smoothing:antialiased}
+body{margin:0;font-family:var(--sans);font-size:15px;line-height:1.45;
+  display:grid;grid-template-columns:236px 1fr;min-height:100vh}
+h1,h2,h3,h4{margin:0;font-weight:600;letter-spacing:-.015em}
+
+/* ── demo rail ───────────────────────────────────────────── */
+.rail{background:var(--paper-shade);border-right:1px solid var(--rule);
+  padding:20px 0 40px;position:sticky;top:0;height:100vh;overflow-y:auto}
+.rail h1{font-size:17px;padding:0 20px 2px}
+.rail .sub{font-family:var(--mono);font-size:11px;color:var(--ink-secondary);
+  padding:0 20px 18px;line-height:1.5}
+.rail .grp{font-family:var(--mono);font-size:11px;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--ink-faint);padding:18px 20px 6px}
+.rail a{display:block;padding:6px 20px;font-size:13.5px;color:var(--ink-secondary);
+  text-decoration:none;border-left:2px solid transparent}
+.rail a:hover{background:var(--paper-deep);color:var(--ink)}
+.rail a.on{border-left-color:var(--proof);color:var(--ink);font-weight:500}
+.themer{margin:22px 20px 0;display:flex;gap:6px}
+.themer button{flex:1;font-family:var(--mono);font-size:11px;padding:6px;
+  background:var(--paper);border:1px solid var(--rule-strong);border-radius:999px;
+  color:var(--ink);cursor:pointer}
+.themer button:hover{background:var(--paper-deep)}
+
+/* ── stage ───────────────────────────────────────────────── */
+.stage{padding:36px 44px 96px;max-width:1180px}
+section{margin-bottom:64px;scroll-margin-top:24px}
+.shead{border-bottom:1px solid var(--rule);padding-bottom:10px;margin-bottom:20px}
+.shead h2{font-size:25px}
+.shead p{margin:6px 0 0;font-size:13.5px;color:var(--ink-muted);max-width:64ch}
+.note{font-family:var(--mono);font-size:11px;color:var(--ink-faint);
+  margin:10px 0 18px;padding-left:12px;border-left:2px solid var(--rule-strong);
+  max-width:78ch;line-height:1.6}
+
+/* ── primitives ──────────────────────────────────────────── */
+.mono{font-family:var(--mono)}
+.lab{font-family:var(--mono);font-size:11px;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--ink-faint)}
+.btn{font-family:var(--sans);font-size:13.5px;border-radius:999px;padding:8px 16px;
+  min-height:32px;border:1px solid transparent;cursor:pointer;transition:all .18s var(--ease)}
+.btn-primary{background:var(--ink);color:var(--paper)}
+.btn-primary:hover{background:var(--ink-secondary)}
+.btn-red{background:var(--proof);color:#fff}
+.btn-red:hover{background:var(--proof-deep)}
+.btn-ghost{background:var(--paper-deep);color:var(--ink);border-color:var(--rule-strong)}
+.btn-ghost:hover{background:var(--paper-shade)}
+.btn-text{background:none;color:var(--ink-secondary);text-decoration:underline;padding:4px 2px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.chip{display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);
+  font-size:11px;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;
+  border-radius:999px;border:1px solid var(--rule-strong);color:var(--ink-secondary)}
+.chip-ok{color:var(--ok);border-color:var(--ok);background:var(--ok-wash)}
+.chip-warn{color:var(--warn-ink);border-color:var(--warn);background:var(--warn-wash)}
+.chip-err{color:var(--error);border-color:var(--error);background:var(--error-wash)}
+.chip-info{color:var(--info);border-color:var(--info);background:var(--info-wash)}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;display:inline-block}
+.dot-live{background:var(--proof);animation:pulse 1.8s var(--ease) infinite}
+.dot-ok{background:var(--ok)} .dot-off{background:var(--ink-faint)}
+.dot-warn{background:var(--warn)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.dot-live{animation:none}*{transition:none!important}}
+.card{background:var(--paper);border:1px solid var(--rule);border-radius:14px;padding:16px}
+.row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--rule)}
+.row:last-child{border-bottom:none}
+.grow{flex:1;min-width:0}
+.trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.muted{color:var(--ink-muted)} .faint{color:var(--ink-faint)}
+.sm{font-size:13.5px} .xs{font-size:12px}
+
+/* the ONE dark object — a run actually executing */
+.term{background:#17181A;border-radius:14px;padding:14px 16px;font-family:var(--mono);
+  font-size:11.5px;line-height:1.75;color:#C7C9CB;overflow-x:auto}
+[data-theme="dark"] .term{background:#0D0E10;border:1px solid var(--rule)}
+.term .hd{display:flex;align-items:center;gap:8px;padding-bottom:10px;margin-bottom:10px;
+  border-bottom:1px solid rgba(255,255,255,.1);color:#8B8F95;font-size:11px;
+  letter-spacing:.08em;text-transform:uppercase}
+.term .g{color:#4FB07E} .term .r{color:#D8695F} .term .w{color:#ECEDEE} .term .d{color:#8B8F95}
+
+/* budget meter — track + ink fill; NEVER a filled red bar */
+.meter{height:5px;background:var(--paper-deep);border-radius:999px;overflow:hidden;
+  border:1px solid var(--rule)}
+.meter i{display:block;height:100%;background:var(--ink)}
+.meter.over i{background:repeating-linear-gradient(135deg,var(--ink) 0 5px,var(--ink-muted) 5px 10px)}
+
+/* window chrome */
+.win{border:1px solid var(--rule-strong);border-radius:12px;overflow:hidden;
+  box-shadow:var(--shadow);background:var(--paper)}
+.tbar{display:flex;align-items:center;gap:10px;padding:11px 14px;
+  background:var(--paper-shade);border-bottom:1px solid var(--rule)}
+.lights{display:flex;gap:7px}
+.lights i{width:11px;height:11px;border-radius:50%;background:var(--rule-strong)}
+.wbody{display:grid;grid-template-columns:210px 1fr;min-height:440px}
+.side{background:var(--paper-shade);border-right:1px solid var(--rule);padding:12px 0}
+.side a{display:flex;align-items:center;gap:9px;padding:6px 14px;font-size:13.5px;
+  color:var(--ink-secondary);text-decoration:none;border-radius:8px;margin:0 8px}
+.side a.on{background:var(--paper-deep);color:var(--ink);font-weight:500}
+.main{padding:20px 24px;overflow:hidden}
+.gsub{display:grid;gap:20px}
+@media(min-width:1000px){.two{grid-template-columns:1fr 300px}}
+
+/* menu bar */
+.mbar{background:linear-gradient(#e9e9e6,#e2e2df);border:1px solid var(--rule-strong);
+  border-radius:10px 10px 0 0;padding:5px 14px;display:flex;align-items:center;gap:16px;
+  font-size:12.5px;color:#3a3a3a}
+[data-theme="dark"] .mbar{background:linear-gradient(#2a2b2e,#232427);color:#d6d7d9}
+.mbar .sp{flex:1}
+.pop{width:396px;background:var(--paper);border:1px solid var(--rule-strong);
+  border-radius:14px;box-shadow:var(--shadow);padding:14px 16px;margin-top:8px}
+
+/* reading register — reports only */
+.read{font-family:var(--reading);font-size:17px;line-height:1.6;max-width:68ch;
+  text-wrap:pretty;color:var(--ink)}
+.read h3{font-family:var(--reading);font-weight:500;font-size:25px;letter-spacing:0;margin:0 0 6px}
+.read p{margin:0 0 14px}
+.cite{font-family:var(--mono);font-size:11px;color:var(--info);
+  vertical-align:super;text-decoration:none}
+.qr{width:132px;height:132px;border:1px solid var(--rule-strong);border-radius:10px;
+  background:
+   repeating-linear-gradient(0deg,var(--ink) 0 8px,transparent 8px 16px),
+   repeating-linear-gradient(90deg,var(--ink) 0 8px,transparent 8px 16px);
+  background-color:var(--paper);opacity:.86}
+.code{font-family:var(--mono);font-size:27px;letter-spacing:.12em;font-weight:700}
+.empty{text-align:center;padding:44px 20px;border:1px dashed var(--rule-strong);border-radius:14px}
+.empty p{max-width:44ch;margin:8px auto 16px;color:var(--ink-muted);font-size:13.5px}
+.skel{background:var(--paper-deep);border-radius:6px;height:11px;
+  animation:sh 1.4s ease-in-out infinite}
+@keyframes sh{0%,100%{opacity:1}50%{opacity:.5}}
+input[type=text],input[type=password],textarea,select{
+  font-family:var(--sans);font-size:13.5px;padding:8px 11px;border-radius:8px;
+  border:1px solid var(--rule-strong);background:#FFFFFF;color:var(--ink);width:100%}
+[data-theme="dark"] input,[data-theme="dark"] textarea,[data-theme="dark"] select{background:#0E0F11}
+:focus-visible{outline:2px solid var(--proof);outline-offset:2px}
+.stack{display:grid;gap:14px}
+.flex{display:flex;align-items:center;gap:10px}
+.between{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.wrap{display:flex;flex-wrap:wrap;gap:8px}
+</style>
+</head>
+<body>
+
+<nav class="rail">
+  <h1>dossier<span style="color:var(--proof)">.</span></h1>
+  <p class="sub">macOS design contract<br>menu bar + window, co-equal</p>
+  <div class="themer">
+    <button onclick="document.documentElement.dataset.theme='light'">Light</button>
+    <button onclick="document.documentElement.dataset.theme='dark'">Dark</button>
+  </div>
+  <div class="grp">Menu bar</div>
+  <a href="#popover" class="on">Popover — live</a>
+  <a href="#popover-idle">Popover — idle</a>
+  <div class="grp">Window</div>
+  <a href="#new">New research</a>
+  <a href="#clarify">Clarifying questions</a>
+  <a href="#running">Run in flight</a>
+  <a href="#reports">Reports</a>
+  <a href="#reader">Report reader</a>
+  <a href="#fleet">Fleet</a>
+  <a href="#keys">Keys &amp; budgets</a>
+  <a href="#ledger">Ledger</a>
+  <a href="#credits">Credits</a>
+  <a href="#settings">Settings</a>
+  <div class="grp">States</div>
+  <a href="#firstrun">First run</a>
+  <a href="#blocked">Budget blocked</a>
+  <a href="#norunner">No runner</a>
+  <a href="#failed">Run failed</a>
+  <a href="#offline">Offline</a>
+  <a href="#loading">Loading &amp; empty</a>
+</nav>
+
+<main class="stage">
+
+<!-- ══════════════════════════════ POPOVER — LIVE ══════════════════════════ -->
+<section id="popover">
+  <div class="shead">
+    <h2>Menu bar popover — a run in flight</h2>
+    <p>The answer to “what is happening right now” without opening anything. 396pt wide, paper ground, hairlines.</p>
+  </div>
+  <p class="note">The menu bar icon is the only animated thing in the product (DESIGN.md §5): it breathes slowly while a run is live. It is a template image — monochrome, alpha only — so it inverts correctly on a dark menu bar and over a tinted wallpaper.</p>
+
+  <div style="max-width:430px">
+    <div class="mbar">
+      <span style="font-weight:600">Dossier</span><span>File</span><span>Research</span><span>View</span>
+      <span class="sp"></span>
+      <span class="flex" style="gap:6px"><span class="dot dot-live"></span><b>◈</b></span>
+      <span class="mono" style="font-size:11px">14:22</span>
+    </div>
+    <div class="pop">
+      <div class="between" style="margin-bottom:12px">
+        <span class="lab">This machine · Studio Mac</span>
+        <span class="chip chip-ok"><span class="dot dot-ok"></span>Keyed</span>
+      </div>
+
+      <div class="lab" style="margin-bottom:6px">Running · 2</div>
+      <div class="row" style="padding-top:6px">
+        <span class="dot dot-live"></span>
+        <span class="grow">
+          <div class="sm trunc" style="font-weight:500">Australian AI procurement rules for SMEs</div>
+          <div class="mono xs faint">gemini · max · 12m 04s elapsed</div>
+        </span>
+        <span class="mono xs muted">~$3–7</span>
+      </div>
+      <div class="row">
+        <span class="dot dot-live"></span>
+        <span class="grow">
+          <div class="sm trunc" style="font-weight:500">Vector DB memory claims, vendor by vendor</div>
+          <div class="mono xs faint">free panel · 4 CLIs · 3m 41s elapsed</div>
+        </span>
+        <span class="mono xs muted">$0</span>
+      </div>
+
+      <div class="lab" style="margin:16px 0 8px">Budgets</div>
+      <div style="display:grid;gap:10px">
+        <div>
+          <div class="between xs" style="margin-bottom:4px">
+            <span class="mono">GEMINI</span><span class="mono muted">$41.20 / $60 · Aug</span>
+          </div>
+          <div class="meter"><i style="width:69%"></i></div>
+        </div>
+        <div>
+          <div class="between xs" style="margin-bottom:4px">
+            <span class="mono">PERPLEXITY</span>
+            <span class="mono" style="color:var(--warn)">$17.40 / $20 · Aug</span>
+          </div>
+          <div class="meter"><i style="width:87%"></i></div>
+        </div>
+      </div>
+
+      <div class="flex" style="margin-top:16px;gap:8px">
+        <button class="btn btn-red" style="flex:1">Start research</button>
+        <button class="btn btn-ghost">Open window</button>
+      </div>
+      <div class="between" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--rule)">
+        <span class="mono xs faint">3 Macs · 2 reachable</span>
+        <span class="mono xs faint">Synced 14:21</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ POPOVER — IDLE ══════════════════════════ -->
+<section id="popover-idle">
+  <div class="shead"><h2>Menu bar popover — idle</h2>
+    <p>Nothing running. The popover still answers the two standing questions: what can run, and what has it cost.</p></div>
+  <div style="max-width:430px">
+    <div class="pop" style="margin-top:0">
+      <div class="between" style="margin-bottom:14px">
+        <span class="lab">This machine · Studio Mac</span>
+        <span class="chip chip-ok"><span class="dot dot-ok"></span>Keyed</span>
+      </div>
+      <div class="empty" style="padding:22px 14px">
+        <div class="lab">No runs in flight</div>
+        <p style="margin-bottom:0">Last finished 41 minutes ago — “Vector DB memory claims”.</p>
+      </div>
+      <div class="lab" style="margin:16px 0 8px">Spent this month</div>
+      <div class="between"><span class="mono sm">$58.60</span><span class="mono xs faint">of $110 across 4 keys</span></div>
+      <div class="meter" style="margin-top:6px"><i style="width:53%"></i></div>
+      <div class="flex" style="margin-top:16px;gap:8px">
+        <button class="btn btn-red" style="flex:1">Start research</button>
+        <button class="btn btn-ghost">Open window</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ NEW RESEARCH ════════════════════════════ -->
+<section id="new">
+  <div class="shead"><h2>New research</h2>
+    <p>The composer, the runner picker, and the cost band — shown <em>before</em> anything spends.</p></div>
+  <p class="note">Cost is an estimate band and never a quote (DESIGN.md §7, inherited from the engine). The UI must not harden “~$3–7” into “$4.20”. The red-filled “Start research” is this viewport’s one red moment, so the active sidebar item stays ink.</p>
+
+  <div class="win">
+    <div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+      <span class="sm" style="font-weight:500;margin-left:6px">New research</span></div>
+    <div class="wbody">
+      <nav class="side">
+        <a href="#new" class="on">◈ Research</a><a href="#reports">▤ Reports</a>
+        <a href="#fleet">◇ Fleet</a><a href="#keys">⚿ Keys &amp; budgets</a>
+        <a href="#ledger">≡ Ledger</a><a href="#credits">◎ Credits</a>
+        <a href="#settings">⚙ Settings</a>
+      </nav>
+      <div class="main">
+        <div class="stack">
+          <div>
+            <div class="lab" style="margin-bottom:6px">Question</div>
+            <textarea rows="3">What do vector database vendors actually claim about memory use at 10 million vectors, and which claims are independently corroborated?</textarea>
+          </div>
+
+          <div class="gsub two" style="display:grid">
+            <div>
+              <div class="lab" style="margin-bottom:8px">Runner</div>
+              <div class="card" style="padding:4px 14px">
+                <label class="row" style="cursor:pointer">
+                  <input type="radio" name="r" checked style="width:auto">
+                  <span class="grow"><div class="sm" style="font-weight:500">Claude</div>
+                    <div class="mono xs faint">claude-opus-5 · effort high</div></span>
+                  <span class="chip chip-ok">Signed in</span>
+                </label>
+                <label class="row" style="cursor:pointer">
+                  <input type="radio" name="r" style="width:auto">
+                  <span class="grow"><div class="sm" style="font-weight:500">Claude</div>
+                    <div class="mono xs faint">claude-sonnet-5 · effort high</div></span>
+                  <span class="chip chip-ok">Signed in</span>
+                </label>
+                <label class="row" style="cursor:pointer">
+                  <input type="radio" name="r" style="width:auto">
+                  <span class="grow"><div class="sm" style="font-weight:500">Codex</div>
+                    <div class="mono xs faint">gpt-5.6-terra · effort high</div></span>
+                  <span class="chip chip-ok">Signed in</span>
+                </label>
+                <label class="row" style="cursor:pointer">
+                  <input type="radio" name="r" style="width:auto">
+                  <span class="grow"><div class="sm" style="font-weight:500">Cursor</div>
+                    <div class="mono xs faint">grok-4.5 · effort high</div></span>
+                  <span class="chip chip-ok">Signed in</span>
+                </label>
+                <label class="row" style="cursor:pointer">
+                  <input type="radio" name="r" style="width:auto">
+                  <span class="grow"><div class="sm" style="font-weight:500">Vercel AI SDK</div>
+                    <div class="mono xs faint">your Vercel key · no CLI needed</div></span>
+                  <span class="chip">Key set</span>
+                </label>
+                <label class="row" style="opacity:.55">
+                  <input type="radio" name="r" disabled style="width:auto">
+                  <span class="grow"><div class="sm" style="font-weight:500">eve harness</div>
+                    <div class="mono xs faint">vercel eve</div></span>
+                  <span class="chip">Not installed</span>
+                </label>
+              </div>
+              <p class="mono xs faint" style="margin:8px 0 0">An unavailable runner stays visible and says why — the reason is the actionable part.</p>
+            </div>
+
+            <div class="stack">
+              <div>
+                <div class="lab" style="margin-bottom:6px">Run on</div>
+                <select><option>Studio Mac — this machine</option><option>Loft MacBook Pro</option>
+                  <option>Cloud (subscription)</option></select>
+              </div>
+              <div>
+                <div class="lab" style="margin-bottom:6px">Depth</div>
+                <select><option>fast — 4–20 min</option><option>max — 10–60 min</option></select>
+              </div>
+              <div class="card" style="background:var(--paper-shade)">
+                <div class="lab" style="margin-bottom:8px">Before you spend</div>
+                <div class="between sm"><span class="muted">Estimated</span><span class="mono">~$1–3</span></div>
+                <div class="between sm" style="margin-top:4px"><span class="muted">Gemini budget left</span>
+                  <span class="mono">$18.80</span></div>
+                <div class="between sm" style="margin-top:4px"><span class="muted">Panel</span>
+                  <span class="mono">1 paid + 4 free</span></div>
+                <p class="mono xs faint" style="margin:10px 0 0;line-height:1.6">A band, not a quote. You are charged whether or not you read the result.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex" style="justify-content:flex-end;gap:8px;padding-top:4px">
+            <button class="btn btn-text">Plan it first (free)</button>
+            <button class="btn btn-red">Start research</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ CLARIFY ═════════════════════════════════ -->
+<section id="clarify">
+  <div class="shead"><h2>Clarifying questions</h2>
+    <p>The <span class="mono">/dossier-report</span> interview, in-app. The same questions go to a paired phone as a push notification.</p></div>
+  <p class="note">Sharpening the brief costs nothing and is the highest-leverage minute in the run, because the prompt is fixed once the panel starts and real money rides on it. The mock states that plainly rather than hiding it.</p>
+  <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+    <span class="sm" style="font-weight:500;margin-left:6px">Before we spend</span></div>
+    <div style="padding:24px 28px;max-width:720px">
+      <div class="chip chip-info" style="margin-bottom:14px">Free · nothing has spent yet</div>
+      <h3 style="font-size:20px;margin-bottom:4px">What decision does this inform, and for whom?</h3>
+      <p class="sm muted" style="margin:0 0 14px;max-width:60ch">This becomes <span class="mono">decisionContext</span> — the single field that most changes what comes back.</p>
+      <textarea rows="2">Choosing a vector store for a 10M-vector workload on a fixed memory budget.</textarea>
+      <div class="row" style="margin-top:20px;border-top:1px solid var(--rule);border-bottom:none;padding-top:16px">
+        <span class="grow"><span class="lab">Question 2 of 4</span></span>
+        <button class="btn btn-text">Skip the rest</button>
+        <button class="btn btn-primary">Next</button>
+      </div>
+      <p class="mono xs faint" style="margin-top:14px">Also sent to · iPhone (Luke) · answered there, it continues here.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ RUNNING ═════════════════════════════════ -->
+<section id="running">
+  <div class="shead"><h2>Run in flight</h2>
+    <p>The one dark object in the product, and it earns it: this depicts a CLI actually executing.</p></div>
+  <p class="note">No percentage. A 4–60 minute job cannot honestly compute one, so progress is a pulsing dot plus a mono elapsed counter (DESIGN.md §5). Anything that invents a percentage here is lying to the user.</p>
+  <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+    <span class="sm" style="font-weight:500;margin-left:6px">Vector DB memory claims</span></div>
+    <div style="padding:22px 24px">
+      <div class="between" style="margin-bottom:16px">
+        <div class="flex">
+          <span class="dot dot-live"></span>
+          <div><div style="font-weight:500">Vector DB memory claims, vendor by vendor</div>
+            <div class="mono xs faint">panel · gemini max + 4 free CLIs · started 14:09</div></div>
+        </div>
+        <div style="text-align:right">
+          <div class="mono" style="font-size:20px">12:04</div>
+          <div class="mono xs faint">elapsed · ~$3–7</div>
+        </div>
+      </div>
+
+      <div class="term">
+        <div class="hd"><span class="dot dot-live"></span> research_status · panel dr_8fe3a686</div>
+        <div><span class="d">14:09:02</span> <span class="w">panel reserved</span> — 5 members, worst case <span class="r">$7.00</span></div>
+        <div><span class="d">14:09:04</span> gemini      <span class="g">running</span>   plan accepted, 41 searches issued</div>
+        <div><span class="d">14:11:38</span> claude-cli  <span class="g">running</span>   local loop, 6 tasks dispatched</div>
+        <div><span class="d">14:14:12</span> codex-cli   <span class="g">done</span>      18 findings · 14 domains</div>
+        <div><span class="d">14:17:55</span> cursor-cli  <span class="g">done</span>      11 findings · 9 domains</div>
+        <div><span class="d">14:19:20</span> grok-cli    <span class="r">retrying</span>  rate limited, attempt 2 of 30</div>
+        <div><span class="d">14:21:06</span> <span class="w">merge pending</span> — waits for every member to settle</div>
+        <div><span class="w">▋</span></div>
+      </div>
+
+      <div class="wrap" style="margin-top:16px">
+        <span class="chip"><span class="dot dot-live"></span>2 running</span>
+        <span class="chip chip-ok">2 done</span>
+        <span class="chip chip-warn">1 retrying</span>
+        <span class="chip chip-info">23 independent domains</span>
+      </div>
+      <div class="flex" style="margin-top:18px;justify-content:flex-end;gap:8px">
+        <button class="btn btn-ghost">Stop</button>
+        <button class="btn btn-primary">Notify me when it lands</button>
+      </div>
+      <p class="mono xs faint" style="margin-top:14px">A retrying member is a warning, not a failure — it parks and resumes when capacity frees. Learned from lifeline: every cause but one is temporary.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ REPORTS ═════════════════════════════════ -->
+<section id="reports">
+  <div class="shead"><h2>Reports</h2><p>Every row carries the AI-generated title and its one-line summary. That pair is generated once and reused by the ledger.</p></div>
+  <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+    <span class="sm" style="font-weight:500;margin-left:6px">Reports</span></div>
+    <div style="padding:8px 24px 20px">
+      <div class="row">
+        <span class="grow"><div style="font-weight:500">Vector DB memory claims, vendor by vendor</div>
+          <div class="sm muted trunc">Five vendors publish memory figures at 10M vectors; two are corroborated outside their own docs.</div></span>
+        <span class="chip chip-info">23 domains</span>
+        <span class="mono xs faint" style="width:64px;text-align:right">8 Aug</span>
+      </div>
+      <div class="row">
+        <span class="grow"><div style="font-weight:500">Australian AI procurement rules for SMEs</div>
+          <div class="sm muted trunc">The 2026 guidance binds agencies, not suppliers, and the practical burden lands at tender stage.</div></span>
+        <span class="chip chip-info">31 domains</span>
+        <span class="mono xs faint" style="width:64px;text-align:right">8 Aug</span>
+      </div>
+      <div class="row">
+        <span class="grow"><div style="font-weight:500">Scrollytelling performance budgets in 2026</div>
+          <div class="sm muted trunc">LCP under 2.5s survives scroll-driven animation only when the scroller is off the critical path.</div></span>
+        <span class="chip chip-info">17 domains</span>
+        <span class="mono xs faint" style="width:64px;text-align:right">2 Aug</span>
+      </div>
+      <div class="row" style="opacity:.6">
+        <span class="grow"><div style="font-weight:500">Reddit sentiment on managed Postgres pricing</div>
+          <div class="sm muted trunc">Cancelled after 4 minutes — question was too broad to price.</div></span>
+        <span class="chip">Cancelled</span>
+        <span class="mono xs faint" style="width:64px;text-align:right">29 Jul</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ READER ══════════════════════════════════ -->
+<section id="reader">
+  <div class="shead"><h2>Report reader — the reading register</h2>
+    <p>Serif, 68ch, one left axis. Sources rail on the right; the left margin is reserved for annotation marks.</p></div>
+  <p class="note">No proof-red in the reading column, ever. Citation numerals are <span class="mono">--info</span>, which in Dossier means provenance and nothing else — never a run status, never a success state.</p>
+  <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+    <span class="sm" style="font-weight:500;margin-left:6px">Vector DB memory claims</span>
+    <span class="grow"></span>
+    <span class="wrap"><button class="btn btn-ghost xs" style="padding:5px 12px">Download .md</button>
+      <button class="btn btn-ghost xs" style="padding:5px 12px">Copy URL</button></span></div>
+    <div style="display:grid;grid-template-columns:1fr 236px">
+      <div style="padding:28px 32px">
+        <div class="lab" style="margin-bottom:10px">Technical · 8 August 2026 · panel of 5</div>
+        <div class="read">
+          <h3>Vector DB memory claims, vendor by vendor</h3>
+          <p>Five vendors publish a memory figure for a 10-million-vector index. Only two of those figures appear anywhere outside the vendor's own documentation<a href="#" class="cite">[4]</a><a href="#" class="cite">[11]</a>, and the two that do disagree with the vendor's number by more than a factor of two<a href="#" class="cite">[11]</a>.</p>
+          <p>The gap is not dishonesty so much as an unstated quantisation default. Where a vendor states <span style="background:var(--hilite);box-shadow:0 2px 0 var(--hilite-edge)">“under 4&nbsp;GB at 10M vectors”</span> the figure assumes product quantisation at a compression ratio the page does not name<a href="#" class="cite">[7]</a>.</p>
+        </div>
+      </div>
+      <aside style="border-left:1px solid var(--rule);padding:24px 18px;background:var(--paper-shade)">
+        <div class="lab" style="margin-bottom:10px">Sources · 23 domains</div>
+        <div class="sm" style="line-height:1.7">
+          <div class="flex" style="align-items:flex-start;gap:7px;margin-bottom:9px">
+            <span class="mono xs" style="color:var(--info)">04</span>
+            <span><span class="trunc" style="display:block">Independent benchmark, ANN-benchmarks</span>
+              <span class="chip chip-ok" style="margin-top:3px">Live</span></span></div>
+          <div class="flex" style="align-items:flex-start;gap:7px;margin-bottom:9px">
+            <span class="mono xs" style="color:var(--info)">07</span>
+            <span><span class="trunc" style="display:block">Vendor documentation</span>
+              <span class="chip" style="margin-top:3px">Primary · self</span></span></div>
+          <div class="flex" style="align-items:flex-start;gap:7px">
+            <span class="mono xs" style="color:var(--info)">11</span>
+            <span><span class="trunc" style="display:block">Conference paper, VLDB 2025</span>
+              <span class="chip chip-ok" style="margin-top:3px">Live</span></span></div>
+        </div>
+        <p class="mono xs faint" style="margin-top:16px;line-height:1.6">Support is counted in independent domains, never in how many backends agreed.</p>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ FLEET ══════════════════════════════════ -->
+<section id="fleet">
+  <div class="shead"><h2>Fleet</h2><p>Your Macs, their names, and whether each can actually take work. Pairing by QR or a spoken code.</p></div>
+  <p class="note">An unreachable machine is dimmed, never hidden — a fleet that silently drops a machine is how a user concludes the product is broken.</p>
+  <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+    <span class="sm" style="font-weight:500;margin-left:6px">Fleet</span></div>
+    <div style="display:grid;grid-template-columns:1fr 300px">
+      <div style="padding:12px 24px 20px">
+        <div class="row">
+          <span class="dot dot-ok"></span>
+          <span class="grow"><div style="font-weight:500">Studio Mac <span class="mono xs faint">— this machine</span></div>
+            <div class="mono xs faint">4 keys · 4 CLIs signed in · 2 running</div></span>
+          <button class="btn btn-text xs">Rename</button>
+        </div>
+        <div class="row">
+          <span class="dot dot-ok"></span>
+          <span class="grow"><div style="font-weight:500">Loft MacBook Pro</div>
+            <div class="mono xs faint">4 keys · 3 CLIs signed in · idle</div></span>
+          <button class="btn btn-text xs">Rename</button>
+        </div>
+        <div class="row" style="opacity:.5">
+          <span class="dot dot-off"></span>
+          <span class="grow"><div style="font-weight:500">Mac mini (office)</div>
+            <div class="mono xs faint">unreachable · last seen 3 days ago</div></span>
+          <button class="btn btn-text xs">Rename</button>
+        </div>
+        <div class="row">
+          <span class="dot dot-ok"></span>
+          <span class="grow"><div style="font-weight:500">iPhone (Luke)</div>
+            <div class="mono xs faint">paired 2 Aug · dispatches only</div></span>
+          <button class="btn btn-text xs">Unpair</button>
+        </div>
+      </div>
+      <aside style="border-left:1px solid var(--rule);padding:20px 18px;background:var(--paper-shade);text-align:center">
+        <div class="lab" style="margin-bottom:12px">Pair a device</div>
+        <div class="qr" style="margin:0 auto 14px"></div>
+        <div class="code">K7M · 4QP · 92X</div>
+        <p class="mono xs faint" style="margin:8px 0 14px">Expires in 4:51</p>
+        <button class="btn btn-ghost" style="width:100%">New code</button>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ KEYS & BUDGETS ═════════════════════════ -->
+<section id="keys">
+  <div class="shead"><h2>Keys &amp; budgets</h2>
+    <p>Every key carries its own budget. Four keys is four independent budgets, each with its own spend, limit and period.</p></div>
+  <p class="note">The breached row is the single easiest thing on this screen to get wrong. A meter at or over its ceiling is <strong>never a filled red bar</strong> — <span class="mono">--error</span> is close enough to <span class="mono">--proof</span> by family to read as a second red moment, so the breach carries its role by hatch fill, icon, label and wash.</p>
+  <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+    <span class="sm" style="font-weight:500;margin-left:6px">Keys &amp; budgets</span></div>
+    <div style="padding:14px 24px 22px" class="stack">
+
+      <div class="card">
+        <div class="between" style="margin-bottom:10px">
+          <div><div style="font-weight:500">Google Gemini</div>
+            <div class="mono xs faint">sk-••••••••••••••••3f9a</div></div>
+          <span class="chip chip-ok">Set</span>
+        </div>
+        <div class="between xs" style="margin-bottom:5px">
+          <span class="mono muted">Monthly budget</span><span class="mono">$41.20 / $60.00</span></div>
+        <div class="meter"><i style="width:69%"></i></div>
+        <div class="between" style="margin-top:10px">
+          <span class="mono xs faint">Warn at 80% · email + push</span>
+          <span class="wrap"><button class="btn btn-text xs">Edit budget</button>
+            <button class="btn btn-text xs">Replace key</button></span></div>
+      </div>
+
+      <div class="card" style="border-color:var(--warn)">
+        <div class="between" style="margin-bottom:10px">
+          <div><div style="font-weight:500">Perplexity</div>
+            <div class="mono xs faint">pplx-••••••••••••••1c07</div></div>
+          <span class="chip chip-warn">87% used</span>
+        </div>
+        <div class="between xs" style="margin-bottom:5px">
+          <span class="mono muted">Monthly budget</span>
+          <span class="mono" style="color:var(--warn)">$17.40 / $20.00</span></div>
+        <div class="meter"><i style="width:87%"></i></div>
+        <p class="mono xs" style="margin:10px 0 0;color:var(--warn)">⚠ Warned 6 Aug by email and push. $2.60 left — a max run would be refused.</p>
+      </div>
+
+      <div class="card" style="border-color:var(--error);background:var(--error-wash)">
+        <div class="between" style="margin-bottom:10px">
+          <div><div style="font-weight:500">OpenAI</div>
+            <div class="mono xs faint">sk-proj-••••••••••4b2e</div></div>
+          <span class="chip chip-err">✕ Over budget</span>
+        </div>
+        <div class="between xs" style="margin-bottom:5px">
+          <span class="mono muted">Monthly budget</span>
+          <span class="mono" style="color:var(--error)">$25.00 / $25.00</span></div>
+        <div class="meter over"><i style="width:100%"></i></div>
+        <p class="mono xs" style="margin:10px 0 0;color:var(--error)">✕ Ceiling reached 7 Aug. Runs using this key are refused until 1 Sep, or raise the limit.</p>
+        <button class="btn btn-ghost xs" style="margin-top:10px">Raise limit</button>
+      </div>
+
+      <div class="card" style="border-style:dashed">
+        <div class="between">
+          <div><div style="font-weight:500">xAI <span class="mono xs faint">— not set</span></div>
+            <div class="sm muted">Needed only for live X search. Everything else works without it.</div></div>
+          <span class="wrap"><button class="btn btn-text xs">Get a key ↗</button>
+            <button class="btn btn-ghost xs">Add</button></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ LEDGER ═════════════════════════════════ -->
+<section id="ledger">
+  <div class="shead"><h2>Ledger</h2><p>Every transaction is labelled with what it bought.</p></div>
+  <p class="note">A bare amount and a timestamp is not an acceptable row. Each line carries the run’s AI title and one-line summary, so a user reading their spend sees what they got — which is why title generation sits on the billing path, not just the reports list.</p>
+  <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+    <span class="sm" style="font-weight:500;margin-left:6px">Ledger</span></div>
+    <div style="padding:14px 24px 20px">
+      <div class="between" style="padding-bottom:12px;border-bottom:1px solid var(--rule-strong)">
+        <span class="lab">August 2026</span>
+        <span class="mono sm">$58.60 across 11 runs</span>
+      </div>
+      <div class="row">
+        <span class="grow"><div class="sm" style="font-weight:500">Vector DB memory claims, vendor by vendor</div>
+          <div class="xs muted trunc">Five vendors publish memory figures at 10M vectors; two are corroborated outside their own docs.</div>
+          <div class="mono xs faint">8 Aug 14:09 · gemini max · panel of 5</div></span>
+        <span class="mono sm" style="width:70px;text-align:right">$4.10</span>
+      </div>
+      <div class="row">
+        <span class="grow"><div class="sm" style="font-weight:500">Australian AI procurement rules for SMEs</div>
+          <div class="xs muted trunc">The 2026 guidance binds agencies, not suppliers, and the burden lands at tender stage.</div>
+          <div class="mono xs faint">8 Aug 09:44 · gemini fast</div></span>
+        <span class="mono sm" style="width:70px;text-align:right">$2.35</span>
+      </div>
+      <div class="row">
+        <span class="grow"><div class="sm" style="font-weight:500">Scrollytelling performance budgets in 2026</div>
+          <div class="xs muted trunc">LCP under 2.5s survives scroll-driven animation only off the critical path.</div>
+          <div class="mono xs faint">2 Aug 16:20 · free panel · 4 CLIs</div></span>
+        <span class="mono sm faint" style="width:70px;text-align:right">$0.00</span>
+      </div>
+      <div class="row">
+        <span class="grow"><div class="sm" style="font-weight:500">Reddit sentiment on managed Postgres pricing</div>
+          <div class="xs muted trunc">Cancelled after 4 minutes — the estimate already committed is not refunded.</div>
+          <div class="mono xs faint">29 Jul 11:02 · cancelled</div></span>
+        <span class="mono sm" style="width:70px;text-align:right">$0.90</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ CREDITS ════════════════════════════════ -->
+<section id="credits">
+  <div class="shead"><h2>Credits</h2><p>For users who would rather not manage keys at all. Gated to cloud subscribers.</p></div>
+  <p class="note">Credits exist because we front provider spend, which only happens in the cloud — so a free user running on their own Mac with their own keys has no credit balance and no way to add one. The gate is stated, not hidden behind a disabled button with no explanation.</p>
+  <div class="gsub two" style="display:grid">
+    <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+      <span class="sm" style="font-weight:500;margin-left:6px">Credits</span></div>
+      <div style="padding:22px 24px">
+        <div class="lab">Balance</div>
+        <div class="mono" style="font-size:32px;margin:4px 0 2px">$24.80</div>
+        <p class="mono xs faint" style="margin:0 0 18px">≈ 6–24 fast runs, or 3–8 max runs</p>
+        <div class="wrap"><button class="btn btn-ghost">+ $25</button><button class="btn btn-ghost">+ $50</button>
+          <button class="btn btn-red">+ $100</button></div>
+        <div class="row" style="margin-top:18px;border-top:1px solid var(--rule);border-bottom:none;padding-top:14px">
+          <span class="grow xs muted">Credits are spent only when no key of yours covers the run.</span>
+        </div>
+      </div>
+    </div>
+    <div class="card" style="background:var(--paper-shade);align-self:start">
+      <div class="lab" style="margin-bottom:8px">Not subscribed</div>
+      <p class="sm muted" style="margin:0 0 12px">Credits need a cloud subscription, because they spend our provider accounts rather than yours.</p>
+      <div class="between sm"><span>Web</span><span class="mono">$12 / mo</span></div>
+      <div class="between sm" style="margin-top:4px"><span>App Store</span><span class="mono">$13.80 / mo</span></div>
+      <p class="mono xs faint" style="margin:10px 0 14px">The App Store price carries Apple’s cut. One subscription entitles you on every surface.</p>
+      <button class="btn btn-primary" style="width:100%">See plans</button>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ SETTINGS ═══════════════════════════════ -->
+<section id="settings">
+  <div class="shead"><h2>Settings</h2><p>Cloud sync, skill install, the custom endpoint, and the agent-mode toggle.</p></div>
+  <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+    <span class="sm" style="font-weight:500;margin-left:6px">Settings</span></div>
+    <div style="padding:14px 24px 22px" class="stack">
+      <div class="row">
+        <span class="grow"><div style="font-weight:500">Cloud sync</div>
+          <div class="sm muted">Keys, budgets and device names sync to your account and appear on iPhone, iPad and your other Macs. Off means nothing leaves this machine.</div></span>
+        <span class="chip chip-ok">On</span>
+      </div>
+      <div class="row">
+        <span class="grow"><div style="font-weight:500">Keep running when the window is closed</div>
+          <div class="sm muted">Stays in the menu bar and keeps accepting jobs from paired devices.</div></span>
+        <span class="chip chip-ok">On</span>
+      </div>
+      <div class="row">
+        <span class="grow"><div style="font-weight:500">Install the <span class="mono">/dossier-report</span> skill</div>
+          <div class="sm muted">Writes the skill into each CLI’s config so whichever runner you pick already has it.</div>
+          <div class="wrap" style="margin-top:7px">
+            <span class="chip chip-ok">Claude ✓</span><span class="chip chip-ok">Codex ✓</span>
+            <span class="chip chip-warn">Cursor — out of date</span></div></span>
+        <button class="btn btn-ghost xs">Reinstall</button>
+      </div>
+      <div class="row">
+        <span class="grow"><div style="font-weight:500">Dossier endpoint</div>
+          <div class="sm muted">Point the apps at our cloud, your own deployment, or localhost.</div>
+          <input type="text" value="https://app.dossier.fledgeling.app" style="margin-top:8px;max-width:420px"></span>
+      </div>
+      <div class="row" style="border-bottom:none">
+        <span class="grow"><div style="font-weight:500">Appearance</div>
+          <div class="sm muted">Follows the system by default.</div></span>
+        <select style="width:150px"><option>System</option><option>Light</option><option>Dark</option></select>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ STATES ═════════════════════════════════ -->
+<section id="firstrun">
+  <div class="shead"><h2>First run — no keys</h2><p>The common case: a stranger with nothing set up.</p></div>
+  <div class="win" style="max-width:640px"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+    <span class="sm" style="font-weight:500;margin-left:6px">Welcome</span></div>
+    <div style="padding:34px 32px;text-align:center">
+      <h3 style="font-size:25px;margin-bottom:8px">Research your AI can be held to</h3>
+      <p class="sm muted" style="max-width:46ch;margin:0 auto 22px">You can start without an API key — Dossier will use a coding CLI you already pay for. Add keys later for the paid backends.</p>
+      <div class="wrap" style="justify-content:center;margin-bottom:22px">
+        <span class="chip chip-ok">Claude Code ✓ signed in</span>
+        <span class="chip chip-ok">Codex ✓ signed in</span>
+        <span class="chip">Cursor — not installed</span>
+      </div>
+      <button class="btn btn-red">Run the free setup check</button>
+      <p class="mono xs faint" style="margin-top:16px">Nothing is installed, signed into, or changed without asking first.</p>
+    </div>
+  </div>
+</section>
+
+<section id="blocked">
+  <div class="shead"><h2>Budget blocked</h2><p>Refused before spend, with the reason and the two ways out.</p></div>
+  <div class="card" style="max-width:600px;border-color:var(--error);background:var(--error-wash)">
+    <div class="flex" style="margin-bottom:8px"><span class="chip chip-err">✕ Refused</span></div>
+    <div style="font-weight:500;margin-bottom:4px">This run would exceed the OpenAI budget</div>
+    <p class="sm" style="margin:0 0 12px;color:var(--ink-secondary)">Estimated $3–7; $0.00 of $25.00 remains this period. Nothing has been charged.</p>
+    <div class="wrap"><button class="btn btn-ghost">Raise the limit</button>
+      <button class="btn btn-ghost">Run without OpenAI</button>
+      <button class="btn btn-text">Wait until 1 Sep</button></div>
+  </div>
+</section>
+
+<section id="norunner">
+  <div class="shead"><h2>No runner available</h2><p>Every option visible, each with the actionable reason.</p></div>
+  <div class="card" style="max-width:600px">
+    <div class="lab" style="margin-bottom:10px">Nothing can run this</div>
+    <div class="row"><span class="grow sm">Claude</span><span class="chip">Not signed in</span></div>
+    <div class="row"><span class="grow sm">Codex</span><span class="chip">Not installed</span></div>
+    <div class="row"><span class="grow sm">Cursor</span><span class="chip">Not installed</span></div>
+    <div class="row"><span class="grow sm">Vercel AI SDK</span><span class="chip">No key</span></div>
+    <div class="flex" style="margin-top:14px;gap:8px"><button class="btn btn-red">Run setup</button>
+      <button class="btn btn-ghost">Use the cloud instead</button></div>
+  </div>
+</section>
+
+<section id="failed">
+  <div class="shead"><h2>Run failed</h2><p>What happened, what it cost, and what to do — no apology theatre.</p></div>
+  <div class="card" style="max-width:660px">
+    <div class="between" style="margin-bottom:12px">
+      <div class="flex"><span class="dot dot-warn"></span>
+        <div><div style="font-weight:500">Reddit sentiment on managed Postgres pricing</div>
+          <div class="mono xs faint">stopped after 4m 12s</div></div></div>
+      <span class="chip chip-warn">Stalled</span>
+    </div>
+    <div class="term">
+      <div class="hd">research_tail · dr_1a0c77</div>
+      <div><span class="d">11:06:02</span> gemini <span class="r">no forward progress for 15m</span> — marked stalled</div>
+      <div><span class="d">11:06:02</span> <span class="w">$0.90 already committed is not refunded</span></div>
+    </div>
+    <p class="sm" style="margin:12px 0 0;color:var(--ink-secondary)">The provider accepted the job, so the estimate committed to the ledger stands. Retrying starts a new run and a new charge.</p>
+    <div class="wrap" style="margin-top:12px"><button class="btn btn-ghost">Check the provider console ↗</button>
+      <button class="btn btn-ghost">Start again</button></div>
+  </div>
+</section>
+
+<section id="offline">
+  <div class="shead"><h2>Offline</h2><p>Paused, not failed. Inherited from lifeline: the internet dropping costs you nothing.</p></div>
+  <div class="card" style="max-width:600px;border-color:var(--warn);background:var(--warn-wash)">
+    <div class="flex" style="margin-bottom:8px"><span class="chip chip-warn">Paused — offline</span></div>
+    <div style="font-weight:500;margin-bottom:4px">2 runs paused</div>
+    <p class="sm" style="margin:0;color:var(--ink-secondary)">They resume on their own when the connection returns. Nothing is lost and nothing is re-charged.</p>
+  </div>
+</section>
+
+<section id="loading">
+  <div class="shead"><h2>Loading and empty</h2><p>The two states a list spends most of its life in.</p></div>
+  <div class="gsub two" style="display:grid">
+    <div class="card">
+      <div class="lab" style="margin-bottom:14px">Loading</div>
+      <div class="stack" style="gap:16px">
+        <div><div class="skel" style="width:62%"></div><div class="skel" style="width:88%;margin-top:7px;height:9px"></div></div>
+        <div><div class="skel" style="width:48%"></div><div class="skel" style="width:76%;margin-top:7px;height:9px"></div></div>
+        <div><div class="skel" style="width:55%"></div><div class="skel" style="width:81%;margin-top:7px;height:9px"></div></div>
+      </div>
+    </div>
+    <div class="empty">
+      <div class="lab">No reports yet</div>
+      <p>Your first run lands here with a title and a one-line summary, and stays readable offline.</p>
+      <button class="btn btn-red">Start research</button>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+const links=[...document.querySelectorAll('.rail a')];
+const obs=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){
+  links.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id));}});},
+  {rootMargin:'-10% 0px -80% 0px'});
+document.querySelectorAll('section[id]').forEach(s=>obs.observe(s));
+</script>
+</body>
+</html>

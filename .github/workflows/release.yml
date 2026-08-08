@@ -22,6 +22,12 @@ jobs:
     permissions:
       contents: write # create the GitHub release
       id-token: write # npm provenance attestation
+    # The package lives in packages/mcp since the repo became a monorepo; every
+    # step below is written as though it were still the root, because from the
+    # package's point of view it is.
+    defaults:
+      run:
+        working-directory: packages/mcp
     steps:
       - uses: actions/checkout@v5
 
@@ -30,6 +36,7 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
           cache: npm
+          cache-dependency-path: packages/mcp/package-lock.json
 
       - run: npm ci
 

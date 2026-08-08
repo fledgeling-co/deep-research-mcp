@@ -1,12 +1,8 @@
 # Deep research
 
-Reports produced by Dossier itself and kept because a feature depends on them.
+Empty by design. The client apps were specified from the owner's context and the
+existing engine, not from commissioned research. `packages/mcp/docs/deep-research/`
+holds the engine's research corpus and is a different body of work.
 
-A run lives in the store at `~/.dossier-research-mcp` and is read with
-`research_read { runId }`. Export one here with `research_export` when a feature
-brief needs it, so the pipeline can point an agent at a file rather than at a
-run id that only exists on one machine.
-
-| File | Run | Feeds |
-|---|---|---|
-| _(none exported yet)_ | | |
+If a client feature needs research, run it and export the report here so the
+fleet's context contract can match it to an item.

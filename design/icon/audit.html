@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dossier — icon audit</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#FBFBF9;--shade:#F4F4F1;--deep:#ECECE8;--ink:#17181A;--muted:#6E7278;
+  --faint:#6E7175;--rule:rgba(23,24,26,.10);--strong:rgba(23,24,26,.22);--proof:#C43A2B;
+  --ok:#1F7A4D;--warn:#9A6A15;--err:#B3261E;
+  --sans:"Bricolage Grotesque",system-ui,sans-serif;--mono:"Space Mono",Menlo,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--deep);color:var(--ink);font-family:var(--sans);
+  font-size:15px;line-height:1.45;padding:36px 30px 90px}
+h1{font-size:25px;margin:0 0 6px;letter-spacing:-.02em}
+h2{font-size:20px;margin:0 0 4px;letter-spacing:-.02em}
+.sub{font-family:var(--mono);font-size:11px;color:var(--faint);line-height:1.6;max-width:96ch;margin:0 0 28px}
+.wrap{max-width:1240px;margin:0 auto}
+.card{background:var(--paper);border:1px solid var(--rule);border-radius:16px;padding:22px 24px;margin-bottom:26px}
+.lab{font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.sizes{display:flex;align-items:flex-end;gap:26px;flex-wrap:wrap;margin:14px 0 6px}
+.sz{text-align:center}
+.sz img{display:block;image-rendering:auto}
+.sz span{display:block;font-family:var(--mono);font-size:10px;color:var(--faint);margin-top:6px}
+.squint{image-rendering:pixelated}
+.row{display:grid;grid-template-columns:1fr 300px;gap:26px;align-items:start}
+.mb{border-radius:8px;padding:5px 12px;display:flex;align-items:center;gap:14px;font-size:12px}
+.mb.light{background:linear-gradient(#e9e9e6,#e2e2df);color:#3a3a3a}
+.mb.dark{background:linear-gradient(#2a2b2e,#232427);color:#d6d7d9}
+.mb .sp{flex:1}
+.mb img{display:block}
+.mb.light img{filter:brightness(0)}
+.mb.dark img{filter:brightness(0) invert(1)}
+.sil img{filter:brightness(0)}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);font-weight:400}
+td.n{font-family:var(--mono);width:34px;color:var(--faint)}
+td.v{width:52px;font-family:var(--mono)}
+.pass{color:var(--ok)}.fail{color:var(--err)}.part{color:var(--warn)}
+.score{font-family:var(--mono);font-size:22px}
+.rec{border-left:3px solid var(--proof);padding-left:14px;margin-top:14px}
+.rec p{margin:0 0 8px;font-size:13.5px;max-width:70ch}
+.note{font-family:var(--mono);font-size:11px;color:var(--faint);line-height:1.65;max-width:88ch}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:8px}
+.chip{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.04em;
+  text-transform:uppercase;padding:2px 8px;border-radius:999px;border:1px solid var(--strong);color:var(--muted)}
+.chip.win{color:var(--proof);border-color:var(--proof)}
+</style>
+</head>
+<body><div class="wrap">
+
+<h1>Dossier — icon audit</h1>
+<p class="sub">Three directions, scored against the 12-point rubric (bar: ≥10/12, checks 1–4 non-negotiable). The previous mark — a vermillion wax seal impressed with a slab-serif D — is retired at the owner's direction and appears nowhere here. Margin owns the caret, so no direction uses one. Ground values are measured from the 14 porcelain-register icons in the macOS 26 corpus: 244→217 luminance, a −26 ramp, roughly double what the written recipe suggests.</p>
+
+<!-- ─────────────────────────────── A -->
+<div class="card">
+  <div class="row">
+    <div>
+      <h2>A · The marked stack <span class="chip">edge-bleed + accent datum</span></h2>
+      <p class="note">A file you can find your way back into. Sheets at the fore-edge; one proof-red index marker cut by the mask, so the tile reads as a physical object rather than a print.</p>
+      <div class="sizes">
+        <div class="sz"><img src="direction-a-marked-stack.svg" width="256" height="256"><span>256</span></div>
+        <div class="sz"><img src="direction-a-marked-stack.svg" width="128" height="128"><span>128</span></div>
+        <div class="sz"><img src="direction-a-marked-stack.svg" width="64" height="64"><span>64</span></div>
+        <div class="sz"><img src="direction-a-marked-stack.svg" width="48" height="48"><span>48</span></div>
+        <div class="sz"><img src="direction-a-marked-stack.svg" width="32" height="32"><span>32</span></div>
+        <div class="sz"><img src="direction-a-marked-stack.svg" width="16" height="16"><span>16</span></div>
+        <div class="sz"><img class="squint" src="direction-a-marked-stack.svg" width="96" height="96"><span>16 ×6 squint</span></div>
+        <div class="sz sil"><img src="direction-a-marked-stack.svg" width="64" height="64"><span>silhouette</span></div>
+      </div>
+      <div class="grid3" style="margin-top:16px">
+        <div><div class="lab" style="margin-bottom:6px">Menu bar · light</div>
+          <div class="mb light"><b>Dossier</b><img src="direction-a-marked-stack-template.svg" width="18" height="18"><span class="sp"></span><span style="font-family:var(--mono);font-size:10px">14:22</span></div></div>
+        <div><div class="lab" style="margin-bottom:6px">Menu bar · dark</div>
+          <div class="mb dark"><b>Dossier</b><img src="direction-a-marked-stack-template.svg" width="18" height="18"><span class="sp"></span><span style="font-family:var(--mono);font-size:10px">14:22</span></div></div>
+        <div><div class="lab" style="margin-bottom:6px">Template · 16pt</div>
+          <div class="mb light" style="justify-content:center"><img src="direction-a-marked-stack-template.svg" width="16" height="16"></div></div>
+      </div>
+    </div>
+    <div>
+      <div class="lab">Rubric</div>
+      <div class="score">9 / 12</div>
+      <table>
+        <tr><td class="n">1</td><td>Mask discipline</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">2</td><td>Grid / optical centre</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">3</td><td>Silhouette nameable</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">4</td><td>16px squint</td><td class="v part">marginal</td></tr>
+        <tr><td class="n">5</td><td>Single light model</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">6</td><td>Palette economy</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">7</td><td>Figure–ground ≥3:1</td><td class="v fail">FAIL</td></tr>
+        <tr><td class="n">8</td><td>Depth coherence</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">9</td><td>Era coherence</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">10</td><td>Variant robustness</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">11</td><td>Personality</td><td class="v part">weak</td></tr>
+        <tr><td class="n">12</td><td>No text</td><td class="v pass">pass</td></tr>
+      </table>
+      <p class="note" style="margin-top:10px"><b>Scored down after looking at the render.</b> These marks were written before the sheet was rasterised and the first two were too kind. At 16px this is a uniform grey square with a red speck — not a nameable shape, so check 4 is marginal rather than a pass. And white sheets on a near-white ground measure well under 3:1, so #7 is a real failure, not a weakness. "Stack of documents" is also the most-worn noun in the category (#11), and it sits closest to the mark the owner just rejected. Shippable only with the sheets darkened to ink-outlined planes.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ─────────────────────────────── B -->
+<div class="card">
+  <div class="row">
+    <div>
+      <h2>B · Corroboration <span class="chip win">recommended</span> <span class="chip">overlap-as-identity</span></h2>
+      <p class="note">The product's own epistemics as geometry: a claim is supported where <em>independent</em> sources overlap, and Dossier counts support in independent domains rather than in how many backends agreed. Three planes; the region where all three — and only all three — agree is the proof-red finding. The pairwise blends are authored, not baked, which is the craft move the era is built on.</p>
+      <div class="sizes">
+        <div class="sz"><img src="direction-b-corroboration.svg" width="256" height="256"><span>256</span></div>
+        <div class="sz"><img src="direction-b-corroboration.svg" width="128" height="128"><span>128</span></div>
+        <div class="sz"><img src="direction-b-corroboration.svg" width="64" height="64"><span>64</span></div>
+        <div class="sz"><img src="direction-b-corroboration.svg" width="48" height="48"><span>48</span></div>
+        <div class="sz"><img src="direction-b-corroboration.svg" width="32" height="32"><span>32</span></div>
+        <div class="sz"><img src="direction-b-corroboration.svg" width="16" height="16"><span>16</span></div>
+        <div class="sz"><img class="squint" src="direction-b-corroboration.svg" width="96" height="96"><span>16 ×6 squint</span></div>
+        <div class="sz sil"><img src="direction-b-corroboration.svg" width="64" height="64"><span>silhouette</span></div>
+      </div>
+      <div class="grid3" style="margin-top:16px">
+        <div><div class="lab" style="margin-bottom:6px">Menu bar · light</div>
+          <div class="mb light"><b>Dossier</b><img src="direction-b-corroboration-template.svg" width="18" height="18"><span class="sp"></span><span style="font-family:var(--mono);font-size:10px">14:22</span></div></div>
+        <div><div class="lab" style="margin-bottom:6px">Menu bar · dark</div>
+          <div class="mb dark"><b>Dossier</b><img src="direction-b-corroboration-template.svg" width="18" height="18"><span class="sp"></span><span style="font-family:var(--mono);font-size:10px">14:22</span></div></div>
+        <div><div class="lab" style="margin-bottom:6px">Template · 16pt</div>
+          <div class="mb light" style="justify-content:center"><img src="direction-b-corroboration-template.svg" width="16" height="16"></div></div>
+      </div>
+    </div>
+    <div>
+      <div class="lab">Rubric</div>
+      <div class="score">11 / 12</div>
+      <table>
+        <tr><td class="n">1</td><td>Mask discipline</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">2</td><td>Grid / optical centre</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">3</td><td>Silhouette nameable</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">4</td><td>16px squint</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">5</td><td>Single light model</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">6</td><td>Palette economy</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">7</td><td>Figure–ground ≥3:1</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">8</td><td>Depth coherence</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">9</td><td>Era coherence</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">10</td><td>Variant robustness</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">11</td><td>Personality</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">12</td><td>No text</td><td class="v part">watch</td></tr>
+      </table>
+      <p class="note" style="margin-top:10px"><b>Liabilities.</b> Three overlapping discs is adjacent to a Venn diagram and to the Mastercard/Olympic family — the defence is that the accent is confined to the triple intersection, which no generic trefoil does. Watch that the core stays a shape and never becomes a glyph or a numeral (#12).</p>
+    </div>
+  </div>
+</div>
+
+<!-- ─────────────────────────────── C -->
+<div class="card">
+  <div class="row">
+    <div>
+      <h2>C · The registry rule <span class="chip">data-as-glyph</span></h2>
+      <p class="note">The record reduced to its minimal pattern — ruled rows of varying measure — with one accent datum: the checked row. The most literally on-brand of the three, since the whole design system is hairline rules on paper.</p>
+      <div class="sizes">
+        <div class="sz"><img src="direction-c-registry-rule.svg" width="256" height="256"><span>256</span></div>
+        <div class="sz"><img src="direction-c-registry-rule.svg" width="128" height="128"><span>128</span></div>
+        <div class="sz"><img src="direction-c-registry-rule.svg" width="64" height="64"><span>64</span></div>
+        <div class="sz"><img src="direction-c-registry-rule.svg" width="48" height="48"><span>48</span></div>
+        <div class="sz"><img src="direction-c-registry-rule.svg" width="32" height="32"><span>32</span></div>
+        <div class="sz"><img src="direction-c-registry-rule.svg" width="16" height="16"><span>16</span></div>
+        <div class="sz"><img class="squint" src="direction-c-registry-rule.svg" width="96" height="96"><span>16 ×6 squint</span></div>
+        <div class="sz sil"><img src="direction-c-registry-rule.svg" width="64" height="64"><span>silhouette</span></div>
+      </div>
+      <div class="grid3" style="margin-top:16px">
+        <div><div class="lab" style="margin-bottom:6px">Menu bar · light</div>
+          <div class="mb light"><b>Dossier</b><img src="direction-c-registry-rule-template.svg" width="18" height="18"><span class="sp"></span><span style="font-family:var(--mono);font-size:10px">14:22</span></div></div>
+        <div><div class="lab" style="margin-bottom:6px">Menu bar · dark</div>
+          <div class="mb dark"><b>Dossier</b><img src="direction-c-registry-rule-template.svg" width="18" height="18"><span class="sp"></span><span style="font-family:var(--mono);font-size:10px">14:22</span></div></div>
+        <div><div class="lab" style="margin-bottom:6px">Template · 16pt</div>
+          <div class="mb light" style="justify-content:center"><img src="direction-c-registry-rule-template.svg" width="16" height="16"></div></div>
+      </div>
+    </div>
+    <div>
+      <div class="lab">Rubric</div>
+      <div class="score">9 / 12</div>
+      <table>
+        <tr><td class="n">1</td><td>Mask discipline</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">2</td><td>Grid / optical centre</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">3</td><td>Silhouette nameable</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">4</td><td>16px squint</td><td class="v fail">FAIL</td></tr>
+        <tr><td class="n">5</td><td>Single light model</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">6</td><td>Palette economy</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">7</td><td>Figure–ground ≥3:1</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">8</td><td>Depth coherence</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">9</td><td>Era coherence</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">10</td><td>Variant robustness</td><td class="v pass">pass</td></tr>
+        <tr><td class="n">11</td><td>Personality</td><td class="v part">weak</td></tr>
+        <tr><td class="n">12</td><td>No text</td><td class="v pass">pass</td></tr>
+      </table>
+      <p class="note" style="margin-top:10px"><b>Disqualified as-is.</b> Check 4 is non-negotiable and this fails it: five 14px rules on a 1024 canvas smear to grey mush by 32px and are gone at 16px. It also reads as a generic "list" or "document" app (#11). Shippable only if redrawn at three heavy rules — at which point it is a different icon.</p>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="lab">Recommendation</div>
+  <div class="rec">
+    <p><b>B · Corroboration</b>, at 11/12 with no failures on the non-negotiables. It is the only one of the three that says something specific about <em>this</em> product rather than about documents in general: the mark is the argument the whole engine makes, which is that agreement is not corroboration and support is counted in independent domains.</p>
+    <p>It also solves the menu bar cleanly — three rings with a solid core is unusually legible as pure alpha at 16pt, where A's sheet edges thin out and C disappears entirely.</p>
+    <p><b>A</b> is the safe runner-up and the one to take if the abstraction feels too cool for a consumer listing. <b>C</b> should not ship in its current form.</p>
+  </div>
+  <p class="note" style="margin-top:16px"><b>Known gaps in this audit, stated rather than hidden.</b> These are hand-authored vector takes only — the skill's Engine B (Arrow SVG) and Engine C (raster material reference) were not run, so no fidelity loop has scored the master against a raster target, and the material read is therefore the weakest part of all three. No blind judge panel was run. Scores above are my own assessment against the written rubric, not a measured composite.</p>
+</div>
+
+</div></body></html>

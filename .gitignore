@@ -3,6 +3,14 @@ dist/
 coverage/
 *.tsbuildinfo
 
+# Monorepo build caches
+.turbo/
+.next/
+
+# Design-capture artifacts: full-page renders and measured-CSS JSON. Regenerable
+# from the mocks and the site, and several MB per run.
+.playwright-cli/
+
 # Env — everything except the tracked example (CP §6.8)
 .env
 .env.*

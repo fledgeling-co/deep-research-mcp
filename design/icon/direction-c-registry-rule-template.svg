@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Dossier template">
+  <title>Dossier — menu bar template</title>
+  <desc>Monochrome, alpha only. macOS inverts this against light and dark menu bars.</desc>
+  <g fill="#000" stroke="#000">
+    <rect x="228" y="252" width="568" height="520" rx="26" fill="none" stroke-width="40"/>
+    <rect x="424" y="330" width="300" height="26" rx="13"/>
+    <rect x="424" y="436" width="240" height="26" rx="13"/>
+    <rect x="424" y="542" width="368" height="26" rx="13"/>
+    <rect x="424" y="648" width="296" height="26" rx="13"/>
+  </g>
+</svg>

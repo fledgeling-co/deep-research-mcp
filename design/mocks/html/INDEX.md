@@ -1,0 +1,90 @@
+# Mock inventory — Dossier apps
+
+The design contract. Built before any app code, per the owner's instruction.
+`design/DESIGN.md` is authoritative on pixels; these mocks are authoritative on
+**behaviour and interaction** — which surfaces exist, what state each can be in,
+and what happens on each control.
+
+Every mock is a single self-contained HTML file with a **demo rail** down the
+side that walks every surface and every state, following the precedent set by
+`~/Dev/margin/design/mocks/html/margin-ui-mock.html`.
+
+| File | Surface | Status |
+|---|---|---|
+| `dossier-macos-mock.html` | macOS menu bar popover + main window | built |
+| `dossier-ios-mock.html` | iPhone | built |
+| `dossier-ipados-mock.html` | iPad, landscape three-column + portrait | built |
+| `dossier-web-mock.html` | Web app + published report page | built |
+| `dossier-widgets-mock.html` | Live Activities, Dynamic Island, iPhone + Mac widgets, StandBy, Control Centre | built |
+
+Rendered captures live in `.playwright-cli/design-md/dossier-local/mock-*.png`.
+Serve the directory (`python3 -m http.server 3222`) rather than opening with
+`file://` — the fonts and the demo rail need an origin.
+
+**Gated by `design-review` on 8 August 2026 — pass, after fixes.** Report:
+`DESIGN-REVIEW-2026-08-08.md`. Real contrast failures went 153 to 0 across 968
+examined text nodes; three of the findings were defects in DESIGN.md itself and
+were fixed there rather than at the call sites.
+
+**Widget surfaces are now mocked** in `dossier-widgets-mock.html`: Live Activity
+(Lock Screen, plus Dynamic Island compact / minimal / expanded and the terminal
+states), Home Screen small / medium / large, Lock Screen accessory circular /
+rectangular / inline, StandBy, the Control Centre control, and the Mac's
+Notification Centre / Desktop widget plus the menu bar's three states. Gated
+clean: 140 text nodes examined, 0 contrast failures, 0 heading skips.
+
+## Screens each mock must carry
+
+Nothing here is optional; a surface with no empty, loading and error state is
+not mocked, it is sketched.
+
+### macOS
+
+1. **Menu bar popover** — fleet state, live runs, balances, budget meters, quick
+   start. The answer to "what is happening right now" without opening anything.
+2. **New research** — question composer, runner picker, cost band before spend.
+3. **Clarifying questions** — the `/dossier-report` interview, in-app.
+4. **Run in flight** — the dark terminal block, pulsing dot, elapsed, cost band.
+5. **Reports list** — AI title + one-line summary per row.
+6. **Report reader** — the reading register, sources rail right.
+7. **Fleet** — devices, rename in place, reachability, pairing by QR + code.
+8. **Keys & budgets** — per-key rows, per-key budget meters, provider signup
+   links, the breached-budget state.
+9. **Ledger** — transactions labelled by run title and summary.
+10. **Credits** — balance, top-up, and the cloud-subscriber gate.
+11. **Settings** — cloud sync toggle, skill install into Claude/Codex/Cursor,
+    runner defaults, custom cloud URL, keep-running-when-closed.
+12. **States** — first run (no keys), empty lists, loading, offline, run failed,
+    budget blocked, no runner available.
+
+### iOS
+
+Fleet · new research · clarifying question (push) · run in flight (+ Live
+Activity) · reports · report reader · budgets · ledger · pairing/QR ·
+subscription paywall · the same state matrix.
+
+### iPadOS
+
+Landscape three-column (source list · content · inspector), portrait collapse,
+and the inspector's absent state on list surfaces.
+
+### Web
+
+Dashboard · OTP sign-in · new research (cloud) · run in flight · reports ·
+**published report page** (the public URL, with MD/distilled downloads) ·
+pricing + Stripe subscribe · pairing a Mac or phone · account linking for
+anonymous reports · admin is out of scope for these mocks.
+
+## Rules these mocks are checked against
+
+Taken from `design/DESIGN.md`; `design-review` gates on them.
+
+- One proof-red **filled** moment per viewport.
+- A breached budget is never a filled red bar.
+- No fake progress percentages — pulsing dot and elapsed time only.
+- Costs are estimate **bands**, never quotes.
+- The dark terminal block appears only where a run is actually executing.
+- An unavailable runner stays visible, disabled, with the reason stated.
+- An unreachable machine is dimmed, never hidden.
+- Reading register is serif; chrome is grotesk; every number is mono.
+- `--info` marks provenance only, never run status.

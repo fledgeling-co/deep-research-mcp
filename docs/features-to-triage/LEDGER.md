@@ -1,35 +1,51 @@
-# Spec ledger
+# LEDGER
 
-One row per spec. The id is allocated here and nowhere else.
+One row per feature brief for the **Dossier client apps**. Ids are allocated here
+and nowhere else.
 
-All ten ids below were claimed in a single write at fleet start, rather than
-allocated one at a time during triage. The race this file normally guards
-against is concurrent auto-allocation; these briefs already carry stable ids, so
-claiming them up front removes the shared write instead of serialising it.
+`APPS-00-product-brief.md` is the master product brief, not a feature — it is the
+record of what was asked for and the thing to re-read when a decision below looks
+arbitrary. The `DOS-*` rows are its decomposition.
 
-A runner that creates a *child* spec for deferred work still takes the ledger
-serially, through the orchestrator.
+The engine's own fleet is separate and lives at
+`packages/mcp/docs/features-to-triage/` with its own `LEDGER.md`. Do not mix
+them.
 
-| ID | Title | Brief | Status | Spec | Plan |
+| ID | Feature | Brief | Surface | Pri | Status |
 |---|---|---|---|---|---|
-| BENCH-01 | Task format, gold-set schema and loader | [brief](BENCH-01-task-format.md) | In Review | [spec](../specs/spec-BENCH-01.md) | [plan](../plans/plan-BENCH-01.md) |
-| BENCH-02 | The run harness | [brief](BENCH-02-run-harness.md) | In Review | [spec](../specs/spec-BENCH-02.md) | [plan](../plans/plan-BENCH-02.md) |
-| BENCH-03 | Citation integrity scorers | [brief](BENCH-03-citation-integrity.md) | In Review | [spec](../specs/spec-BENCH-03.md) | [plan](../plans/plan-BENCH-03.md) |
-| BENCH-04 | Accuracy and relevance scorers | [brief](BENCH-04-accuracy-relevance.md) | In Review | [spec](../specs/spec-BENCH-04.md) | [plan](../plans/plan-BENCH-04.md) |
-| BENCH-05 | Due weight, viewpoint coverage | [brief](BENCH-05-due-weight.md) | In Review | [spec](../specs/spec-BENCH-05.md) | [plan](../plans/plan-BENCH-05.md) |
-| BENCH-06 | Calibration and refusal correctness | [brief](BENCH-06-calibration-refusal.md) | In Review | [spec](../specs/spec-BENCH-06.md) | [plan](../plans/plan-BENCH-06.md) |
-| BENCH-07 | Source quality and syndication | [brief](BENCH-07-source-quality.md) | In Review | [spec](../specs/spec-BENCH-07.md) | [plan](../plans/plan-BENCH-07.md) |
-| BENCH-08 | Reporting and comparison | [brief](BENCH-08-reporting.md) | In Review | [spec](../specs/spec-BENCH-08.md) | [plan](../plans/plan-BENCH-08.md) |
-| BENCH-09 | The seed task corpus | [brief](BENCH-09-seed-corpus.md) | In Review | [spec](../specs/spec-BENCH-09.md) | [plan](../plans/plan-BENCH-09.md) |
-| BENCH-10 | Self-eval of Dossier's own checking | [brief](BENCH-10-self-eval.md) | In Review | [spec](../specs/spec-BENCH-10.md) | [plan](../plans/plan-BENCH-10.md) |
-| BENCH-11 | Which combination is best | [brief](BENCH-11-combinations.md) | In Review | [spec](../specs/spec-BENCH-11.md) | [plan](../plans/plan-BENCH-11.md) |
-| BENCH-12 | A finished report is an input to the next one | [brief](BENCH-12-report-as-input.md) | In Review | [spec](../specs/spec-BENCH-12.md) | [plan](../plans/plan-BENCH-12.md) |
-| BENCH-13 | The statistics | [brief](BENCH-13-statistics.md) | In Review | [spec](../specs/spec-BENCH-13.md) | [plan](../plans/plan-BENCH-13.md) |
-| BENCH-14 | A fresh worktree cannot run the suite | [brief](BENCH-14-worktree-tsx.md) | In Review | [spec](../specs/spec-BENCH-14.md) | [plan](../plans/plan-BENCH-14.md) |
-| BENCH-15 | Three primitives now exist twice | [brief](BENCH-15-duplicate-primitives.md) | In Review | [spec](../specs/spec-BENCH-15.md) | [plan](../plans/plan-BENCH-15.md) |
-| BENCH-16 | Nothing records when a source was published | [brief](BENCH-16-evidence-dates.md) | Untriaged | | |
-| BENCH-15 | Three primitives now exist twice | [brief](BENCH-15-duplicate-primitives.md) | Untriaged | | |
-| BENCH-16 | Nothing records when a source was published | [brief](BENCH-16-evidence-dates.md) | In Review | [spec](../specs/spec-BENCH-16.md) | [plan](../plans/plan-BENCH-16.md) |
-| BENCH-17 | The frontier makes the strongest claim with the weakest evidence | [brief](BENCH-17-combine-floors.md) | In Review | [spec](../specs/spec-BENCH-17.md) | [plan](../plans/plan-BENCH-17.md) |
-| BENCH-18 | Syndication has no Unicode normalisation | [brief](BENCH-18-syndication-unicode.md) | In Review | [spec](../specs/spec-BENCH-18.md) | [plan](../plans/plan-BENCH-18.md) |
-| BENCH-19 | One entry point spends with no gate; two have no test | [brief](BENCH-19-spend-gates.md) | In Review | [spec](../specs/spec-BENCH-19.md) | [plan](../plans/plan-BENCH-19.md) |
+| DOS-pairing | Device pairing and the fleet | [brief](DOS-pairing.md) | macos · ios · web · api | P0 | To triage |
+| DOS-macos-shell | Menu bar and window, co-equal | [brief](DOS-macos-shell.md) | macos | P0 | To triage |
+| DOS-keys-budgets | Provider keys and per-key budgets | [brief](DOS-keys-budgets.md) | macos · ios · web · api | P0 | To triage |
+| DOS-runners | Runner abstraction and skill install | [brief](DOS-runners.md) | macos | P0 | To triage |
+| DOS-run-lifecycle | Dispatch, progress, recovery | [brief](DOS-run-lifecycle.md) | all | P0 | To triage |
+| DOS-reports | Storage, published URLs, downloads | [brief](DOS-reports.md) | web · api | P0 | To triage |
+| DOS-app-mcp | The `dossier-app-mcp` package | [brief](DOS-app-mcp.md) | api · macos · web | P1 | To triage |
+| DOS-ledger | Balances, usage, legible transactions | [brief](DOS-ledger.md) | macos · ios · web | P1 | To triage |
+| DOS-cloud-sync | Settings sync and account claiming | [brief](DOS-cloud-sync.md) | all | P1 | To triage |
+| DOS-auth-billing | OTP, Stripe, StoreKit, one entitlement | [brief](DOS-auth-billing.md) | web · ios · api | P1 | To triage |
+| DOS-widgets | Live Activities and widgets | [brief](DOS-widgets.md) | ios · macos | P1 | To triage |
+| DOS-a11y-verification | The checks a machine could not make | [brief](DOS-a11y-verification.md) | all | P1 | To triage |
+| DOS-credits | Prepaid AI credits | [brief](DOS-credits.md) | all | P2 | To triage |
+| DOS-exports | Files, downloads, zip by email | [brief](DOS-exports.md) | ios · macos · web · api | P2 | To triage |
+| DOS-admin | Support and abuse console | [brief](DOS-admin.md) | admin | P2 | To triage |
+| DOS-icon-fidelity | Material pass on the corroboration mark | [brief](DOS-icon-fidelity.md) | design | P2 | To triage |
+| DOS-brand-assets | Retire the wax seal everywhere | [brief](DOS-brand-assets.md) | docs · package | P2 | To triage |
+| DOS-launch-prep | Fill the scaffolded launch docs | [brief](DOS-launch-prep.md) | web | P2 | To triage |
+
+## Rough dependency order
+
+`DOS-pairing` and `DOS-macos-shell` come first: nothing else is reachable
+without a paired device and a shell to run in. `DOS-runners` and
+`DOS-keys-budgets` gate `DOS-run-lifecycle`, which gates everything that
+displays a run. `DOS-reports` can proceed in parallel because the published page
+is independent of how the run was executed. `DOS-auth-billing` gates
+`DOS-credits`. `DOS-admin` is last and needs paying users to be worth building.
+
+## Status
+
+**Nothing is implemented.** The design contract is complete — `design/DESIGN.md`,
+the five mocks in `design/mocks/html/` (gated by design-review, 153 contrast
+failures to 0), and the icon in `design/icon/` — and the app shells exist but
+hold no product code. Every row above is at triage.
+
+The fleet plan and its ledger of record are `../../ORCHESTRATOR.md`.

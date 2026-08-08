@@ -1,106 +1,26 @@
 {
-  "name": "dossier-research-mcp",
-  "version": "0.19.0",
-  "description": "Dossier — Google Gemini Deep Research as an MCP server. Durable background runs, spend control, context-safe report reading, citation verification, and private-corpus grounding.",
-  "type": "module",
-  "license": "MIT",
-  "author": "fledgeling-co",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/fledgeling-co/dossier-research-mcp.git"
-  },
-  "homepage": "https://github.com/fledgeling-co/dossier-research-mcp#readme",
-  "bugs": {
-    "url": "https://github.com/fledgeling-co/dossier-research-mcp/issues"
-  },
-  "keywords": [
-    "mcp",
-    "model-context-protocol",
-    "gemini",
-    "deep-research",
-    "fastmcp",
-    "ai",
-    "research",
-    "claude",
-    "dossier"
-  ],
-  "engines": {
-    "node": ">=20.11"
-  },
-  "bin": {
-    "dossier": "dist/index.js",
-    "dossier-research-mcp": "dist/index.js"
-  },
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    },
-    "./server": {
-      "types": "./dist/server.d.ts",
-      "import": "./dist/server.js"
-    }
-  },
-  "files": [
-    "dist",
-    "skills",
-    "assets/icon.svg",
-    "README.md",
-    "LICENSE"
-  ],
+  "name": "dossier",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Deep research control plane for macOS, iPhone, iPad and the web",
+  "packageManager": "pnpm@10.14.0",
+  "engines": { "node": ">=20.9.0" },
   "scripts": {
-    "build": "rm -rf dist && tsgo -p tsconfig.build.json",
-    "dev": "tsx src/index.ts",
-    "typecheck": "tsgo --noEmit",
-    "test": "vitest run --project unit",
-    "test:watch": "vitest",
-    "inspect": "npm run build && npx fastmcp inspect dist/index.js",
-    "gate": "npm run typecheck && npm run lint && npm run lint:source && npm run lint:docs && npm run test:all && npm run build",
-    "prepublishOnly": "npm run build",
-    "lint": "eslint .",
-    "lint:docs": "node scripts/check-doc-links.mjs",
-    "preversion": "npm run gate",
-    "version": "node scripts/sync-version.mjs && git add src/version.ts",
-    "postversion": "git push --follow-tags",
-    "test:acceptance": "vitest run --project acceptance",
-    "test:all": "vitest run --project unit --project acceptance",
-    "test:paid": "vitest run --project paid",
-    "lint:source": "node scripts/check-source-hygiene.mjs",
-    "bench:verify": "tsx bench/src/verify/cli.ts",
-    "bench:run": "tsx bench/src/run/cli.ts",
-    "bench:failcheck": "tsx bench/src/failcheck/cli.ts",
-    "bench:report": "tsx bench/src/report/cli.ts",
-    "bench:detector": "tsx bench/src/detector/cli.ts"
-  },
-  "dependencies": {
-    "@ai-sdk/google": "^4.0.24",
-    "@clack/prompts": "^1.7.0",
-    "@google/genai": "^2.13.0",
-    "ai": "^7.0.37",
-    "fastmcp": "^4.9.0",
-    "undici": "^7.29.0",
-    "zod": "^4.4.3"
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "gate": "turbo run lint typecheck build",
+    "mcp:gate": "npm --prefix packages/mcp run gate",
+    "mcp:test": "npm --prefix packages/mcp test",
+    "mcp:build": "npm --prefix packages/mcp run build",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,css,md}\"",
+    "prepare": "husky"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "@swc/core": "^1.15.46",
-    "@types/node": "^26.1.1",
-    "@typescript/native-preview": "^7.0.0-dev.20260707.2",
-    "eslint": "^10.8.0",
-    "tsx": "^4.23.1",
-    "typescript": "~6.0",
-    "typescript-eslint": "^8.65.0",
-    "unplugin-swc": "^1.5.9",
-    "vitest": "^4.1.10",
-    "yaml": "^2.9.0"
-  },
-  "overrides": {
-    "@hono/node-server": "^2.0.5"
-  },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
+    "husky": "latest",
+    "prettier": "latest",
+    "turbo": "latest"
   }
 }

@@ -1,0 +1,46 @@
+# Dockerized local dev stack for Dossier (BP §21), fronted by the shared Caddy (§20).
+# Rules encoded here: NEVER bind-mount node_modules (named volumes per service);
+# polling file-watch scoped to Docker; healthchecks probe 127.0.0.1.
+name: dossier
+services:
+  web:
+    image: node:22-slim
+    working_dir: /repo
+    command: ["sh", "-c", "corepack enable && pnpm install && pnpm --filter web dev"]
+    ports: ["3100:3100"]
+    environment:
+      SHELL: /bin/sh
+      WATCHPACK_POLLING: "true"
+    volumes:
+      - .:/repo:cached
+      - web_root_modules:/repo/node_modules
+      - web_app_modules:/repo/apps/web/node_modules
+    mem_limit: 2g
+  api:
+    image: node:22-slim
+    working_dir: /repo
+    command: ["sh", "-c", "corepack enable && pnpm install && pnpm --filter api dev"]
+    ports: ["3101:3101"]
+    environment:
+      SHELL: /bin/sh
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "3000"
+    volumes:
+      - .:/repo:cached
+      - api_root_modules:/repo/node_modules
+      - api_app_modules:/repo/apps/api/node_modules
+    mem_limit: 2g
+  mongo:
+    image: mongo:7
+    ports: ["27017:27017"]
+    volumes: [mongo_data:/data/db]
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+volumes:
+  web_root_modules:
+  web_app_modules:
+  api_root_modules:
+  api_app_modules:
+  mongo_data:

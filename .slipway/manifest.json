@@ -1,0 +1,31 @@
+{
+  "slipway_version": "1.8.0",
+  "template_ref": "6db48033d2186a0a6476d234e34a564481a7981d",
+  "template_ref_dirty": true,
+  "scaffolded": "2026-08-08T16:05:52+1000",
+  "codename": "dossier",
+  "display": "Dossier",
+  "modules": [
+    "web",
+    "api",
+    "tokens",
+    "data",
+    "auth",
+    "admin",
+    "push",
+    "macos",
+    "ios",
+    "observability"
+  ],
+  "bundle_prefix": "app.dossier",
+  "macos_style": "window",
+  "macos_dist": "direct",
+  "github_org": "fledgeling-co",
+  "design_ref": "https://dossier.fledgeling.app",
+  "ports": {
+    "web": 3100,
+    "api": 3101,
+    "admin": 3102
+  },
+  "op_vault": "Dossier"
+}

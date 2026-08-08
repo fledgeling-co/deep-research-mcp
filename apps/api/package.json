@@ -1,0 +1,47 @@
+{
+  "name": "api",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "node -r @swc-node/register src/main.ts",
+    "build": "nest build",
+    "start": "node dist/main.js",
+    "lint": "eslint .",
+    "typecheck": "tsgo --noEmit",
+    "test": "jest"
+  },
+  "dependencies": {
+    "@nestjs/common": "latest",
+    "@nestjs/core": "latest",
+    "@nestjs/platform-express": "latest",
+    "reflect-metadata": "latest",
+    "rxjs": "latest",
+    "zod": "catalog:",
+    "ai": "catalog:",
+    "@ai-sdk/anthropic": "catalog:",
+    "@nestjs/config": "latest",
+    "@nestjs/schedule": "latest",
+    "@nestjs/swagger": "latest",
+    "@nestjs/throttler": "latest",
+    "class-transformer": "latest",
+    "class-validator": "latest",
+    "helmet": "latest",
+    "@nestjs/mongoose": "latest",
+    "mongoose": "catalog:",
+    "ioredis": "catalog:"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "latest",
+    "@swc-node/register": "latest",
+    "@swc/cli": "latest",
+    "@swc/core": "latest",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "typescript-eslint": "latest",
+    "@typescript/native-preview": "catalog:",
+    "jest": "latest",
+    "@swc/jest": "latest",
+    "@types/jest": "latest"
+  }
+}
