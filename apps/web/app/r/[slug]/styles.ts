@@ -128,6 +128,12 @@ body {
 .btn {
   font-family: var(--sans);
   font-size: 13.5px;
+  /* Stated, not inherited. Three of these controls are anchors and one is a
+     button element, which takes line-height normal from the UA rather than the
+     body's 1.45 — measured as a 38px link beside a 36px button, one pixel out
+     of line, in a row of four. (No backticks in this file: it is one template
+     literal, and a backtick here ends the stylesheet mid-rule.) */
+  line-height: 1.45;
   border-radius: 0;
   padding: 8px 16px;
   min-height: 36px;
