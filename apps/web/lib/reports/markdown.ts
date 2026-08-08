@@ -1,4 +1,9 @@
-import MarkdownIt from 'markdown-it';
+// markdown-it 15 ships its own types: the default export is a callable class
+// wrapper (a value) and `MarkdownIt` is a separate named TYPE export, so the
+// instance type has to be imported explicitly. The `@types/markdown-it@14`
+// shim that used to cover this is removed — with both present the older
+// hand-written types won and `attrGet`'s v15 signature did not typecheck.
+import MarkdownItCtor, { type MarkdownIt } from 'markdown-it';
 
 // Spec A2. The report's HTML artifact is produced by an LLM-driven pipeline and
 // uploaded by a client, which makes it untrusted input (CP §1, trust boundary).
@@ -23,7 +28,7 @@ function isSafeLink(url: string): boolean {
 }
 
 function createRenderer(): MarkdownIt {
-  const md = new MarkdownIt({
+  const md = new MarkdownItCtor({
     html: false,
     linkify: false,
     typographer: false,
@@ -39,7 +44,8 @@ function createRenderer(): MarkdownIt {
 
   md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
     const token = tokens[idx];
-    const href = token?.attrGet('href') ?? '';
+    // v15 types `attrGet` as `string | number | null`; normalise before use.
+    const href = String(token?.attrGet('href') ?? '');
     if (token && !href.startsWith('#')) {
       // A public document links out to strangers' sites: no referrer, no
       // window.opener, no ranking signal.
@@ -53,7 +59,6 @@ function createRenderer(): MarkdownIt {
 }
 
 let renderer: MarkdownIt | undefined;
-
 /** Render report markdown to HTML that cannot execute script on our origin. */
 export function renderReportMarkdown(markdown: string): string {
   renderer ??= createRenderer();

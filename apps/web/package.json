@@ -38,7 +38,6 @@
   },
   "devDependencies": {
     "@playwright/test": "latest",
-    "@types/markdown-it": "^14.1.2",
     "@types/node": "catalog:",
     "@types/qrcode": "^1.5.6",
     "@types/react": "catalog:",
