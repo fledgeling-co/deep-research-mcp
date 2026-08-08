@@ -199,4 +199,57 @@ Lifted from lifeline, which the product brief names as the architecture to copy.
 
 ## 8. Progress
 
-- Spec written, worktree and branch created, committed before implementation.
+**Status: In review.** All seven slices delivered. Plan:
+`docs/plans/plan-DOS-run-lifecycle.md`.
+
+### Gate evidence, every one forced
+
+| Surface | Result |
+|---|---|
+| JS workspace (`turbo … --force`) | **19/19**, 0 cached |
+| `packages/contract` | 253 tests (was 147) |
+| `apps/api` | 85 tests (was 71) |
+| `apps/web` | 114 tests (was 102) |
+| `packages/dossier-kit` | `Executed 101 tests, with 0 failures` (was 73) |
+| `apps/macos` | `Executed 307 tests, with 0 failures` (was 264) |
+| macOS app target | `** BUILD SUCCEEDED **` |
+| `packages/mcp` | 2,684 tests, 360 doc links — **0 diff lines** |
+
+### Defects found and fixed while building this
+
+Recorded because each was invisible to review and only one was in new code.
+
+1. **`existing?.offline ?? online == false`** parses as
+   `(existing?.offline ?? online) == false` — Swift's `??` binds tighter than
+   `==`. Every run was marked offline, settled `paused`, and never dispatched
+   again. Four tests caught it.
+2. **`.memberRetrying` replay never restored `resumeAt`**, so a retrying member
+   had no resume deadline and the tick would never pick it up. A retry that
+   never retries is indistinguishable from a lost member.
+3. **`StatusSnapshot.RunState` threw on an unrecognised case**, and
+   `StatusReader` degrades any decode failure to `.empty` — so a sibling adding
+   a seventh state would have blanked the budgets, the fleet and the spend on
+   every older build.
+4. **`DesignRuleTests` asserted over a hand-written list of six states** and
+   would have kept reporting green while silently not looking at the new ones.
+5. **The terminal block's inks.** `semantic(.ok)` is `#1F7A4D` in the light
+   scheme and measures **3.28:1** on `#17181A` — a `done` line painted with it
+   is unreadable in the DEFAULT scheme while looking correct in dark.
+6. **`Date.now()` during render** on `/runs`. Elapsed is a difference between
+   two *server* timestamps; the browser's clock is the wrong one.
+
+### Deferred, with reasons
+
+- **iOS surfaces** — `apps/ios` is a bare `App.swift` with no shell. The rules
+  are in `DossierKit`, which is already `.iOS(.v17)`, so the phone inherits them.
+- **Push transport** — `DOS-widgets` / `DOS-auth-billing`. This feature produces
+  the routed notice and its payload; `RecordingRunNotifier` records the intent.
+- **Cloud run persistence** — runs are in memory in `apps/api` in every
+  configuration. Stated in `persistence.module.ts` rather than left to be found:
+  a cloud run's progress does not survive an API restart yet. The Mac, which is
+  where a run actually executes, keeps its own durable journal and does not
+  depend on it.
+- **The process-spawning adapter** — the engine returns `EngineAction.dispatch`;
+  wiring that to `Process` is a thin, untestable layer deliberately left at the
+  edge.
+
