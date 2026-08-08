@@ -36,15 +36,15 @@ export function errorResponse(error: unknown): NextResponse {
 /**
  * Register an anonymous device.
  *
- * Unauthenticated by design: storing reports against a device rather than a
- * user is what makes an account an upgrade rather than a precondition
- * (APPS-00 § Storage). The secret is returned exactly once and is not
- * retrievable afterwards, so the response is explicitly uncacheable.
+ * Unauthenticated by design — this is what makes an account an upgrade rather
+ * than a precondition (APPS-00 § Storage). The cost of that is a free-record
+ * faucet, so it is IP rate-limited; the limit is defence in depth rather than
+ * the only guard, because the endpoints that actually spend money (Blob writes)
+ * sit behind the credential this hands out and carry their own per-device
+ * limit.
  *
- * The IP limit is defence in depth (CP §6.4 — `x-forwarded-for` is
- * attacker-controlled off Vercel's edge). What it protects is cheap: an empty
- * device record. Everything that costs money sits behind the credential this
- * hands out and carries its own per-device limit.
+ * `deviceSecret` is returned HERE AND NOWHERE ELSE. It is stored as an HMAC and
+ * cannot be recovered; a client that loses it registers again.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
   if (!(await registrationAllowed(clientIp(req)))) {
@@ -53,6 +53,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const device = await registerDevice();
   return NextResponse.json(device, {
     status: 201,
+    // A credential must never be cached by a proxy or a browser.
     headers: { 'Cache-Control': 'no-store' },
   });
 }
