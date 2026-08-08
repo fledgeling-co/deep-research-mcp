@@ -1,0 +1,92 @@
+import AppKit
+import Combine
+import Foundation
+import AppCore
+
+/// The app's single source of truth about what is happening, and the only thing in
+/// the shell that touches the filesystem.
+///
+/// It **reads** the status file and **writes** intents, and it can do nothing else —
+/// `StatusReader` has no write API and `IntentWriter` computes its own destination
+/// (R7). A wedged or force-quit UI therefore cannot damage a run in flight; the
+/// worst it can do is leave a file nobody reads.
+@MainActor
+final class ShellStore: ObservableObject {
+    @Published private(set) var popover: PopoverModel
+    @Published private(set) var menuBarState: MenuBarState
+    /// Surfaced so a failed intent write is visible rather than silently swallowed.
+    @Published private(set) var lastIntentError: String?
+
+    let settings: ShellSettings
+
+    private let reader: StatusReader
+    private let writer: IntentWriter
+    private let now: () -> Date
+    private var timer: AnyCancellable?
+
+    /// Five seconds, matching lifeline's cadence; the 30-second freshness window is
+    /// six missed ticks, which is long enough not to flicker and short enough that a
+    /// dead writer is visible within half a minute.
+    static let pollInterval: TimeInterval = 5
+
+    init(
+        reader: StatusReader = StatusReader(),
+        writer: IntentWriter = IntentWriter(),
+        settings: ShellSettings = ShellSettings(store: UserDefaultsKeyValueStore()),
+        now: @escaping () -> Date = { Date() }
+    ) {
+        self.reader = reader
+        self.writer = writer
+        self.settings = settings
+        self.now = now
+        let load = reader.load()
+        popover = PopoverModel.make(from: load, now: now())
+        menuBarState = MenuBarState.resolve(load.snapshot)
+    }
+
+    func start() {
+        refresh()
+        timer = Timer.publish(every: Self.pollInterval, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] _ in self?.refresh() }
+    }
+
+    func refresh() {
+        let load = reader.load()
+        popover = PopoverModel.make(from: load, now: now())
+        menuBarState = MenuBarState.resolve(load.snapshot)
+    }
+
+    /// Records what the person asked for. It does not perform it — that indirection
+    /// is the whole point of the file contract.
+    func record(_ kind: Intent.Kind, payload: [String: String] = [:]) {
+        do {
+            try writer.record(kind, payload: payload)
+            lastIntentError = nil
+        } catch {
+            lastIntentError = "Could not record the request: \(error)"
+        }
+        refresh()
+    }
+}
+
+/// The app's lifecycle policy, and nothing else.
+final class ShellAppDelegate: NSObject, NSApplicationDelegate {
+    private let settings = ShellSettings(store: UserDefaultsKeyValueStore())
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // R2/R4 and the brief's settled open question: the app is ALWAYS `.regular`.
+        // `.accessory` would hide the Dock icon, and an accessory app has no menus
+        // at the top of the screen — which would delete the standard menus the owner
+        // asked for as a co-equal surface. There is no setting that changes this.
+        precondition(ActivationPolicyRule.alwaysRegular)
+        NSApp.setActivationPolicy(.regular)
+    }
+
+    /// R4. With "keep running when the window is closed" on — the default — closing
+    /// the last window leaves the app alive in the menu bar, still accepting jobs
+    /// dispatched from a paired phone, and still holding whatever is in flight.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        TerminationPolicy.shouldTerminate(afterLastWindowClosed: settings.keepRunningWhenWindowClosed)
+    }
+}

@@ -12,6 +12,8 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "gate": "turbo run lint typecheck build",
+    "macos:gate": "bash apps/macos/scripts/gate.sh",
+    "macos:test": "swift test --package-path apps/macos",
     "mcp:gate": "npm --prefix packages/mcp run gate",
     "mcp:test": "npm --prefix packages/mcp test",
     "mcp:build": "npm --prefix packages/mcp run build",
