@@ -163,7 +163,7 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 |---|---|---|---|---|
 | DOS-a11y-verification | The checks a machine could not make | P1 | To triage | **Dark scheme has never been rendered** |
 | DOS-icon-fidelity | Material pass on the mark | P2 | To triage | Engines B and C were skipped |
-| DOS-brand-assets | Retire the wax seal everywhere | P2 | To triage | banner + social-preview still carry it |
+| DOS-brand-assets | Retire the wax seal everywhere | P2 | **Partial** | README badge corrected by the orchestrator (`4bf3ecc`): it claimed 479 tests against an actual 2,684, and used the pre-system vermillion. Banner + social preview still carry the wax seal and need composing, not rasterising. |
 | DOS-launch-prep | Fill the scaffolded launch docs | P2 | To triage | Four templates currently read as documents |
 
 ---
@@ -210,6 +210,7 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | 2026-08-08 | **Wave 1 attempt 2 launched** — run `wf_132ec0c7-0d9`, same three items, commit-early contract. |
 
+| 2026-08-08 | Orchestrator closed the trivial half of DOS-brand-assets while the fleet ran — `packages/mcp` is off limits to *runners*, so there was no conflict risk. |
 | 2026-08-08 | Attempt 2 confirmed durable: three worktrees under `.worktrees/`, three `feature/DOS-*` branches, each already carrying committed spec/plan/mock work. The commit-early rule is doing its job — this state now survives an outage. |
 
 ## Suggested next step
