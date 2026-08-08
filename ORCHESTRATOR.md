@@ -286,10 +286,10 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | ID | Item | Pri | Status | Notes |
 |---|---|---|---|---|
-| DOS-cloud-sync | Settings sync, account claiming | P1 | To triage | |
-| DOS-auth-billing | OTP, Stripe, StoreKit, one entitlement | P1 | To triage | Gates credits |
-| DOS-credits | Prepaid AI credits | P2 | To triage | Needs auth-billing |
-| DOS-exports | Files, downloads, zip by email | P2 | To triage | |
+| DOS-cloud-sync | Settings sync, account claiming | P1 | **MERGED** | Off by default; SYNC_SCOPE is payload and disclosure at once, so an undisclosed field cannot compile. Keys sealed with AES-GCM, version+KDF+salt bound as AAD. |
+| DOS-auth-billing | OTP, Stripe, StoreKit, one entitlement | P1 | **MERGED** | Two tills, one entitlement. `purchaseOffer`'s plan-carrying case is unreachable for an entitled caller — never selling twice is a property of the type. |
+| DOS-credits | Prepaid AI credits | P2 | **MERGED** | Gated to cloud subscribers, and the gate is stated rather than a disabled control. |
+| DOS-exports | Files, downloads, zip by email | P2 | **MERGED** | Zip by email goes only to the authenticated user's own address. |
 
 ### Wave 5 — after there are users
 
@@ -462,6 +462,9 @@ Journal-quiet plus a stable `-uall` hash, or do not proceed.
 
 | 2026-08-09 | **WAVE 3 COMPLETE.** Four merged. Verified at head: JS 23/23 forced (contract 295, app-mcp 166, web 124, api 101), Swift dossier-kit 179 + macOS 329, engine 2,684. |
 | 2026-08-09 | The merge created three integration breaks that existed on no branch: a duplicate `RunTier` across two contract modules, two `dependencies` blocks in Package.swift, and a spec constructing `BudgetsService` at the old arity. Two were the orchestrator's conflict resolutions. This is the class of defect a merge exists to surface — no single branch gate could see any of them. |
+
+| 2026-08-09 | **WAVE 4 COMPLETE.** Four merged. At head, forced: JS 23/23 (contract 483, web 193, api 183, app-mcp 166), Swift kit 246 + macOS 380, macOS app BUILD SUCCEEDED, engine 2,684. |
+| 2026-08-09 | The both-sides conflict resolver damaged three code files across Waves 3-4 — it is correct for additive registration and wrong wherever a hunk crosses a syntactic boundary. Every rebase is now verified by a forced gate before its merge, which is what caught all three. |
 
 ## Suggested next step
 
