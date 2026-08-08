@@ -135,7 +135,7 @@ export type PairingPayload = z.infer<typeof pairingPayloadSchema>;
  * never leaves the LAN.
  */
 export function isPrivateLanHost(hostPort: string): boolean {
-  const host = hostPort.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+  const host = hostOf(hostPort);
   if (host === 'localhost' || host === '::1') return true;
   if (host.endsWith('.local')) return true; // Bonjour
   if (/^fe80:/i.test(host) || /^f[cd][0-9a-f]{2}:/i.test(host)) return true; // link-local / ULA
@@ -151,6 +151,24 @@ export function isPrivateLanHost(hostPort: string): boolean {
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 169 && b === 254) return true; // link-local
   return false;
+}
+
+/**
+ * Split `host:port` without mangling an IPv6 address.
+ *
+ * A naive `replace(/:\d+$/, '')` turns `::1` into `:` and the loopback check
+ * then fails — which made a LAN pair to `::1` look like an attempt to reach a
+ * public host. IPv6 with a port is always bracketed (`[::1]:7788`), so the port
+ * may only be stripped from a bracketed form or from a string with exactly one
+ * colon.
+ */
+function hostOf(hostPort: string): string {
+  if (hostPort.startsWith('[')) {
+    const close = hostPort.indexOf(']');
+    return close === -1 ? hostPort.slice(1) : hostPort.slice(1, close);
+  }
+  const colons = hostPort.split(':').length - 1;
+  return colons === 1 ? hostPort.replace(/:\d+$/, '') : hostPort;
 }
 
 export function toPairingUri(payload: PairingPayload): string {

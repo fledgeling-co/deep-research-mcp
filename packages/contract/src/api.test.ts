@@ -113,3 +113,24 @@ describe('request schemas', () => {
     ).toBe(false);
   });
 });
+
+describe('isPrivateLanHost — IPv6', () => {
+  // A naive /:\d+$/ strip turns `::1` into `:`, so the loopback check fails and
+  // a LAN pair to the local machine reads as an attempt to reach a public host.
+  it('accepts a bare IPv6 loopback', () => {
+    expect(isPrivateLanHost('::1')).toBe(true);
+  });
+
+  it('accepts a bracketed IPv6 loopback with a port', () => {
+    expect(isPrivateLanHost('[::1]:7788')).toBe(true);
+  });
+
+  it('accepts link-local and unique-local ranges', () => {
+    expect(isPrivateLanHost('fe80::1c2d:3e4f')).toBe(true);
+    expect(isPrivateLanHost('[fd12:3456::1]:7788')).toBe(true);
+  });
+
+  it('still refuses a public IPv6 address', () => {
+    expect(isPrivateLanHost('2606:4700:4700::1111')).toBe(false);
+  });
+});
