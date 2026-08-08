@@ -381,6 +381,29 @@ write, or another run's journals written in the last three minutes. That
 interlock is what saved the pairing work — the runner detected it and stopped
 rather than writing through it.
 
+### A workflow reporting `completed` does not mean its agents stopped
+
+`wf_132ec0c7-0d9` returned three reports and the harness marked it complete. A
+fourth agent of that run, `agent-ae00fde2f0e32522c`, was still alive afterwards
+and launched a Playwright acceptance suite at 21:34 — after the run had already
+reported. A third dispatch onto DOS-pairing found it, refused to write, and
+proved it with live pids and port listeners rather than inference.
+
+**Two orchestrator errors to learn from, both mine.**
+
+1. The WIP salvage commit at 21:32:53 was made over a live runner's working
+   tree. It committed that agent's in-flight files. Nothing was lost, but it
+   could have captured a torn mid-write state, and it is the same hazard this
+   file had just finished recording. Check for live processes before committing
+   another agent's worktree, not just for journal quiet.
+2. Journal silence is not death. An agent blocked on a long Playwright run
+   writes nothing for many minutes and looks identical to one that has stopped.
+
+**The dispatch precondition, from here on.** Before dispatching or committing
+into a worktree: `lsof -ti:<its dev ports>`, `ps` for processes whose path
+contains the worktree, and a `git status --porcelain | shasum` stability probe
+taken twice. All three clear, or do not proceed.
+
 ## Fleet log
 
 | When | Event |
