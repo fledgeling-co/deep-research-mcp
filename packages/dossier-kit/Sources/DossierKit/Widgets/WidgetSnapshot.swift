@@ -34,7 +34,7 @@ public struct WidgetSnapshot: Decodable, Sendable, Equatable {
         runs: [Run] = [],
         budgets: [Budget] = [],
         latestReport: Report? = nil,
-        fleet: Fleet = Fleet(total: 0, reachable: 0),
+        fleet: Fleet = Fleet(devices: []),
         spendThisMonth: Spend? = nil,
         attention: [Attention] = []
     ) {
@@ -63,7 +63,7 @@ public struct WidgetSnapshot: Decodable, Sendable, Equatable {
         runs = try c.decodeIfPresent([Run].self, forKey: .runs) ?? []
         budgets = try c.decodeIfPresent([Budget].self, forKey: .budgets) ?? []
         latestReport = try c.decodeIfPresent(Report.self, forKey: .latestReport)
-        fleet = try c.decodeIfPresent(Fleet.self, forKey: .fleet) ?? Fleet(total: 0, reachable: 0)
+        fleet = try c.decodeIfPresent(Fleet.self, forKey: .fleet) ?? Fleet(devices: [])
         spendThisMonth = try c.decodeIfPresent(Spend.self, forKey: .spendThisMonth)
         attention = try c.decodeIfPresent([Attention].self, forKey: .attention) ?? []
     }
@@ -165,27 +165,40 @@ public struct WidgetSnapshot: Decodable, Sendable, Equatable {
     public struct Budget: Decodable, Sendable, Equatable, Identifiable {
         public let id: String
         public let provider: String
-        public let spentCents: Cents
-        public let limitCents: Cents
+        /// **Decimal dollars, because that is what the status contract carries.**
+        ///
+        /// Everything else in this package is integer cents — `Money`,
+        /// `BudgetPosition`, `BudgetGuard`. The status file is the exception:
+        /// `AppCore.StatusSnapshot.Budget` declares `spent`/`limit` as `Decimal`
+        /// and predates the cents decision, so the widget reads what is actually
+        /// written and converts at this boundary rather than at the call sites.
+        /// `Decimal` is exact, so nothing is lost either way — but a reader that
+        /// guessed cents would render `$41.20` as `$4,120.00`, which is why this
+        /// is spelled out.
+        public let spentUsd: Decimal
+        public let limitUsd: Decimal
         /// `"Aug"` on the popover, `"August"` on the medium widget's header.
         public let period: String
         public let periodLong: String?
 
         private enum CodingKeys: String, CodingKey {
             case id, provider, period, periodLong
-            case spentCents = "spent"
-            case limitCents = "limit"
+            case spentUsd = "spent"
+            case limitUsd = "limit"
         }
 
-        public init(id: String, provider: String, spentCents: Cents, limitCents: Cents,
+        public init(id: String, provider: String, spentUsd: Decimal, limitUsd: Decimal,
                     period: String, periodLong: String? = nil) {
             self.id = id
             self.provider = provider
-            self.spentCents = spentCents
-            self.limitCents = limitCents
+            self.spentUsd = spentUsd
+            self.limitUsd = limitUsd
             self.period = period
             self.periodLong = periodLong
         }
+
+        public var spentCents: Cents { centsFromDecimalUsd(spentUsd) }
+        public var limitCents: Cents { centsFromDecimalUsd(limitUsd) }
 
         /// Resolved through the one budget rule set, never re-derived here.
         public var position: BudgetPosition {
@@ -221,14 +234,34 @@ public struct WidgetSnapshot: Decodable, Sendable, Equatable {
         public var landedAt: Date { Date(timeIntervalSince1970: Double(landedAtMillis) / 1000) }
     }
 
+    /// Fleet counts are **derived from `devices`**, exactly as
+    /// `AppCore.StatusSnapshot.Fleet` derives them. Storing a count the writer
+    /// also had to compute is how two readers of one file start disagreeing
+    /// about how many Macs there are.
     public struct Fleet: Decodable, Sendable, Equatable {
-        public let total: Int
-        public let reachable: Int
+        public let devices: [Device]
 
+        public init(devices: [Device]) { self.devices = devices }
+
+        /// Convenience for tests and previews; decoding always goes via devices.
         public init(total: Int, reachable: Int) {
-            self.total = total
-            self.reachable = reachable
+            self.devices = (0 ..< total).map {
+                Device(id: "d\($0)", reachability: $0 < reachable ? "reachable" : "unreachable")
+            }
         }
+
+        public struct Device: Decodable, Sendable, Equatable {
+            public let id: String
+            public let reachability: String
+
+            public init(id: String, reachability: String) {
+                self.id = id
+                self.reachability = reachability
+            }
+        }
+
+        public var total: Int { devices.count }
+        public var reachable: Int { devices.filter { $0.reachability == "reachable" }.count }
 
         /// `3 Macs · 2 ready` — the empty small widget's footer.
         public var summary: String {
@@ -237,11 +270,14 @@ public struct WidgetSnapshot: Decodable, Sendable, Equatable {
     }
 
     public struct Spend: Decodable, Sendable, Equatable {
-        public let spentCents: Cents
+        /// Decimal dollars, as the contract carries it — see `Budget`.
+        public let spentUsd: Decimal
 
-        private enum CodingKeys: String, CodingKey { case spentCents = "spent" }
+        private enum CodingKeys: String, CodingKey { case spentUsd = "spent" }
 
-        public init(spentCents: Cents) { self.spentCents = spentCents }
+        public init(spentUsd: Decimal) { self.spentUsd = spentUsd }
+
+        public var spentCents: Cents { centsFromDecimalUsd(spentUsd) }
     }
 
     public struct Attention: Decodable, Sendable, Equatable, Identifiable {
@@ -357,4 +393,17 @@ public struct RunProgressView: Sendable, Equatable {
     /// distinction is the whole point: this number is a fact about how many
     /// backends have reported, and it never implies how far through the work is.
     public var doneOfMembers: String { "\(done) of \(members) done" }
+}
+
+/// Decimal dollars into integer cents, exactly.
+///
+/// The status contract carries money as `Decimal` dollars; every budget rule in
+/// this package works in integer cents. `Decimal` arithmetic is exact, so this
+/// conversion loses nothing — which is the whole reason the contract's choice is
+/// safe to keep rather than something to fix under a live sibling.
+func centsFromDecimalUsd(_ usd: Decimal) -> Cents {
+    var scaled = usd * 100
+    var rounded = Decimal()
+    NSDecimalRound(&rounded, &scaled, 0, .plain)
+    return NSDecimalNumber(decimal: rounded).intValue
 }

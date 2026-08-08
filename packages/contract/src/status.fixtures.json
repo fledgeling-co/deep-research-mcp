@@ -1,0 +1,235 @@
+{
+  "$comment": [
+    "The status contract, as canonical documents rather than as prose.",
+    "",
+    "TWO Swift decoders read this shape and they must not drift:",
+    "  apps/macos/Sources/AppCore/State/StatusSnapshot.swift  — the Mac shell",
+    "  packages/dossier-kit/Sources/DossierKit/Widgets/WidgetSnapshot.swift — the widgets",
+    "",
+    "Two decoders exist because a widget extension is a separate process on two",
+    "platforms and AppCore is macOS-only; only dossier-kit can be linked by both",
+    "an iOS widget extension and a macOS one. This file is what stops that from",
+    "becoming the two-device-tables failure again: AppCoreTests and",
+    "DossierKitTests both decode these documents and assert field by field, so",
+    "editing either decoder alone fails the other side's suite. Same mechanism as",
+    "budget.fixtures.json, same reason.",
+    "",
+    "There is deliberately no TypeScript reader. The status file is a local",
+    "file contract between processes on one machine, not a wire shape — it never",
+    "crosses a network boundary, so apps/api has nothing to say about it.",
+    "",
+    "ADDITIVE FIELD, NOT YET WRITTEN: `latestReport`. The large Home Screen",
+    "widget carries the most recent report's title and one-line summary, and no",
+    "writer produces this field yet. It is optional on the reading side and the",
+    "widget's empty state covers its absence, so nothing breaks before a writer",
+    "exists. StatusSnapshot's own contract note says a sibling feature can add a",
+    "field without breaking the shell; `shell-tolerates-unknown-fields` below is",
+    "the test that proves it in this direction too. Whoever implements the writer",
+    "(DOS-run-lifecycle or DOS-reports) owns emitting it."
+  ],
+
+  "documents": [
+    {
+      "name": "live-run",
+      "note": "The mock's running state: a panel of five on Studio Mac, twelve minutes in.",
+      "json": {
+        "version": 1,
+        "updatedAt": 1769999998000,
+        "online": true,
+        "machine": { "id": "m-studio", "name": "Studio Mac", "keyed": true },
+        "runs": [
+          {
+            "id": "r1",
+            "title": "Vector DB memory claims, vendor by vendor",
+            "runner": "panel of 5",
+            "startedAt": 1769999276000,
+            "state": "running",
+            "costLow": 3,
+            "costHigh": 7,
+            "running": 2,
+            "done": 2,
+            "retrying": 1
+          }
+        ],
+        "budgets": [
+          { "id": "b1", "provider": "Gemini", "spent": 41.20, "limit": 60, "period": "Aug", "periodLong": "August" },
+          { "id": "b2", "provider": "Perplexity", "spent": 17.40, "limit": 20, "period": "Aug", "periodLong": "August" },
+          { "id": "b3", "provider": "OpenAI", "spent": 25, "limit": 25, "period": "Aug", "periodLong": "August" }
+        ],
+        "latestReport": {
+          "id": "rep1",
+          "title": "Australian AI procurement rules for SMEs",
+          "summary": "The 2026 guidance binds agencies, not suppliers, and the burden lands at tender stage.",
+          "independentDomains": 31,
+          "landedAt": 1769997540000
+        },
+        "fleet": {
+          "devices": [
+            { "id": "d1", "name": "Studio Mac", "reachability": "reachable", "detail": "4 keys · 4 CLIs signed in · 2 running" },
+            { "id": "d2", "name": "MacBook Air", "reachability": "reachable", "detail": "2 keys · 2 CLIs signed in · idle" },
+            { "id": "d3", "name": "Mac mini", "reachability": "unreachable", "detail": "unreachable · last seen 3 days ago" }
+          ]
+        },
+        "spendThisMonth": { "spent": 58.60, "limit": 125, "keyCount": 4 },
+        "attention": []
+      },
+      "expect": {
+        "updatedAtMillis": 1769999998000,
+        "machineName": "Studio Mac",
+        "runCount": 1,
+        "liveRunId": "r1",
+        "liveRunTitle": "Vector DB memory claims, vendor by vendor",
+        "liveRunState": "running",
+        "liveRunStartedAtMillis": 1769999276000,
+        "liveRunRunning": 2,
+        "liveRunDone": 2,
+        "liveRunRetrying": 1,
+        "liveRunCostBand": "~$3–7",
+        "budgetCount": 3,
+        "tightestBudgetProvider": "OpenAI",
+        "tightestBudgetTone": "breached",
+        "tightestBudgetMeter": "hatched",
+        "fleetTotal": 3,
+        "fleetReachable": 2,
+        "spendThisMonthCents": 5860,
+        "attentionCount": 0
+      }
+    },
+    {
+      "name": "settled-with-attention",
+      "note": "A failed run and a breached budget: the menu bar's attention state.",
+      "json": {
+        "version": 1,
+        "updatedAt": 1769999998000,
+        "online": true,
+        "machine": { "id": "m-studio", "name": "Studio Mac", "keyed": true },
+        "runs": [
+          {
+            "id": "r9",
+            "title": "Reddit sentiment on managed Postgres pricing",
+            "runner": "gemini · max",
+            "startedAt": 1769999646000,
+            "finishedAt": 1769999898000,
+            "state": "failed",
+            "costLow": 1,
+            "costHigh": 3,
+            "running": 0,
+            "done": 1,
+            "retrying": 0
+          }
+        ],
+        "budgets": [
+          { "id": "b3", "provider": "OpenAI", "spent": 25, "limit": 25, "period": "Aug", "periodLong": "August" }
+        ],
+        "fleet": { "devices": [ { "id": "d1", "name": "Studio Mac", "reachability": "reachable", "detail": "idle" } ] },
+        "attention": [
+          { "id": "a1", "kind": "budget", "message": "Perplexity at 87% — $2.60 left this month" }
+        ]
+      },
+      "expect": {
+        "updatedAtMillis": 1769999998000,
+        "machineName": "Studio Mac",
+        "runCount": 1,
+        "liveRunId": null,
+        "liveRunTitle": null,
+        "liveRunState": null,
+        "liveRunStartedAtMillis": null,
+        "liveRunRunning": null,
+        "liveRunDone": null,
+        "liveRunRetrying": null,
+        "liveRunCostBand": null,
+        "budgetCount": 1,
+        "tightestBudgetProvider": "OpenAI",
+        "tightestBudgetTone": "breached",
+        "tightestBudgetMeter": "hatched",
+        "fleetTotal": 1,
+        "fleetReachable": 1,
+        "spendThisMonthCents": null,
+        "attentionCount": 1
+      }
+    },
+    {
+      "name": "empty",
+      "note": "Nothing has run and nothing is keyed. Both decoders must produce a usable value, not a throw.",
+      "json": {
+        "version": 1,
+        "updatedAt": 0,
+        "online": true,
+        "machine": { "id": "", "name": "This Mac", "keyed": false },
+        "runs": [],
+        "budgets": [],
+        "fleet": { "devices": [] },
+        "attention": []
+      },
+      "expect": {
+        "updatedAtMillis": 0,
+        "machineName": "This Mac",
+        "runCount": 0,
+        "liveRunId": null,
+        "liveRunTitle": null,
+        "liveRunState": null,
+        "liveRunStartedAtMillis": null,
+        "liveRunRunning": null,
+        "liveRunDone": null,
+        "liveRunRetrying": null,
+        "liveRunCostBand": null,
+        "budgetCount": 0,
+        "tightestBudgetProvider": null,
+        "tightestBudgetTone": null,
+        "tightestBudgetMeter": null,
+        "fleetTotal": 0,
+        "fleetReachable": 0,
+        "spendThisMonthCents": null,
+        "attentionCount": 0
+      }
+    },
+    {
+      "name": "shell-tolerates-unknown-fields",
+      "note": "The additive-field property, asserted in both directions. Carries a field neither decoder knows plus the not-yet-written latestReport.",
+      "json": {
+        "version": 1,
+        "updatedAt": 1769999998000,
+        "online": true,
+        "machine": { "id": "m-studio", "name": "Studio Mac", "keyed": true },
+        "runs": [
+          {
+            "id": "r1",
+            "title": "Vector DB memory claims",
+            "runner": "panel of 5",
+            "startedAt": 1769999276000,
+            "state": "running",
+            "running": 1,
+            "done": 0,
+            "retrying": 0,
+            "somethingNobodyHasWrittenYet": { "nested": true }
+          }
+        ],
+        "budgets": [],
+        "fleet": { "devices": [ { "id": "d1", "name": "Studio Mac", "reachability": "reachable", "detail": "idle" } ] },
+        "attention": [],
+        "aFieldFromTheFuture": [1, 2, 3]
+      },
+      "expect": {
+        "updatedAtMillis": 1769999998000,
+        "machineName": "Studio Mac",
+        "runCount": 1,
+        "liveRunId": "r1",
+        "liveRunTitle": "Vector DB memory claims",
+        "liveRunState": "running",
+        "liveRunStartedAtMillis": 1769999276000,
+        "liveRunRunning": 1,
+        "liveRunDone": 0,
+        "liveRunRetrying": 0,
+        "liveRunCostBand": null,
+        "budgetCount": 0,
+        "tightestBudgetProvider": null,
+        "tightestBudgetTone": null,
+        "tightestBudgetMeter": null,
+        "fleetTotal": 1,
+        "fleetReachable": 1,
+        "spendThisMonthCents": null,
+        "attentionCount": 0
+      }
+    }
+  ]
+}

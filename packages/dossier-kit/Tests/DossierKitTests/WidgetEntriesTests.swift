@@ -28,11 +28,11 @@ final class WidgetEntriesTests: XCTestCase {
                 )
             ],
             budgets: [
-                .init(id: "b1", provider: "Gemini", spentCents: 4120, limitCents: 6000,
+                .init(id: "b1", provider: "Gemini", spentUsd: 41.20, limitUsd: 60,
                       period: "Aug", periodLong: "August"),
-                .init(id: "b2", provider: "Perplexity", spentCents: 1740, limitCents: 2000,
+                .init(id: "b2", provider: "Perplexity", spentUsd: 17.40, limitUsd: 20,
                       period: "Aug", periodLong: "August"),
-                .init(id: "b3", provider: "OpenAI", spentCents: 2500, limitCents: 2500,
+                .init(id: "b3", provider: "OpenAI", spentUsd: 25, limitUsd: 25,
                       period: "Aug", periodLong: "August"),
             ],
             latestReport: .init(
@@ -41,7 +41,7 @@ final class WidgetEntriesTests: XCTestCase {
                 independentDomains: 31, landedAtMillis: millis(epoch.addingTimeInterval(-2460))
             ),
             fleet: .init(total: 3, reachable: 2),
-            spendThisMonth: .init(spentCents: 5860)
+            spendThisMonth: .init(spentUsd: 58.60)
         )
     }
 
@@ -163,8 +163,8 @@ final class WidgetEntriesTests: XCTestCase {
         breached = WidgetSnapshot(
             updatedAtMillis: breached.updatedAtMillis, machineName: breached.machineName,
             runs: breached.runs,
-            budgets: [.init(id: "b3", provider: "OpenAI", spentCents: 2500,
-                            limitCents: 2500, period: "Aug", periodLong: "August")],
+            budgets: [.init(id: "b3", provider: "OpenAI", spentUsd: 25,
+                            limitUsd: 25, period: "Aug", periodLong: "August")],
             fleet: breached.fleet
         )
         let over = WidgetEntries.accessory(breached, family: .circular, at: epoch)
@@ -449,7 +449,7 @@ final class DeepLinkTests: XCTestCase {
                 startedAtMillis: Int(epoch.addingTimeInterval(-60).timeIntervalSince1970 * 1000),
                 state: .running, running: 1
             )],
-            budgets: [.init(id: "b", provider: "Gemini", spentCents: 100, limitCents: 1000,
+            budgets: [.init(id: "b", provider: "Gemini", spentUsd: 1, limitUsd: 10,
                             period: "Aug", periodLong: "August")]
         )
         for family in PaperFamily.allCases {
