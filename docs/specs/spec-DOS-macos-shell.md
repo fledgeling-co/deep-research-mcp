@@ -291,7 +291,8 @@ cost has no exact-value initialiser, and run progress has no fraction property.
 ## Progress — 8 August 2026
 
 **Status: In Review.** Branch `feature/DOS-macos-shell`, worktree
-`.worktrees/DOS-macos-shell`. Not merged, not pushed, not rebased by the runner.
+`.worktrees/DOS-macos-shell`. Rebased onto `ai/monorepo-and-design-contract`
+(0 behind), both gates re-run green after the rebase. **Not merged, not pushed.**
 
 ### What was built
 
@@ -363,10 +364,12 @@ pnpm exec turbo run lint typecheck build --force
 
 ### Deferred — raise as children
 
-1. **Brand font binaries.** All three families are openly licensed; no files are
-   in the repo. `FontResolver` falls back to the stacks DESIGN.md names, and
-   `FontResolverTests` asserts the fallback. The app does not yet look fully
-   like itself.
+1. **Brand font binaries** — already filed by the orchestrator as
+   `docs/features-to-triage/DOS-typefaces.md`; no new child needed. All three
+   families are openly licensed and none is in the repo. `FontResolver` falls
+   back to the stacks DESIGN.md names and `FontResolverTests` asserts the
+   fallback, so nothing looks broken — but the app does not yet look fully like
+   itself, and `isBrandFace(for:)` is the oracle for when it does.
 2. **On-device validation.** `native / device-gated`, per the brief's own
    pipeline field. Still needs a human: the attention state on a real menu bar,
    template inversion on a *light* menu bar, the vibrancy drop under the real
