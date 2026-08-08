@@ -256,6 +256,14 @@ is live. Nothing else moves.
 `prefers-reduced-motion` / **Reduce Motion**: all animation off, the pulse
 becomes a static filled dot, transitions become 150ms fades.
 
+**"All animation off" means every animated selector needs its own `animation:
+none`.** A wildcard `*{transition:none}` looks like it covers the surface and
+does not — it disables transitions, and an `animation` keeps running straight
+through it. The macOS mock shipped exactly that gap: the loading shimmer
+(`.skel`) kept moving under Reduce Motion because the only wildcard in the block
+addressed transitions. Audit by listing every selector declaring an `animation`
+and checking each appears in the reduce block, rather than trusting a wildcard.
+
 ## 6. Signature
 
 **The corroboration mark** — three overlapping planes whose triple intersection,
