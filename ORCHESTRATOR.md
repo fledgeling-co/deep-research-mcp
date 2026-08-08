@@ -231,7 +231,7 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 | ID | Item | Pri | Status | Notes |
 |---|---|---|---|---|
 | DOS-pairing | Device pairing and the fleet | P0 | **In progress** | `feature/DOS-pairing` · 3 commits (spec, plan, slice 1: the shared contract) · adds `packages/contract/` — merge FIRST, see the lockfile hazard |
-| DOS-macos-shell | Menu bar + window, co-equal | P0 | **In progress** | `feature/DOS-macos-shell` · 6 commits (spec, plan, tokens, the file contract the UI cannot corrupt, decisions as pure functions) · needs the Swift merge gate |
+| DOS-macos-shell | Menu bar + window, co-equal | P0 | **MERGED** `880bb3c` | Verified at merged head: 149 Swift tests 0 failures, BUILD SUCCEEDED, workspace 13/13 |
 
 ### Wave 2 — the execution path
 
@@ -346,6 +346,8 @@ route changes to it through this orchestrator.
 | 2026-08-08 | A method note worth keeping: the first dark sweep reported `theme: light` and near-zero failures. `playwright-cli` wraps `--raw eval` as an expression, so the multi-statement `setAttribute` silently errored and the measurement was of the light scheme. The numbers looked like a pass. Assert the theme in the same probe that reports the result. |
 
 | 2026-08-08 | `DOS-macos-shell`'s Sentinel review found a gap in the design document rather than in its own work: DESIGN.md §10 instructs bundling three typefaces and the repo contains none. The mocks load from Google Fonts and hide it; a native target has no such fallback and renders in SF Pro. Filed as `DOS-typefaces`. |
+
+| 2026-08-08 | **DOS-macos-shell MERGED** (`880bb3c`). Merged first despite the arbitration naming DOS-pairing first, because that arbitration is about the device model shared by pairing and reports; macos-shell's diff touches only `apps/macos`, its spec/plan, `.gitignore` and `package.json` — no lockfile, no shared package, no overlap. Gate re-verified at the merged head rather than taken on report. |
 
 ## Suggested next step
 
