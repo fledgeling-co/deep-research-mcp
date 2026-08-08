@@ -15,6 +15,7 @@ import {
   BUDGET_STORE,
   USAGE_STORE,
 } from '../budgets/ports';
+import { QUESTION_STORE, RUN_NOTIFIER, RUN_STORE } from '../runs/ports';
 import { ConfiguredAccountZone, HttpBudgetNotifier } from '../budgets/budget.notifier';
 import {
   MemoryDeviceStore,
@@ -22,6 +23,7 @@ import {
   MemoryRedeemAttemptStore,
 } from './memory.stores';
 import { MemoryBudgetStore, MemoryUsageStore } from './budget.memory.stores';
+import { MemoryQuestionStore, MemoryRunStore, RecordingRunNotifier } from './run.memory.stores';
 import { MongoBudgetStore, MongoUsageStore } from './budget.mongo.stores';
 import { BUDGET_MODEL, USAGE_MODEL, budgetSchema, usageSchema } from './budget.schemas';
 import {
@@ -80,6 +82,14 @@ export class PersistenceModule {
       { provide: ENTITLEMENTS, useClass: NoEntitlements },
       { provide: ACCOUNT_ZONE, useClass: ConfiguredAccountZone },
       { provide: BUDGET_NOTIFIER, useClass: HttpBudgetNotifier },
+      // Runs are in memory in every configuration for now: the persistent store
+      // is `DOS-cloud-sync`'s, and the Mac — which is where a run actually
+      // executes — keeps its own durable journal in `~/.dossier/runs/` and does
+      // not depend on this one. Stated here rather than left to be discovered,
+      // because a cloud run's progress does NOT survive an API restart yet.
+      { provide: RUN_STORE, useClass: MemoryRunStore },
+      { provide: QUESTION_STORE, useClass: MemoryQuestionStore },
+      { provide: RUN_NOTIFIER, useClass: RecordingRunNotifier },
     ];
 
     if (mongoUri !== undefined) {
@@ -141,6 +151,9 @@ export class PersistenceModule {
         USAGE_STORE,
         BUDGET_NOTIFIER,
         ACCOUNT_ZONE,
+        RUN_STORE,
+        QUESTION_STORE,
+        RUN_NOTIFIER,
       ],
     };
   }
