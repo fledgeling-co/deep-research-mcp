@@ -1,0 +1,189 @@
+/* The ledger — the web mock's Spend screen, transaction half.
+   Every value is a token (BP §22); no literal hex appears below.
+
+   There is no accent fill anywhere in this file, deliberately. The design
+   contract allows one filled proof-red moment per viewport; this is a read
+   surface with no primary action, and the Spend page's one moment is already
+   spent by the budget board above. The only proof-red here is a focus ring,
+   which is a system affordance rather than a decision. */
+
+.ledger {
+  background: var(--paper);
+  /* Stated rather than inherited, for the reason budgets.module.css records:
+     a block that paints its own background must state its own ink. */
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* ── the period bar ───────────────────────────────────────────────────────── */
+
+.periodBar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.periodHeading {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  /* Not --ink-faint: this is a heading, and the row meta beneath it is the
+     faint register. Two tones one step apart stop reading as a hierarchy. */
+  color: var(--ink-secondary);
+}
+
+.periodTotal {
+  font-family: var(--mono);
+  font-size: var(--text-13-5);
+  color: var(--ink);
+}
+
+/* ── the rows ─────────────────────────────────────────────────────────────── */
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.rowText {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.title {
+  font-size: var(--text-13-5);
+  font-weight: 500;
+}
+
+.summary {
+  font-size: var(--text-12);
+  color: var(--ink-muted);
+  /* One line, ellipsised. The summary is never dropped — a row without it is
+     the bare debit this screen exists to abolish — but it does not wrap and
+     push the amount out of alignment either. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  color: var(--ink-faint);
+}
+
+.amount {
+  font-family: var(--mono);
+  font-size: var(--text-13-5);
+  /* A fixed column so the decimal points line up down the list, which is what
+     makes a column of money scannable at all. */
+  width: 5rem;
+  flex: none;
+  text-align: right;
+  /* No strikethrough case exists: a cancelled run's money really was spent,
+     and striking it through would be a lie about the balance. */
+  color: var(--ink);
+}
+
+.amountFaint {
+  /* $0.00 — present, countable, and visibly not a charge. */
+  color: var(--ink-faint);
+}
+
+/* ── empty ────────────────────────────────────────────────────────────────── */
+
+.empty {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-6) 0;
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: var(--text-17);
+  font-weight: 600;
+}
+
+.emptyCopy {
+  margin: 0 auto;
+  max-width: 44rem;
+  font-size: var(--text-13-5);
+  color: var(--ink-secondary);
+}
+
+/* ── paging ───────────────────────────────────────────────────────────────── */
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.showing {
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  color: var(--ink-faint);
+}
+
+.btn {
+  font-family: var(--sans);
+  font-size: var(--text-13-5);
+  border-radius: var(--radius-pill);
+  padding: var(--space-2) var(--space-4);
+  min-height: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+  background: var(--paper-deep);
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  text-decoration: none;
+}
+
+.btn:hover {
+  background: var(--paper-shade);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--proof);
+  outline-offset: 2px;
+}
+
+/* ── the basis ────────────────────────────────────────────────────────────── */
+
+.basis {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  line-height: 1.6;
+  color: var(--ink-faint);
+}

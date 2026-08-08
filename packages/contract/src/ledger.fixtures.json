@@ -1,0 +1,195 @@
+{
+  "_": [
+    "The cross-language ledger fixture table. `packages/contract/src/ledger.test.ts`",
+    "and `packages/dossier-kit/Tests/DossierKitTests/LedgerTests.swift` both read",
+    "this file, so TypeScript and Swift are pinned to each other rather than each",
+    "to itself (CP §6.10). A drift on either side fails the other side's suite.",
+    "",
+    "The `rows` reproduce the macOS mock's Ledger section and the web mock's Spend",
+    "screen verbatim: the instants below really do render as the strings the mocks",
+    "were drawn with. `at` is epoch milliseconds; every expectation is in `zone`.",
+    "",
+    "`Pacific/Auckland` rather than UTC on purpose. It is UTC+12 in August and",
+    "UTC+13 in January, so the January row catches an implementation that hard-codes",
+    "one offset, and the two midnight rows catch the ICU behaviour where a 24-hour",
+    "formatter reports hour 24 instead of hour 0."
+  ],
+  "zone": "Pacific/Auckland",
+  "labels": [
+    {
+      "name": "a normal research question, cut at its first sentence",
+      "question": "What do vector database vendors actually claim about memory use at 10 million vectors? Include only claims corroborated outside the vendor's own docs.",
+      "provenance": "provisional",
+      "title": "What do vector database vendors actually claim about memory use at 10 million vectors",
+      "summary": "Summary pending — this run's label is provisional."
+    },
+    {
+      "name": "the same question after generation failed",
+      "question": "What do vector database vendors actually claim about memory use at 10 million vectors? Include only claims corroborated outside the vendor's own docs.",
+      "provenance": "unavailable",
+      "title": "What do vector database vendors actually claim about memory use at 10 million vectors",
+      "summary": "The title for this run could not be generated."
+    },
+    {
+      "name": "an empty question still yields a usable title",
+      "question": "",
+      "provenance": "provisional",
+      "title": "Untitled run",
+      "summary": "Summary pending — this run's label is provisional."
+    },
+    {
+      "name": "whitespace only is the same as empty",
+      "question": "   \n\t  ",
+      "provenance": "provisional",
+      "title": "Untitled run",
+      "summary": "Summary pending — this run's label is provisional."
+    },
+    {
+      "name": "internal whitespace is collapsed, never preserved",
+      "question": "Managed   Postgres\n\npricing,   by workload shape",
+      "provenance": "provisional",
+      "title": "Managed Postgres pricing, by workload shape",
+      "summary": "Summary pending — this run's label is provisional."
+    },
+    {
+      "name": "a long question is cut at a word boundary with an ellipsis",
+      "question": "Which Australian government procurement rules published since January 2026 bind small and medium suppliers of artificial intelligence services rather than the agencies buying them",
+      "provenance": "provisional",
+      "title": "Which Australian government procurement rules published since January 2026 bind small and…",
+      "summary": "Summary pending — this run's label is provisional."
+    },
+    {
+      "name": "one unbroken word longer than the limit is cut mid-word, not to nothing",
+      "question": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "provenance": "provisional",
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…",
+      "summary": "Summary pending — this run's label is provisional."
+    },
+    {
+      "name": "an early full stop is not a sentence boundary — an abbreviation must not truncate the title",
+      "question": "e.g. what does managed Postgres actually cost per workload shape",
+      "provenance": "provisional",
+      "title": "e.g. what does managed Postgres actually cost per workload shape",
+      "summary": "Summary pending — this run's label is provisional."
+    },
+    {
+      "name": "astral-plane code points are counted as code points, not UTF-16 units",
+      "question": "𝔘𝔫𝔦𝔠𝔬𝔡𝔢 𝔪𝔞𝔱𝔥 𝔞𝔩𝔭𝔥𝔞𝔟𝔢𝔱 𝔦𝔫 𝔞 𝔯𝔢𝔰𝔢𝔞𝔯𝔠𝔥 𝔮𝔲𝔢𝔰𝔱𝔦𝔬𝔫 𝔞𝔟𝔬𝔲𝔱 𝔱𝔶𝔭𝔢𝔰𝔢𝔱𝔱𝔦𝔫𝔤",
+      "provenance": "provisional",
+      "title": "𝔘𝔫𝔦𝔠𝔬𝔡𝔢 𝔪𝔞𝔱𝔥 𝔞𝔩𝔭𝔥𝔞𝔟𝔢𝔱 𝔦𝔫 𝔞 𝔯𝔢𝔰𝔢𝔞𝔯𝔠𝔥 𝔮𝔲𝔢𝔰𝔱𝔦𝔬𝔫 𝔞𝔟𝔬𝔲𝔱 𝔱𝔶𝔭𝔢𝔰𝔢𝔱𝔱𝔦𝔫𝔤",
+      "summary": "Summary pending — this run's label is provisional."
+    }
+  ],
+  "rows": [
+    {
+      "name": "the mock's settled panel row",
+      "at": 1786154940000,
+      "state": "settled",
+      "engine": { "kind": "provider", "provider": "gemini", "tier": "max" },
+      "panel": { "kind": "providers", "count": 5 },
+      "amountCents": 410,
+      "metaParts": ["8 Aug 14:09", "gemini max", "panel of 5"],
+      "metaLine": "8 Aug 14:09 · gemini max · panel of 5",
+      "amount": "$4.10",
+      "amountStyle": "normal"
+    },
+    {
+      "name": "the mock's single-provider row — no panel part at all",
+      "at": 1786139040000,
+      "state": "settled",
+      "engine": { "kind": "provider", "provider": "gemini", "tier": "fast" },
+      "panel": null,
+      "amountCents": 235,
+      "metaParts": ["8 Aug 09:44", "gemini fast"],
+      "metaLine": "8 Aug 09:44 · gemini fast",
+      "amount": "$2.35",
+      "amountStyle": "normal"
+    },
+    {
+      "name": "the mock's free-panel row — $0.00, faint, and never hidden",
+      "at": 1785644400000,
+      "state": "settled",
+      "engine": { "kind": "free-panel" },
+      "panel": { "kind": "clis", "count": 4 },
+      "amountCents": 0,
+      "metaParts": ["2 Aug 16:20", "free panel", "4 CLIs"],
+      "metaLine": "2 Aug 16:20 · free panel · 4 CLIs",
+      "amount": "$0.00",
+      "amountStyle": "faint"
+    },
+    {
+      "name": "the mock's cancelled row — keeps its money, and the state replaces the engine",
+      "at": 1785279720000,
+      "state": "cancelled",
+      "engine": { "kind": "provider", "provider": "perplexity", "tier": "fast" },
+      "panel": null,
+      "amountCents": 90,
+      "metaParts": ["29 Jul 11:02", "cancelled"],
+      "metaLine": "29 Jul 11:02 · cancelled",
+      "amount": "$0.90",
+      "amountStyle": "normal"
+    },
+    {
+      "name": "the web mock's in-flight row — the state is appended, the engine stays",
+      "at": 1786223520000,
+      "state": "committed",
+      "engine": { "kind": "provider", "provider": "gemini", "tier": "max" },
+      "panel": { "kind": "providers", "count": 3 },
+      "amountCents": 680,
+      "metaParts": ["9 Aug 09:12", "gemini max", "panel of 3", "committed"],
+      "metaLine": "9 Aug 09:12 · gemini max · panel of 3 · committed",
+      "amount": "$6.80",
+      "amountStyle": "normal"
+    },
+    {
+      "name": "January in Auckland is UTC+13 — a hard-coded offset renders the wrong day",
+      "at": 1768476600000,
+      "state": "settled",
+      "engine": { "kind": "provider", "provider": "openai", "tier": "fast" },
+      "panel": null,
+      "amountCents": 1234,
+      "metaParts": ["16 Jan 00:30", "openai fast"],
+      "metaLine": "16 Jan 00:30 · openai fast",
+      "amount": "$12.34",
+      "amountStyle": "normal"
+    },
+    {
+      "name": "local midnight renders as 00:00, never as 24:00",
+      "at": 1786190400000,
+      "state": "settled",
+      "engine": { "kind": "provider", "provider": "xai", "tier": "max" },
+      "panel": null,
+      "amountCents": 5,
+      "metaParts": ["9 Aug 00:00", "xai max"],
+      "metaLine": "9 Aug 00:00 · xai max",
+      "amount": "$0.05",
+      "amountStyle": "normal"
+    }
+  ],
+  "summaries": [
+    {
+      "name": "the mock's period bar",
+      "totalCents": 5860,
+      "runCount": 11,
+      "text": "$58.60 across 11 runs"
+    },
+    {
+      "name": "one run is singular",
+      "totalCents": 410,
+      "runCount": 1,
+      "text": "$4.10 across 1 run"
+    },
+    {
+      "name": "a period of only free runs still counts them",
+      "totalCents": 0,
+      "runCount": 3,
+      "text": "$0.00 across 3 runs"
+    },
+    {
+      "name": "an empty period",
+      "totalCents": 0,
+      "runCount": 0,
+      "text": "$0.00 across 0 runs"
+    }
+  ]
+}

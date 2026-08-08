@@ -7,6 +7,7 @@ import { DeviceThrottlerGuard } from './auth/device-throttler.guard';
 import { HealthController } from './health.controller';
 import { BudgetsModule } from './budgets/budgets.module';
 import { DevicesModule } from './devices/devices.module';
+import { LedgerModule } from './ledger/ledger.module';
 import { PairingModule } from './pairing/pairing.module';
 import { PersistenceModule } from './persistence/persistence.module';
 import { RunsModule } from './runs/runs.module';
@@ -26,6 +27,7 @@ import { SecretsModule } from './pairing/secrets.module';
     DevicesModule,
     BudgetsModule,
     RunsModule,
+    LedgerModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: DeviceThrottlerGuard }],

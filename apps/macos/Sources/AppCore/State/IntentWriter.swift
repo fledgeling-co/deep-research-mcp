@@ -53,6 +53,16 @@ public struct Intent: Codable, Equatable, Sendable, Identifiable {
         /// is a plain JSON document in a directory the writer polls, and a
         /// secret in one is a secret on disk in the clear (spec §3.3).
         case providerKeyChanged
+        /// Ask for the next page of the ledger.
+        ///
+        /// An intent rather than a fetch, like every other control in this
+        /// shell: the UI holds no state and cannot damage a run, so "show me
+        /// older transactions" is a request the writer honours on its next tick.
+        /// The cursor is not in the payload because the writer rendered the page
+        /// that produced it and already holds it; putting a client-supplied
+        /// cursor in an intent file would let the UI ask for a position the
+        /// writer never issued.
+        case loadOlderTransactions
     }
 }
 

@@ -51,7 +51,9 @@ not mocked, it is sketched.
 7. **Fleet** — devices, rename in place, reachability, pairing by QR + code.
 8. **Keys & budgets** — per-key rows, per-key budget meters, provider signup
    links, the breached-budget state.
-9. **Ledger** — transactions labelled by run title and summary.
+9. **Ledger** — transactions labelled by run title and summary. Four row
+   states: settled, free-panel at `$0.00`, cancelled keeping its committed
+   cost, and a run whose title generation failed and says so.
 10. **Credits** — balance, top-up, and the cloud-subscriber gate.
 11. **Settings** — cloud sync toggle, skill install into Claude/Codex/Cursor,
     runner defaults, custom cloud URL, keep-running-when-closed.
@@ -74,9 +76,18 @@ and the inspector's absent state on list surfaces.
 Dashboard · OTP sign-in · new research (cloud) · run in flight · reports ·
 **published report page** (the public URL, with MD/distilled downloads) ·
 **published report unavailable** (never published / withdrawn / expired /
-temporarily unfetchable, each named rather than collapsed to a generic 404) · pricing + Stripe subscribe ·
-pairing a Mac or phone · account linking for anonymous reports · admin is out of
-scope for these mocks.
+temporarily unfetchable, each named rather than collapsed to a generic 404) ·
+**spend** (balances, usage and the ledger, plus its empty state) · pricing +
+Stripe subscribe · pairing a Mac or phone · account linking for anonymous
+reports · admin is out of scope for these mocks.
+
+The Spend screen was added on 9 August 2026 by `DOS-ledger`. The nav had
+carried a `Spend` item since the first web mock and nothing had ever drawn what
+it opened — the kind of gap that survives because every frame around it looks
+finished. It carries one row per ledger state, including the in-flight
+`Committed` row, which is a hairline chip and deliberately **not** a pulsing
+dot: that dot and the dark terminal block depict a run executing, and a list of
+money is not that.
 
 ## Rules these mocks are checked against
 

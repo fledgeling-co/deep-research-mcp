@@ -13,7 +13,8 @@ import {
   type BudgetRow,
   type BudgetsResponse,
   type Cents,
-  type CommitRequest,
+  type CommitWithRunRequest,
+  type LedgerCharge,
   type PreflightRequest,
   type ProviderId,
   type ProviderStanding,
@@ -35,6 +36,7 @@ import {
   type UsageDoc,
   type UsageStore,
 } from './ports';
+import { LedgerService } from '../ledger/ledger.service';
 
 /**
  * Per-key budgets: read, configure, refuse before spend, reconcile after.
@@ -54,6 +56,10 @@ export class BudgetsService {
     @Inject(USAGE_STORE) private readonly usage: UsageStore,
     @Inject(BUDGET_NOTIFIER) private readonly notifier: BudgetNotifierPort,
     @Inject(ACCOUNT_ZONE) private readonly zones: AccountZonePort,
+    // A service rather than a port: the ledger's own rules (which period a run
+    // belongs to, how a label upgrade merges) live in `LedgerService`, and
+    // reaching past it to the store would put a second copy of them here.
+    private readonly ledger: LedgerService,
   ) {}
 
   // ── read ───────────────────────────────────────────────────────────────────
@@ -182,8 +188,14 @@ export class BudgetsService {
    * the period end and the label the card renders. Then again inside the
    * store's conditional update, which is what actually holds under concurrency.
    * The second is authoritative; the first is what makes the refusal legible.
+   *
+   * **The ledger row is written here, in this method, or not at all** (DOS-ledger).
+   * A separate "record the transaction" call would open a window in which money
+   * is reserved and nothing says what for, and every failure in that window
+   * produces the unlabelled debit APPS-00 § The ledger is legible forbids. A
+   * refusal writes nothing, because nothing was charged.
    */
-  async commit(fleetId: string, body: CommitRequest, now: number): Promise<SpendDecision> {
+  async commit(fleetId: string, body: CommitWithRunRequest, now: number): Promise<SpendDecision> {
     const decision = await this.preflight(fleetId, body, now);
     if (!decision.ok) return decision;
 
@@ -214,6 +226,20 @@ export class BudgetsService {
       written.push({ provider: commitment.provider, periodStart: window.start });
     }
 
+    // The row goes in before the notices, and before returning, because it is
+    // the thing that explains the money to the person the notice is about to
+    // alarm. `record` is idempotent on the run id, so a retried commit that
+    // already reserved produces one transaction rather than two.
+    await this.ledger.record({
+      fleetId,
+      runId: body.runId,
+      label: body.label,
+      engine: body.engine,
+      panel: body.panel,
+      charges: decision.commitments.map((c) => ({ provider: c.provider, cents: c.cents })),
+      at: now,
+    });
+
     // Notices go out AFTER every write has landed. CP §6.14: never fire the
     // irreversible side-effect before the marker that stops it repeating can be
     // persisted — and the latch is written inside `notifyIfOwed`, before the send.
@@ -224,10 +250,17 @@ export class BudgetsService {
     return decision;
   }
 
-  /** Reconcile actuals. Never refunds a committed estimate on failure. */
+  /**
+   * Reconcile actuals. Never refunds a committed estimate on failure.
+   *
+   * The ledger row is settled alongside, so the transaction list and the budget
+   * position tell one story. A settle of zero is a settle of zero — the row
+   * shows `$0.00` and stays visible, which is what the free-panel case is.
+   */
   async settle(fleetId: string, body: SettleRequest, now: number): Promise<{ settled: true }> {
     const zone = await this.zones.forFleet(fleetId);
     const configured = new Map((await this.budgets.listByFleet(fleetId)).map((b) => [b.provider, b]));
+    const settled: LedgerCharge[] = [];
 
     for (const actual of body.actuals) {
       const doc = configured.get(actual.provider) ?? null;
@@ -250,6 +283,15 @@ export class BudgetsService {
         actualCents: actual.cents,
       });
       await this.notifyIfOwed(fleetId, actual.provider, window.start, now);
+      settled.push({ provider: actual.provider, cents: actual.cents });
+    }
+
+    // Only the actuals that really landed a settle. Passing `body.actuals`
+    // wholesale would put a provider's figure on the row after the usage
+    // ledger had rejected it, and the transaction list would then disagree
+    // with the budget position rendered directly above it.
+    if (settled.length > 0) {
+      await this.ledger.settle({ fleetId, runId: body.runId, charges: settled });
     }
     return { settled: true };
   }

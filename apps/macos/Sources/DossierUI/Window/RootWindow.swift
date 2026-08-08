@@ -82,47 +82,63 @@ public struct SectionDetail: View {
     private let settings: ShellSettings
     private let onIntent: (Intent.Kind) -> Void
     private let keysBudgets: KeysBudgetsModel
+    private let ledger: LedgerModel
 
     public init(
         section: ShellSection,
         settings: ShellSettings,
         keysBudgets: KeysBudgetsModel = KeysBudgetsModel(rows: []),
+        ledger: LedgerModel = .unloaded,
         onIntent: @escaping (Intent.Kind) -> Void
     ) {
         self.section = section
         self.settings = settings
         self.keysBudgets = keysBudgets
+        self.ledger = ledger
         self.onIntent = onIntent
     }
 
     public var body: some View {
-        Group {
-            if section == .settings {
-                SettingsView(settings: settings)
-            } else if section == .keys && !keysBudgets.isEmpty {
-                // The shell's empty state stands until this Mac actually holds a
-                // key or a ceiling; after that the real board replaces it.
-                KeysBudgetsView(
-                    model: keysBudgets,
-                    onSetKey: { _ in onIntent(.providerKeyChanged) },
-                    onEditBudget: { _ in onIntent(.setBudget) }
-                )
-            } else if let copy = section.emptyState {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Spacing.md) {
-                        EmptyBlock(copy) { onIntent(.startResearch) }
-                        if let owner = section.ownedBy {
-                            // The honest line. An empty section here is a scope
-                            // boundary, not an unfinished screen, and saying which
-                            // feature fills it in costs one mono line.
-                            Text("This section is the shell. \(owner) fills it in.")
-                                .font(theme.mono)
-                                .foregroundStyle(theme.inkFaint)
-                        }
+        // An explicit `@ViewBuilder` property rather than a `Group`. With four
+        // branches the compiler stopped inferring `Group`'s content type and
+        // resolved it against `TableColumn` instead, which fails with an error
+        // naming generic parameters that appear nowhere in this file.
+        content
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if section == .settings {
+            SettingsView(settings: settings)
+        } else if section == .keys && !keysBudgets.isEmpty {
+            // The shell's empty state stands until this Mac actually holds a
+            // key or a ceiling; after that the real board replaces it.
+            KeysBudgetsView(
+                model: keysBudgets,
+                onSetKey: { _ in onIntent(.providerKeyChanged) },
+                onEditBudget: { _ in onIntent(.setBudget) }
+            )
+        } else if section == .ledger && ledger.hasLoaded {
+            // The shell's empty state stands until the ledger has actually been
+            // read. `unloaded` is not `empty`: telling a user they have no
+            // transactions when the truth is that nothing has been fetched says
+            // their spending history is gone.
+            LedgerView(model: ledger) { _ in onIntent(.loadOlderTransactions) }
+        } else if let copy = section.emptyState {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.md) {
+                    EmptyBlock(copy) { onIntent(.startResearch) }
+                    if let owner = section.ownedBy {
+                        // The honest line. An empty section here is a scope
+                        // boundary, not an unfinished screen, and saying which
+                        // feature fills it in costs one mono line.
+                        Text("This section is the shell. \(owner) fills it in.")
+                            .font(theme.mono)
+                            .foregroundStyle(theme.inkFaint)
                     }
-                    .padding(Spacing.lg)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .padding(Spacing.lg)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

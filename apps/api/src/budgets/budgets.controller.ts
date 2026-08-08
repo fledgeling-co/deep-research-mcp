@@ -26,6 +26,7 @@ import {
 } from '../auth/device-credential.guard';
 import { BudgetsService } from './budgets.service';
 import { CommitDto, PreflightDto, SetBudgetDto, SetProviderKeyDto, SettleDto } from './dto/budgets.dto';
+import { narrowEngine, narrowPanel } from '../ledger/dto/ledger.dto';
 
 /**
  * Per-key budgets, over the wire.
@@ -137,7 +138,20 @@ export class BudgetsController {
     @CallerDevice() caller: DeviceIdentity | null,
   ): Promise<SpendDecision> {
     const identity = required(caller);
-    return this.budgets.commit(identity.fleetId, body, Date.now());
+    // The engine and panel are narrowed here rather than trusted: class-validator
+    // cannot tie a discriminator to its dependent required fields (CP §6.14).
+    return this.budgets.commit(
+      identity.fleetId,
+      {
+        estimate: body.estimate,
+        requested: body.requested,
+        runId: body.runId,
+        label: body.label,
+        engine: narrowEngine(body.engine),
+        panel: narrowPanel(body.panel),
+      },
+      Date.now(),
+    );
   }
 
   @Post('budgets/settle')

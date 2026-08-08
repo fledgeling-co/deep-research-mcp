@@ -20,7 +20,7 @@ them.
 | DOS-run-lifecycle | Dispatch, progress, recovery | [brief](DOS-run-lifecycle.md) | all | P0 | To triage |
 | DOS-reports | Storage, published URLs, downloads | [brief](DOS-reports.md) | web · api | P0 | To triage |
 | DOS-app-mcp | The `dossier-app-mcp` package | [brief](DOS-app-mcp.md) · [spec](../specs/spec-DOS-app-mcp.md) · [plan](../plans/plan-DOS-app-mcp.md) | api · macos · web | P1 | In review |
-| DOS-ledger | Balances, usage, legible transactions | [brief](DOS-ledger.md) | macos · ios · web | P1 | To triage |
+| DOS-ledger | Balances, usage, legible transactions | [brief](DOS-ledger.md) · [spec](../specs/spec-DOS-ledger.md) · [plan](../plans/plan-DOS-ledger.md) | macos · web · api · contract (ios deferred) | P1 | In review |
 | DOS-cloud-sync | Settings sync and account claiming | [brief](DOS-cloud-sync.md) | all | P1 | To triage |
 | DOS-auth-billing | OTP, Stripe, StoreKit, one entitlement | [brief](DOS-auth-billing.md) | web · ios · api | P1 | To triage |
 | DOS-widgets | Live Activities and widgets | [brief](DOS-widgets.md) | ios · macos | P1 | To triage |
@@ -32,6 +32,7 @@ them.
 | DOS-icon-fidelity | Material pass on the corroboration mark | [brief](DOS-icon-fidelity.md) | design | P2 | To triage |
 | DOS-brand-assets | Retire the wax seal everywhere | [brief](DOS-brand-assets.md) | docs · package | P2 | To triage |
 | DOS-launch-prep | Fill the scaffolded launch docs | [brief](DOS-launch-prep.md) | web | P2 | To triage |
+| DOS-ios-shell | The iOS app: tabs, tokens, networking | [brief](DOS-ios-shell.md) | ios | P1 | To triage |
 
 ## Rough dependency order
 

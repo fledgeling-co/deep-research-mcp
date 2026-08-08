@@ -1,8 +1,11 @@
+import { labelFromQuestion, type CommitWithRunRequest, type ProviderId } from '@dossier/contract';
 import {
   MemoryBudgetStore,
   MemoryUsageStore,
   RecordingBudgetNotifier,
 } from '../persistence/budget.memory.stores';
+import { MemoryLedgerStore } from '../persistence/ledger.memory.store';
+import { LedgerService } from '../ledger/ledger.service';
 import { BudgetsService } from './budgets.service';
 import type { AccountZonePort } from './ports';
 
@@ -30,8 +33,32 @@ function harness() {
   const budgets = new MemoryBudgetStore();
   const usage = new MemoryUsageStore();
   const notifier = new RecordingBudgetNotifier();
-  const service = new BudgetsService(budgets, usage, notifier, new FixedZone());
-  return { budgets, usage, notifier, service };
+  const entries = new MemoryLedgerStore();
+  const ledger = new LedgerService(entries, new FixedZone());
+  const service = new BudgetsService(budgets, usage, notifier, new FixedZone(), ledger);
+  return { budgets, usage, notifier, entries, ledger, service };
+}
+
+/**
+ * The label, engine and panel every commit carries since DOS-ledger.
+ *
+ * These tests are about the budget arithmetic, so the run description is
+ * uniform noise here — but it cannot be omitted, and that is the point: the
+ * compiler refused every one of these call sites until they carried a label,
+ * which is the acceptance criterion "no charge is ever unlabelled" enforced on
+ * the test suite itself rather than only on production callers.
+ */
+function withRun(body: {
+  runId: string;
+  estimate: { lowUsd: number; highUsd: number };
+  requested: ProviderId[];
+}): CommitWithRunRequest {
+  return {
+    ...body,
+    label: labelFromQuestion(`Research run ${body.runId}`),
+    engine: { kind: 'provider', provider: body.requested[0] ?? 'gemini', tier: 'fast' },
+    panel: null,
+  };
 }
 
 async function setLimit(
@@ -59,7 +86,7 @@ describe('BudgetsService', () => {
 
     await service.commit(
       FLEET,
-      { runId: 'run-1', estimate: { lowUsd: 1, highUsd: 3 }, requested: ['gemini'] },
+      withRun({ runId: 'run-1', estimate: { lowUsd: 1, highUsd: 3 }, requested: ['gemini'] }),
       NOW,
     );
 
@@ -92,7 +119,7 @@ describe('BudgetsService', () => {
     // $17.40 of $20 — the mock's warned card, at 87%.
     await service.commit(
       FLEET,
-      { runId: 'r1', estimate: { lowUsd: 17.4, highUsd: 17.4 }, requested: ['perplexity'] },
+      withRun({ runId: 'r1', estimate: { lowUsd: 17.4, highUsd: 17.4 }, requested: ['perplexity'] }),
       NOW,
     );
     expect(notifier.sent).toHaveLength(1);
@@ -103,7 +130,7 @@ describe('BudgetsService', () => {
     for (let i = 0; i < 5; i++) {
       await service.commit(
         FLEET,
-        { runId: `r-more-${i}`, estimate: { lowUsd: 0.1, highUsd: 0.1 }, requested: ['perplexity'] },
+        withRun({ runId: `r-more-${i}`, estimate: { lowUsd: 0.1, highUsd: 0.1 }, requested: ['perplexity'] }),
         NOW,
       );
     }
@@ -115,7 +142,7 @@ describe('BudgetsService', () => {
     await setLimit(service, 'openai', 1000);
     await service.commit(
       FLEET,
-      { runId: 'r1', estimate: { lowUsd: 10, highUsd: 10 }, requested: ['openai'] },
+      withRun({ runId: 'r1', estimate: { lowUsd: 10, highUsd: 10 }, requested: ['openai'] }),
       NOW,
     );
     expect(notifier.sent.map((n) => n.kind)).toEqual(['warn', 'breach']);
@@ -126,7 +153,7 @@ describe('BudgetsService', () => {
     await setLimit(service, 'perplexity', 2000);
     await service.commit(
       FLEET,
-      { runId: 'r1', estimate: { lowUsd: 17.4, highUsd: 17.4 }, requested: ['perplexity'] },
+      withRun({ runId: 'r1', estimate: { lowUsd: 17.4, highUsd: 17.4 }, requested: ['perplexity'] }),
       NOW,
     );
     // One notification object goes to the adapter that fans out to email and
@@ -138,7 +165,7 @@ describe('BudgetsService', () => {
     const { service, notifier } = harness();
     await service.commit(
       FLEET,
-      { runId: 'r1', estimate: { lowUsd: 500, highUsd: 900 }, requested: ['xai'] },
+      withRun({ runId: 'r1', estimate: { lowUsd: 500, highUsd: 900 }, requested: ['xai'] }),
       NOW,
     );
     expect(notifier.sent).toHaveLength(0);
@@ -151,13 +178,13 @@ describe('BudgetsService', () => {
     await setLimit(service, 'openai', 2500);
     await service.commit(
       FLEET,
-      { runId: 'spent', estimate: { lowUsd: 25, highUsd: 25 }, requested: ['openai'] },
+      withRun({ runId: 'spent', estimate: { lowUsd: 25, highUsd: 25 }, requested: ['openai'] }),
       NOW,
     );
 
     const decision = await service.commit(
       FLEET,
-      { runId: 'refused', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['openai'] },
+      withRun({ runId: 'refused', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['openai'] }),
       NOW,
     );
 
@@ -186,7 +213,7 @@ describe('BudgetsService', () => {
     await setLimit(service, 'openai', 100);
     await service.commit(
       FLEET,
-      { runId: 'nope', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['openai'] },
+      withRun({ runId: 'nope', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['openai'] }),
       NOW,
     );
     const { rows } = await service.rowsFor(FLEET, NOW);
@@ -203,12 +230,12 @@ describe('BudgetsService', () => {
 
     const first = await service.commit(
       FLEET,
-      { runId: 'a', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['openai'] },
+      withRun({ runId: 'a', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['openai'] }),
       NOW,
     );
     const second = await service.commit(
       FLEET,
-      { runId: 'b', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['openai'] },
+      withRun({ runId: 'b', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['openai'] }),
       NOW,
     );
     expect(first.ok).toBe(true);
@@ -220,12 +247,12 @@ describe('BudgetsService', () => {
     await setLimit(service, 'gemini', 1000);
     await service.commit(
       FLEET,
-      { runId: 'same', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['gemini'] },
+      withRun({ runId: 'same', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['gemini'] }),
       NOW,
     );
     await service.commit(
       FLEET,
-      { runId: 'same', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['gemini'] },
+      withRun({ runId: 'same', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['gemini'] }),
       NOW,
     );
     const { rows } = await service.rowsFor(FLEET, NOW);
@@ -239,7 +266,7 @@ describe('BudgetsService', () => {
     await setLimit(service, 'gemini', 1000);
     await service.commit(
       FLEET,
-      { runId: 'dup', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['gemini', 'gemini'] },
+      withRun({ runId: 'dup', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['gemini', 'gemini'] }),
       NOW,
     );
     const { rows } = await service.rowsFor(FLEET, NOW);
@@ -253,7 +280,7 @@ describe('BudgetsService', () => {
     await setLimit(service, 'gemini', 6000);
     await service.commit(
       FLEET,
-      { runId: 'r1', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['gemini'] },
+      withRun({ runId: 'r1', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['gemini'] }),
       NOW,
     );
     await service.settle(FLEET, { runId: 'r1', actuals: [{ provider: 'gemini', cents: 410 }] }, NOW);
@@ -272,7 +299,7 @@ describe('BudgetsService', () => {
     await setLimit(service, 'gemini', 6000);
     await service.commit(
       FLEET,
-      { runId: 'r1', estimate: { lowUsd: 0.9, highUsd: 0.9 }, requested: ['gemini'] },
+      withRun({ runId: 'r1', estimate: { lowUsd: 0.9, highUsd: 0.9 }, requested: ['gemini'] }),
       NOW,
     );
     await service.settle(FLEET, { runId: 'r1', actuals: [{ provider: 'gemini', cents: 90 }] }, NOW);
@@ -335,7 +362,7 @@ describe('BudgetsService', () => {
     await setLimit(service, 'gemini', 6000);
     await service.commit(
       FLEET,
-      { runId: 'august', estimate: { lowUsd: 41.2, highUsd: 41.2 }, requested: ['gemini'] },
+      withRun({ runId: 'august', estimate: { lowUsd: 41.2, highUsd: 41.2 }, requested: ['gemini'] }),
       NOW,
     );
 
@@ -359,7 +386,7 @@ describe('BudgetsService', () => {
     await setLimit(service, 'perplexity', 2000);
     await service.commit(
       FLEET,
-      { runId: 'aug', estimate: { lowUsd: 17.4, highUsd: 17.4 }, requested: ['perplexity'] },
+      withRun({ runId: 'aug', estimate: { lowUsd: 17.4, highUsd: 17.4 }, requested: ['perplexity'] }),
       NOW,
     );
     expect(notifier.sent).toHaveLength(1);
@@ -367,7 +394,7 @@ describe('BudgetsService', () => {
     const september = Date.UTC(2026, 8, 5, 3, 0, 0);
     await service.commit(
       FLEET,
-      { runId: 'sep', estimate: { lowUsd: 17.4, highUsd: 17.4 }, requested: ['perplexity'] },
+      withRun({ runId: 'sep', estimate: { lowUsd: 17.4, highUsd: 17.4 }, requested: ['perplexity'] }),
       september,
     );
     expect(notifier.sent).toHaveLength(2);
@@ -397,11 +424,11 @@ describe('BudgetsService', () => {
 
     const decision = await service.commit(
       FLEET,
-      {
+      withRun({
         runId: 'panel',
         estimate: { lowUsd: 3, highUsd: 7 },
         requested: ['openai', 'gemini', 'perplexity'],
-      },
+      }),
       NOW,
     );
     expect(decision.ok).toBe(false);
@@ -416,7 +443,7 @@ describe('BudgetsService', () => {
     await setLimit(service, 'perplexity', 100_000);
     await service.commit(
       FLEET,
-      { runId: 'panel', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['openai', 'perplexity'] },
+      withRun({ runId: 'panel', estimate: { lowUsd: 3, highUsd: 7 }, requested: ['openai', 'perplexity'] }),
       NOW,
     );
     const { rows } = await service.rowsFor(FLEET, NOW);
