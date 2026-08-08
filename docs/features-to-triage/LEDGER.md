@@ -25,6 +25,7 @@ them.
 | DOS-auth-billing | OTP, Stripe, StoreKit, one entitlement | [brief](DOS-auth-billing.md) | web · ios · api | P1 | To triage |
 | DOS-widgets | Live Activities and widgets | [brief](DOS-widgets.md) | ios · macos | P1 | To triage |
 | DOS-a11y-verification | The checks a machine could not make | [brief](DOS-a11y-verification.md) | all | P1 | To triage |
+| DOS-typefaces | The three faces are specified and absent | [brief](DOS-typefaces.md) | macos · ios · web | P1 | To triage |
 | DOS-credits | Prepaid AI credits | [brief](DOS-credits.md) | all | P2 | To triage |
 | DOS-exports | Files, downloads, zip by email | [brief](DOS-exports.md) | ios · macos · web · api | P2 | To triage |
 | DOS-admin | Support and abuse console | [brief](DOS-admin.md) | admin | P2 | To triage |

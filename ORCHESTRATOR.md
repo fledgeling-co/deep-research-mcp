@@ -269,6 +269,7 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | ID | Item | Pri | Status | Notes |
 |---|---|---|---|---|
+| DOS-typefaces | The three faces are specified and absent | P1 | To triage | DESIGN.md §10 says bundle them; the repo has zero font files. Blocks every native surface. |
 | DOS-a11y-verification | The checks a machine could not make | P1 | **Partial** | Dark scheme rendered and fixed by the orchestrator — it was broken (141 real failures). Remaining: screen-reader pass, programmatic form labels, touch-target judgement, budget-screen cognitive load. |
 | DOS-icon-fidelity | Material pass on the mark | P2 | To triage | Engines B and C were skipped |
 | DOS-brand-assets | Retire the wax seal everywhere | P2 | **Partial** | README badge corrected by the orchestrator (`4bf3ecc`): it claimed 479 tests against an actual 2,684, and used the pre-system vermillion. Banner + social preview still carry the wax seal and need composing, not rasterising. |
@@ -343,6 +344,8 @@ route changes to it through this orchestrator.
 
 | 2026-08-08 | **The dark scheme was rendered for the first time and it was broken.** 141 real contrast failures across six mocks. Two causes: `--ink-faint` at `#7C8085` measured 4.29/3.95 on dark shade/deep, and the `*-ink` tokens I added for light mode had never been given dark values, so they inherited light browns onto dark washes at 1.79–2.32. Fixed in `design/DESIGN.md` and the four mocks no runner holds; **`dossier-pairing-mock.html` and `dossier-web-mock.html` are deferred to merge time** because live branches are editing them. Re-verified: macos/ios/ipados/widgets all 0 real failures in dark. |
 | 2026-08-08 | A method note worth keeping: the first dark sweep reported `theme: light` and near-zero failures. `playwright-cli` wraps `--raw eval` as an expression, so the multi-statement `setAttribute` silently errored and the measurement was of the light scheme. The numbers looked like a pass. Assert the theme in the same probe that reports the result. |
+
+| 2026-08-08 | `DOS-macos-shell`'s Sentinel review found a gap in the design document rather than in its own work: DESIGN.md §10 instructs bundling three typefaces and the repo contains none. The mocks load from Google Fonts and hide it; a native target has no such fallback and renders in SF Pro. Filed as `DOS-typefaces`. |
 
 ## Suggested next step
 
