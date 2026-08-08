@@ -60,15 +60,26 @@ if [ -z "$SIM_ID" ]; then
   echo "!!! gate over tests that never ran."
   exit 1
 fi
+# The same signing overrides step 2 passes. They were absent here until
+# DOS-typefaces added the project's first SPM RESOURCE bundle: an SPM target with
+# no resources produces no bundle to sign, so the test step got away with it, and
+# the first package to carry resources failed with `Command CodeSign failed`
+# while `xcodebuild build` stayed green. A gate whose steps disagree about
+# signing is a gate that breaks on a change unrelated to signing.
 xcodebuild \
   -project Dossier.xcodeproj \
   -scheme Dossier \
   -destination "id=$SIM_ID" \
+  CODE_SIGN_IDENTITY="" \
+  CODE_SIGNING_REQUIRED=NO \
+  CODE_SIGNING_ALLOWED=NO \
   test \
   | grep -E 'Executed [0-9]+ tests|\*\* TEST' || true
 # `swift test` prints a green "0 tests" summary next to the real counts, and
 # xcodebuild's tail is no more trustworthy — so the exit status is taken from
 # xcodebuild itself rather than read off the output.
-xcodebuild -project Dossier.xcodeproj -scheme Dossier -destination "id=$SIM_ID" test >/dev/null 2>&1
+xcodebuild -project Dossier.xcodeproj -scheme Dossier -destination "id=$SIM_ID" \
+  CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+  test >/dev/null 2>&1
 
 echo "==> iOS gate green"

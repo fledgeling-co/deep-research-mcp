@@ -8,14 +8,12 @@
 import type { ReactElement } from 'react';
 import type { SafeReportHtml } from '@/lib/reports/markdown';
 import type { PublicReport } from '@/lib/reports/store';
+import { FONT_FACE_CSS, FONT_PRELOADS } from '@/lib/fonts.generated';
 import { reportStyles } from './styles';
 
 // The published report page, authored as components rendered to a string by the
 // route (see the plan's A11). Nothing here is a Client Component and no
 // JavaScript is served: the page is a document with links on it.
-
-const FONTS =
-  'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&family=Space+Mono:wght@400;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap';
 
 function longDate(d: Date): string {
   return d.toLocaleDateString('en-GB', {
@@ -51,9 +49,19 @@ function Shell({
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
         {noindex ? <meta name="robots" content="noindex" /> : null}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link rel="stylesheet" href={FONTS} />
+        {/*
+          Self-hosted, and on this page that is a privacy property rather than a
+          performance one. A published report URL is a capability handed to
+          whoever the author chose; loading its type from fonts.gstatic.com put
+          every one of those readers' IPs in front of Google in order to render
+          our own brand. It also forced the strictest CSP in the product — this
+          page's `default-src 'none'` — to name two origins we do not control.
+          Now it names `'self'` and nothing else.
+        */}
+        {FONT_PRELOADS.map((href) => (
+          <link key={href} rel="preload" as="font" type="font/woff2" href={href} crossOrigin="" />
+        ))}
+        <style dangerouslySetInnerHTML={{ __html: FONT_FACE_CSS }} />
         <style dangerouslySetInnerHTML={{ __html: reportStyles }} />
       </head>
       <body>{children}</body>

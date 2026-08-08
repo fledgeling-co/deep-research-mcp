@@ -49,6 +49,11 @@ let package = Package(
         // `packages/` rather than here because an iOS widget extension links it
         // too, and this package is macOS-only.
         .package(path: "../../packages/dossier-kit"),
+        // The three faces DESIGN.md §3 names, with their licences. A separate
+        // package from `dossier-kit` because it is a megabyte of binaries rather
+        // than rules, and because the phone bundles the same files — one copy,
+        // two platforms. `DOS-typefaces`.
+        .package(path: "../../packages/typefaces"),
     ],
     targets: [
         .target(
@@ -72,7 +77,15 @@ let package = Package(
         ),
         .target(
             name: "DossierUI",
-            dependencies: ["AppCore", "DossierRunners", "DossierRunLifecycle"],
+            dependencies: [
+                "AppCore",
+                "DossierRunners",
+                "DossierRunLifecycle",
+                // The bundled faces. This target is the only one that turns a
+                // design token into a drawn thing, so it is the only one that
+                // needs them.
+                .product(name: "DossierTypefaces", package: "typefaces"),
+            ],
             path: "Sources/DossierUI",
             resources: [.process("Resources")]
         ),

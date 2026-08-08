@@ -1,5 +1,6 @@
 import SwiftUI
 import AppCore
+import DossierTypefaces
 import DossierUI
 
 /// Two co-equal surfaces, by owner instruction.
@@ -15,6 +16,16 @@ struct DossierApp: App {
     @State private var selection: ShellSection = SectionCatalog.default
 
     private static let mainWindowID = "dossier.main"
+
+    /// The bundled faces go in before any scene is built.
+    ///
+    /// `BundledFontAvailability` would register lazily on its first query anyway,
+    /// but that makes the first drawn frame depend on which view asked first. Doing
+    /// it here means every surface — window, menu bar popover, previews — starts
+    /// from the same state. Idempotent, so the lazy path costs nothing after this.
+    init() {
+        BundledTypefaces.register()
+    }
 
     var body: some Scene {
         WindowGroup(id: Self.mainWindowID) {

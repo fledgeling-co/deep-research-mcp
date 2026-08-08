@@ -1,9 +1,20 @@
 import SwiftUI
 import DossierKit
+import DossierTypefaces
 
 @main
 struct DossierApp: App {
     @StateObject private var router = DeepLinkRouter()
+
+    /// The bundled faces go in before any scene is built.
+    ///
+    /// A phone has no Bricolage Grotesque, no Space Mono and no Newsreader, so
+    /// without this every surface renders in SF Pro — which DESIGN.md §10 names as
+    /// the failure to avoid, because the three registers collapse into one and the
+    /// app stops looking like the product. Idempotent.
+    init() {
+        BundledTypefaces.register()
+    }
 
     var body: some Scene {
         WindowGroup {

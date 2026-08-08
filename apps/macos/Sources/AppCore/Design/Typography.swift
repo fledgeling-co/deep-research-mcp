@@ -15,9 +15,11 @@ public enum TypeRegister: String, CaseIterable, Sendable {
 /// Which brand families are actually installed or bundled.
 ///
 /// DESIGN.md instructs bundling all three in the app targets rather than relying on
-/// them being installed. No font binaries exist in this repo yet, so `FontResolver`
-/// falls back to the exact stacks DESIGN.md names. Injected rather than queried so
-/// the missing-font path is a unit test, not a manual check on one machine.
+/// them being installed. `packages/typefaces` now does that, and `DossierUI`'s
+/// `BundledFontAvailability` registers those files before answering — but this
+/// protocol stays injected rather than querying the system directly, because the
+/// missing-font path has to be a unit test rather than a manual check on one
+/// machine. `NoBrandFontsAvailable` is that test's oracle.
 public protocol FontAvailability: Sendable {
     func isAvailable(family: String) -> Bool
 }

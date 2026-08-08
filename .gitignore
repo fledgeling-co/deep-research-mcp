@@ -43,6 +43,10 @@ playwright-report/
 # likewise. Scoped rules rather than a bare `.build/` so nothing in the JS
 # workspace is caught by accident.
 apps/*/.build/
+# `packages/dossier-kit` and `packages/typefaces` are Swift packages too, and
+# `swift:gate` builds both — without this their .build caches are untracked but
+# committable, which is how a hundred megabytes of object files reaches a diff.
+packages/*/.build/
 DerivedData/
 .swiftpm/
 

@@ -23,7 +23,8 @@
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,css,md}\"",
     "prepare": "husky",
     "kit:test": "swift test --package-path packages/dossier-kit",
-    "swift:gate": "pnpm kit:test && pnpm macos:gate && pnpm ios:gate",
+    "typefaces:test": "swift test --package-path packages/typefaces",
+    "swift:gate": "pnpm kit:test && pnpm typefaces:test && pnpm macos:gate && pnpm ios:gate",
     "gate:all": "pnpm exec turbo run lint typecheck build test --force && pnpm swift:gate && pnpm mcp:gate"
   },
   "devDependencies": {

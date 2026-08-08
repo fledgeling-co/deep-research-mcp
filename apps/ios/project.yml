@@ -14,6 +14,11 @@ packages:
   # implementations that drift.
   DossierKit:
     path: ../../packages/dossier-kit
+  # The three faces DESIGN.md §3 names, with their licences. Bundled rather than
+  # assumed installed (§10) — a phone has no Bricolage Grotesque and would render
+  # the whole app in SF Pro. One copy of the binaries, shared with the Mac.
+  DossierTypefaces:
+    path: ../../packages/typefaces
 
 settings:
   base:
@@ -37,6 +42,12 @@ targets:
     dependencies:
       - package: DossierKit
         product: DossierKit
+      # The app process registers the bundled faces at launch. The widget
+      # extension does not link this: it is a separate process with a hard
+      # memory budget and its views draw with the system font today — see the
+      # deferred row in docs/features-to-triage/LEDGER.md.
+      - package: DossierTypefaces
+        product: DossierTypefaces
       # A widget extension that is not embedded is a widget the system never sees.
       - target: DossierWidgetsExtension
         embed: true
@@ -102,6 +113,11 @@ targets:
       - path: Tests/AppTests
     dependencies:
       - target: Dossier
+      # Named explicitly rather than inherited through the host app: a test bundle
+      # that cannot see the module cannot assert the fonts reached the .app, which
+      # is the one thing this suite exists for.
+      - package: DossierTypefaces
+        product: DossierTypefaces
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.dossier.ios.tests

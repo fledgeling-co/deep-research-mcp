@@ -25,8 +25,11 @@ export const dynamic = 'force-dynamic';
  */
 const CSP = [
   "default-src 'none'",
-  "style-src 'unsafe-inline' https://fonts.googleapis.com",
-  'font-src https://fonts.gstatic.com',
+  // No third-party origin. The type is served from this origin as
+  // content-hashed woff2 (DOS-typefaces); before that, rendering a report meant
+  // handing every reader's IP to Google and widening this policy by two hosts.
+  "style-src 'unsafe-inline'",
+  "font-src 'self'",
   "img-src 'self' data:",
   "base-uri 'none'",
   // `'self'`, not `'none'`: the zip-by-email control is a form POST to
