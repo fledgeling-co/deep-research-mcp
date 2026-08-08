@@ -115,52 +115,99 @@ uploads" — was drawn nowhere. The upload list is itemised rather than
 summarised, because the implementation generates both the list and the upload
 from one table and a summary cannot be checked against a payload.
 
-### A note on the sweep that measures these
+### A note on the two probes that measure these
 
 `scripts/contrast-sweep.mjs` rasterises through a canvas (so `oklch()` resolves
 rather than being excluded), asserts the theme in the same evaluation that
-reports the result, and runs a **negative control** — an unreadable pair
-injected into the live document that the probe must flag before its clean answer
-is believed.
+reports the result, and where the ancestor walk meets a `background-image`
+before an opaque colour it **samples the ground from a render** — the page is
+screenshotted with every glyph made transparent, so the pixel under the text is
+the ground behind it.
 
+That third step was added on 9 August 2026 because without it the sweep reported
+sixteen failures at 1.18:1 across the widgets mock in light and **zero in dark**.
+Both answers came from one bug: `backgroundColor` is the only thing a computed
+walk can composite, so an element on a Lock Screen or Home Screen gradient has no
+ground anywhere in its chain and the walk sails past it to the page. Dark agreed
+with the truth by accident, because the dark page ground happened to be roughly
+the colour the gradient already was.
+
+It runs **two controls**, and a clean answer is only believed when both are
+caught: an unreadable pair on a plain ground, and an unreadable pair on a
+gradient ground — the second exists so the bug above cannot come back quietly.
 It also disables transitions before measuring, and that is not tidiness. `.btn`
 carries `transition: all .18s`; a `getComputedStyle` taken immediately after the
 theme flips returns the **interpolated** colour, which is the light value on its
-way to the dark one. The first run of this sweep reported ten dark failures on a
-mock that was clean, every one of them on the only elements in the file with a
-transition. It is the mirror image of the `oklch()` artifact: the colour
-reported was not the colour anyone sees.
+way to the dark one. That reported ten phantom dark failures on a mock that was
+clean, every one on the only elements in the file with a transition.
 
-One dark finding is real and is left alone: the demo rail's `dossier.` wordmark
-renders its trailing full stop in `--proof` at 3.66 on `--paper-shade`. That is
-the brand logotype DESIGN.md §6 specifies, and WCAG 2.2 SC 1.4.3 exempts text
-that is part of a logo or brand name. It is recorded here rather than filtered
-out of the probe, because a filter that removes a pair by name is how a genuine
-3.95:1 failure survived two sweeps in this repo.
-## Two dark-scheme defects found on 9 August 2026, and not fixed here
+`scripts/a11y-probe.mjs` is the second, and measures what colour cannot: durable
+accessible names, target sizes against WCAG 2.2 SC 2.5.8, live animations under
+emulated Reduce Motion, and the aria tree verbatim. Its checks live in
+`scripts/a11y-checks.mjs`, shared with `apps/web/e2e/a11y.spec.ts` so the CLI and
+the suite cannot drift. It carries a control per gate for the same reason.
 
-Measured by `.probe-contrast.js` in this directory — it rasterises each colour
-through a canvas and resolves the element's **own** painted background, with a known-bad pair injected as a
-negative control on every page (a probe that cannot report the defect it exists
-to find is not a check — this repo has paid for that lesson once already).
-Light is clean on both mocks. Neither defect is new; both reproduce on
-`ai/monorepo-and-design-contract` at the same ratios.
+**Use it rather than reading the stylesheet for a motion question.** DESIGN.md §5
+prescribes auditing Reduce Motion by listing every animated selector and checking
+each appears in the reduce block. That audit passed on two mocks where nothing
+was disabled: both blocks sat *above* the rules declaring those animations, lost
+the cascade at equal specificity, and the shimmer and the menu bar breath kept
+running. The selector list was right and the render was wrong.
 
-1. **The wordmark's proof-red full stop fails AA as text in dark.** Dark
-   `--proof` is `oklch(58% 0.17 27)`, which measures **3.96** on dark `--paper`
-   and **3.66** on `--paper-shade`. DESIGN.md justifies those against the 3:1
-   **non-text** floor, which is right for a fill — but `dossier.`'s trailing
-   stop is a text node, and its floor is 4.5. Present in every frame carrying
-   the nav, on both mocks.
-2. **`.btn-text` renders the LIGHT `--ink-secondary` on dark paper in the macOS
-   mock**, measuring **1.95** across ten controls (`Rename`, `Unpair`, `Edit
-   budget`, `Replace key`, `Get a key ↗`, `Cancel`, …) and **1.80** on the
-   error wash. A missing dark override rather than a token choice.
+### The one finding that is real and stays
 
-Left for `DOS-a11y-verification` rather than fixed on a P2 branch: (1) is a
-change to the brand accent and belongs in `DESIGN.md`, and (2) is in the macOS
-mock's shared `<style>` block, which a live sibling branch was editing at the
-time — the shared-surface clobber `ORCHESTRATOR.md` warns about.
+The `dossier.` wordmark renders its trailing full stop in `--proof`, which
+measures **3.80** on dark `--paper` and **3.51** on `--paper-shade`. That is the
+brand logotype DESIGN.md §6 specifies, stop included, and WCAG 2.2 SC 1.4.3
+exempts text that is part of a logo or brand name.
+
+It is **recorded by every sweep rather than filtered out of one**, because a
+filter that removes a pair by name is how a genuine 3.95:1 failure survived two
+sweeps in this repo. Eight nodes carry it — one on macOS, five on web, two on
+pairing — and that count matches the wordmark's occurrences exactly, which is the
+check that it is only ever the logotype.
+
+Darkening the accent makes this direction worse, and it was darkened deliberately
+on 9 August: see DESIGN.md §2 for why one token cannot both carry a near-white
+label and stay readable as small text on dark paper.
+
+## The two dark-scheme defects recorded here on 9 August, resolved
+
+Both were handed to `DOS-a11y-verification`. Re-measured at
+`ai/monorepo-and-design-contract`:
+
+1. **The wordmark's full stop** — reproduces, and is accepted under the logotype
+   exemption above rather than fixed. Settled as spec decision D1.
+2. **`.btn-text` at 1.95 on dark paper in the macOS mock** — **does not
+   reproduce.** `.btn-text` resolves `color: var(--ink-secondary)`, and that
+   token *is* redefined in the mock's dark block, so it takes the dark value.
+   A sweep of 432 text nodes in dark returns exactly one failure, the wordmark
+   stop. The finding was made by `.probe-contrast.js`, a file that no longer
+   exists in the repo and cannot be re-run; the most likely explanation is the
+   transition artifact described above, which produces precisely this shape —
+   a light value reported against a dark ground, on the elements that carry
+   `transition: all .18s`. `.btn` is one of them.
+
+   Nothing was changed for it. Fixing a defect that does not reproduce would
+   have meant editing a stylesheet against a number no one can reproduce.
+
+### What did need fixing, found by re-measuring
+
+- `.push .ap` in the iOS mock carried `#6E7278`, the pre-repair `--ink-muted`
+  DESIGN.md §2 retired. 4.32 on the notification card, in both schemes.
+- A caption set a token's **name** in that token's own colour, putting dark
+  `--proof` on dark paper at 3.37 as prose. The name now takes the caption's ink
+  with the colour on a swatch beside it.
+- Two Reduce Motion blocks that named the right selectors and lost the cascade.
+- A pairing-code input named only by its placeholder.
+- The web nav's 20px targets, filed under the SC 2.5.8 inline exception by the
+  8 August review. Only the citation links belong there — the exception is "in a
+  sentence, or sized by the line-height of non-target text", and nothing made the
+  nav small except the absence of a height. Now 24px, which is the floor exactly
+  and leaves the bar's measured 52px unchanged because the wordmark is already 25.
+- The proof button's label, which was `#fff` in five mocks, `--on-proof` on the
+  web and `.white` on the Mac. All three now take `--on-proof`. §2 forbids pure
+  white, and `--paper` is wrong too: it flips to `#131416` in dark.
 
 ## Rules these mocks are checked against
 

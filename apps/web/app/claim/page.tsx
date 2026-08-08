@@ -46,7 +46,7 @@ export default async function ClaimPage(): Promise<React.ReactElement> {
       <AppNav current="reports" />
       <main className={styles.main}>
         <div className={styles.listHead}>
-          <span className={styles.label}>Claim your reports</span>
+          <h1 className={styles.label}>Claim your reports</h1>
           <span className={styles.count}>{session.email}</span>
         </div>
         {total === 0 ? (
@@ -107,7 +107,7 @@ function Missing({ half }: { half: 'account' | 'device' | 'upstream' }): React.R
       <AppNav current="reports" />
       <main className={styles.main}>
         <div className={styles.listHead}>
-          <span className={styles.label}>Claim your reports</span>
+          <h1 className={styles.label}>Claim your reports</h1>
         </div>
         <div className={styles.empty}>
           <p className={styles.emptyCopy}>{copy.body}</p>

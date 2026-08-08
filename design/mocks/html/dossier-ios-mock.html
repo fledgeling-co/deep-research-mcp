@@ -12,6 +12,10 @@
   --paper:#FBFBF9; --paper-shade:#F4F4F1; --paper-deep:#ECECE8;
   --ink:#17181A; --ink-secondary:#43464B; --ink-muted:#63676D; --ink-faint:#63676D;
   --proof:oklch(52% 0.19 27); --proof-deep:oklch(44% 0.18 27); --proof-wash:oklch(96% 0.02 27);
+  /* Text ON a proof-red fill. The SAME value in both schemes and therefore NOT
+     restated in the dark block: the red fill stays red in dark, so its label
+     must not follow the scheme. */
+  --on-proof:#FBFBF9;
   --hilite:oklch(92% 0.12 95); --hilite-edge:oklch(70% 0.13 85);
   --rule:rgba(23,24,26,.10); --rule-strong:rgba(23,24,26,.22);
   --ok:#1F7A4D; --ok-wash:#E8F3ED; --warn:#9A6A15; --warn-wash:#F8F0DD; --warn-ink:#7C540C;
@@ -24,7 +28,7 @@
 [data-theme="dark"]{
   --paper:#131416; --paper-shade:#1B1C1F; --paper-deep:#222327;
   --ink:#ECEDEE; --ink-secondary:#B9BCC0; --ink-muted:#8B8F95; --ink-faint:#8A8E94;
-  --proof:oklch(58% 0.17 27); --proof-wash:oklch(28% 0.05 27);
+  --proof:oklch(57% 0.17 27); --proof-wash:oklch(28% 0.05 27);
   /* The highlighter, absent from this dark block until DOS-ledger. The same
      gap existed in the web mock: light yellow inherited into dark and the
      annotated quote measured 1.08:1. It survived every dark sweep because
@@ -52,6 +56,12 @@ figcaption b{display:block;font-size:13.5px;font-weight:600}
 figcaption>span{display:block;font-family:var(--mono);font-size:11px;color:var(--ink-secondary);
   line-height:1.6;margin-top:3px}
 figcaption span span{display:inline}
+/* A token named in a caption used to be set IN its own colour, which put dark
+   --proof on dark paper at 3.37 — a caption is prose and its floor is 4.5, not
+   the 3:1 a fill gets. The name now takes the caption's own ink and the colour
+   rides a swatch beside it, which is DESIGN.md §2's "always paired with icon or
+   label, never colour alone" and is judged as non-text at 3:1. */
+.tok i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
 
 /* iPhone 16 Pro — 393x852pt */
 .ph{width:290px;height:629px;border-radius:40px;background:var(--paper);
@@ -98,7 +108,12 @@ figcaption span span{display:inline}
 /* 44pt minimum touch target on iOS — raises the parent's 36px floor */
 .btn{font-family:var(--sans);font-size:13.5px;border-radius:999px;padding:11px 18px;
   min-height:44px;border:1px solid transparent;cursor:pointer;width:100%}
-.btn-red{background:var(--proof);color:#fff}
+/* --on-proof, and it is its own token for a reason worth stating here. DESIGN.md
+   section 2 forbids pure white outside a form field's fill, so `#fff` was wrong;
+   but --paper is wrong too, because it flips to #131416 in dark and puts
+   near-black on a red button at 3.8:1. The label on a red fill does not follow
+   the scheme, because the fill does not either. */
+.btn-red{background:var(--proof);color:var(--on-proof)}
 .btn-primary{background:var(--ink);color:var(--paper)}
 .btn-ghost{background:var(--paper-deep);color:var(--ink);border-color:var(--rule-strong)}
 .card{border:1px solid var(--rule);border-radius:14px;padding:12px}
@@ -129,7 +144,13 @@ textarea,input,select{font-family:var(--sans);font-size:13px;padding:9px 11px;bo
   display:flex;flex-direction:column;gap:10px}
 .lock .clock{color:#fff;text-align:center;font-size:44px;font-weight:600;letter-spacing:-.03em;margin:44px 0 30px}
 .push{background:rgba(255,255,255,.94);border-radius:16px;padding:11px 13px}
-.push .ap{font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:#6E7278}
+/* The notification card is iOS's own light material in BOTH schemes, so its
+   three inks are literals rather than tokens — a token would flip to the dark
+   ramp and put #8B8F95 on near-white. `.ap` carried #6E7278, the pre-repair
+   --ink-muted that DESIGN.md §2 retired for failing on every ground but paper;
+   it measured 4.32 here. #63676D is the repaired value, and matches how .ti and
+   .bd already state theirs. */
+.push .ap{font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:#63676D}
 .push .ti{font-size:13px;font-weight:600;margin:3px 0 2px;color:#17181A}
 .push .bd{font-size:12px;color:#43464B;line-height:1.45}
 /* Live Activity */
@@ -346,7 +367,7 @@ textarea,input,select{font-family:var(--sans);font-size:13px;padding:9px 11px;bo
   <div class="tabs"><a href="#"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
     <a href="#" class="on"><b>≡</b>Spend</a><a href="#"><b>⚙</b>Settings</a></div>
 </div>
-<figcaption><b>Spend</b><span>Per-key budgets and a legible ledger. The breached key is hatched, not a filled red bar — <span style="color:var(--error)">--error</span> next to <span style="color:var(--proof)">--proof</span> would read as a second red.</span></figcaption></figure>
+<figcaption><b>Spend</b><span>Per-key budgets and a legible ledger. The breached key is hatched, not a filled red bar — <span class="tok"><i style="background:var(--error)"></i>--error</span> next to <span class="tok"><i style="background:var(--proof)"></i>--proof</span> would read as a second red.</span></figcaption></figure>
 
 <!-- PAIRING -->
 <figure><div class="ph"><div class="island"></div>
@@ -357,7 +378,12 @@ textarea,input,select{font-family:var(--sans);font-size:13px;padding:9px 11px;bo
     <div class="qr"></div>
     <div class="code">K7M · 4QP · 92X</div>
     <p class="mono xs faint" style="margin:0">Expires in 4:51</p>
-    <input type="text" placeholder="Or enter the code" style="text-align:center;font-family:var(--mono);letter-spacing:.1em">
+    <!-- The name is on the control, not only in the placeholder: a placeholder
+         is the accessible name a browser falls back to when nothing better
+         exists, and it vanishes the moment the user types. The mock is
+         authoritative on behaviour, and "this field is called Pairing code" is
+         behaviour the implementation has to carry. -->
+    <input type="text" aria-label="Pairing code" placeholder="Or enter the code" style="text-align:center;font-family:var(--mono);letter-spacing:.1em">
     <button class="btn btn-primary">Pair</button>
     <p class="xs faint" style="margin:2px 0 0;line-height:1.5">Pairing to your own Mac is free, for ever. A subscription only buys cloud runs.</p>
   </div>

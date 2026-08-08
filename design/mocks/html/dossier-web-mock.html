@@ -12,6 +12,10 @@
   --paper:#FBFBF9; --paper-shade:#F4F4F1; --paper-deep:#ECECE8;
   --ink:#17181A; --ink-secondary:#43464B; --ink-muted:#63676D; --ink-faint:#63676D;
   --proof:oklch(52% 0.19 27); --proof-deep:oklch(44% 0.18 27); --proof-wash:oklch(96% 0.02 27);
+  /* Text ON a proof-red fill. The SAME value in both schemes and therefore NOT
+     restated in the dark block: the red fill stays red in dark, so its label
+     must not follow the scheme. */
+  --on-proof:#FBFBF9;
   --hilite:oklch(92% 0.12 95); --hilite-edge:oklch(70% 0.13 85);
   --rule:rgba(23,24,26,.10); --rule-strong:rgba(23,24,26,.22);
   --ok:#1F7A4D; --ok-wash:#E8F3ED; --warn:#9A6A15; --warn-wash:#F8F0DD; --warn-ink:#7C540C;
@@ -29,7 +33,7 @@
 [data-theme="dark"]{
   --paper:#131416; --paper-shade:#1B1C1F; --paper-deep:#222327;
   --ink:#ECEDEE; --ink-secondary:#B9BCC0; --ink-muted:#8B8F95; --ink-faint:#8A8E94;
-  --proof:oklch(58% 0.17 27); --proof-wash:oklch(28% 0.05 27);
+  --proof:oklch(57% 0.17 27); --proof-wash:oklch(28% 0.05 27);
   /* The highlighter, which this file's dark block never carried. DESIGN.md §2
      has had these two values since the dark repair; the deferred fix list for
      this file named --ink-faint and the three *-ink tokens and stopped there,
@@ -72,6 +76,13 @@ figcaption span span{display:inline}
 .appnav{display:flex;align-items:center;gap:22px;padding:13px 26px;border-bottom:1px solid var(--rule)}
 .appnav .wm{font-weight:600;font-size:17px}
 .appnav a{font-size:13.5px;color:var(--ink-secondary);text-decoration:none}
+/* WCAG 2.2 SC 2.5.8. These measured 20px high and the 8 August review filed them
+   under the inline exception alongside the citation links. Only the citations
+   belong there: the exception is "in a sentence, or sized by the line-height of
+   non-target text", and a row of nav items is neither — nothing made them small
+   except the absence of a height. 24px is the floor exactly, and the wordmark
+   beside them is already 25px, so the bar's geometry does not move. */
+.appnav a{display:flex;align-items:center;min-height:24px}
 .appnav a.on{color:var(--ink);font-weight:500}
 .appnav .sp{flex:1}
 .pad{padding:26px 30px}
@@ -96,7 +107,12 @@ figcaption span span{display:inline}
 .chip-info{color:var(--info);border-color:var(--info);background:var(--info-wash)}
 .btn{font-family:var(--sans);font-size:13.5px;border-radius:999px;padding:9px 18px;min-height:36px;
   border:1px solid transparent;cursor:pointer}
-.btn-red{background:var(--proof);color:#fff}
+/* --on-proof, and it is its own token for a reason worth stating here. DESIGN.md
+   section 2 forbids pure white outside a form field's fill, so `#fff` was wrong;
+   but --paper is wrong too, because it flips to #131416 in dark and puts
+   near-black on a red button at 3.8:1. The label on a red fill does not follow
+   the scheme, because the fill does not either. */
+.btn-red{background:var(--proof);color:var(--on-proof)}
 .btn-primary{background:var(--ink);color:var(--paper)}
 .btn-ghost{background:var(--paper-deep);color:var(--ink);border-color:var(--rule-strong)}
 .btn-text{background:none;color:var(--ink-secondary);text-decoration:underline;padding:4px 2px}

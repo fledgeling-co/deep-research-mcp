@@ -46,7 +46,7 @@ export default async function PricingPage(): Promise<React.ReactElement> {
   return (
     <main className={styles.page}>
       <div className={styles.panel}>
-        <p className={styles.label}>Cloud runs</p>
+        <h1 className={styles.label}>Cloud runs</h1>
         <PricingClient offer={view.offer} signedIn={session !== null} />
         {session === null && (
           <p className={styles.footnote}>

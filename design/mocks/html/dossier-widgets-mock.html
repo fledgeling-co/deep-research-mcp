@@ -23,7 +23,7 @@
 [data-theme="dark"]{
   --paper:#131416; --paper-shade:#1B1C1F; --paper-deep:#222327;
   --ink:#ECEDEE; --ink-secondary:#B9BCC0; --ink-muted:#9CA0A6; --ink-faint:#9CA0A6;
-  --proof:oklch(58% 0.17 27);
+  --proof:oklch(57% 0.17 27);
   --rule:rgba(236,237,238,.12); --rule-strong:rgba(236,237,238,.24);
   --ok:#4FB07E; --ok-wash:#17281F; --warn:#C79A45; --warn-wash:#2A2313; --warn-ink:#E4BE79;
   --error:#D8695F; --error-wash:#2C1614; --warn-ink:#C79A45; --error-ink:#D8695F; --info-ink:#7CA6DE; --info:#7CA6DE; --info-wash:#16202E;
@@ -56,7 +56,6 @@ figcaption span span{display:inline}
 .dot-ok{background:var(--ok)} .dot-warn{background:var(--warn)}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
 @keyframes breathe{0%,100%{opacity:1}50%{opacity:.45}}
-@media (prefers-reduced-motion:reduce){.dot-live,.breathe{animation:none}}
 .between{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .flex{display:flex;align-items:center;gap:8px}
 .grow{flex:1;min-width:0}
@@ -133,6 +132,18 @@ figcaption span span{display:inline}
 .mbar .sp{flex:1}
 .breathe{animation:breathe 2.6s var(--ease) infinite}
 :focus-visible{outline:2px solid var(--proof);outline-offset:2px}
+/* Reduce Motion. This block sits LAST on purpose.
+   It used to sit near the keyframes, above `.skel{animation:sh …}` and
+   `.breathe{animation:breathe …}` — equal specificity, and the later rule wins,
+   so the block was dead for every selector declared after it. DESIGN.md §5
+   records the shimmer bug as fixed by NAMING `.skel` here, and it is named
+   here, and it kept moving anyway. The audit §5 prescribes — list every
+   animated selector, check each appears in the reduce block — passes on a file
+   where nothing is disabled, because it reads the stylesheet rather than the
+   render. `!important` and last position make it order-independent; under
+   Reduce Motion there is no animation this could wrongly override.
+   Verified by `scripts/a11y-probe.mjs`, which reads getAnimations(). */
+@media (prefers-reduced-motion:reduce){.dot-live,.breathe{animation:none!important}*{transition:none!important}}
 </style>
 </head>
 <body>

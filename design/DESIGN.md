@@ -142,10 +142,39 @@ rendered is not a design, it is a guess with syntax.
 
 **The dark accent was wrong until 8 August, and the check that should have caught
 it was built so it could not.** Dark `--proof` was `oklch(62% 0.17 27)`, which
-rasterises to `#D9544B`; white on it measures **3.95:1** and fails AA. It is now
-`oklch(58% 0.17 27)` (`#CB473F`) — white reaches **4.65**, and the fill still
-holds 3.96 against dark paper and 3.66 against dark shade, both above the 3:1
-non-text floor.
+rasterises to `#D9544B`; white on it measures **3.95:1** and fails AA. It became
+`oklch(58% 0.17 27)` (`#CB473F`), where white reaches 4.65.
+
+**That fix was measured against a pair this document forbids.** White is not what
+sits on a proof-red fill — the accent budget's own rule two paragraphs below is
+"Pure `#FFF` / `#000` never", so the label is `--paper` (`#FBFBF9`). `--paper` on
+`#CB473F` measures **4.49**, and misses AA by 0.01. The 4.65 was true and about
+nothing the product renders. Measure the pair that is painted, not the pair that
+is easy to look up.
+
+Dark `--proof` is therefore **`oklch(57% 0.17 27)`** (`#C8433C`). The window is
+narrow and closes from both ends, because one token is doing two jobs:
+
+| dark `--proof` | `--paper` on the fill | fill on `--paper` | on `--paper-shade` | on `--paper-deep` |
+|---|---|---|---|---|
+| `oklch(58%…)` | 4.49 ✗ | 3.96 | 3.66 | 3.37 |
+| **`oklch(57%…)`** | **4.69 ✓** | **3.80** | **3.51** | **3.23** |
+| `oklch(56%…)` | 4.90 ✓ | 3.63 | 3.36 | 3.09 |
+| `oklch(55%…)` | 5.11 ✓ | 3.48 | 3.22 | 2.97 ✗ |
+
+Carrying a near-white label wants the fill **darker**; staying visible as a fill
+on dark paper wants it **lighter**. 57% is where the smaller of the two margins
+is largest (0.19 over the 4.5 text floor, 0.23 over the 3:1 non-text floor on
+`--paper-deep`). `DOS-auth-billing` measured the same numbers independently and
+proposed 56%; that reading checked the fill against `--paper` and `--paper-shade`
+only, and on `--paper-deep` 56% leaves 0.09.
+
+**Proof-red as small TEXT on dark paper cannot be fixed by moving this token**,
+and darkening it makes that direction worse — 3.96 becomes 3.80. The only
+instance is the `dossier.` wordmark's trailing full stop, which WCAG 2.2 SC 1.4.3
+exempts as part of a logotype (§6 specifies the stop as part of the mark). It is
+reported by every sweep rather than filtered out of one, because a filter that
+removes a pair by name is how the 3.95 above survived two passes.
 
 The reason it survived two dark sweeps is worth more than the fix. The sweeps
 excluded every white-on-`oklch()` pair as the artifact described below. In light
@@ -169,7 +198,7 @@ before believing any tool that flags it.
 [data-theme="dark"] {
   --paper: #131416; --paper-shade: #1B1C1F; --paper-deep: #222327;
   --ink: #ECEDEE; --ink-secondary: #B9BCC0; --ink-muted: #8B8F95; --ink-faint: #8A8E94;
-  --proof: oklch(58% 0.17 27); --proof-wash: oklch(28% 0.05 27);
+  --proof: oklch(57% 0.17 27); --proof-wash: oklch(28% 0.05 27);
   --hilite: oklch(38% 0.09 95); --hilite-edge: oklch(60% 0.11 85);
   --rule: rgba(236,237,238,.12); --rule-strong: rgba(236,237,238,.24);
   --ok: #4FB07E;  --ok-wash: #17281F;

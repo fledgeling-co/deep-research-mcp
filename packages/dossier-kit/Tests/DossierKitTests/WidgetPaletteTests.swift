@@ -92,10 +92,10 @@ final class WidgetPaletteTests: XCTestCase {
         let tokens = try Self.loadTokens()
         XCTAssertEqual(tokens.light["proof"], "oklch(52% 0.19 27)",
                        "if the token changed, the rasterised sRGB below must be re-derived")
-        XCTAssertEqual(tokens.dark["proof"], "oklch(58% 0.17 27)",
+        XCTAssertEqual(tokens.dark["proof"], "oklch(57% 0.17 27)",
                        "if the token changed, the rasterised sRGB below must be re-derived")
         XCTAssertEqual(WidgetPalette(scheme: .light).proof.hex, "#BE2323")
-        XCTAssertEqual(WidgetPalette(scheme: .dark).proof.hex, "#CB473F")
+        XCTAssertEqual(WidgetPalette(scheme: .dark).proof.hex, "#C8433C")
     }
 
     // MARK: - Contrast, measured rather than assumed
