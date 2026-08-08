@@ -70,23 +70,25 @@ public enum CostBand: Equatable, Sendable {
         .range(low: min(low, high), high: max(low, high))
     }
 
-    /// `"$0"` / `"~$3–7"`. En dash, per the mock.
+    /// `"$0"` / `"~$3–7"`. En dash, and the currency mark sits on the low end only,
+    /// exactly as the macOS mock writes it (`~$3–7`, `~$1–3`) — not `~$3–$7`.
     public var formatted: String {
         switch self {
         case .free:
             return "$0"
         case let .range(low, high):
-            return "~\(Self.money(low))–\(Self.money(high))"
+            return "~\(Self.money(low))–\(Self.amount(high))"
         }
     }
 
-    private static func money(_ value: Decimal) -> String {
-        let number = value as NSDecimalNumber
-        let whole = number.doubleValue
+    private static func money(_ value: Decimal) -> String { "$\(amount(value))" }
+
+    private static func amount(_ value: Decimal) -> String {
+        let whole = (value as NSDecimalNumber).doubleValue
         if whole == whole.rounded() {
-            return "$\(Int(whole))"
+            return "\(Int(whole))"
         }
-        return String(format: "$%.2f", whole)
+        return String(format: "%.2f", whole)
     }
 }
 

@@ -76,6 +76,10 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
         /// Mono detail line: `"gemini · max"`, `"free panel · 4 CLIs"`.
         public var runner: String
         public var startedAt: Int
+        /// Set once the run settles. The popover's idle variant needs it for its
+        /// "Last finished 41 minutes ago" line, which is why it is in the contract
+        /// rather than derived — only the writer knows when a run actually landed.
+        public var finishedAt: Int?
         public var state: RunState
         public var costLow: Decimal?
         public var costHigh: Decimal?
@@ -85,6 +89,7 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
 
         public init(
             id: String, title: String, runner: String, startedAt: Int,
+            finishedAt: Int? = nil,
             state: RunState, costLow: Decimal? = nil, costHigh: Decimal? = nil,
             running: Int = 0, done: Int = 0, retrying: Int = 0
         ) {
@@ -92,6 +97,7 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
             self.title = title
             self.runner = runner
             self.startedAt = startedAt
+            self.finishedAt = finishedAt
             self.state = state
             self.costLow = costLow
             self.costHigh = costHigh
