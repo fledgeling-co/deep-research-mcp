@@ -27,6 +27,7 @@
 import { z } from 'zod';
 import { centsSchema, formatMoney, providerSchema } from './budget';
 import { MAX_LABEL_SUMMARY, runLabelSchema } from './label';
+import type { CommitRequest } from './budget';
 
 // ── the basis, stated once ───────────────────────────────────────────────────
 
@@ -264,6 +265,23 @@ export const ledgerSummarySchema = z.object({
 export type LedgerSummary = z.infer<typeof ledgerSummarySchema>;
 
 /**
+ * `August 2026` — the period bar's heading.
+ *
+ * The year is read **in the account's zone**, from the period's own start
+ * instant. `periodWindow` returns local midnight on the first, so that instant
+ * carries the right local year; reading it in UTC does not. In Auckland the
+ * January period starts at `2025-12-31T11:00Z`, whose UTC year is 2025 — a
+ * heading reading "January 2025" for January 2026, wrong once a year, on the
+ * screen where a user is reconciling money.
+ */
+export function ledgerLongLabel(periodStart: number, longMonth: string, zone: string): string {
+  const year = new Intl.DateTimeFormat('en-GB', { timeZone: zone, year: 'numeric' }).format(
+    new Date(periodStart),
+  );
+  return `${longMonth} ${year}`;
+}
+
+/**
  * `$58.60 across 11 runs`, exactly as the mock's period bar writes it.
  *
  * Counted over the whole PERIOD, never over the page. The mock shows that total
@@ -345,15 +363,41 @@ export type LedgerPage = z.infer<typeof ledgerPageSchema>;
 
 // ── the write side ───────────────────────────────────────────────────────────
 
-export const recordLedgerEntryRequestSchema = z
+/**
+ * The commit, carrying everything the row needs. **One call, not two.**
+ *
+ * `budget.ts` cannot import the engine and panel shapes — they are built on
+ * `providerSchema`, which lives there, and the import would cycle — so the full
+ * commit shape is assembled here, in the later layer. That is a layering
+ * detail; the design decision it serves is not.
+ *
+ * The decision: the row is written in the same call that moves the money. A
+ * separate "now record the ledger entry" request would open a window in which a
+ * charge exists with no row against it, and every failure in that window — a
+ * dropped connection, a crashed worker, a retry that lands only the first half
+ * — produces exactly the unlabelled debit this feature exists to abolish. The
+ * shape makes the window unreachable rather than making it rare.
+ */
+export const commitWithRunRequestSchema = z
   .object({
+    estimate: z.object({ lowUsd: z.number().min(0), highUsd: z.number().min(0) }),
+    requested: z.array(providerSchema).min(1).max(16),
     runId: z.string().min(1).max(64),
     label: runLabelSchema,
     engine: ledgerEngineSchema,
     panel: ledgerPanelSchema.nullable(),
   })
   .strict();
-export type RecordLedgerEntryRequest = z.infer<typeof recordLedgerEntryRequestSchema>;
+export type CommitWithRunRequest = z.infer<typeof commitWithRunRequestSchema>;
+
+/**
+ * A compile-time assertion that the fuller shape really does satisfy the
+ * merged one. If `commitRequestSchema` gains a field and this one does not,
+ * this line stops compiling — which is the parity guard CP §6.10 asks for,
+ * bought with one declaration instead of a test that has to be remembered.
+ */
+const _commitShapesAgree: (input: CommitWithRunRequest) => CommitRequest = (input) => input;
+void _commitShapesAgree;
 
 export const setLedgerLabelRequestSchema = z.object({ label: runLabelSchema }).strict();
 export type SetLedgerLabelRequest = z.infer<typeof setLedgerLabelRequestSchema>;

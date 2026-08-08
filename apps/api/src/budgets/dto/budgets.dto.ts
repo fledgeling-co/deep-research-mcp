@@ -20,6 +20,7 @@ import {
   type BudgetPeriod,
   type ProviderId,
 } from '@dossier/contract';
+import { LedgerEngineDto, LedgerPanelDto, RunLabelDto } from '../../ledger/dto/ledger.dto';
 
 /**
  * The HTTP boundary DTOs for budgets.
@@ -89,6 +90,31 @@ export class CommitDto extends PreflightDto {
   @IsString()
   @Length(1, 64)
   runId!: string;
+
+  /**
+   * What this charge bought, in words. **Required** (DOS-ledger).
+   *
+   * This is where title generation joins the billing path. A commit is the
+   * moment money moves, and every ledger row must carry the run's title and
+   * one-line summary, so a commit that could omit one would make the bare row
+   * representable. `labelFromQuestion` in `@dossier/contract` turns any
+   * question into a valid label with no model call, so a caller never has
+   * nothing to send.
+   */
+  @ValidateNested()
+  @Type(() => RunLabelDto)
+  label!: RunLabelDto;
+
+  /** Which engine ran it — `gemini max`, or a free panel of CLIs. */
+  @ValidateNested()
+  @Type(() => LedgerEngineDto)
+  engine!: LedgerEngineDto;
+
+  /** `panel of 5`, `4 CLIs`, or absent for a single-engine run. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LedgerPanelDto)
+  panel?: LedgerPanelDto | null;
 }
 
 export class ActualDto {

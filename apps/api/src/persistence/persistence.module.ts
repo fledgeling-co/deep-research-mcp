@@ -16,6 +16,7 @@ import {
   USAGE_STORE,
 } from '../budgets/ports';
 import { QUESTION_STORE, RUN_NOTIFIER, RUN_STORE } from '../runs/ports';
+import { LEDGER_STORE } from '../ledger/ports';
 import { ConfiguredAccountZone, HttpBudgetNotifier } from '../budgets/budget.notifier';
 import {
   MemoryDeviceStore,
@@ -24,6 +25,9 @@ import {
 } from './memory.stores';
 import { MemoryBudgetStore, MemoryUsageStore } from './budget.memory.stores';
 import { MemoryQuestionStore, MemoryRunStore, RecordingRunNotifier } from './run.memory.stores';
+import { MemoryLedgerStore } from './ledger.memory.store';
+import { MongoLedgerStore } from './ledger.mongo.store';
+import { LEDGER_MODEL, ledgerSchema } from './ledger.schemas';
 import { MongoBudgetStore, MongoUsageStore } from './budget.mongo.stores';
 import { BUDGET_MODEL, USAGE_MODEL, budgetSchema, usageSchema } from './budget.schemas';
 import {
@@ -100,6 +104,7 @@ export class PersistenceModule {
           { name: DEVICE_MODEL, schema: deviceSchema },
           { name: BUDGET_MODEL, schema: budgetSchema },
           { name: USAGE_MODEL, schema: usageSchema },
+          { name: LEDGER_MODEL, schema: ledgerSchema },
         ]),
       );
       providers.push(
@@ -107,6 +112,7 @@ export class PersistenceModule {
         { provide: DEVICE_STORE, useClass: MongoDeviceStore },
         { provide: BUDGET_STORE, useClass: MongoBudgetStore },
         { provide: USAGE_STORE, useClass: MongoUsageStore },
+        { provide: LEDGER_STORE, useClass: MongoLedgerStore },
       );
     } else {
       logger.warn('MONGODB_URI is unset — pairing state is in memory and will not survive a restart.');
@@ -119,6 +125,7 @@ export class PersistenceModule {
         // without MONGODB_URI, above, which is what keeps that hypothetical.
         { provide: BUDGET_STORE, useClass: MemoryBudgetStore },
         { provide: USAGE_STORE, useClass: MemoryUsageStore },
+        { provide: LEDGER_STORE, useClass: MemoryLedgerStore },
       );
     }
 
@@ -154,6 +161,7 @@ export class PersistenceModule {
         RUN_STORE,
         QUESTION_STORE,
         RUN_NOTIFIER,
+        LEDGER_STORE,
       ],
     };
   }
