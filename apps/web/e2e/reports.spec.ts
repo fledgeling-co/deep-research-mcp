@@ -37,17 +37,26 @@ const blobUrl = (name: string): string =>
   `https://e2e0000000000000.public.blob.vercel-storage.com/reports/e2e/${name}`;
 
 type SeedOptions = {
-  deviceId?: mongoose.Types.ObjectId;
+  /** The paired device the report belongs to. Defaults to one nobody holds. */
+  owner?: Pick<PairedDevice, 'deviceId' | 'fleetId'>;
   status?: 'published' | 'revoked';
   revokedAt?: Date | null;
   expiresAt?: Date | null;
 };
 
+/** An owner no test holds the credential for — used for "someone else's report". */
+const strangerOwner = (): Pick<PairedDevice, 'deviceId' | 'fleetId'> => ({
+  deviceId: `dev_${randomSlug().slice(0, 16)}`,
+  fleetId: `fleet-${randomSlug().slice(0, 8)}`,
+});
+
 async function seedReport(options: SeedOptions = {}): Promise<string> {
   const slug = randomSlug();
+  const owner = options.owner ?? strangerOwner();
   await connection.collection('reports').insertOne({
     slug,
-    deviceId: options.deviceId ?? new mongoose.Types.ObjectId(),
+    deviceId: owner.deviceId,
+    fleetId: owner.fleetId,
     userId: null,
     title: 'Vector DB memory claims, vendor by vendor',
     summary: 'Five vendors publish memory figures at 10M vectors; two are corroborated.',
@@ -86,16 +95,49 @@ async function seedReport(options: SeedOptions = {}): Promise<string> {
   return slug;
 }
 
-type Device = { deviceId: string; deviceSecret: string };
+/**
+ * A device identity, obtained the way the product actually obtains one.
+ *
+ * There is no report-specific device registration any more: ORCHESTRATOR.md
+ * § ARBITRATION gave the device vocabulary to `packages/contract`, so a report
+ * owner is a device paired through `apps/api`. These helpers drive the real
+ * pairing endpoints rather than a test-only shortcut, which is what makes
+ * "ownership survives" mean something.
+ */
+type PairedDevice = { deviceId: string; fleetId: string; credential: string };
 
-async function registerDevice(request: APIRequestContext): Promise<Device> {
-  const res = await request.post('/api/devices');
-  expect(res.status()).toBe(201);
-  return (await res.json()) as Device;
+const API_BASE = `http://localhost:${process.env.E2E_API_PORT ?? '3101'}`;
+
+async function pairDevice(request: APIRequestContext): Promise<PairedDevice> {
+  // An unauthenticated issue creates a fleet; the caller then redeems its own
+  // code, which is exactly how a first Mac — or the browser — bootstraps.
+  const issued = await request.post(`${API_BASE}/v1/pairing/codes`, {
+    data: { transport: 'cloud' },
+  });
+  expect(issued.status()).toBe(201);
+  const { code } = (await issued.json()) as { code: string };
+
+  const redeemed = await request.post(`${API_BASE}/v1/pairing/redeem`, {
+    data: {
+      code,
+      kind: 'mac',
+      name: 'E2E publisher',
+      // Unique per device: the redeem lockout counts against this, and a shared
+      // value would lock the suite out of its own fixtures after five pairings.
+      installationId: `e2e-${randomSlug()}`,
+    },
+  });
+  expect(redeemed.status()).toBe(200);
+  const body = (await redeemed.json()) as
+    | { ok: true; fleetId: string; device: { id: string }; credential: string }
+    | { ok: false; message: string };
+  if (!body.ok) throw new Error(`pairing failed: ${body.message}`);
+
+  return { deviceId: body.device.id, fleetId: body.fleetId, credential: body.credential };
 }
 
-const auth = (d: Device): Record<string, string> => ({
-  Authorization: `Bearer ${d.deviceId}.${d.deviceSecret}`,
+const auth = (d: PairedDevice): Record<string, string> => ({
+  Authorization: `Bearer ${d.credential}`,
 });
 
 test.beforeAll(async () => {
@@ -103,20 +145,19 @@ test.beforeAll(async () => {
 });
 
 /**
- * Clear the per-IP registration counter between tests.
+ * Clear the per-device upload-token counter between tests.
  *
- * The limit is 10 registrations per IP per hour and it is doing its job — the
- * whole suite arrives from one address, so around the eleventh device the
- * fixtures start getting 429s and unrelated assertions fail with a confusing
- * message. Resetting the counter keeps each test independent WITHOUT weakening
- * the rule in the application: the limit is still 10/hour in production, and
- * there is a test below that asserts it fires.
+ * The per-IP registration limit this used to reset no longer exists — device
+ * registration went with the device table. What remains is the upload-token
+ * ceiling, which is per device and therefore already independent per test; the
+ * reset is kept so a rerun against a warm Redis starts clean rather than
+ * inheriting a previous run's count.
  */
 test.beforeEach(async () => {
   const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: 2, lazyConnect: true });
   try {
     await redis.connect();
-    const keys = await redis.keys('device:register:*');
+    const keys = await redis.keys('device:upload-token:*');
     if (keys.length > 0) await redis.del(...keys);
   } finally {
     redis.disconnect();
@@ -289,17 +330,24 @@ test.describe('downloads', () => {
 // AC3 / AC7 — the device API and its authorisation
 // ---------------------------------------------------------------------------
 
-test.describe('the device API', () => {
-  test('registers a device with no account, and returns the secret once (AC3)', async ({
-    request,
-  }) => {
+test.describe('report ownership by a paired device', () => {
+  test('a device pairs with no account and owns reports by that id (AC3)', async ({ request }) => {
+    const a = await pairDevice(request);
+    // The contract's id shape, not a second one minted by this app. There is no
+    // report-specific device registration to test any more, and that is the
+    // point of the arbitration: one device identity in the product.
+    expect(a.deviceId).toMatch(/^dev_[A-Za-z0-9_-]{16}$/);
+    expect(a.fleetId).not.toHaveLength(0);
+
+    // No session, no account, no cookie — just the pairing credential.
+    const res = await request.get('/api/reports', { headers: auth(a) });
+    expect(res.status()).toBe(200);
+  });
+
+  test('the removed registration endpoint is gone, not merely unused', async ({ request }) => {
+    // A leftover POST here would be the second device table growing back.
     const res = await request.post('/api/devices');
-    expect(res.status()).toBe(201);
-    // A credential must never be cached.
-    expect(res.headers()['cache-control']).toContain('no-store');
-    const device = (await res.json()) as Device;
-    expect(device.deviceId).toMatch(/^[A-Za-z0-9_-]{22}$/);
-    expect(device.deviceSecret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(res.status()).toBe(405);
   });
 
   test('refuses to list reports without a credential (AC7)', async ({ request }) => {
@@ -307,25 +355,24 @@ test.describe('the device API', () => {
   });
 
   test('refuses a malformed or wrong credential without saying which (AC7)', async ({ request }) => {
-    const real = await registerDevice(request);
-    const wrongSecret = `Bearer ${real.deviceId}.${'A'.repeat(43)}`;
-    const unknownDevice = `Bearer ${'B'.repeat(22)}.${'C'.repeat(43)}`;
-    for (const header of ['Bearer nonsense', wrongSecret, unknownDevice, 'Basic abc']) {
+    const real = await pairDevice(request);
+    // A credential of the right SHAPE that was never issued, and one that was
+    // issued to nobody. Both must answer identically to a valid one's owner.
+    const unknown = `Bearer ${real.credential.slice(0, -4)}AAAA`;
+    for (const header of ['Bearer nonsense', unknown, 'Basic abc']) {
       const res = await request.get('/api/reports', { headers: { Authorization: header } });
       // One generic 401 for every failure — no oracle distinguishing an unknown
-      // device from a wrong secret.
+      // device from a wrong credential.
       expect(res.status()).toBe(401);
       expect(await res.text()).toContain('Unauthorised');
     }
   });
 
   test('lists only this device’s own reports (AC3, AC7)', async ({ request }) => {
-    const a = await registerDevice(request);
-    const b = await registerDevice(request);
+    const a = await pairDevice(request);
+    const b = await pairDevice(request);
 
-    const aDoc = await connection.collection('devices').findOne({ publicId: a.deviceId });
-    expect(aDoc).not.toBeNull();
-    const mine = await seedReport({ deviceId: aDoc!._id });
+    const mine = await seedReport({ owner: a });
     const theirs = await seedReport();
 
     const res = await request.get('/api/reports', { headers: auth(a) });
@@ -342,9 +389,8 @@ test.describe('the device API', () => {
   });
 
   test('never serialises a blob URL into the list response (AC4)', async ({ request }) => {
-    const a = await registerDevice(request);
-    const aDoc = await connection.collection('devices').findOne({ publicId: a.deviceId });
-    await seedReport({ deviceId: aDoc!._id });
+    const a = await pairDevice(request);
+    await seedReport({ owner: a });
     const body = await (await request.get('/api/reports', { headers: auth(a) })).text();
     expect(body).not.toContain('blob.vercel-storage.com');
   });
@@ -356,9 +402,8 @@ test.describe('the device API', () => {
 
 test.describe('revocation', () => {
   test('a device can withdraw its own report, and the page goes 410 (AC6)', async ({ request }) => {
-    const a = await registerDevice(request);
-    const aDoc = await connection.collection('devices').findOne({ publicId: a.deviceId });
-    const slug = await seedReport({ deviceId: aDoc!._id });
+    const a = await pairDevice(request);
+    const slug = await seedReport({ owner: a });
 
     // Live beforehand: 502 is the storage failure, which means it was readable.
     expect((await request.get(`/r/${slug}`)).status()).toBe(502);
@@ -374,10 +419,9 @@ test.describe('revocation', () => {
   test('another device gets the same 404 as a slug that does not exist (AC7)', async ({
     request,
   }) => {
-    const a = await registerDevice(request);
-    const b = await registerDevice(request);
-    const aDoc = await connection.collection('devices').findOne({ publicId: a.deviceId });
-    const slug = await seedReport({ deviceId: aDoc!._id });
+    const a = await pairDevice(request);
+    const b = await pairDevice(request);
+    const slug = await seedReport({ owner: a });
 
     const foreign = await request.post(`/api/reports/${slug}/revoke`, { headers: auth(b) });
     const absent = await request.post(`/api/reports/${randomSlug()}/revoke`, { headers: auth(b) });
@@ -391,9 +435,8 @@ test.describe('revocation', () => {
   });
 
   test('revoking twice does not move the date the reader is shown', async ({ request }) => {
-    const a = await registerDevice(request);
-    const aDoc = await connection.collection('devices').findOne({ publicId: a.deviceId });
-    const slug = await seedReport({ deviceId: aDoc!._id });
+    const a = await pairDevice(request);
+    const slug = await seedReport({ owner: a });
 
     expect((await request.post(`/api/reports/${slug}/revoke`, { headers: auth(a) })).status()).toBe(
       200,
@@ -437,7 +480,7 @@ test.describe('publishing', () => {
   });
 
   test('refuses a URL that is not in our own blob store — the SSRF guard', async ({ request }) => {
-    const a = await registerDevice(request);
+    const a = await pairDevice(request);
     for (const url of [
       'https://evil.example/payload.md',
       'http://169.254.169.254/latest/meta-data/',
@@ -453,7 +496,7 @@ test.describe('publishing', () => {
   });
 
   test('refuses a body with unknown fields or missing artifacts', async ({ request }) => {
-    const a = await registerDevice(request);
+    const a = await pairDevice(request);
     for (const data of [
       { ...body, unexpected: true },
       { ...body, artifacts: { source: body.artifacts.source } },
@@ -468,13 +511,13 @@ test.describe('publishing', () => {
   test('refuses an upload token for a pathname outside the device’s own prefix', async ({
     request,
   }) => {
-    const a = await registerDevice(request);
+    const a = await pairDevice(request);
     const res = await request.post('/api/reports/upload-token', {
       headers: auth(a),
       data: {
         type: 'blob.generate-client-token',
         payload: {
-          pathname: `reports/${'Z'.repeat(22)}/${'u'.repeat(22)}/source.md`,
+          pathname: `reports/dev_${'Z'.repeat(16)}/${'u'.repeat(22)}/source.md`,
           multipart: false,
           clientPayload: null,
         },
@@ -502,7 +545,7 @@ test.describe('publishing', () => {
 
 test.describe('claiming reports to an account', () => {
   test('requires both a session and a device credential', async ({ request }) => {
-    const a = await registerDevice(request);
+    const a = await pairDevice(request);
     // Device credential but no session.
     expect((await request.post('/api/reports/claim', { headers: auth(a) })).status()).toBe(401);
     // Neither.
