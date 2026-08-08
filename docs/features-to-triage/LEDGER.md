@@ -31,7 +31,7 @@ them.
 | DOS-admin | Support and abuse console | [brief](DOS-admin.md) · [spec](../specs/spec-DOS-admin.md) · [plan](../plans/plan-DOS-admin.md) | admin · api · web · contract | P2 | In review |
 | DOS-icon-fidelity | Material pass on the corroboration mark | [brief](DOS-icon-fidelity.md) · [spec](../specs/spec-DOS-icon-fidelity.md) · [plan](../plans/plan-DOS-icon-fidelity.md) | design | P2 | In review |
 | DOS-brand-assets | Retire the wax seal everywhere | [brief](DOS-brand-assets.md) · [spec](../specs/spec-DOS-brand-assets.md) · [plan](../plans/plan-DOS-brand-assets.md) | design · package | P2 | In review |
-| DOS-launch-prep | Fill the scaffolded launch docs | [brief](DOS-launch-prep.md) | web | P2 | To triage |
+| DOS-launch-prep | Fill the scaffolded launch docs | [brief](DOS-launch-prep.md) · [spec](../specs/spec-DOS-launch-prep.md) · [plan](../plans/plan-DOS-launch-prep.md) | docs | P2 | In review |
 | DOS-ios-shell | The iOS app: tabs, tokens, networking | [brief](DOS-ios-shell.md) | ios | P1 | To triage |
 
 ## Rough dependency order
