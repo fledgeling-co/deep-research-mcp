@@ -4,7 +4,7 @@
 **Surface:** macos
 **Pipeline:** native / device-gated
 **Priority:** P0
-**Status:** Ready for Plan
+**Status:** Ready for Work
 **Integration branch:** `ai/monorepo-and-design-contract`
 **Branch:** `feature/DOS-macos-shell` · **Worktree:** `.worktrees/DOS-macos-shell`
 
@@ -274,3 +274,14 @@ of truth and `xcodegen generate` reproduces the project.
 | Cloud sync, account claiming | `DOS-cloud-sync` |
 | Credits and subscription | `DOS-auth-billing`, `DOS-credits` |
 | Dark-scheme verification on a real render | `DOS-a11y-verification` |
+
+---
+
+## Plan — 8 August 2026
+
+Implementation plan: `docs/plans/plan-DOS-macos-shell.md` (Plan size: Standard).
+
+Status moved to **Ready for Work**. The plan's load-bearing choice is that the
+nine design rules become *unrepresentable-if-violated* types in `AppCore` rather
+than review checklists — a red-filled budget meter has no case to construct, a
+cost has no exact-value initialiser, and run progress has no fraction property.
