@@ -1,0 +1,448 @@
+/* The support console.
+ *
+ * `design/mocks/html/INDEX.md` says admin is out of scope for the mocks, so
+ * there is no frame to copy and none is invented. This reuses the WEB APP's
+ * vocabulary — hairline-ruled rows, mono numerals, one card radius — and adds
+ * no new component type. Every value is a token; there is no literal colour in
+ * this file, so a shade cannot drift in without appearing as a new hex.
+ */
+
+.page {
+  min-height: 100vh;
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+
+/* ── chrome ────────────────────────────────────────────────────────────── */
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+  padding: var(--space-3) var(--space-6);
+}
+
+.wordmark {
+  font-weight: 600;
+  font-size: var(--text-17);
+  text-decoration: none;
+  color: var(--ink);
+}
+
+/* Red as TEXT. Only fills count against the accent budget (DESIGN.md §2). */
+.wordmarkStop {
+  color: var(--proof);
+}
+
+/* Mono, tracked, ALL-CAPS — the utility voice of DESIGN.md §3. It names the
+   trust domain, which is the one thing an operator should never be unsure of. */
+.navBadge {
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-pill);
+  padding: 2px var(--space-2);
+}
+
+.navLinks {
+  display: flex;
+  gap: var(--space-4);
+  margin-left: auto;
+  align-items: center;
+}
+
+.navLink {
+  font-size: var(--text-13-5);
+  color: var(--ink-secondary);
+  text-decoration: none;
+}
+
+.navLink:hover,
+.navLink:focus-visible {
+  color: var(--ink);
+}
+
+/* An inline link inside body copy. Underlined for the same reason `.rowLink`
+   is, and sized to sit in a `.rowSub` without shouting. */
+.inlineLink {
+  color: var(--ink-secondary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.inlineLink:hover,
+.inlineLink:focus-visible {
+  color: var(--ink);
+}
+
+.navActor {
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  color: var(--ink-faint);
+}
+
+.main {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-6) var(--space-16);
+}
+
+.mainNarrow {
+  max-width: 34rem;
+}
+
+/* ── type ──────────────────────────────────────────────────────────────── */
+
+.h1 {
+  font-size: var(--text-25);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 0 0 var(--space-2);
+}
+
+.standfirst {
+  font-size: var(--text-13-5);
+  color: var(--ink-muted);
+  margin: 0 0 var(--space-6);
+  max-width: 60ch;
+}
+
+.label {
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin: 0 0 var(--space-2);
+}
+
+.num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--ink-muted);
+}
+
+/* ── cards and rows ────────────────────────────────────────────────────── */
+
+.card {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  padding: var(--space-4) var(--space-6);
+  margin-bottom: var(--space-4);
+}
+
+.cardHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.h2 {
+  font-size: var(--text-17);
+  font-weight: 600;
+  margin: 0;
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Rule a line wherever the proof desk would (DESIGN.md §4). */
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.rows > .row:first-child {
+  border-top: none;
+}
+
+.rowMain {
+  min-width: 0;
+}
+
+.rowTitle {
+  font-size: var(--text-13-5);
+  font-weight: 600;
+  /* Declared because this class is worn by an `<a>` as well as a `<span>`, and
+     an unstyled link takes the browser's blue — a second accent, arriving by
+     omission rather than by decision. */
+  color: var(--ink);
+}
+
+/* A link is underlined, not merely coloured: colour alone is not a
+   distinguishing signal (CP §6.15), and this console has one accent to spend
+   elsewhere. */
+.rowLink {
+  composes: rowTitle;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.rowSub {
+  font-size: var(--text-12);
+  color: var(--ink-muted);
+  margin: 2px 0 0;
+}
+
+.rowRight {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* An unreachable machine is DIMMED, never hidden (DESIGN.md §7). A fleet that
+   silently drops a machine is how a user concludes the product is broken — and
+   the machine that went quiet is the one an abuse report is usually about. */
+.rowStale .rowTitle,
+.rowStale .rowSub {
+  color: var(--ink-faint);
+}
+
+.empty {
+  font-size: var(--text-13-5);
+  color: var(--ink-muted);
+  margin: 0;
+  padding: var(--space-3) 0;
+}
+
+/* ── chips ─────────────────────────────────────────────────────────────── */
+
+.chip {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  letter-spacing: 0.04em;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-pill);
+  padding: 1px var(--space-2);
+  color: var(--ink-secondary);
+}
+
+.chipOk {
+  background: var(--ok-wash);
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+/* A breach carries its role by wash, border and LABEL — never by a red fill.
+   `--error` is close enough to `--proof` by family to read as a second red
+   moment, and the budget allows one (DESIGN.md §7). */
+.chipAlert {
+  background: var(--error-wash);
+  border-color: var(--error);
+  color: var(--error-ink);
+}
+
+.chipWarn {
+  background: var(--warn-wash);
+  border-color: var(--warn);
+  color: var(--warn-ink);
+}
+
+/* `--info` marks PROVENANCE and nothing else (DESIGN.md §2) — here, which
+   service answered and when. Never a status, never a CTA. */
+.provenance {
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  color: var(--info-ink);
+  background: var(--info-wash);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-3);
+  margin: var(--space-6) 0 0;
+}
+
+/* ── the suspension banner ─────────────────────────────────────────────── */
+
+.held {
+  background: var(--error-wash);
+  border: 1px solid var(--error);
+  border-radius: var(--radius-card);
+  padding: var(--space-4) var(--space-6);
+  margin-bottom: var(--space-4);
+  color: var(--error-ink);
+}
+
+.heldTitle {
+  font-size: var(--text-15);
+  font-weight: 600;
+  margin: 0 0 var(--space-1);
+}
+
+.heldDetail {
+  font-size: var(--text-13-5);
+  margin: 0;
+}
+
+/* ── budget meter ──────────────────────────────────────────────────────── */
+
+.meter {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--paper-deep);
+  border: 1px solid var(--rule);
+  overflow: hidden;
+  margin-top: var(--space-2);
+  width: 12rem;
+}
+
+/* An INK fill at every position, including over the ceiling. There is no red
+   variant of this rule in the stylesheet, which is what makes the design rule
+   structural rather than a habit. */
+.meterFill {
+  height: 100%;
+  background: var(--ink-secondary);
+}
+
+/* ── forms and buttons ─────────────────────────────────────────────────── */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.fieldLabel {
+  font-size: var(--text-13-5);
+  font-weight: 600;
+}
+
+.hint {
+  font-size: var(--text-12);
+  color: var(--ink-muted);
+}
+
+.input,
+.select,
+.textarea {
+  font-family: var(--sans);
+  font-size: var(--text-15);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-3);
+  width: 100%;
+}
+
+.textarea {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+
+.input:focus-visible,
+.select:focus-visible,
+.textarea:focus-visible,
+.btn:focus-visible,
+.btnPrimary:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.btn {
+  font-family: var(--sans);
+  font-size: var(--text-13-5);
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-pill);
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+  transition: background 180ms cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+
+.btn:hover {
+  background: var(--paper-shade);
+}
+
+/* THE one filled red moment. A viewport carries at most one of these, and each
+   page in this console is written to spend it exactly once: `Look up` on the
+   search page, `Suspend` on a clear subject. A suspended subject's primary
+   action is `Reinstate`, which uses `.btn` — so the count stays one either way
+   rather than becoming two. */
+.btnPrimary {
+  composes: btn;
+  color: var(--on-proof);
+  background: var(--proof);
+  border-color: var(--proof);
+}
+
+.btnPrimary:hover {
+  background: var(--proof-deep);
+}
+
+.error {
+  font-size: var(--text-13-5);
+  color: var(--error-ink);
+  background: var(--error-wash);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+/* ── grids ─────────────────────────────────────────────────────────────── */
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-4);
+}
+
+.stat {
+  border-left: 1px solid var(--rule);
+  padding-left: var(--space-3);
+}
+
+.statValue {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-20);
+}
+
+.statNote {
+  font-size: var(--text-12);
+  color: var(--ink-muted);
+  margin: 2px 0 0;
+}
+
+@media (max-width: 40rem) {
+  .row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+  }
+
+  .rowRight {
+    text-align: left;
+  }
+}

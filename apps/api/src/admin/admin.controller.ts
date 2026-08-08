@@ -78,16 +78,23 @@ export class AdminController {
     });
   }
 
-  /** The global feed, and the live holds beside it. */
+  /**
+   * The global feed, and the live holds beside it.
+   *
+   * `readAt` is the server's clock, carried so the console can render "14 min
+   * ago" without calling `Date.now()` in a render — the impure-render rule
+   * CP §3 states and `react-hooks/purity` enforces. The subject view carries
+   * the same field for the same reason.
+   */
   @Post('audit')
   async audit(
     @Body() body: AuditQueryDto,
-  ): Promise<{ entries: AdminAuditEntry[]; suspensions: SuspensionRecord[] }> {
+  ): Promise<{ entries: AdminAuditEntry[]; suspensions: SuspensionRecord[]; readAt: number }> {
     const [entries, suspensions] = await Promise.all([
       this.admin.recentAudit(body.limit ?? MAX_AUDIT_RETURNED),
       this.admin.listSuspensions(MAX_SUSPENSIONS_RETURNED),
     ]);
-    return { entries, suspensions };
+    return { entries, suspensions, readAt: Date.now() };
   }
 }
 

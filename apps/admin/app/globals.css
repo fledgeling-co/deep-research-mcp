@@ -1,0 +1,38 @@
+/* Design tokens first: everything below and every component uses var(--*),
+   never a literal hex (BP §22). Generated from packages/design-tokens/src,
+   which is generated from design/DESIGN.md. */
+@import '@dossier/design-tokens/tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--paper-deep);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  /* The console is entirely chrome — grotesk and mono, no reading register.
+     DESIGN.md §3 keeps serif for report prose, and there is none here. */
+  font-family: var(--sans);
+  font-size: var(--text-15);
+  line-height: 1.45;
+}
+
+/* Reduce Motion: every animated selector needs its own `animation: none`, not
+   only a transition reset — DESIGN.md §5 records a mock that shipped exactly
+   that gap. This app declares no `animation` at all, so the transition reset is
+   the whole surface, and that claim is checkable by grepping the stylesheets
+   for `animation`. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 150ms !important;
+  }
+}
