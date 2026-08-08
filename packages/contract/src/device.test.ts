@@ -9,6 +9,9 @@ import {
   formatDeviceDetail,
   formatFleetSummary,
   formatPairedDate,
+  deviceSchema,
+  isDeviceId,
+  reportOwnerSchema,
 } from './device';
 
 const T0 = 1_754_640_000_000;
@@ -125,5 +128,47 @@ describe('formatFleetSummary', () => {
       ],
     };
     expect(formatFleetSummary(fleet)).toBe('4 paired · 2 can take work');
+  });
+});
+
+describe('device id recognition (the guard apps/web embeds in a regex)', () => {
+  it('accepts the shape apps/api mints: dev_ plus 16 base64url chars', () => {
+    expect(isDeviceId('dev_AAAAAAAAAAAAAAAA')).toBe(true);
+    expect(isDeviceId('dev_a-B_c9XyZ01234_5')).toBe(true);
+  });
+
+  it('rejects anything that is not exactly that shape', () => {
+    for (const bad of [
+      '',
+      'dev_',
+      'dev_short',
+      'dev_AAAAAAAAAAAAAAAAA', // 17 chars
+      'AAAAAAAAAAAAAAAAAAAAAA', // the pre-arbitration DOS-reports id
+      'dev_AAAAAAAAAAAA.AAA', // a dot is not base64url
+      'xdev_AAAAAAAAAAAAAAAA',
+      'dev_AAAAAAAAAAAAAAAA\nx', // a trailing newline must not slip past $
+      '.*',
+    ]) {
+      expect(isDeviceId(bad)).toBe(false);
+    }
+  });
+});
+
+describe('reportOwnerSchema (the arbitrated device/report seam)', () => {
+  it('accepts a device id and its fleet', () => {
+    const parsed = reportOwnerSchema.parse({ id: 'dev_AAAAAAAAAAAAAAAA', fleetId: 'f1' });
+    expect(parsed).toEqual({ id: 'dev_AAAAAAAAAAAAAAAA', fleetId: 'f1' });
+  });
+
+  it('inherits its id constraint from deviceSchema rather than restating it', () => {
+    // `.pick()` is what makes this true; a hand-written z.string() here would
+    // silently stop tracking the device id and that is the drift the
+    // arbitration moved this type into the contract to prevent.
+    expect(reportOwnerSchema.shape.id).toBe(deviceSchema.shape.id);
+  });
+
+  it('requires both halves of the key', () => {
+    expect(reportOwnerSchema.safeParse({ id: 'dev_AAAAAAAAAAAAAAAA' }).success).toBe(false);
+    expect(reportOwnerSchema.safeParse({ fleetId: 'f1' }).success).toBe(false);
   });
 });

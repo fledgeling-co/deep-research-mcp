@@ -28,6 +28,10 @@ blob-report/
 .deep-research/
 .DS_Store
 
+# Playwright run output (traces, screenshots, error contexts) — regenerable.
+test-results/
+playwright-report/
+
 # ship-feature runner worktrees. They are git worktrees of this same repo;
 # committing one embeds a gitlink that clones cannot resolve.
 .worktrees/
