@@ -54,7 +54,7 @@ Tiers: **Free** (your own Macs, your own keys, or your own endpoint) · **Cloud*
 
 ## Pricing
 
-Not a recommendation. The commercial model is decided in `APPS-00-product-brief.md`
+Not a recommendation. The commercial model is decided in `docs/features-to-triage/APPS-00-product-brief.md`
 and implemented by `DOS-auth-billing`; the amounts below are the ones the mocks draw
 and the shipped catalogue carries, and they are exact amounts rather than bands
 because a subscription price is a fact.

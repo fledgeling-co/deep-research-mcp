@@ -169,7 +169,7 @@ screen.
 | 4 | Portrait | *Portrait* |
 
 Shot 3 exists to prove the iPad build is not a stretched phone layout, which
-`DESIGN.md` §10 names as the failure that section exists to prevent.
+`design/DESIGN.md` §10 names as the failure that section exists to prevent.
 
 **macOS — `design/mocks/html/dossier-macos-mock.html`**
 
