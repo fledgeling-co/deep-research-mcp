@@ -267,6 +267,44 @@ input,textarea,select{font-family:var(--sans);font-size:13.5px;padding:9px 12px;
 <figcaption><b>Published report page — the public URL</b><span>What every other client links out to, and what the app MCP server returns. Hard-edged because it is a document, matching the marketing site. Source and distilled markdown are downloadable, and the citation caveat is stated on the page rather than implied.</span></figcaption>
 </figure>
 
+<!-- PUBLISHED REPORT — UNAVAILABLE STATES -->
+<figure>
+<div class="g3">
+  <div class="bw doc"><div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+    <div class="url">dossier.fledgeling.app/r/9x2f1a0c</div></div>
+    <div class="pad" style="padding:34px 30px">
+      <div class="lab" style="margin-bottom:12px">Dossier report</div>
+      <div style="font-weight:500;margin-bottom:5px">No report at this address</div>
+      <p class="sm" style="margin:0 0 14px;color:var(--ink-secondary)">Report links are long and unguessable, so a wrong character reads as a different report rather than a typo. Check the link you were given.</p>
+      <p class="mono xs faint" style="margin:0 0 16px">HTTP 404 · nothing was ever published here</p>
+      <a href="#" class="btn btn-ghost sm" style="display:inline-block;text-decoration:none">About Dossier</a>
+    </div></div>
+
+  <div class="bw doc"><div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+    <div class="url">dossier.fledgeling.app/r/8fe3a686 · unpublished</div></div>
+    <div class="pad" style="padding:34px 30px">
+      <div class="lab" style="margin-bottom:12px">Dossier report</div>
+      <span class="chip chip-warn">Unpublished</span>
+      <div style="font-weight:500;margin:9px 0 5px">This report is no longer published</div>
+      <p class="sm" style="margin:0 0 14px;color:var(--ink-secondary)">Whoever published it withdrew it on 8 August 2026. The downloads are withdrawn with the page — a link that was shared before then no longer resolves to the file.</p>
+      <p class="mono xs faint" style="margin:0 0 16px">HTTP 410 · published 8 Aug · withdrawn 8 Aug</p>
+      <a href="#" class="btn btn-ghost sm" style="display:inline-block;text-decoration:none">About Dossier</a>
+    </div></div>
+
+  <div class="bw doc"><div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+    <div class="url">dossier.fledgeling.app/r/41c07de2 · expired</div></div>
+    <div class="pad" style="padding:34px 30px">
+      <div class="lab" style="margin-bottom:12px">Dossier report</div>
+      <span class="chip">Expired</span>
+      <div style="font-weight:500;margin:9px 0 5px">This report has passed its retention window</div>
+      <p class="sm" style="margin:0 0 14px;color:var(--ink-secondary)">It was published without an account, and reports kept that way are held for a stated period rather than for ever. Claiming reports to an account is what keeps them.</p>
+      <p class="mono xs faint" style="margin:0 0 16px">HTTP 410 · expired 8 Aug 2026</p>
+      <a href="#" class="btn btn-ghost sm" style="display:inline-block;text-decoration:none">About Dossier</a>
+    </div></div>
+</div>
+<figcaption><b>Published report — when it isn't there</b><span>The three ways a public URL can fail to resolve, each naming which one it is rather than collapsing to a generic 404: never published, withdrawn by its author, or expired out of the anonymous retention window. No red fill on this viewport — an unavailable report is a statement, not a call to action — and the download buttons are absent rather than present-and-broken, because a withdrawn report withdraws its files too.</span></figcaption>
+</figure>
+
 <!-- PRICING + PAIRING + CLAIM -->
 <figure>
 <div class="g3">
