@@ -1,6 +1,6 @@
 # spec-DOS-exports — a report you can put in your repo
 
-**Status:** Triaged
+**Status:** Planned
 **Brief:** `docs/features-to-triage/DOS-exports.md`
 **Master brief:** `docs/features-to-triage/APPS-00-product-brief.md` § iOS / iPadOS app, § Storage
 **Surfaces:** web · contract · dossier-kit — (api: no change needed, §7; ios/macos hosts deferred, §8)
