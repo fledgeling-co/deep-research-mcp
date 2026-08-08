@@ -40,8 +40,18 @@ public struct MenuBarIcon: View {
         self.pulse = pulse
     }
 
+    /// Whether the mark is currently breathing.
+    ///
+    /// Exposed rather than left inline in `body` because `body` is a `some View`
+    /// and no test can look inside one. The breath is the product's only
+    /// animation, so "Reduce Motion stops it" was a claim resting on
+    /// `MotionPolicy` returning `.staticFilled` — true, and one wiring mistake
+    /// away from a menu bar that keeps breathing anyway, catchable only by a
+    /// person watching a menu bar.
+    var isBreathing: Bool { state.breathes && pulse == .breathing }
+
     public var body: some View {
-        if state.breathes && pulse == .breathing {
+        if isBreathing {
             TimelineView(.animation) { context in
                 Image(nsImage: Self.image(for: state))
                     .opacity(Self.breathOpacity(at: context.date))

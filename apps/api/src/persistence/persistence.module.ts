@@ -123,8 +123,22 @@ export class PersistenceModule {
       // in every configuration — they fail closed on missing secrets rather than
       // having a development variant, because a webhook verifier with a
       // development variant is a webhook verifier that can be switched off.
-      { provide: STRIPE_WEBHOOKS, useClass: HmacStripeWebhooks },
-      { provide: APPLE_WEBHOOKS, useClass: JwsAppleWebhooks },
+      //
+      // `useFactory`, not `useClass`, and that is not a style choice. Both
+      // verifiers take their secrets as DEFAULTED constructor parameters, and
+      // Nest does not see TypeScript defaults: it reads `design:paramtypes`,
+      // finds `String` and `Function`, and tries to inject providers for them.
+      // With `useClass` the container threw `UndefinedDependencyException` at
+      // boot — "Nest can't resolve dependencies of the HmacStripeWebhooks (?,
+      // Function)" — so the API did not start at all.
+      //
+      // Nothing caught it. `pnpm gate` runs lint, typecheck and build, none of
+      // which instantiate a module, and the unit tests construct these classes
+      // directly with explicit arguments, which is the one path that works.
+      // Found by DOS-a11y-verification, whose Playwright suite could not raise
+      // the harness the config starts for every e2e run in this repo.
+      { provide: STRIPE_WEBHOOKS, useFactory: () => new HmacStripeWebhooks() },
+      { provide: APPLE_WEBHOOKS, useFactory: () => new JwsAppleWebhooks() },
       { provide: CHECKOUT, useClass: StripeCheckout },
       // No payment provider until `DOS-auth-billing` lands. This one refuses
       // and states why; it does NOT grant credits, and there is deliberately no
