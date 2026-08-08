@@ -293,6 +293,47 @@ Rules that apply and how each is satisfied:
 | Reading serif, chrome grotesk, numbers mono | The console is entirely chrome; there is no reading register in it, so no serif appears. |
 | Contrast | Every colour is a `var(--*)` token; there is no literal hex in the stylesheet, so a value cannot drift in without appearing as a new hex in review. |
 
+### What the sweep actually measured
+
+Not asserted — rendered. Six page snapshots (sign-in, search, audit, subject
+clear, subject **suspended**, search with a live hold) were taken from the real
+dev server with a real session, stylesheets inlined, then swept with
+`scripts/contrast-sweep.mjs` in both themes. The negative control was CAUGHT on
+all twelve runs.
+
+**Light: 0 failures.** 5 / 26 / 20 / 84 / 86 / 31 text nodes examined.
+
+**Dark: two, and neither is a call-site choice.**
+
+1. **`--on-proof` on dark `--proof` measures 4.49 against a 4.5 floor.** DESIGN.md
+   §2 computes 4.65 for *white* on the corrected dark accent, but the token it
+   ships is `--on-proof: #FBFBF9` — the sanctioned near-white, since pure `#FFF`
+   is forbidden — and that lands 0.01 short. This is a **token-level defect
+   affecting every red filled button in dark on every surface**, not something
+   this branch introduced by a bad pairing: it used exactly the sanctioned pair.
+   Not fixed here, because the fix is in `packages/design-tokens` and
+   `design/DESIGN.md`, and `DOS-a11y-verification` was live in a sibling
+   worktree — the shared-surface clobber ORCHESTRATOR.md warns about. Handed to
+   that item with the measurement.
+2. **The wordmark's proof-red full stop, 3.96 in dark.** Already recorded in
+   `design/mocks/html/INDEX.md` as a known deferred defect, exempt under WCAG
+   2.2 SC 1.4.3 as brand logotype. It reproduces here because §6's logotype is
+   used verbatim. Left alone rather than diverged from on a P2 branch.
+
+A second probe rasterises every element's own background against the resolved
+`--proof` and counts filled red moments per viewport — measuring the fill rather
+than excluding `oklch()` by name. Result in both themes: **at most one per page,
+and zero on a suspended subject and on a breached budget row.** The breach and
+the hold carry their role by wash, border and label; the meter fill is ink at
+every position, and there is no red `.meterFill` in the stylesheet to reach for.
+
+**A method note.** The first run of this sweep reported `examined=4, failures=0`
+on every page, which reads as a clean result. It was measuring a 404: port 3222
+was already held by a sibling worktree's mock server, so the snapshot host never
+bound. The negative control still reported CAUGHT — it was injected into the 404
+page and duly flagged, which proves the probe works and says nothing about what
+it was pointed at. The tell was the node count, not the control.
+
 ## 12. Out of scope, stated
 
 - Impersonation / act-on-behalf-of (§9).
