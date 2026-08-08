@@ -266,7 +266,7 @@ export const PLAN_PRICES: readonly PlanPrice[] = [
 ] as const;
 
 export const APPLE_CUT_NOTE =
-  "The App Store price carries Apple's cut. One subscription entitles you on every surface.";
+  "The App Store price carries Apple’s cut. One subscription entitles you on every surface.";
 
 export const SEE_PLANS_ACTION = 'See plans';
 

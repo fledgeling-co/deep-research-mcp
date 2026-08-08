@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import { BudgetApiError, budgetsApi } from '@/lib/budgets';
+import { CreditsApiError, creditsApi } from '@/lib/credits';
 import { readCredential } from '@/lib/fleet';
 import { LedgerApiError, ledgerApi } from '@/lib/ledger';
 import { AppNav } from '../devices/app-nav';
 import { BudgetsClient } from './budgets-client';
+import { CreditsPanel } from './credits-section';
 import { LedgerSection } from './ledger-section';
 import styles from './budgets.module.css';
 
@@ -28,12 +30,12 @@ export default async function BudgetsPage({
   searchParams,
 }: {
   // Async in Next 15+, and awaited below rather than read directly.
-  searchParams: Promise<{ cursor?: string }>;
+  searchParams: Promise<{ cursor?: string; topup?: string }>;
 }): Promise<React.ReactElement> {
   const credential = await readCredential();
   if (credential === null) return <NotPaired />;
 
-  const { cursor } = await searchParams;
+  const { cursor, topup } = await searchParams;
 
   let response;
   try {
@@ -52,6 +54,22 @@ export default async function BudgetsPage({
    * failure yields null and the section is simply absent, rather than taking
    * the page down with it.
    */
+  /**
+   * The credits panel is fetched independently and its failure is not fatal,
+   * for the same reason the ledger's is not: the budget board is the thing a
+   * person is about to make a spending decision against, and a board that will
+   * not render because a balance timed out is a worse screen than one without
+   * the balance.
+   */
+  let credits = null;
+  try {
+    credits = await creditsApi.view(credential);
+  } catch (error: unknown) {
+    console.warn('credits unavailable for this render', {
+      status: error instanceof CreditsApiError ? error.status : 'unknown',
+    });
+  }
+
   let ledger = null;
   try {
     ledger = await ledgerApi.page(credential, { cursor: cursor ?? null });
@@ -75,6 +93,19 @@ export default async function BudgetsPage({
             charged.
           </p>
         </header>
+
+        {/* Above the per-key board: credits answer "can I run at all", which
+            is prior to "how much is left on the Gemini key". */}
+        {credits !== null && <CreditsPanel view={credits.view} />}
+
+        {/* The refusal a top-up came back with, stated where the button was.
+            `topup` is untrusted text from a query string and is rendered as
+            text content, never as markup. */}
+        {topup !== undefined && topup !== '' && (
+          <p className={styles.disclosure} role="status">
+            {topup.slice(0, 300)}
+          </p>
+        )}
 
         <BudgetsClient initial={response} />
 

@@ -36,7 +36,7 @@ public enum CreditsText {
         "Credits do not expire. They are not refundable once bought — they buy provider capacity we pay for."
 
     public static let appleCutNote =
-        "The App Store price carries Apple's cut. One subscription entitles you on every surface."
+        "The App Store price carries Apple’s cut. One subscription entitles you on every surface."
 
     public static let seePlans = "See plans"
 

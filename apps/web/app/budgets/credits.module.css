@@ -1,0 +1,181 @@
+/* Credits — the web mock's Credits panel, at page scale.
+   Every value is a token (BP §22); no literal hex appears below. */
+
+.panel {
+  background: var(--paper);
+  /* Stated rather than inherited. A block that paints its own background must
+     state its own ink, or it is only legible because of an ancestor it does
+     not control — the lesson `budgets.module.css` records at its own top. */
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* The gated panel sits on shade, as the mock draws it: a surface you are being
+   told about rather than one you are using. */
+.panelGated {
+  background: var(--paper-shade);
+}
+
+.head {
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin: 0;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 34rem) {
+  .split {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── entitled ─────────────────────────────────────────────────────────────── */
+
+.balance {
+  font-family: var(--mono);
+  font-size: var(--text-32);
+  line-height: 1.1;
+  margin: 0;
+}
+
+/* A band, because it is a forecast. The balance above it is exact, because it
+   is a fact — DESIGN.md's "costs are estimate bands, never quotes" governs
+   everything before spend and nothing after it. */
+.runs {
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  color: var(--ink-faint);
+  margin: var(--space-1) 0 0;
+}
+
+.rule {
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--rule);
+  color: var(--ink-muted);
+  font-size: var(--text-12);
+}
+
+.terms {
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  color: var(--ink-faint);
+  margin: var(--space-1) 0 0;
+  line-height: 1.55;
+}
+
+.topUps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+.topUp {
+  appearance: none;
+  border-radius: 999px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper-deep);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--text-13-5);
+  padding: 6px var(--space-3);
+  /* 36px, the parent's button floor. iOS raises it to 44 and that is the iOS
+     app's concern, not this one. */
+  min-height: 36px;
+  cursor: pointer;
+}
+
+/* The viewport's ONE filled proof-red moment. `topUpOptionsSchema` refuses a
+   list carrying two, so this class can only ever be on one button. */
+.topUpPrimary {
+  background: var(--proof);
+  border-color: var(--proof);
+  color: var(--paper);
+}
+
+.topUp:hover {
+  filter: brightness(0.97);
+}
+
+.topUp:focus-visible {
+  outline: 2px solid var(--proof);
+  outline-offset: 2px;
+}
+
+/* ── not subscribed ───────────────────────────────────────────────────────── */
+
+.gateTitle {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-15);
+  font-weight: 500;
+}
+
+.reason {
+  margin: 0 0 var(--space-3);
+  color: var(--ink-secondary);
+  font-size: var(--text-13-5);
+  max-width: 40rem;
+}
+
+.plans {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 18rem;
+  margin: 0;
+}
+
+.plan {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-13-5);
+}
+
+.planPrice {
+  font-family: var(--mono);
+}
+
+.appleNote {
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  color: var(--ink-faint);
+  margin: var(--space-3) 0 0;
+  line-height: 1.55;
+  max-width: 34rem;
+}
+
+/* Ink, not proof-red: this viewport's accent is not spent on an upsell, and on
+   the gated panel it is not spent at all. */
+.seePlans {
+  appearance: none;
+  border-radius: 999px;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: inherit;
+  font-size: var(--text-13-5);
+  padding: 8px var(--space-4);
+  min-height: 36px;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.seePlans:focus-visible {
+  outline: 2px solid var(--proof);
+  outline-offset: 2px;
+}
