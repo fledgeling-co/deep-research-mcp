@@ -9,6 +9,8 @@ import {
 import { DevicesService } from '../devices/devices.service';
 import { BudgetsService } from '../budgets/budgets.service';
 import { RunsService } from './runs.service';
+import { MemoryLedgerStore } from '../persistence/ledger.memory.store';
+import { LedgerService } from '../ledger/ledger.service';
 
 const FLEET = 'fleet-1';
 const NOW = 1_700_000_000_000;
@@ -53,6 +55,10 @@ async function build(entitlements: unknown = new AlwaysEntitled()) {
     new MemoryUsageStore(),
     new SilentNotifier() as never,
     new FixedZone() as never,
+    // BudgetsService took a LedgerService in DOS-ledger, so a commit writes its
+    // labelled row in the same call that moves the money. This spec was written
+    // on a sibling branch and only saw the new arity at the merge.
+    new LedgerService(new MemoryLedgerStore(), new FixedZone() as never),
   );
   const service = new RunsService(runs, questions, notifier, devices, fleet, budgets);
 

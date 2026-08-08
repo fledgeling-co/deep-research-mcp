@@ -42,16 +42,12 @@ let package = Package(
         .library(name: "DossierWidgets", targets: ["DossierWidgets"]),
     ],
     dependencies: [
-        // The shared timeline engine. It lives at `packages/` rather than here
-        // because an iOS widget extension has to link it too, and this package
-        // is macOS-only.
-        .package(path: "../../packages/dossier-kit"),
-    ],
-    dependencies: [
-        // The shared rules, mirrored from `packages/contract` and pinned to it by
-        // fixtures both suites read. Depended on rather than re-implemented: a
-        // third copy of "should this retry" is a third answer, and the answers
-        // are about money.
+        // The shared rules and the shared timeline engine, mirrored from
+        // `packages/contract` and pinned to it by fixtures both suites read.
+        // Depended on rather than re-implemented: a third copy of "should this
+        // retry" is a third answer, and the answers are about money. It lives at
+        // `packages/` rather than here because an iOS widget extension links it
+        // too, and this package is macOS-only.
         .package(path: "../../packages/dossier-kit"),
     ],
     targets: [

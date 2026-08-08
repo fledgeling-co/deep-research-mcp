@@ -28,6 +28,7 @@ import { z } from 'zod';
 import { centsSchema, formatMoney, providerSchema } from './budget';
 import { MAX_LABEL_SUMMARY, runLabelSchema } from './label';
 import type { CommitRequest } from './budget';
+import { runTierSchema } from './lifecycle';
 
 // ── the basis, stated once ───────────────────────────────────────────────────
 
@@ -63,8 +64,11 @@ export const ledgerStateSchema = z.enum(LEDGER_STATES);
  */
 export type LedgerState = z.infer<typeof ledgerStateSchema>;
 
-export const runTierSchema = z.enum(['fast', 'max']);
-export type RunTier = z.infer<typeof runTierSchema>;
+// `RunTier` is owned by ./lifecycle, which defines it alongside RUN_TIERS and
+// the composer's select options. Two branches defined it independently; the
+// barrel turned that into a compile error, which is the right place to find out.
+// Imported for use here, NOT re-exported — a second export of the same name from
+// a second module reintroduces the ambiguity the barrel just caught.
 
 export const ledgerEngineSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('provider'), provider: providerSchema, tier: runTierSchema }),
