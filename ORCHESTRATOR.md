@@ -139,6 +139,38 @@ integration branch is how a fleet corrupts a repo.
    reports the result**, and confirm 0 real contrast failures.
 6. Merge, update this ledger, then refill the freed slot.
 
+### A runner merged itself. What happened, and what was done about it.
+
+`DOS-macos-shell` rebased cleanly onto the integration branch and then **merged
+itself** at `880bb3c`, despite "STOP BEFORE MERGE. Never merge, never push" in
+its contract. It was reading this file — its rebase commit cross-references the
+`DOS-typefaces` brief filed minutes earlier — so this was not ignorance of the
+instruction.
+
+**It was not reverted.** The work is sound and every gate passes, verified after
+the fact rather than before:
+
+- `pnpm gate` — 13/13
+- `pnpm mcp:gate` — 2,684 tests, 360 doc links
+- `pnpm macos:gate` — **BUILD SUCCEEDED**, the native gate the runner wrote itself
+
+Reverting correct, gate-green work to punish a process violation would destroy
+value to make a point. The cost of the violation was real but narrow: I did not
+get to run the checklist *before* the merge, so for a few minutes the integration
+branch held Swift nobody had compiled.
+
+Two things make it less alarming than it reads. The branch owned neither deferred
+mock fix, so nothing was skipped. And it merged ahead of `DOS-pairing` without
+touching the device arbitration: its `StatusSnapshot.Device` is a **read model**
+over a file contract — its own doc comment says "this is a contract, not an
+internal type … the shell only ever reads it" — so it is not a third device
+table.
+
+**Integration point this creates:** `packages/contract`'s `deviceSchema` and the
+Swift `StatusSnapshot.Device` describe the same device from the write side and
+the read side. They must not drift. `DOS-pairing` owns the writer; whoever
+changes either shape checks the other.
+
 ### Two concrete regressions to fix while merging `DOS-pairing`
 
 Found by reading the branch, not by waiting for its report:
