@@ -54,13 +54,26 @@ export const reportStyles = `
     --ink: #ECEDEE;
     --ink-secondary: #B9BCC0;
     --ink-muted: #8B8F95;
-    --ink-faint: #7C8085;
+    /* #8A8E94, not the #7C8085 this file first carried. The dark scheme was
+       rendered for the first time on 8 August 2026 and was broken: #7C8085
+       measured 4.29 on dark --paper-shade and 3.95 on --paper-deep. DESIGN.md
+       §2 now carries the corrected value and this follows it. */
+    --ink-faint: #8A8E94;
     --rule: rgba(236, 237, 238, .12);
     --rule-strong: rgba(236, 237, 238, .24);
     --ok: #4FB07E;
     --ok-wash: #17281F;
     --warn: #C79A45;
     --warn-wash: #2A2313;
+    /* In dark the *-ink tokens equal their base semantic colour: the light-mode
+       problem they exist to solve — a semantic colour sized for borders being
+       too light as text on its own wash — inverts. Carrying the light browns
+       here measured 1.79–2.32 on the dark washes.
+       No --error* pair in either block: this surface has no error state. The
+       unavailable notices are statements rather than alarms and use the plain
+       and warn chips, so declaring --error only here would put a token's sole
+       definition inside a media query — which is how a value ends up undefined
+       in the other scheme. */
     --warn-ink: #C79A45;
     --info: #7CA6DE;
     --info-wash: #16202E;

@@ -1,6 +1,6 @@
 # spec-DOS-reports — storage, published URLs, downloads
 
-**Status:** Ready for Work
+**Status:** In Review
 **Id:** `DOS-reports` (pre-allocated by the fleet; see `ORCHESTRATOR.md`)
 **Surface:** `apps/web` (public pages + API)
 **Integration branch:** `ai/monorepo-and-design-contract`
@@ -266,4 +266,91 @@ policy this is a correct run needing no escalation, not a degraded one.
 
 ## 7. Progress
 
-Filled by `/work`. See `docs/plans/plan-DOS-reports.md` for the build order.
+**Status: In Review.** Built on `feature/DOS-reports` in `.worktrees/DOS-reports`,
+branched from and rebasing onto `ai/monorepo-and-design-contract`. See
+`docs/plans/plan-DOS-reports.md` for the build order; every one of its twelve
+steps landed.
+
+### Gates
+
+| Gate | Result |
+|---|---|
+| `pnpm gate` (lint · typecheck · build) | 13/13 tasks green |
+| `pnpm test` (vitest + api jest) | 82 web unit tests, 1 api test, green |
+| `pnpm --filter web test:e2e` | 31/31 Playwright tests green against a running app, real Mongo and real Redis |
+| `pnpm mcp:gate` | not run — `packages/mcp` is untouched, and `git diff --stat` against the integration branch confirms it |
+
+### Decisions taken during work, beyond §4
+
+**A11 — `/r/<slug>` is a Route Handler, not an App Router page.** Recorded in the
+plan. A document needs an exact status per state, a per-response CSP and zero
+client JavaScript; a page gives none of the three.
+
+**A12 — A published report page is `noindex`.** AC4 makes unguessability an
+acceptance criterion and the 128-bit slug *is* this page's access control, so
+letting a crawler index one converts "readable by whoever holds the link" into
+"readable by everyone who searches". Publicly **readable** with no session (AC1)
+and publicly **discoverable** are different properties and only the first was
+asked for. This is one prop to reverse and, like A4, it is a product call the
+owner may want to make differently.
+
+**A13 — `Referrer-Policy: no-referrer` lives in `next.config.ts`, not only on the
+response.** A `headers()` entry overrides a header set in a Route Handler, so the
+route's own value was being silently replaced by the global
+`strict-origin-when-cross-origin`. A report URL is a capability and must not
+travel in a `Referer` to every site the report cites. Found by the acceptance
+suite, not by review.
+
+**A14 — There is a fourth unavailable state.** A report that is published, not
+withdrawn and not expired, whose stored text cannot be fetched, is a state the
+page can genuinely be in. Rendering an empty reading column would be dishonest
+and a bare 500 opaque, so it takes the same card and names itself: HTTP 502,
+"published and has not been withdrawn", try again. Mocked before it was built.
+
+### The one thing not covered end to end
+
+The **200 render of a published report** is not exercised by the acceptance
+suite. It needs the artifact bytes back from Vercel Blob, which has no local
+emulator, and a test-only bypass of `isBlobUrl` would weaken the SSRF guard that
+is the entire point of that function. Instead:
+
+- a seeded report whose blob URL does not resolve proves the availability gate
+  **passed** and storage then failed (502), which is the exact boundary; and
+- the 200 page's markup is pinned by 34 unit tests in
+  `apps/web/app/r/[slug]/document.test.tsx`, which assert the design contract
+  directly — caveat present, Zip disabled with its reason, no proof-red fill,
+  serif reading column at 68ch, `--info` on the citation numerals only.
+
+Closing it properly needs a Blob token in CI. Raised as deferred work rather
+than papered over.
+
+### Acceptance criteria
+
+| # | Where it is verified |
+|---|---|
+| AC1 | e2e — the public page answers with no cookie, no account, no device credential |
+| AC2 | unit — three distinct filenames, correct types, no header metacharacters; route sets `attachment` + `nosniff` + `sandbox` |
+| AC3 | e2e — a device lists only its own reports, by public id and secret alone |
+| AC4 | unit — 22 base64url chars, 5,000-sample uniqueness; e2e — no blob URL in any page or API response |
+| AC5 | unit — the caveat is rendered, and claims no dereference date it does not have |
+| AC6 | e2e — 404 / 410 / 410 each named, on the page and on all three download routes |
+| AC7 | e2e — cross-device revoke returns the same 404 as a nonexistent slug, byte for byte |
+| AC8 | unit — a 15-payload XSS corpus through the renderer; e2e — `default-src 'none'` with no `script-src` |
+| AC9 | unit — hard edges, 68ch serif column, mono chrome, zero proof-red fills on both viewports |
+| AC10 | `pnpm gate` 13/13; `packages/mcp` untouched |
+
+### Deferred work discovered
+
+1. **A Blob token in CI**, to close the 200-render gap above. Small, and it is
+   the only thing standing between this suite and full end-to-end coverage.
+2. **The `/claim` page** — this item ships the endpoint, the model field and the
+   retention clearing; the surface belongs to `DOS-cloud-sync` (A6).
+3. **Zip by email** — rendered visible and disabled with its reason, per §7's
+   runner-picker rule. `DOS-exports` owns making it work.
+4. **A retention sweeper.** Expiry is enforced at read time, so the rule is
+   correct even if no sweeper ever runs, but expired blobs are never reclaimed
+   and will accrue storage cost.
+5. **The device model seam with `DOS-pairing`** (A1). This item defines the
+   minimum anonymous device record. `DOS-pairing` should extend it; two
+   independent device tables is the failure mode.
+
