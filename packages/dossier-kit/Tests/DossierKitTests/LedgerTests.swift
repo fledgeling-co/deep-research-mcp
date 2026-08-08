@@ -22,9 +22,10 @@ final class LedgerParityTests: XCTestCase {
         }
         struct Row: Decodable {
             let name: String
+            let kind: LedgerEntryKind
             let at: Int
-            let state: LedgerState
-            let engine: LedgerEngine
+            let state: String
+            let engine: LedgerEngine?
             let panel: LedgerPanel?
             let amountCents: Int
             let metaParts: [String]
@@ -120,21 +121,93 @@ final class LedgerParityTests: XCTestCase {
     func testRowsMatchTheContract() throws {
         let fixtures = try Self.loadFixtures()
         for row in fixtures.rows {
-            let entry = LedgerEntry(
-                runId: "dr_8fe3a686",
-                label: RunLabel(title: "A title", summary: "A summary.", provenance: .generated),
-                amountCents: row.amountCents,
-                state: row.state,
-                at: row.at,
-                engine: row.engine,
-                panel: row.panel,
-                charges: row.amountCents == 0 ? [] : [LedgerCharge(provider: "gemini", cents: row.amountCents)]
-            )
+            let entry: LedgerEntry
+            switch row.kind {
+            case .run:
+                guard let engine = row.engine, let state = LedgerRunState(rawValue: row.state) else {
+                    return XCTFail("a run fixture without an engine or a run state: \(row.name)")
+                }
+                entry = .run(
+                    LedgerRunEntry(
+                        runId: "dr_8fe3a686",
+                        label: RunLabel(title: "A title", summary: "A summary.", provenance: .generated),
+                        amountCents: row.amountCents,
+                        state: state,
+                        at: row.at,
+                        engine: engine,
+                        panel: row.panel,
+                        charges: row.amountCents == 0
+                            ? []
+                            : [LedgerCharge(provider: "gemini", cents: row.amountCents)]
+                    )
+                )
+            case .creditPurchase:
+                guard let state = LedgerPurchaseState(rawValue: row.state) else {
+                    return XCTFail("a purchase fixture without a purchase state: \(row.name)")
+                }
+                entry = .creditPurchase(
+                    LedgerPurchaseEntry(
+                        purchaseId: "cp_7a21",
+                        label: LedgerPurchaseText.label(row.amountCents),
+                        amountCents: row.amountCents,
+                        state: state,
+                        at: row.at
+                    )
+                )
+            }
+
             XCTAssertEqual(LedgerRow.metaParts(entry, zone: fixtures.zone), row.metaParts, row.name)
             XCTAssertEqual(LedgerRow.metaLine(entry, zone: fixtures.zone), row.metaLine, row.name)
             XCTAssertEqual(LedgerRow.amount(entry), row.amount, row.name)
             XCTAssertEqual(LedgerRow.amountStyle(entry).rawValue, row.amountStyle, row.name)
+
+            // Every fixture round-trips the wire, so a fixture cannot describe a
+            // row the contract would not produce.
+            let data = try JSONEncoder().encode(entry)
+            XCTAssertEqual(try JSONDecoder().decode(LedgerEntry.self, from: data), entry, row.name)
         }
+    }
+
+    // MARK: - A credit purchase is a row in this ledger, not a second table
+
+    func testAPurchaseReadsWithTheSameGrammarAsARun() {
+        let entry = LedgerEntry.creditPurchase(
+            LedgerPurchaseEntry(
+                purchaseId: "cp_7a21",
+                label: LedgerPurchaseText.label(2_500),
+                amountCents: 2_500,
+                state: .settled,
+                at: 1_786_160_000_000
+            )
+        )
+        XCTAssertEqual(
+            LedgerRow.metaParts(entry, zone: "Pacific/Auckland"),
+            ["8 Aug 15:33", LedgerPurchaseText.meta]
+        )
+        XCTAssertEqual(LedgerRow.amount(entry), "+$25.00")
+        XCTAssertEqual(LedgerRow.amountStyle(entry), .normal)
+        XCTAssertEqual(entry.id, "cp_7a21")
+        XCTAssertEqual(entry.kind, .creditPurchase)
+    }
+
+    func testAPurchaseCarriesWordsLikeEveryOtherRow() {
+        let label = LedgerPurchaseText.label(2_500)
+        XCTAssertEqual(label.title, "Credit top-up")
+        XCTAssertTrue(label.summary.contains("$25.00 added"))
+        XCTAssertTrue(label.isWellFormed)
+    }
+
+    func testARowsIdentityDoesNotDependOnKnowingItsKind() {
+        let run = LedgerEntry.run(
+            LedgerRunEntry(
+                runId: "dr_1",
+                label: RunLabel(title: "T", summary: "S.", provenance: .generated),
+                amountCents: 0, state: .settled, at: 0,
+                engine: .freePanel, panel: nil, charges: []
+            )
+        )
+        XCTAssertEqual(run.id, "dr_1")
+        XCTAssertEqual(run.kind, .run)
     }
 
     func testSummariesMatchTheContract() throws {
@@ -149,14 +222,14 @@ final class LedgerParityTests: XCTestCase {
 
     func testTotalsMustAgreeWithTheirParts() {
         let label = RunLabel(title: "A title", summary: "A summary.", provenance: .generated)
-        let wrong = LedgerEntry(
+        let wrong = LedgerRunEntry(
             runId: "dr_1", label: label, amountCents: 500, state: .settled, at: 0,
             engine: .provider(id: "gemini", tier: .max), panel: nil,
             charges: [LedgerCharge(provider: "gemini", cents: 410)]
         )
         XCTAssertFalse(wrong.totalsAgree)
 
-        let right = LedgerEntry(
+        let right = LedgerRunEntry(
             runId: "dr_1", label: label, amountCents: 580, state: .settled, at: 0,
             engine: .provider(id: "gemini", tier: .max), panel: .providers(count: 2),
             charges: [
@@ -165,6 +238,17 @@ final class LedgerParityTests: XCTestCase {
             ]
         )
         XCTAssertTrue(right.totalsAgree)
+    }
+
+    func testTheTwoRowKindsTakeDisjointStates() {
+        // A run is never refunded and a purchase is never cancelled. The union
+        // of the two subsets must be the whole vocabulary, or some state exists
+        // that no row can hold and no client will ever render.
+        let run = Set(LedgerRunState.allCases.map(\.rawValue))
+        let purchase = Set(LedgerPurchaseState.allCases.map(\.rawValue))
+        XCTAssertEqual(run.union(purchase), Set(LedgerState.allCases.map(\.rawValue)))
+        XCTAssertFalse(run.contains(LedgerState.refunded.rawValue))
+        XCTAssertFalse(purchase.contains(LedgerState.cancelled.rawValue))
     }
 
     // MARK: - The basis

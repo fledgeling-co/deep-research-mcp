@@ -85,6 +85,21 @@ temporarily unfetchable, each named rather than collapsed to a generic 404) ·
 Stripe subscribe · pairing a Mac or phone · account linking for anonymous
 reports · admin is out of scope for these mocks.
 
+**Credits** was added to the Spend screen on 9 August 2026 by `DOS-credits`, in
+two frames — entitled and not subscribed. The nav had carried five items on
+every frame that drew it, so a sixth would have been inventing navigation the
+design contract does not carry; and APPS-00 puts balance, usage and the
+transaction list on one surface, which a credit balance belongs to. The gated
+frame draws **no balance and no top-up button at all**: showing somebody a
+`$0.00` balance they cannot add to is the disabled control the brief forbids
+wearing a different hat.
+
+The macOS mock's `≈ 6–24 fast runs` was corrected to `≈ 8–24`. Its max half is
+exactly derivable from the stated `~$3–7` band (`⌊24.80/7⌋ = 3`, `⌊24.80/3⌋ = 8`)
+and its fast half was not: `~$1–3` gives 8, not 6. The product derives the line
+from the bands, so a hand-written figure that cannot be reproduced would be
+wrong for every balance but one.
+
 The Spend screen was added on 9 August 2026 by `DOS-ledger`. The nav had
 carried a `Spend` item since the first web mock and nothing had ever drawn what
 it opened — the kind of gap that survives because every frame around it looks
@@ -122,6 +137,30 @@ the brand logotype DESIGN.md §6 specifies, and WCAG 2.2 SC 1.4.3 exempts text
 that is part of a logo or brand name. It is recorded here rather than filtered
 out of the probe, because a filter that removes a pair by name is how a genuine
 3.95:1 failure survived two sweeps in this repo.
+## Two dark-scheme defects found on 9 August 2026, and not fixed here
+
+Measured by `.probe-contrast.js` in this directory — it rasterises each colour
+through a canvas and resolves the element's **own** painted background, with a known-bad pair injected as a
+negative control on every page (a probe that cannot report the defect it exists
+to find is not a check — this repo has paid for that lesson once already).
+Light is clean on both mocks. Neither defect is new; both reproduce on
+`ai/monorepo-and-design-contract` at the same ratios.
+
+1. **The wordmark's proof-red full stop fails AA as text in dark.** Dark
+   `--proof` is `oklch(58% 0.17 27)`, which measures **3.96** on dark `--paper`
+   and **3.66** on `--paper-shade`. DESIGN.md justifies those against the 3:1
+   **non-text** floor, which is right for a fill — but `dossier.`'s trailing
+   stop is a text node, and its floor is 4.5. Present in every frame carrying
+   the nav, on both mocks.
+2. **`.btn-text` renders the LIGHT `--ink-secondary` on dark paper in the macOS
+   mock**, measuring **1.95** across ten controls (`Rename`, `Unpair`, `Edit
+   budget`, `Replace key`, `Get a key ↗`, `Cancel`, …) and **1.80** on the
+   error wash. A missing dark override rather than a token choice.
+
+Left for `DOS-a11y-verification` rather than fixed on a P2 branch: (1) is a
+change to the brand accent and belongs in `DESIGN.md`, and (2) is in the macOS
+mock's shared `<style>` block, which a live sibling branch was editing at the
+time — the shared-surface clobber `ORCHESTRATOR.md` warns about.
 
 ## Rules these mocks are checked against
 

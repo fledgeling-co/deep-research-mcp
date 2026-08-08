@@ -252,6 +252,27 @@ input,textarea,select{font-family:var(--sans);font-size:13.5px;padding:9px 12px;
     <span class="sp"></span>
     <span class="chip chip-ok">Subscribed · monthly</span></div>
   <div class="pad">
+    <!-- CREDITS — above the per-key board: credits answer "can I run at all",
+         which is prior to "how much is left on the Gemini key". -->
+    <div class="lab" style="margin-bottom:10px">Credits</div>
+    <div class="card" style="margin-bottom:26px">
+      <div class="g2" style="grid-template-columns:1fr 260px;align-items:start">
+        <div>
+          <div class="mono" style="font-size:32px;line-height:1.1">$24.80</div>
+          <p class="mono xs faint" style="margin:4px 0 0">≈ 8–24 fast runs, or 3–8 max runs</p>
+          <p class="xs muted" style="margin:12px 0 0;padding-top:12px;border-top:1px solid var(--rule)">
+            Credits are spent only when no key of yours covers the run.</p>
+          <p class="mono xs faint" style="margin:6px 0 0;line-height:1.55">Credits do not expire. They are not
+            refundable once bought — they buy provider capacity we pay for.</p>
+        </div>
+        <div class="wrapx" style="justify-content:flex-end">
+          <button class="btn btn-ghost sm">+ $25</button>
+          <button class="btn btn-ghost sm">+ $50</button>
+          <button class="btn btn-red sm">+ $100</button>
+        </div>
+      </div>
+    </div>
+
     <div class="lab" style="margin-bottom:10px">Balances · August</div>
     <div class="g3">
       <div class="card">
@@ -326,7 +347,47 @@ input,textarea,select{font-family:var(--sans);font-size:13.5px;padding:9px 12px;
     <p class="mono xs faint" style="margin:18px 0 0;line-height:1.6">Dossier’s own committed and settled figures. Your provider’s console is the billing record and may differ.</p>
   </div>
 </div>
-<figcaption><b>Spend</b><span>Balance, usage and the transaction list on one screen — the composition the iOS Spend tab already uses. Every row carries the run’s AI title and one-line summary; a bare amount and a timestamp is not an acceptable row. The in-flight row is a hairline <b>Committed</b> chip and nothing else: no pulsing dot and no terminal block, because those depict a run <i>executing</i> and this is a list of money. The cancelled run keeps its committed cost, the free-panel run shows $0.00 rather than being hidden, and the run whose title generation failed says so instead of showing its own question back dressed as a title. No red fill on this viewport at all — a read surface has no primary action to spend it on.</span></figcaption>
+<figcaption><b>Spend</b><span>Balance, usage and the transaction list on one screen — the composition the iOS Spend tab already uses. Every row carries the run’s AI title and one-line summary; a bare amount and a timestamp is not an acceptable row. The in-flight row is a hairline <b>Committed</b> chip and nothing else: no pulsing dot and no terminal block, because those depict a run <i>executing</i> and this is a list of money. The cancelled run keeps its committed cost, the free-panel run shows $0.00 rather than being hidden, and the run whose title generation failed says so instead of showing its own question back dressed as a title. The Credits panel sits above the per-key board because credits answer “can I run at all”, which is prior to “how much is left on the Gemini key”; its balance is exact because it is a fact, and the runs figure beside it is a band because it is a forecast. This viewport spends its one red fill on <b>+ $100</b> and nowhere else — the transaction list below it sets no accent background at all.</span></figcaption>
+</figure>
+
+<!-- SPEND — credits, gated -->
+<figure>
+<div class="bw" style="max-width:860px">
+  <div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+    <div class="url">app.dossier.fledgeling.app/spend</div></div>
+  <div class="appnav"><span class="wm">dossier<span style="color:var(--proof)">.</span></span>
+    <a href="#">Research</a><a href="#">Reports</a><a href="#" class="on">Spend</a>
+    <a href="#">Devices</a><a href="#">Settings</a>
+    <span class="sp"></span>
+    <span class="chip">No subscription</span></div>
+  <div class="pad">
+    <div class="lab" style="margin-bottom:10px">Credits</div>
+    <div class="card" style="background:var(--paper-shade)">
+      <div class="g2" style="grid-template-columns:1fr 260px;align-items:start">
+        <div>
+          <div style="font-weight:500;margin-bottom:4px">Not subscribed</div>
+          <p class="sm" style="margin:0 0 12px;color:var(--ink-secondary)">Credits need a cloud subscription,
+            because they spend our provider accounts rather than yours.</p>
+          <div class="between sm" style="max-width:260px"><span>Web</span><span class="mono">$12 / mo</span></div>
+          <div class="between sm" style="max-width:260px;margin-top:4px"><span>App Store</span>
+            <span class="mono">$13.80 / mo</span></div>
+          <p class="mono xs faint" style="margin:10px 0 0;line-height:1.55">The App Store price carries Apple’s
+            cut. One subscription entitles you on every surface.</p>
+        </div>
+        <div style="text-align:right"><button class="btn btn-primary">See plans</button></div>
+      </div>
+    </div>
+
+    <div class="lab" style="margin:26px 0 10px">Balances · August</div>
+    <div class="card" style="border-style:dashed">
+      <div class="between"><span style="font-weight:500">Your own keys still work</span>
+        <span class="mono sm muted">free, for ever</span></div>
+      <p class="sm" style="margin:8px 0 0;color:var(--ink-secondary)">Pair a Mac and it runs with your keys and
+        your budgets. A subscription only buys runs on our machines instead of yours.</p>
+    </div>
+  </div>
+</div>
+<figcaption><b>Credits, gated</b><span>What a non-subscriber sees, and the reason this frame exists: the gate is <b>stated</b> rather than drawn as a greyed-out top-up button. There is no balance and no <b>+ $25</b> here at all — showing somebody a $0.00 balance they cannot add to is the disabled control in a different hat. Both prices are disclosed, including the App Store’s higher one, because APPS-00 requires the web page to name it rather than hide it from web buyers. The free path is stated first and last: a subscription buys <i>whose machine runs the job</i>, not the product. This viewport spends its one red fill nowhere — <b>See plans</b> is ink, because the accent is not for an upsell.</span></figcaption>
 </figure>
 
 <!-- SPEND — nothing spent yet -->

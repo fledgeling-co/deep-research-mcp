@@ -92,6 +92,7 @@ public struct SectionDetail: View {
     private let onIntent: (Intent.Kind) -> Void
     private let keysBudgets: KeysBudgetsModel
     private let ledger: LedgerModel
+    private let credits: CreditsModel
 
     public init(
         section: ShellSection,
@@ -99,6 +100,7 @@ public struct SectionDetail: View {
         sync: CloudSyncSettings,
         keysBudgets: KeysBudgetsModel = KeysBudgetsModel(rows: []),
         ledger: LedgerModel = .unloaded,
+        credits: CreditsModel = .unloaded,
         onIntent: @escaping (Intent.Kind) -> Void
     ) {
         self.section = section
@@ -106,6 +108,7 @@ public struct SectionDetail: View {
         self.sync = sync
         self.keysBudgets = keysBudgets
         self.ledger = ledger
+        self.credits = credits
         self.onIntent = onIntent
     }
 
@@ -135,6 +138,16 @@ public struct SectionDetail: View {
             // transactions when the truth is that nothing has been fetched says
             // their spending history is gone.
             LedgerView(model: ledger) { _ in onIntent(.loadOlderTransactions) }
+        } else if section == .credits && credits.hasLoaded {
+            // The shell's empty state stands until the account's entitlement has
+            // actually been read. `unloaded` is not `notSubscribed`: telling
+            // somebody their plan does not include credits, when the truth is
+            // that we have not asked yet, is a claim we have no basis for.
+            CreditsView(
+                model: credits,
+                onTopUp: { _ in onIntent(.startTopUp) },
+                onSeePlans: { onIntent(.seePlans) }
+            )
         } else if let copy = section.emptyState {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.md) {

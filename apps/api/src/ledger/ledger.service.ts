@@ -7,12 +7,14 @@ import {
   encodeLedgerCursor,
   ledgerLongLabel,
   periodWindow,
+  purchaseLabel,
   type Cents,
   type LedgerCharge,
   type LedgerEngine,
   type LedgerEntry,
   type LedgerPage,
   type LedgerPanel,
+  type LedgerPurchaseState,
   type RunLabel,
 } from '@dossier/contract';
 import { ACCOUNT_ZONE, type AccountZonePort } from '../budgets/ports';
@@ -58,8 +60,9 @@ export class LedgerService {
     const amountCents = input.charges.reduce((total, charge) => total + charge.cents, 0);
 
     return this.store.record({
+      kind: 'run',
       fleetId: input.fleetId,
-      runId: input.runId,
+      entryId: input.runId,
       title: input.label.title,
       summary: input.label.summary,
       provenance: input.label.provenance,
@@ -70,6 +73,42 @@ export class LedgerService {
       engine: input.engine,
       panel: input.panel,
       charges: input.charges,
+    });
+  }
+
+  /**
+   * The row for a credit purchase — **in this ledger, beside the run costs.**
+   *
+   * `DOS-credits` requires purchases to be legible in the same list, and the
+   * label is built here rather than accepted from a caller for the same reason
+   * `record` requires one: a purchase whose words could be omitted would be the
+   * bare debit the ledger exists to abolish, wearing a plus sign.
+   *
+   * Idempotent through the store's insert-only `record`, which is what makes a
+   * payment webhook delivered four times produce one row.
+   */
+  async recordPurchase(input: {
+    fleetId: string;
+    purchaseId: string;
+    amountCents: number;
+    state: LedgerPurchaseState;
+    at: number;
+  }): Promise<LedgerDoc> {
+    const zone = await this.zones.forFleet(input.fleetId);
+    const window = periodWindow('calendar-month', input.at, zone);
+    const label = purchaseLabel(input.amountCents);
+
+    return this.store.record({
+      kind: 'credit-purchase',
+      fleetId: input.fleetId,
+      entryId: input.purchaseId,
+      title: label.title,
+      summary: label.summary,
+      provenance: label.provenance,
+      amountCents: input.amountCents,
+      state: input.state,
+      at: input.at,
+      periodStart: window.start,
     });
   }
 
@@ -138,7 +177,7 @@ export class LedgerService {
       },
       nextCursor:
         hasMore && last !== undefined
-          ? encodeLedgerCursor({ at: last.at, runId: last.runId })
+          ? encodeLedgerCursor({ at: last.at, entryId: last.entryId })
           : null,
       basisNote: LEDGER_BASIS_NOTE,
       zone,
@@ -153,18 +192,39 @@ export class LedgerService {
  * Explicit rather than spread (CP §1): the document carries `fleetId`,
  * `periodStart` and whatever Mongo attaches, and none of that is a reader's
  * business. Adding a field to the collection must not silently publish it.
+ *
+ * The `switch` is what stops a purchase reaching the wire wearing a run's
+ * shape, and its exhaustiveness `default` is what will fail the compile rather
+ * than the runtime if a third kind is ever added.
  */
 function toEntry(doc: LedgerDoc): LedgerEntry {
-  return {
-    runId: doc.runId,
-    label: { title: doc.title, summary: doc.summary, provenance: doc.provenance },
-    amountCents: doc.amountCents,
-    state: doc.state,
-    at: doc.at,
-    engine: doc.engine,
-    panel: doc.panel,
-    charges: doc.charges.map((charge) => ({ provider: charge.provider, cents: charge.cents })),
-  };
+  switch (doc.kind) {
+    case 'run':
+      return {
+        kind: 'run',
+        runId: doc.entryId,
+        label: { title: doc.title, summary: doc.summary, provenance: doc.provenance },
+        amountCents: doc.amountCents,
+        state: doc.state,
+        at: doc.at,
+        engine: doc.engine,
+        panel: doc.panel,
+        charges: doc.charges.map((charge) => ({ provider: charge.provider, cents: charge.cents })),
+      };
+    case 'credit-purchase':
+      return {
+        kind: 'credit-purchase',
+        purchaseId: doc.entryId,
+        label: { title: doc.title, summary: doc.summary, provenance: doc.provenance },
+        amountCents: doc.amountCents,
+        state: doc.state,
+        at: doc.at,
+      };
+    default: {
+      const _exhaustive: never = doc;
+      return _exhaustive;
+    }
+  }
 }
 
 /** The default page size, exported so the controller and its tests agree. */

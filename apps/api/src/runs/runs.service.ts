@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   decideRunState,
   formatAlsoSentTo,
+  fundingRefusalMessage,
   isReachable,
   noticeFor,
   routeQuestion,
@@ -152,7 +153,14 @@ export class RunsService {
     const providers = providersFor(body.tier);
     const decision = await this.budgets.preflight(
       fleetId,
-      { estimate, requested: providers },
+      {
+        estimate,
+        requested: providers,
+        // Whose money pays follows where the job runs (DOS-credits). A run on
+        // one of the user's own Macs spends the user's own keys even when this
+        // service holds no record of them; only a cloud run can reach credits.
+        execution: body.targetId === 'cloud' ? 'cloud' : 'local',
+      },
       now,
     );
 
@@ -165,7 +173,7 @@ export class RunsService {
           // The refusal's own sentence, from the shared rules. Reconstructing it
           // here would give the web and the Mac two different wordings for one
           // event.
-          detail: decision.refusals.map((r) => r.message).join(' '),
+          detail: decision.refusals.map(fundingRefusalMessage).join(' '),
           charged: false,
         },
       };

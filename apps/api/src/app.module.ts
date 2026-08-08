@@ -7,6 +7,7 @@ import { DeviceThrottlerGuard } from './auth/device-throttler.guard';
 import { HealthController } from './health.controller';
 import { BillingModule } from './billing/billing.module';
 import { BudgetsModule } from './budgets/budgets.module';
+import { CreditsModule } from './credits/credits.module';
 import { DevicesModule } from './devices/devices.module';
 import { LedgerModule } from './ledger/ledger.module';
 import { PairingModule } from './pairing/pairing.module';
@@ -29,6 +30,7 @@ import { SyncModule } from './sync/sync.module';
     DevicesModule,
     BudgetsModule,
     BillingModule,
+    CreditsModule,
     RunsModule,
     LedgerModule,
     SyncModule,

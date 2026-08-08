@@ -14,6 +14,7 @@ export * from './device';
 export * from './dispatch';
 export * from './api';
 export * from './label';
+export * from './run-execution';
 export * from './budget';
 export * from './lifecycle';
 export * from './ledger';
@@ -25,3 +26,4 @@ export * from './sync';
 // that reaches for `node:crypto` either fails the build or gets a polyfill doing
 // something that is not AES-GCM. It ships as the `@dossier/contract/crypto`
 // subpath instead, which only server code can import.
+export * from './credits';

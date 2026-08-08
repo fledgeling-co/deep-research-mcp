@@ -4,7 +4,6 @@ import {
   applyNotices,
   budgetPositionOf,
   decideNotices,
-  decideSpend,
   maskKey,
   noticeCopy,
   periodWindow,
@@ -14,6 +13,8 @@ import {
   type BudgetsResponse,
   type Cents,
   type CommitWithRunRequest,
+  type FundingDecision,
+  type KeyStorageState,
   type LedgerCharge,
   type PreflightRequest,
   type ProviderId,
@@ -21,7 +22,6 @@ import {
   type SetBudgetRequest,
   type SetProviderKeyRequest,
   type SettleRequest,
-  type SpendDecision,
 } from '@dossier/contract';
 import { PROVIDER_IDS } from '@dossier/contract';
 import {
@@ -37,6 +37,7 @@ import {
   type UsageStore,
 } from './ports';
 import { LedgerService } from '../ledger/ledger.service';
+import { CreditsService } from '../credits/credits.service';
 
 /**
  * Per-key budgets: read, configure, refuse before spend, reconcile after.
@@ -60,6 +61,12 @@ export class BudgetsService {
     // belongs to, how a label upgrade merges) live in `LedgerService`, and
     // reaching past it to the store would put a second copy of them here.
     private readonly ledger: LedgerService,
+    // Same reasoning. The gate, the balance and the routing rule live in
+    // `CreditsService`, and a budget service that read the credit store
+    // directly would be the second entitlement check `DOS-credits` exists to
+    // avoid. The dependency points one way: budgets knows about credits,
+    // credits does not know about budgets, so no `forwardRef` (CP §2).
+    private readonly credits: CreditsService,
   ) {}
 
   // ── read ───────────────────────────────────────────────────────────────────
@@ -174,10 +181,23 @@ export class BudgetsService {
    * before the person presses anything. `commit` re-decides against a freshly
    * read row, so a preflight going stale between the card and the button costs
    * a clearer error, not a wrong charge.
+   *
+   * **Routed through `CreditsService.decide`, not through `decideSpend`
+   * directly.** A provider with no key of the user's is paid from credits, and
+   * a preflight that only knew about budgets would clear a run the commit then
+   * refuses for a reason the card never mentioned.
    */
-  async preflight(fleetId: string, body: PreflightRequest, now: number): Promise<SpendDecision> {
+  async preflight(fleetId: string, body: PreflightRequest, now: number): Promise<FundingDecision> {
     const standings = await this.standingsFor(fleetId, body.requested, now);
-    return decideSpend({ standings, estimate: body.estimate, requested: body.requested });
+    const keyStates = await this.keyStatesFor(fleetId);
+    return this.credits.decide({
+      fleetId,
+      standings,
+      keyStates,
+      estimate: body.estimate,
+      requested: body.requested,
+      execution: body.execution,
+    });
   }
 
   /**
@@ -194,10 +214,30 @@ export class BudgetsService {
    * is reserved and nothing says what for, and every failure in that window
    * produces the unlabelled debit APPS-00 § The ledger is legible forbids. A
    * refusal writes nothing, because nothing was charged.
+   *
+   * **Credits reserve first** (DOS-credits). The one balance is shared across
+   * every unkeyed provider in the run, so it is the scarcer resource and the
+   * one more likely to have moved since the decision; taking it first means a
+   * shortfall is discovered before any per-key reservation has been written,
+   * and there is nothing to unwind.
    */
-  async commit(fleetId: string, body: CommitWithRunRequest, now: number): Promise<SpendDecision> {
+  async commit(fleetId: string, body: CommitWithRunRequest, now: number): Promise<FundingDecision> {
     const decision = await this.preflight(fleetId, body, now);
     if (!decision.ok) return decision;
+
+    if (decision.creditCents > 0) {
+      const reserved = await this.credits.commit({
+        fleetId,
+        runId: body.runId,
+        cents: decision.creditCents,
+      });
+      if (!reserved) {
+        // The balance moved between the read and the write. Re-deciding against
+        // the fresh position is the honest answer, and it is a refusal carrying
+        // the same evidence any other refusal carries rather than a bare 409.
+        return this.preflight(fleetId, body, now);
+      }
+    }
 
     const zone = await this.zones.forFleet(fleetId);
     const configured = new Map((await this.budgets.listByFleet(fleetId)).map((b) => [b.provider, b]));
@@ -219,8 +259,7 @@ export class BudgetsService {
         // The row moved between the read and the write. Re-deciding against the
         // fresh row is the honest answer, and it is a refusal carrying the same
         // evidence any other refusal carries rather than a bare 409.
-        const standings = await this.standingsFor(fleetId, body.requested, now);
-        return decideSpend({ standings, estimate: body.estimate, requested: body.requested });
+        return this.preflight(fleetId, body, now);
       }
 
       written.push({ provider: commitment.provider, periodStart: window.start });
@@ -230,13 +269,21 @@ export class BudgetsService {
     // the thing that explains the money to the person the notice is about to
     // alarm. `record` is idempotent on the run id, so a retried commit that
     // already reserved produces one transaction rather than two.
+    //
+    // The row carries every charge, credit-funded and key-funded alike: a run
+    // paid half from a key and half from credits is one thing the user asked
+    // for, and splitting it across two rows would make the ledger disagree with
+    // the reports list about how many runs there were.
     await this.ledger.record({
       fleetId,
       runId: body.runId,
       label: body.label,
       engine: body.engine,
       panel: body.panel,
-      charges: decision.commitments.map((c) => ({ provider: c.provider, cents: c.cents })),
+      charges: decision.allocations.map((allocation) => ({
+        provider: allocation.provider,
+        cents: allocation.cents,
+      })),
       at: now,
     });
 
@@ -256,23 +303,29 @@ export class BudgetsService {
    * The ledger row is settled alongside, so the transaction list and the budget
    * position tell one story. A settle of zero is a settle of zero — the row
    * shows `$0.00` and stays visible, which is what the free-panel case is.
+   *
+   * **Two places hold a commitment now** (DOS-credits): a keyed provider's is on
+   * its own usage row, and every credit-funded provider in the run shares one
+   * reservation on the balance. Which is which is not re-derived from today's
+   * key states — a key added mid-run would then settle against a row that never
+   * reserved. It is read from where the reservation actually is: a provider with
+   * an open usage commitment for this run was key-funded, and the rest were not.
    */
   async settle(fleetId: string, body: SettleRequest, now: number): Promise<{ settled: true }> {
     const zone = await this.zones.forFleet(fleetId);
     const configured = new Map((await this.budgets.listByFleet(fleetId)).map((b) => [b.provider, b]));
     const settled: LedgerCharge[] = [];
+    const creditFunded: { provider: ProviderId; cents: Cents }[] = [];
 
     for (const actual of body.actuals) {
       const doc = configured.get(actual.provider) ?? null;
       const window = periodWindow(doc?.period ?? 'calendar-month', now, zone);
       const row = await this.usage.find(fleetId, actual.provider, window.start);
       if (row === null || !row.openRuns.some((r) => r.runId === body.runId)) {
-        // Settling a run that holds no commitment would subtract a reservation
-        // that was never made, which is how a ledger goes negative. Silence is
-        // wrong too, so it is logged as a breadcrumb (CP §5).
-        this.logger.warn(
-          `settle for run ${body.runId} on ${actual.provider} found no open commitment — ignored`,
-        );
+        // No per-key reservation. Either this provider was paid from credits,
+        // or the settle names a run that never committed at all — resolved
+        // after the loop, when the credit store can answer.
+        creditFunded.push({ provider: actual.provider, cents: actual.cents });
         continue;
       }
       await this.usage.settle({
@@ -284,6 +337,26 @@ export class BudgetsService {
       });
       await this.notifyIfOwed(fleetId, actual.provider, window.start, now);
       settled.push({ provider: actual.provider, cents: actual.cents });
+    }
+
+    if (creditFunded.length > 0) {
+      const creditCents = creditFunded.reduce((total, charge) => total + charge.cents, 0);
+      const outcome = await this.credits.settle({
+        fleetId,
+        runId: body.runId,
+        actualCents: creditCents,
+      });
+      if (outcome.settled) {
+        settled.push(...creditFunded);
+      } else {
+        // Settling a run that holds no commitment anywhere would subtract a
+        // reservation that was never made, which is how a ledger goes negative.
+        // Silence is wrong too, so it is a breadcrumb (CP §5).
+        this.logger.warn(
+          `settle for run ${body.runId} found no open commitment on ` +
+            `${creditFunded.map((c) => c.provider).join(', ')} or on the credit balance — ignored`,
+        );
+      }
     }
 
     // Only the actuals that really landed a settle. Passing `body.actuals`
@@ -370,6 +443,20 @@ export class BudgetsService {
   }
 
   // ── plumbing ───────────────────────────────────────────────────────────────
+
+  /**
+   * Which providers this fleet holds a key for, in either place.
+   *
+   * The routing rule reads `held-locally` and `held-in-cloud` identically: a
+   * key of either kind means the key pays. Only `absent` reaches the balance.
+   */
+  private async keyStatesFor(fleetId: string): Promise<Partial<Record<ProviderId, KeyStorageState>>> {
+    const states: Partial<Record<ProviderId, KeyStorageState>> = {};
+    for (const doc of await this.budgets.listByFleet(fleetId)) {
+      states[doc.provider] = doc.keyState;
+    }
+    return states;
+  }
 
   private async standingsFor(
     fleetId: string,

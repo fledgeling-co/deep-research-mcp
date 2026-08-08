@@ -1,6 +1,7 @@
 import {
   formatLedgerSummary,
   labelFromQuestion,
+  ledgerEntryId,
   ledgerMetaParts,
   type CommitWithRunRequest,
   type ProviderId,
@@ -12,8 +13,27 @@ import {
   RecordingBudgetNotifier,
 } from '../persistence/budget.memory.stores';
 import { MemoryLedgerStore } from '../persistence/ledger.memory.store';
+import { MemoryCreditStore, UnconnectedCreditPayments } from '../persistence/credit.memory.stores';
+import { CreditsService } from '../credits/credits.service';
+import type { CloudEntitlement, Entitlements } from '../pairing/ports';
 import { BudgetsService } from '../budgets/budgets.service';
 import type { AccountZonePort } from '../budgets/ports';
+
+/**
+ * The entitlement, stubbed. `DOS-auth-billing` owns the real producer and
+ * `DOS-pairing` declared the port; these tests read it exactly as production
+ * does rather than asking a second question about subscriptions.
+ */
+class FixedEntitlements implements Entitlements {
+  constructor(private readonly available: boolean) {}
+  forFleet(): Promise<CloudEntitlement> {
+    return Promise.resolve({
+      available: this.available,
+      unavailableReason: this.available ? null : 'Cloud runs need a subscription.',
+    });
+  }
+}
+
 import { LedgerService } from './ledger.service';
 
 /**
@@ -40,14 +60,22 @@ class FixedZone implements AccountZonePort {
 function harness() {
   const entries = new MemoryLedgerStore();
   const ledger = new LedgerService(entries, new FixedZone());
+  const creditStore = new MemoryCreditStore();
+  const credits = new CreditsService(
+    creditStore,
+    new UnconnectedCreditPayments(),
+    new FixedEntitlements(true),
+    ledger,
+  );
   const budgets = new BudgetsService(
     new MemoryBudgetStore(),
     new MemoryUsageStore(),
     new RecordingBudgetNotifier(),
     new FixedZone(),
     ledger,
+    credits,
   );
-  return { entries, ledger, budgets };
+  return { entries, ledger, budgets, credits, creditStore };
 }
 
 function commit(over: Partial<CommitWithRunRequest> & { runId: string }): CommitWithRunRequest {
@@ -55,6 +83,10 @@ function commit(over: Partial<CommitWithRunRequest> & { runId: string }): Commit
   return {
     estimate: { lowUsd: 1, highUsd: 3 },
     requested,
+    // Local by default, which is the free tier and the pre-DOS-credits path:
+    // these suites are about budget arithmetic, and the credit-funded path is
+    // exercised where it is the subject rather than everywhere by accident.
+    execution: 'local' as const,
     label: labelFromQuestion('What do vector database vendors claim about memory at 10M vectors?'),
     engine: { kind: 'provider', provider: 'gemini', tier: 'max' },
     panel: { kind: 'providers', count: 5 },
@@ -257,7 +289,7 @@ describe('LedgerService', () => {
     let cursor: string | null = null;
     for (let guard = 0; guard < 10; guard += 1) {
       const page = await ledger.page({ fleetId: FLEET, cursor, limit: 2, now: NOW });
-      seen.push(...page.entries.map((e) => e.runId));
+      seen.push(...page.entries.map(ledgerEntryId));
       cursor = page.nextCursor;
       if (cursor === null) break;
     }
@@ -296,7 +328,7 @@ describe('LedgerService', () => {
     await budgets.commit('someone-else', commit({ runId: 'theirs' }), NOW);
 
     const page = await ledger.page({ fleetId: FLEET, cursor: null, limit: 25, now: NOW });
-    expect(page.entries.map((e) => e.runId)).toEqual(['mine']);
+    expect(page.entries.map(ledgerEntryId)).toEqual(['mine']);
     expect(page.summary.runCount).toBe(1);
   });
 

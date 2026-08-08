@@ -170,16 +170,41 @@ public enum RunLabelFactory {
 
 // MARK: - What a transaction is
 
-/// Three states, matching what the money actually does.
+/// What the money actually did. Four states, and **no row holds all four** —
+/// the two row kinds below take disjoint subsets of them.
 public enum LedgerState: String, Codable, Sendable, CaseIterable {
-    /// The estimate's high end is reserved and the run is in flight. The amount
-    /// is real: it is subtracted from the remainder and it refuses other runs.
+    /// The estimate's high end is reserved and the run is in flight, or a
+    /// payment has been started and not yet confirmed. The amount is real: it is
+    /// subtracted from the remainder and it refuses other runs.
     case committed
-    /// Reconciled to actuals. A free-panel run settles at zero.
+    /// Reconciled to actuals. A free-panel run settles at zero; a confirmed
+    /// credit purchase settles at what was paid.
     case settled
     /// The run stopped and the commitment stands. `UsageStore.settle` already
     /// refuses to refund on failure; this records that rather than adding to it.
+    /// **Runs only.**
     case cancelled
+    /// A credit purchase reversed. **Declared with no producer in DOS-credits:**
+    /// credits are not refundable in-product, and fixing the wire shape now
+    /// means adding the support action later is not a breaking contract change.
+    /// **Purchases only.**
+    case refunded
+}
+
+/// A run is never `refunded`: a committed estimate is not given back.
+public enum LedgerRunState: String, Codable, Sendable, CaseIterable {
+    case committed, settled, cancelled
+}
+
+/// A purchase is never `cancelled`: money either arrived, or went back.
+public enum LedgerPurchaseState: String, Codable, Sendable, CaseIterable {
+    case committed, settled, refunded
+}
+
+/// The two kinds of row this ledger holds.
+public enum LedgerEntryKind: String, Codable, Sendable, CaseIterable {
+    case run
+    case creditPurchase = "credit-purchase"
 }
 
 public enum RunTier: String, Codable, Sendable { case fast, max }
@@ -278,12 +303,12 @@ public struct LedgerCharge: Codable, Sendable, Equatable {
 }
 
 /// One run, one row — the unit a person recognises.
-public struct LedgerEntry: Codable, Sendable, Equatable {
+public struct LedgerRunEntry: Sendable, Equatable {
     public let runId: String
     public let label: RunLabel
     /// The whole run's charge. Always the sum of `charges`.
     public let amountCents: Cents
-    public let state: LedgerState
+    public let state: LedgerRunState
     /// When the charge was made, epoch **milliseconds**, matching the wire.
     public let at: Int
     public let engine: LedgerEngine
@@ -294,7 +319,7 @@ public struct LedgerEntry: Codable, Sendable, Equatable {
         runId: String,
         label: RunLabel,
         amountCents: Cents,
-        state: LedgerState,
+        state: LedgerRunState,
         at: Int,
         engine: LedgerEngine,
         panel: LedgerPanel?,
@@ -314,6 +339,155 @@ public struct LedgerEntry: Codable, Sendable, Equatable {
     /// The wire schema refuses one; this is the same check on a decoded value.
     public var totalsAgree: Bool {
         charges.reduce(0) { $0 + $1.cents } == amountCents
+    }
+}
+
+/// One credit purchase, one row — **in this same ledger, not a second table.**
+///
+/// What a purchase is not, it cannot claim to be: there is no engine, no panel
+/// and no `charges` here, so a purchase cannot pretend to have spent on a
+/// provider. `amountCents` stays unsigned; direction lives in the case, and
+/// `LedgerRow.amount` writes the leading `+`.
+public struct LedgerPurchaseEntry: Sendable, Equatable {
+    /// The payment this row records. Idempotency key for the grant.
+    public let purchaseId: String
+    public let label: RunLabel
+    public let amountCents: Cents
+    public let state: LedgerPurchaseState
+    public let at: Int
+
+    public init(
+        purchaseId: String,
+        label: RunLabel,
+        amountCents: Cents,
+        state: LedgerPurchaseState,
+        at: Int
+    ) {
+        self.purchaseId = purchaseId
+        self.label = label
+        self.amountCents = amountCents
+        self.state = state
+        self.at = at
+    }
+}
+
+/// A row is a run's cost or a credit purchase, and the two cannot be confused:
+/// every reader must switch before it can reach a field only one of them has.
+///
+/// The enum owns the `Codable` conformance rather than each case's struct, so
+/// the `kind` discriminant is read once, in one place, and a payload can never
+/// be decoded into the wrong shape by a synthesised initialiser.
+public enum LedgerEntry: Codable, Sendable, Equatable {
+    case run(LedgerRunEntry)
+    case creditPurchase(LedgerPurchaseEntry)
+
+    /// The row's identity, without the caller knowing which case it holds.
+    /// Both clients key a list on this.
+    public var id: String {
+        switch self {
+        case let .run(entry): return entry.runId
+        case let .creditPurchase(entry): return entry.purchaseId
+        }
+    }
+
+    public var kind: LedgerEntryKind {
+        switch self {
+        case .run: return .run
+        case .creditPurchase: return .creditPurchase
+        }
+    }
+
+    public var label: RunLabel {
+        switch self {
+        case let .run(entry): return entry.label
+        case let .creditPurchase(entry): return entry.label
+        }
+    }
+
+    public var amountCents: Cents {
+        switch self {
+        case let .run(entry): return entry.amountCents
+        case let .creditPurchase(entry): return entry.amountCents
+        }
+    }
+
+    public var at: Int {
+        switch self {
+        case let .run(entry): return entry.at
+        case let .creditPurchase(entry): return entry.at
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind, runId, purchaseId, label, amountCents, state, at, engine, panel, charges
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        switch try container.decode(LedgerEntryKind.self, forKey: .kind) {
+        case .run:
+            self = .run(
+                LedgerRunEntry(
+                    runId: try container.decode(String.self, forKey: .runId),
+                    label: try container.decode(RunLabel.self, forKey: .label),
+                    amountCents: try container.decode(Cents.self, forKey: .amountCents),
+                    state: try container.decode(LedgerRunState.self, forKey: .state),
+                    at: try container.decode(Int.self, forKey: .at),
+                    engine: try container.decode(LedgerEngine.self, forKey: .engine),
+                    panel: try container.decodeIfPresent(LedgerPanel.self, forKey: .panel),
+                    charges: try container.decode([LedgerCharge].self, forKey: .charges)
+                )
+            )
+        case .creditPurchase:
+            self = .creditPurchase(
+                LedgerPurchaseEntry(
+                    purchaseId: try container.decode(String.self, forKey: .purchaseId),
+                    label: try container.decode(RunLabel.self, forKey: .label),
+                    amountCents: try container.decode(Cents.self, forKey: .amountCents),
+                    state: try container.decode(LedgerPurchaseState.self, forKey: .state),
+                    at: try container.decode(Int.self, forKey: .at)
+                )
+            )
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(kind, forKey: .kind)
+        switch self {
+        case let .run(entry):
+            try container.encode(entry.runId, forKey: .runId)
+            try container.encode(entry.label, forKey: .label)
+            try container.encode(entry.amountCents, forKey: .amountCents)
+            try container.encode(entry.state, forKey: .state)
+            try container.encode(entry.at, forKey: .at)
+            try container.encode(entry.engine, forKey: .engine)
+            try container.encodeIfPresent(entry.panel, forKey: .panel)
+            try container.encode(entry.charges, forKey: .charges)
+        case let .creditPurchase(entry):
+            try container.encode(entry.purchaseId, forKey: .purchaseId)
+            try container.encode(entry.label, forKey: .label)
+            try container.encode(entry.amountCents, forKey: .amountCents)
+            try container.encode(entry.state, forKey: .state)
+            try container.encode(entry.at, forKey: .at)
+        }
+    }
+}
+
+public enum LedgerPurchaseText {
+    public static let title = "Credit top-up"
+    /// What a purchase row writes where a run writes its engine.
+    public static let meta = "credit top-up"
+
+    /// The words a purchase row carries. Total, and with no model call, so
+    /// DOS-ledger's rule that a charge cannot be unlabelled holds for the new
+    /// case without a new mechanism.
+    public static func label(_ amountCents: Cents) -> RunLabel {
+        RunLabel(
+            title: title,
+            summary: "\(Money.format(amountCents, .exact)) added — credits pay for a run when no key of yours covers it.",
+            provenance: .generated
+        )
     }
 }
 
@@ -355,12 +529,25 @@ public enum LedgerRow {
     /// when the engine matters.
     public static func metaParts(_ entry: LedgerEntry, zone: String) -> [String] {
         let stamp = when(at: entry.at, zone: zone)
-        if entry.state == .cancelled { return [stamp, LedgerState.cancelled.rawValue] }
 
-        var parts = [stamp, entry.engine.label]
-        if let panel = entry.panel { parts.append(panel.label) }
-        if entry.state == .committed { parts.append(LedgerState.committed.rawValue) }
-        return parts
+        switch entry {
+        case let .run(run):
+            if run.state == .cancelled { return [stamp, LedgerRunState.cancelled.rawValue] }
+            var parts = [stamp, run.engine.label]
+            if let panel = run.panel { parts.append(panel.label) }
+            if run.state == .committed { parts.append(LedgerRunState.committed.rawValue) }
+            return parts
+
+        case let .creditPurchase(purchase):
+            // The same grammar, with `credit top-up` where the engine goes, so
+            // the two kinds read as one list rather than as two formats sharing
+            // a column. `settled` adds nothing: a confirmed purchase is the
+            // resting state and the amount already says what happened.
+            var parts = [stamp, LedgerPurchaseText.meta]
+            if purchase.state == .committed { parts.append(LedgerPurchaseState.committed.rawValue) }
+            if purchase.state == .refunded { parts.append(LedgerPurchaseState.refunded.rawValue) }
+            return parts
+        }
     }
 
     public static func metaLine(_ entry: LedgerEntry, zone: String) -> String {
@@ -371,6 +558,8 @@ public enum LedgerRow {
     /// case: a cancelled run's money was really spent, so striking it through
     /// would be a lie about the balance. The only distinction the mock draws is
     /// that a zero is faint — present, countable, and visibly not a charge.
+    ///
+    /// A purchase is therefore never faint: the wire refuses a zero one.
     public enum AmountStyle: String, Sendable { case normal, faint }
 
     public static func amountStyle(_ entry: LedgerEntry) -> AmountStyle {
@@ -383,13 +572,24 @@ public enum LedgerRow {
     /// BEFORE spend. Once committed, a specific number of cents has been
     /// reserved against a specific budget, and rendering that as `~$3–7` would
     /// be the opposite failure: vagueness about money already taken.
+    /// The leading `+` on a purchase is the only marker of direction in the
+    /// list, and it is enough: the row's own words already say what it is.
     public static func amount(_ entry: LedgerEntry) -> String {
-        Money.format(entry.amountCents, .exact)
+        let money = Money.format(entry.amountCents, .exact)
+        switch entry {
+        case .run: return money
+        case .creditPurchase: return "+\(money)"
+        }
     }
 }
 
 // MARK: - The period summary
 
+/// The period's totals. **Spend only — credit purchases are not in it.**
+///
+/// The mock's period bar reads `$58.60 across 11 runs`, and its own words are a
+/// *run* count. Folding a top-up into that figure would make it mean neither
+/// spend nor turnover, on the one screen where a person is reconciling money.
 public struct LedgerSummary: Codable, Sendable, Equatable {
     public let periodLabel: String
     public let longLabel: String

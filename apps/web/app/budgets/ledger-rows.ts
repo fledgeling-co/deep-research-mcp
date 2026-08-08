@@ -3,9 +3,11 @@ import {
   formatLedgerAmount,
   formatLedgerSummary,
   ledgerAmountStyle,
+  ledgerEntryId,
   ledgerMetaParts,
   type LedgerAmountStyle,
   type LedgerEntry,
+  type LedgerEntryKind,
   type LedgerPage,
 } from '@dossier/contract';
 
@@ -23,19 +25,27 @@ import {
  */
 
 export type LedgerRowView = {
-  runId: string;
+  /**
+   * The run id, or the purchase id. Taken from `ledgerEntryId` rather than read
+   * off the entry, because the list now holds two kinds of row and reaching for
+   * `entry.runId` on a purchase would key it `undefined` — which React renders
+   * without complaint and then reuses across rows.
+   */
+  id: string;
+  kind: LedgerEntryKind;
   title: string;
   summary: string;
   /** `8 Aug 14:09 · gemini max · panel of 5`. */
   meta: string;
-  /** `$4.10`. Exact — a ledger amount is a fact, not a band. */
+  /** `$4.10`, or `+$25.00` for a purchase. Exact — an amount is a fact. */
   amount: string;
   amountStyle: LedgerAmountStyle;
 };
 
 export function toRow(entry: LedgerEntry, zone: string): LedgerRowView {
   return {
-    runId: entry.runId,
+    id: ledgerEntryId(entry),
+    kind: entry.kind,
     title: entry.label.title,
     summary: entry.label.summary,
     meta: ledgerMetaParts(entry, zone).join(META_SEPARATOR),
@@ -48,7 +58,7 @@ export type LedgerView = {
   rows: LedgerRowView[];
   /** `August 2026`. */
   periodHeading: string;
-  /** `$58.60 across 11 runs` — the whole period, never the page. */
+  /** `$58.60 across 11 runs` — the whole period, never the page, spend only. */
   periodTotal: string;
   /** `Showing 6 of 11`, or null when the page IS the period. */
   showing: string | null;

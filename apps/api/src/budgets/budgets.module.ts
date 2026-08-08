@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CreditsModule } from '../credits/credits.module';
 import { LedgerModule } from '../ledger/ledger.module';
 import { BudgetsController } from './budgets.controller';
 import { BudgetsService } from './budgets.service';
@@ -9,7 +10,7 @@ import { BudgetsService } from './budgets.service';
 // the same provider in two modules' `providers` arrays creates two singletons
 // and diverging state (CP §2).
 @Module({
-  imports: [LedgerModule],
+  imports: [LedgerModule, CreditsModule],
   controllers: [BudgetsController],
   providers: [BudgetsService],
   exports: [BudgetsService],

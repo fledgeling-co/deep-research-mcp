@@ -39,7 +39,7 @@ export function LedgerSection({ page }: { page: LedgerPage }): React.ReactElemen
       ) : (
         <ol className={styles.rows}>
           {view.rows.map((row) => (
-            <li className={styles.row} key={row.runId}>
+            <li className={styles.row} key={row.id}>
               <span className={styles.rowText}>
                 <span className={styles.title}>{row.title}</span>
                 {/* The summary is the whole point of the row. It truncates

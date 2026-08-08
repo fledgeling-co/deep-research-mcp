@@ -83,86 +83,197 @@
   "rows": [
     {
       "name": "the mock's settled panel row",
+      "kind": "run",
       "at": 1786154940000,
       "state": "settled",
-      "engine": { "kind": "provider", "provider": "gemini", "tier": "max" },
-      "panel": { "kind": "providers", "count": 5 },
+      "engine": {
+        "kind": "provider",
+        "provider": "gemini",
+        "tier": "max"
+      },
+      "panel": {
+        "kind": "providers",
+        "count": 5
+      },
       "amountCents": 410,
-      "metaParts": ["8 Aug 14:09", "gemini max", "panel of 5"],
+      "metaParts": [
+        "8 Aug 14:09",
+        "gemini max",
+        "panel of 5"
+      ],
       "metaLine": "8 Aug 14:09 · gemini max · panel of 5",
       "amount": "$4.10",
       "amountStyle": "normal"
     },
     {
       "name": "the mock's single-provider row — no panel part at all",
+      "kind": "run",
       "at": 1786139040000,
       "state": "settled",
-      "engine": { "kind": "provider", "provider": "gemini", "tier": "fast" },
+      "engine": {
+        "kind": "provider",
+        "provider": "gemini",
+        "tier": "fast"
+      },
       "panel": null,
       "amountCents": 235,
-      "metaParts": ["8 Aug 09:44", "gemini fast"],
+      "metaParts": [
+        "8 Aug 09:44",
+        "gemini fast"
+      ],
       "metaLine": "8 Aug 09:44 · gemini fast",
       "amount": "$2.35",
       "amountStyle": "normal"
     },
     {
       "name": "the mock's free-panel row — $0.00, faint, and never hidden",
+      "kind": "run",
       "at": 1785644400000,
       "state": "settled",
-      "engine": { "kind": "free-panel" },
-      "panel": { "kind": "clis", "count": 4 },
+      "engine": {
+        "kind": "free-panel"
+      },
+      "panel": {
+        "kind": "clis",
+        "count": 4
+      },
       "amountCents": 0,
-      "metaParts": ["2 Aug 16:20", "free panel", "4 CLIs"],
+      "metaParts": [
+        "2 Aug 16:20",
+        "free panel",
+        "4 CLIs"
+      ],
       "metaLine": "2 Aug 16:20 · free panel · 4 CLIs",
       "amount": "$0.00",
       "amountStyle": "faint"
     },
     {
       "name": "the mock's cancelled row — keeps its money, and the state replaces the engine",
+      "kind": "run",
       "at": 1785279720000,
       "state": "cancelled",
-      "engine": { "kind": "provider", "provider": "perplexity", "tier": "fast" },
+      "engine": {
+        "kind": "provider",
+        "provider": "perplexity",
+        "tier": "fast"
+      },
       "panel": null,
       "amountCents": 90,
-      "metaParts": ["29 Jul 11:02", "cancelled"],
+      "metaParts": [
+        "29 Jul 11:02",
+        "cancelled"
+      ],
       "metaLine": "29 Jul 11:02 · cancelled",
       "amount": "$0.90",
       "amountStyle": "normal"
     },
     {
       "name": "the web mock's in-flight row — the state is appended, the engine stays",
+      "kind": "run",
       "at": 1786223520000,
       "state": "committed",
-      "engine": { "kind": "provider", "provider": "gemini", "tier": "max" },
-      "panel": { "kind": "providers", "count": 3 },
+      "engine": {
+        "kind": "provider",
+        "provider": "gemini",
+        "tier": "max"
+      },
+      "panel": {
+        "kind": "providers",
+        "count": 3
+      },
       "amountCents": 680,
-      "metaParts": ["9 Aug 09:12", "gemini max", "panel of 3", "committed"],
+      "metaParts": [
+        "9 Aug 09:12",
+        "gemini max",
+        "panel of 3",
+        "committed"
+      ],
       "metaLine": "9 Aug 09:12 · gemini max · panel of 3 · committed",
       "amount": "$6.80",
       "amountStyle": "normal"
     },
     {
       "name": "January in Auckland is UTC+13 — a hard-coded offset renders the wrong day",
+      "kind": "run",
       "at": 1768476600000,
       "state": "settled",
-      "engine": { "kind": "provider", "provider": "openai", "tier": "fast" },
+      "engine": {
+        "kind": "provider",
+        "provider": "openai",
+        "tier": "fast"
+      },
       "panel": null,
       "amountCents": 1234,
-      "metaParts": ["16 Jan 00:30", "openai fast"],
+      "metaParts": [
+        "16 Jan 00:30",
+        "openai fast"
+      ],
       "metaLine": "16 Jan 00:30 · openai fast",
       "amount": "$12.34",
       "amountStyle": "normal"
     },
     {
       "name": "local midnight renders as 00:00, never as 24:00",
+      "kind": "run",
       "at": 1786190400000,
       "state": "settled",
-      "engine": { "kind": "provider", "provider": "xai", "tier": "max" },
+      "engine": {
+        "kind": "provider",
+        "provider": "xai",
+        "tier": "max"
+      },
       "panel": null,
       "amountCents": 5,
-      "metaParts": ["9 Aug 00:00", "xai max"],
+      "metaParts": [
+        "9 Aug 00:00",
+        "xai max"
+      ],
       "metaLine": "9 Aug 00:00 · xai max",
       "amount": "$0.05",
+      "amountStyle": "normal"
+    },
+    {
+      "name": "a confirmed top-up — settled adds no word, the amount says it",
+      "kind": "credit-purchase",
+      "at": 1786160000000,
+      "state": "settled",
+      "amountCents": 2500,
+      "metaParts": [
+        "8 Aug 15:33",
+        "credit top-up"
+      ],
+      "metaLine": "8 Aug 15:33 · credit top-up",
+      "amount": "+$25.00",
+      "amountStyle": "normal"
+    },
+    {
+      "name": "a payment started and not yet confirmed",
+      "kind": "credit-purchase",
+      "at": 1786161000000,
+      "state": "committed",
+      "amountCents": 10000,
+      "metaParts": [
+        "8 Aug 15:50",
+        "credit top-up",
+        "committed"
+      ],
+      "metaLine": "8 Aug 15:50 · credit top-up · committed",
+      "amount": "+$100.00",
+      "amountStyle": "normal"
+    },
+    {
+      "name": "a reversal — declared with no producer, and it still reads",
+      "kind": "credit-purchase",
+      "at": 1786162000000,
+      "state": "refunded",
+      "amountCents": 5000,
+      "metaParts": [
+        "8 Aug 16:06",
+        "credit top-up",
+        "refunded"
+      ],
+      "metaLine": "8 Aug 16:06 · credit top-up · refunded",
+      "amount": "+$50.00",
       "amountStyle": "normal"
     }
   ],
