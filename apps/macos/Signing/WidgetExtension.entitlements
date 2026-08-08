@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- The widget is a separate process and reads the status file from the
+	     shared container. It never writes: the UI must not be able to damage an
+	     in-flight run. Provisioning this group needs a Team ID, which this repo
+	     deliberately does not carry — the unsigned gate build ignores it, and
+	     WidgetPaths falls back to the app's own path until it is provisioned. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.app.dossier</string>
+	</array>
+</dict>
+</plist>

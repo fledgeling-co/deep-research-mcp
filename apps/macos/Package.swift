@@ -17,7 +17,11 @@
 //               that owns it.
 //   DossierUI — the SwiftUI views. A real library target rather than app-target-only
 //               source, so `swift build` compiles every view and none can rot unseen.
-//   (AppMain lives outside SPM: it is the @main App wired by project.yml.)
+//   DossierWidgets — the Notification Centre / Desktop widget's views and its
+//               menu-bar reconciliation. Depends on DossierKit, which is where the
+//               timeline engine lives so the iPhone's widget extension can link the
+//               same code; this target holds only what is macOS-shaped.
+//   (AppMain and the widget extension live outside SPM: they are wired by project.yml.)
 import PackageDescription
 
 let package = Package(
@@ -35,6 +39,13 @@ let package = Package(
         .library(name: "DossierRunners", targets: ["DossierRunners"]),
         .library(name: "DossierRunLifecycle", targets: ["DossierRunLifecycle"]),
         .library(name: "DossierUI", targets: ["DossierUI"]),
+        .library(name: "DossierWidgets", targets: ["DossierWidgets"]),
+    ],
+    dependencies: [
+        // The shared timeline engine. It lives at `packages/` rather than here
+        // because an iOS widget extension has to link it too, and this package
+        // is macOS-only.
+        .package(path: "../../packages/dossier-kit"),
     ],
     dependencies: [
         // The shared rules, mirrored from `packages/contract` and pinned to it by
@@ -69,7 +80,20 @@ let package = Package(
             path: "Sources/DossierUI",
             resources: [.process("Resources")]
         ),
+        .target(
+            name: "DossierWidgets",
+            dependencies: [
+                "AppCore",
+                .product(name: "DossierKit", package: "dossier-kit"),
+            ],
+            path: "Sources/DossierWidgets"
+        ),
         .testTarget(name: "AppCoreTests", dependencies: ["AppCore"], path: "Tests/AppCoreTests"),
+        .testTarget(
+            name: "DossierWidgetsTests",
+            dependencies: ["DossierWidgets"],
+            path: "Tests/DossierWidgetsTests"
+        ),
         .testTarget(
             name: "DossierRunnersTests",
             dependencies: ["DossierRunners"],
