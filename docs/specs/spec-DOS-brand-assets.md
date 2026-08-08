@@ -136,6 +136,21 @@ five badges already using `BE2323`, so the token is the value with the visible
 adjacency. When `DOS-icon-fidelity` corrects the icon the two converge with no
 change here.
 
+### Merge order, because two live siblings feed this builder
+
+Neither is a conflict — this branch touches no file either of them owns — but both
+change an **input**, and the assets are generated rather than authored.
+
+- **`DOS-icon-fidelity`** owns `design/icon/icon.svg`, which the builder reads at
+  build time. If it merges after this, re-run `design/brand/build-brand.py` and
+  commit the three PNGs; the banner will otherwise show the previous master. That
+  coupling is the price of having one definition of the mark, and it is the right
+  price: the alternative is a copy of the geometry here that silently disagrees.
+- **`DOS-typefaces`** owns the font files. The builder currently fetches upstream
+  OFL releases into `~/.cache/dossier-brand-fonts`. Once the fonts are in the tree
+  that cache should become a fallback, not the source — a one-line change to
+  `FONT_CACHE`, deliberately not made here against a path that does not yet exist.
+
 ### Left for someone else
 
 - The icon's `PROOF` constant, recorded against `DOS-icon-fidelity` in `ORCHESTRATOR.md`.
