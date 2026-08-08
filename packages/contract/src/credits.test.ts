@@ -170,7 +170,10 @@ describe('the top-up options spend exactly one red fill', () => {
 
 type FundingRow = (typeof fixtures.funding)[number];
 
-function decideFromFixture(row: FundingRow): FundingDecision {
+function decideFromFixture(
+  row: FundingRow,
+  override: { execution?: RunExecution } = {},
+): FundingDecision {
   const keyStates: Partial<Record<ProviderId, KeyStorageState>> = {};
   const standings: ProviderStanding[] = row.standings.map((standing) => {
     keyStates[standing.provider as ProviderId] = standing.keyState as KeyStorageState;
@@ -207,7 +210,7 @@ function decideFromFixture(row: FundingRow): FundingDecision {
     },
     estimate: row.estimate,
     requested: row.requested as ProviderId[],
-    execution: row.execution as RunExecution | undefined,
+    execution: 'execution' in override ? override.execution : (row.execution as RunExecution),
   });
 }
 
@@ -261,7 +264,7 @@ describe('which money pays, decided per provider before anything spends', () => 
   it('defaults to local when a caller does not say', () => {
     // The safe direction: a caller that omits it never silently spends ours.
     const row = fixtures.funding.find((entry) => entry.name.startsWith('an unkeyed provider'))!;
-    const decision = decideFromFixture({ ...row, execution: undefined } as unknown as FundingRow);
+    const decision = decideFromFixture(row, { execution: undefined });
     expect(decision.ok).toBe(true);
     if (!decision.ok) throw new Error('unreachable');
     expect(decision.creditCents).toBe(0);

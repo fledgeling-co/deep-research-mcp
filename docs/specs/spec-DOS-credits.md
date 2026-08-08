@@ -25,7 +25,7 @@ structural property rather than a reviewed one:
 | Brief line | Made structural as |
 |---|---|
 | A non-subscriber sees **why**, not a disabled control | `CreditsView` is a union on `access`; the not-entitled arm **requires** a reason sentence, so a gated view with no explanation is unrepresentable (§4) |
-| Credits are spent **only when no key of the user's covers the run** | `decideFunding` routes per provider *before* any spend decision: keyed → the key and its budget, unkeyed → credits (§5) |
+| Credits are spent **only when no key of the user's covers the run** | `decideFunding` routes per provider *before* any spend decision: a key of either kind pays for itself under its own budget, and only a **cloud** run on an unkeyed provider reaches the balance (§5) |
 | A run part-way through a balance running out **fails safe, with the committed amount stated** | The estimate's **high end** is committed against the balance before the paid call, exactly as a budget commits; the shortfall shape carries `committedCents` and its sentence (§6) |
 | Credit purchases appear in the **same ledger** as run costs | `ledgerEntrySchema` becomes a discriminated union on `kind`; a purchase is a second arm of the merged row type, not a second table (§7) |
 
@@ -48,7 +48,7 @@ Credits                     For users who would rather not manage keys at all.
 
 Balance                              ┌ Not subscribed ──────────────┐
 $24.80                               │ Credits need a cloud         │
-≈ 6–24 fast runs, or 3–8 max runs    │ subscription, because they   │
+≈ 8–24 fast runs, or 3–8 max runs    │ subscription, because they   │
                                      │ spend our provider accounts  │
 [+ $25] [+ $50] [+ $100]             │ rather than yours.           │
 ─────────────────────────────────    │ Web          $12 / mo        │
@@ -67,11 +67,15 @@ Eight facts fall out, and each is a rule the build honours:
    is therefore satisfied even when the top-up buttons are absent entirely.
 2. **The balance is mono at 32px**, the largest number in the product. It is a
    fact, so it is exact (`$24.80`), never a band.
-3. **The runs estimate under it IS a band** — `≈ 6–24 fast runs, or 3–8 max
-   runs` — because it is a prediction about future spend, and DESIGN.md's
-   "costs are estimate bands, never quotes" governs everything before spend.
-   Deriving it from the same `$1–3` / `$3–7` bands the composer shows is the
-   only way the two screens agree.
+3. **The runs estimate under it IS a band**, because it is a prediction about
+   future spend, and DESIGN.md's "costs are estimate bands, never quotes"
+   governs everything before spend. Deriving it from the same `$1–3` / `$3–7`
+   bands the composer shows is the only way the two screens agree — and doing
+   so corrects the mock, which writes `≈ 6–24 fast runs`. Its max half is
+   exactly derivable (`⌊24.80/7⌋ = 3`, `⌊24.80/3⌋ = 8`) and its fast half is
+   not: `~$1–3` gives **8**, not 6. A hand-written figure that cannot be
+   reproduced from the product's own bands would be wrong for every balance but
+   one, so the rule wins and the mock is fixed in the same change.
 4. **Three top-up amounts, and the largest is the one filled red.** That is the
    viewport's single proof-red filled moment. The two smaller ones are ghost.
 5. **`See plans` is `btn-primary`, not `btn-red`** — on the gated frame the red
@@ -198,12 +202,40 @@ web buyers.
 ## 5. Routing: which money pays, decided per provider, before anything spends
 
 **"Credits are spent only when no key of the user's covers the run"** is read
-literally, per provider:
+literally, per provider — **and with the second half of the sentence**, which is
+that credits only exist where we front the spend:
 
-| The user's standing on provider *p* | Who pays for *p* |
-|---|---|
-| key held (`held-locally` or `held-in-cloud`) | **the key**, under its own budget, unchanged |
-| no key | **credits** |
+| Where the run executes | The user's standing on provider *p* | Who pays for *p* |
+|---|---|---|
+| anywhere | key held (`held-locally` or `held-in-cloud`) | **the key**, under its own budget, unchanged |
+| **cloud** | no key, entitled | **credits** |
+| **cloud** | no key, not entitled | **nobody** — refused, naming both ways out |
+| **local** | no key | **the key**. See below. |
+
+### 5.1 The correction the tests forced, and why it was a real defect
+
+The first implementation routed on the key record alone: no key → credits. Every
+suite that exercises a run on a Mac went red, and the reason was not a test
+problem.
+
+**`keyState` is what this service has been *told*, not what exists.** A free
+user's Mac holds their keys locally and may never report them — nothing requires
+it to, and the free tier is explicitly a Mac talking to a phone with no server
+involved. Routing on the record alone would have refused every one of those runs
+for lack of a balance the user was never eligible for, and no money of ours is
+in that run at all. It is precisely the case APPS-00 names when it says a free
+user "has nothing for credits to pay for".
+
+So `execution` — `local` or `cloud` — is a field on `preflightRequestSchema`
+rather than something inferred, because inferring it is what produced the bug.
+It **defaults to `local`**: a caller that does not say is assumed to be spending
+its own keys, which is the safe direction in the only way that matters, since it
+can never silently spend ours. `RunsService` supplies it from the dispatch
+target, where the fact actually lives.
+
+The gate refusal is therefore reachable and real: a **cloud** run naming a
+provider with no key, on an account with no subscription, can be funded by
+nobody — there is no key for us to use and no entitlement to spend against.
 
 The consequence, which answers the brief's second open question: **credits and a
 user's own keys mix freely within one panel run.** A panel over Gemini (keyed)
@@ -319,6 +351,21 @@ credits module and the funding routing inside commit), `apps/web` (the Credits
 panel on `/budgets`, plus the mock it is built against), `apps/macos` (the
 Credits section, replacing the shell's empty state).
 
+### 9.1 What was measured, and what was not
+
+- **Measured.** Every gate forced uncached: turbo 23/23 with nothing cached,
+  Swift `dossier-kit` 201 and macOS 351 by grepping `Executed [0-9]+ tests`
+  rather than reading the tail, iOS 6, and a contrast sweep of both edited mocks
+  in light and dark whose probe carries an injected negative control.
+- **Not measured.** `pnpm mcp:gate` does not run in this worktree — `packages/mcp`
+  is npm-based with its own `node_modules`, which a fresh worktree does not
+  have, and installing into an off-limits package to run its gate is more risk
+  than the evidence is worth. Isolation is proved instead by a **zero-line
+  diff** across `packages/mcp`, tracked and untracked.
+- **Not verified.** No screen here has been rendered in a running app. The web
+  panel is asserted against rendered markup and the Mac's against its model; a
+  browser and a Mac window are `design-review`'s and a human's.
+
 **Deferred, each to a named owner:**
 
 1. **iOS.** `apps/ios` holds a widget bundle, a Live Activity and an app shell —
@@ -344,3 +391,5 @@ Credits section, replacing the shell's empty state).
 | 6 | The period total counts spend, not purchases | `ledger.service.spec.ts` — a purchase in the window does not move `totalCents` or `runCount` |
 | 7 | A purchase grants exactly once however many times its webhook fires | `credits.service.spec.ts` — four `grantFromPayment` calls on one payment id, one grant |
 | 8 | One account's credits read identically on Mac and web | `credits.fixtures.json`, read by `packages/contract` and `packages/dossier-kit` suites |
+| 9 | A run on the user's own Mac never draws credits | `credits.test.ts` `fundingFor`; `credits.service.spec.ts` "never draws credits for a run on the user's own machine" |
+| 10 | The panel spends exactly one filled proof-red, and the gated panel none | `topUpOptionsSchema` refuses any other list; `credits-panel.test.tsx` and `CreditsViewTests`, each with a negative control |
