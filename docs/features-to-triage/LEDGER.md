@@ -29,7 +29,7 @@ them.
 | DOS-credits | Prepaid AI credits | [brief](DOS-credits.md) · [spec](../specs/spec-DOS-credits.md) · [plan](../plans/plan-DOS-credits.md) | contract · dossier-kit · api · web · macos (ios deferred) | P2 | In review |
 | DOS-exports | Files, downloads, zip by email | [brief](DOS-exports.md) | ios · macos · web · api | P2 | To triage |
 | DOS-admin | Support and abuse console | [brief](DOS-admin.md) · [spec](../specs/spec-DOS-admin.md) · [plan](../plans/plan-DOS-admin.md) | admin · api · web · contract | P2 | In review |
-| DOS-icon-fidelity | Material pass on the corroboration mark | [brief](DOS-icon-fidelity.md) | design | P2 | To triage |
+| DOS-icon-fidelity | Material pass on the corroboration mark | [brief](DOS-icon-fidelity.md) · [spec](../specs/spec-DOS-icon-fidelity.md) · [plan](../plans/plan-DOS-icon-fidelity.md) | design | P2 | In review |
 | DOS-brand-assets | Retire the wax seal everywhere | [brief](DOS-brand-assets.md) | docs · package | P2 | To triage |
 | DOS-launch-prep | Fill the scaffolded launch docs | [brief](DOS-launch-prep.md) | web | P2 | To triage |
 | DOS-ios-shell | The iOS app: tabs, tokens, networking | [brief](DOS-ios-shell.md) | ios | P1 | To triage |

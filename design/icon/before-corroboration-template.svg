@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Dossier template">
+  <title>Dossier — menu bar template</title>
+  <desc>Monochrome, alpha only. macOS inverts this against light and dark menu bars.</desc>
+  <defs>
+    <clipPath id="t0"><circle cx="512" cy="368" r="208"/></clipPath>
+    <clipPath id="t1"><circle cx="390.6" cy="581.8" r="208"/></clipPath>
+    <clipPath id="t2"><circle cx="633.4" cy="581.8" r="208"/></clipPath>
+  </defs>
+  <g fill="#000" stroke="#000">
+    <circle cx="512.0" cy="368.0" r="208" fill="none" stroke-width="46"/>
+    <circle cx="390.6" cy="581.8" r="208" fill="none" stroke-width="46"/>
+    <circle cx="633.4" cy="581.8" r="208" fill="none" stroke-width="46"/>
+    <g clip-path="url(#t0)"><g clip-path="url(#t1)"><g clip-path="url(#t2)"><rect width="1024" height="1024"/></g></g></g>
+  </g>
+</svg>

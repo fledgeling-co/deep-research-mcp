@@ -1,0 +1,55 @@
+{
+  "candidate": "icon.svg",
+  "reference": "engine-c-raster-2.png",
+  "tier": "numpy (no torch: luminance+ssim+edges only)",
+  "metric_version": 2,
+  "label": "r02 material: specular occlusion \u2014 the finding sits above every plane's highlight",
+  "sizes": {
+    "1024": {
+      "lum_delta": 0.0879,
+      "ssim": 0.8035,
+      "edge_f1": 0.1536,
+      "mask_iou": 0.9513,
+      "self_contrast": 0.4504,
+      "ref_self_contrast": 0.4599,
+      "composite": 0.5867
+    },
+    "256": {
+      "lum_delta": 0.0864,
+      "ssim": 0.6401,
+      "edge_f1": 0.4277,
+      "mask_iou": 0.954,
+      "self_contrast": 0.4504,
+      "ref_self_contrast": 0.4599,
+      "composite": 0.592
+    },
+    "128": {
+      "lum_delta": 0.0847,
+      "ssim": 0.5391,
+      "edge_f1": 0.6786,
+      "mask_iou": 0.9572,
+      "self_contrast": 0.4504,
+      "ref_self_contrast": 0.458,
+      "composite": 0.6167
+    },
+    "32": {
+      "lum_delta": 0.0788,
+      "ssim": 0.5669,
+      "edge_f1": 0.9764,
+      "mask_iou": 0.9688,
+      "self_contrast": 0.4504,
+      "ref_self_contrast": 0.4594,
+      "composite": 0.8284
+    },
+    "16": {
+      "lum_delta": 0.072,
+      "ssim": 0.6554,
+      "edge_f1": 1.0,
+      "mask_iou": 0.9844,
+      "self_contrast": 0.4328,
+      "ref_self_contrast": 0.4597,
+      "composite": 0.8668
+    }
+  },
+  "render_hash": "655020a8d7424307"
+}

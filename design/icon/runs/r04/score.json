@@ -1,0 +1,55 @@
+{
+  "candidate": "icon.svg",
+  "reference": "engine-c-raster-2.png",
+  "tier": "numpy (no torch: luminance+ssim+edges only)",
+  "metric_version": 2,
+  "label": "r04 material: contact shadow, masked out of the planes it is cast by",
+  "sizes": {
+    "1024": {
+      "lum_delta": 0.0776,
+      "ssim": 0.8117,
+      "edge_f1": 0.1444,
+      "mask_iou": 0.9513,
+      "self_contrast": 0.5485,
+      "ref_self_contrast": 0.4599,
+      "composite": 0.6021
+    },
+    "256": {
+      "lum_delta": 0.0764,
+      "ssim": 0.6648,
+      "edge_f1": 0.4162,
+      "mask_iou": 0.954,
+      "self_contrast": 0.5445,
+      "ref_self_contrast": 0.4599,
+      "composite": 0.613
+    },
+    "128": {
+      "lum_delta": 0.0752,
+      "ssim": 0.5758,
+      "edge_f1": 0.6756,
+      "mask_iou": 0.9572,
+      "self_contrast": 0.537,
+      "ref_self_contrast": 0.458,
+      "composite": 0.6439
+    },
+    "32": {
+      "lum_delta": 0.0725,
+      "ssim": 0.602,
+      "edge_f1": 0.9911,
+      "mask_iou": 0.9688,
+      "self_contrast": 0.5422,
+      "ref_self_contrast": 0.4594,
+      "composite": 0.8461
+    },
+    "16": {
+      "lum_delta": 0.0643,
+      "ssim": 0.6825,
+      "edge_f1": 1.0,
+      "mask_iou": 0.9844,
+      "self_contrast": 0.5231,
+      "ref_self_contrast": 0.4597,
+      "composite": 0.8781
+    }
+  },
+  "render_hash": "259ce6aa9d55f056"
+}

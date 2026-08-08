@@ -1,0 +1,55 @@
+{
+  "candidate": "icon.svg",
+  "reference": "engine-c-raster-2.png",
+  "tier": "numpy (no torch: luminance+ssim+edges only)",
+  "metric_version": 2,
+  "label": "r03 material: authored overlap deepened past the accent null, core reads as the lighter element",
+  "sizes": {
+    "1024": {
+      "lum_delta": 0.0825,
+      "ssim": 0.8068,
+      "edge_f1": 0.1833,
+      "mask_iou": 0.9513,
+      "self_contrast": 0.5448,
+      "ref_self_contrast": 0.4599,
+      "composite": 0.603
+    },
+    "256": {
+      "lum_delta": 0.0812,
+      "ssim": 0.6485,
+      "edge_f1": 0.4201,
+      "mask_iou": 0.954,
+      "self_contrast": 0.5367,
+      "ref_self_contrast": 0.4599,
+      "composite": 0.6007
+    },
+    "128": {
+      "lum_delta": 0.0798,
+      "ssim": 0.5538,
+      "edge_f1": 0.6495,
+      "mask_iou": 0.9572,
+      "self_contrast": 0.5302,
+      "ref_self_contrast": 0.458,
+      "composite": 0.6222
+    },
+    "32": {
+      "lum_delta": 0.0736,
+      "ssim": 0.5865,
+      "edge_f1": 0.9929,
+      "mask_iou": 0.9688,
+      "self_contrast": 0.5104,
+      "ref_self_contrast": 0.4594,
+      "composite": 0.8422
+    },
+    "16": {
+      "lum_delta": 0.0658,
+      "ssim": 0.6767,
+      "edge_f1": 1.0,
+      "mask_iou": 0.9844,
+      "self_contrast": 0.5202,
+      "ref_self_contrast": 0.4597,
+      "composite": 0.8758
+    }
+  },
+  "render_hash": "6035ee698525d870"
+}

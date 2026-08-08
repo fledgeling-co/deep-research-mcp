@@ -1,0 +1,14 @@
+{
+ "judge1-C1-takeA": "r00",
+ "judge1-C1-takeB": "r06",
+ "judge1-C2-takeA": "r04",
+ "judge1-C2-takeB": "r05",
+ "judge2-C1-takeA": "r00",
+ "judge2-C1-takeB": "r06",
+ "judge2-C2-takeA": "r05",
+ "judge2-C2-takeB": "r04",
+ "judge3-C1-takeA": "r00",
+ "judge3-C1-takeB": "r06",
+ "judge3-C2-takeA": "r04",
+ "judge3-C2-takeB": "r05"
+}

@@ -1,0 +1,55 @@
+{
+  "candidate": "icon.svg",
+  "reference": "engine-c-raster-2.png",
+  "tier": "numpy (no torch: luminance+ssim+edges only)",
+  "metric_version": 2,
+  "label": "r05 detail: the finding gets its own top light and lower body",
+  "sizes": {
+    "1024": {
+      "lum_delta": 0.0779,
+      "ssim": 0.8113,
+      "edge_f1": 0.1444,
+      "mask_iou": 0.9513,
+      "self_contrast": 0.5367,
+      "ref_self_contrast": 0.4599,
+      "composite": 0.6016
+    },
+    "256": {
+      "lum_delta": 0.0768,
+      "ssim": 0.6641,
+      "edge_f1": 0.4155,
+      "mask_iou": 0.954,
+      "self_contrast": 0.5339,
+      "ref_self_contrast": 0.4599,
+      "composite": 0.612
+    },
+    "128": {
+      "lum_delta": 0.0756,
+      "ssim": 0.5747,
+      "edge_f1": 0.6776,
+      "mask_iou": 0.9572,
+      "self_contrast": 0.5327,
+      "ref_self_contrast": 0.458,
+      "composite": 0.6434
+    },
+    "32": {
+      "lum_delta": 0.0728,
+      "ssim": 0.5997,
+      "edge_f1": 0.9947,
+      "mask_iou": 0.9688,
+      "self_contrast": 0.5285,
+      "ref_self_contrast": 0.4594,
+      "composite": 0.8466
+    },
+    "16": {
+      "lum_delta": 0.0644,
+      "ssim": 0.6807,
+      "edge_f1": 1.0,
+      "mask_iou": 0.9844,
+      "self_contrast": 0.5231,
+      "ref_self_contrast": 0.4597,
+      "composite": 0.8776
+    }
+  },
+  "render_hash": "9c63aff2b734ccda"
+}

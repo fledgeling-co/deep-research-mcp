@@ -1,0 +1,55 @@
+{
+  "candidate": "design/icon/icon.svg",
+  "reference": "design/icon/engine-c-raster-2.png",
+  "tier": "numpy (no torch: luminance+ssim+edges only)",
+  "metric_version": 2,
+  "label": "baseline: shipped master, hand-authored only",
+  "sizes": {
+    "1024": {
+      "lum_delta": 0.1115,
+      "ssim": 0.7941,
+      "edge_f1": 0.1547,
+      "mask_iou": 0.9513,
+      "self_contrast": 0.4504,
+      "ref_self_contrast": 0.4599,
+      "composite": 0.5502
+    },
+    "256": {
+      "lum_delta": 0.1099,
+      "ssim": 0.6161,
+      "edge_f1": 0.4322,
+      "mask_iou": 0.954,
+      "self_contrast": 0.4504,
+      "ref_self_contrast": 0.4599,
+      "composite": 0.5506
+    },
+    "128": {
+      "lum_delta": 0.1076,
+      "ssim": 0.4887,
+      "edge_f1": 0.6815,
+      "mask_iou": 0.9572,
+      "self_contrast": 0.4494,
+      "ref_self_contrast": 0.458,
+      "composite": 0.5652
+    },
+    "32": {
+      "lum_delta": 0.0992,
+      "ssim": 0.4688,
+      "edge_f1": 0.9892,
+      "mask_iou": 0.9688,
+      "self_contrast": 0.3843,
+      "ref_self_contrast": 0.4594,
+      "composite": 0.7961
+    },
+    "16": {
+      "lum_delta": 0.0914,
+      "ssim": 0.5549,
+      "edge_f1": 1.0,
+      "mask_iou": 0.9844,
+      "self_contrast": 0.3551,
+      "ref_self_contrast": 0.4597,
+      "composite": 0.83
+    }
+  },
+  "render_hash": "35b7bb0faf07551a"
+}

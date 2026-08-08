@@ -1,0 +1,6 @@
+{"C1":{"takeA":{"material":0,"silhouette":2,"small_size":1},
+       "takeB":{"material":2,"silhouette":2,"small_size":2},
+       "winner":"B","why":"Take A is a flat vector diagram — uniform fills, no volume, no seating shadow — so it misses the reference's core quality of dimensional planes resting on a tile, and its low contrast also makes the mark nearly vanish at 16 px, whereas B carries gradient volume, correct overlap darkening and a grounded shadow while staying legible small."},
+ "C2":{"takeA":{"material":2,"silhouette":2,"small_size":2},
+       "takeB":{"material":2,"silhouette":2,"small_size":2},
+       "winner":"tie","why":"The two renders are indistinguishable on every dimension apart from a barely perceptible difference in red saturation in the triple-overlap wedge, which is well inside rendering noise and does not separate them at any size."}}

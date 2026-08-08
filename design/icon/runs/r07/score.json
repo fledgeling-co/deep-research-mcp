@@ -1,0 +1,55 @@
+{
+  "candidate": "icon.svg",
+  "reference": "engine-c-raster-2.png",
+  "tier": "numpy (no torch: luminance+ssim+edges only)",
+  "metric_version": 2,
+  "label": "r07 small-size repair: accent luminance recovered inside the space the panel could not separate",
+  "sizes": {
+    "1024": {
+      "lum_delta": 0.0762,
+      "ssim": 0.8136,
+      "edge_f1": 0.1395,
+      "mask_iou": 0.9513,
+      "self_contrast": 0.5328,
+      "ref_self_contrast": 0.4599,
+      "composite": 0.6036
+    },
+    "256": {
+      "lum_delta": 0.0752,
+      "ssim": 0.6695,
+      "edge_f1": 0.4088,
+      "mask_iou": 0.954,
+      "self_contrast": 0.5328,
+      "ref_self_contrast": 0.4599,
+      "composite": 0.6147
+    },
+    "128": {
+      "lum_delta": 0.0733,
+      "ssim": 0.5913,
+      "edge_f1": 0.6663,
+      "mask_iou": 0.9572,
+      "self_contrast": 0.5302,
+      "ref_self_contrast": 0.458,
+      "composite": 0.6505
+    },
+    "32": {
+      "lum_delta": 0.0704,
+      "ssim": 0.6182,
+      "edge_f1": 0.9947,
+      "mask_iou": 0.9688,
+      "self_contrast": 0.5244,
+      "ref_self_contrast": 0.4594,
+      "composite": 0.8527
+    },
+    "16": {
+      "lum_delta": 0.0625,
+      "ssim": 0.6945,
+      "edge_f1": 1.0,
+      "mask_iou": 0.9844,
+      "self_contrast": 0.5171,
+      "ref_self_contrast": 0.4597,
+      "composite": 0.8822
+    }
+  },
+  "render_hash": "2224723858b6324a"
+}
