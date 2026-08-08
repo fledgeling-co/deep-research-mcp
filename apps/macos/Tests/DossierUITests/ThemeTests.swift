@@ -149,6 +149,7 @@ final class ThemeTests: XCTestCase {
 final class ViewConstructionTests: XCTestCase {
 
     private let settings = ShellSettings(store: InMemoryKeyValueStore())
+    private let sync = CloudSyncSettings(store: InMemoryKeyValueStore())
 
     func testThePopoverBuildsFromAnEmptySnapshotWithoutOptionalUnwrapping() {
         // The common case on a fresh install, and the one most likely to crash.
@@ -176,7 +177,7 @@ final class ViewConstructionTests: XCTestCase {
 
     func testEverySectionBuildsADetailView() {
         for section in SectionCatalog.all {
-            _ = SectionDetail(section: section, settings: settings, onIntent: { _ in })
+            _ = SectionDetail(section: section, settings: settings, sync: sync, onIntent: { _ in })
         }
     }
 
@@ -192,14 +193,14 @@ final class ViewConstructionTests: XCTestCase {
     }
 
     func testTheSettingsViewBuildsFromDefaults() {
-        _ = SettingsView(settings: settings)
+        _ = SettingsView(settings: settings, sync: sync)
     }
 
     func testTheRootWindowBuildsForEverySelection() {
         for section in SectionCatalog.all {
             var selection = section
             let binding = Binding(get: { selection }, set: { selection = $0 })
-            _ = RootWindow(selection: binding, settings: settings, onIntent: { _ in })
+            _ = RootWindow(selection: binding, settings: settings, sync: sync, onIntent: { _ in })
         }
     }
 }

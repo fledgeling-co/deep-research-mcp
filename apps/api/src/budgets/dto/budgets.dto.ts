@@ -61,8 +61,13 @@ export class SetProviderKeyDto {
   @MaxLength(64)
   maskedKey!: string;
 
-  @IsIn(['absent', 'held-locally'])
-  keyState!: 'absent' | 'held-locally';
+  /**
+   * `synced` is accepted; `held-in-cloud` is not, because nothing produces it.
+   * Mirrors `setProviderKeyRequestSchema` — a sealed box still travels on
+   * `PUT /v1/sync`, so this DTO keeps having no field a secret could occupy.
+   */
+  @IsIn(['absent', 'held-locally', 'synced'])
+  keyState!: 'absent' | 'held-locally' | 'synced';
 }
 
 export class CostBandDto {

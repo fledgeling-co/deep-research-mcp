@@ -1,0 +1,109 @@
+{
+  "note": "Built by sync-crypto.test.ts. Read by that suite and by SyncSealTests.swift. Regenerate with SYNC_FIXTURES_WRITE=1 pnpm --filter @dossier/contract test.",
+  "version": 1,
+  "kdf": "pbkdf2-sha256",
+  "passphrase": "correct horse battery staple",
+  "salt": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+  "iterations": 1000,
+  "derivedKey": "JqXIadl_F3WYrJVB3FeHOgDNudx7PBEv2M2oN75F0t4",
+  "aad": "1|pbkdf2-sha256|1000|BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+  "scope": [
+    {
+      "id": "providerKeys",
+      "label": "Your provider keys",
+      "detail": "Sealed on this Mac with your sync passphrase before they leave it. We store the sealed box and cannot open it.",
+      "sealed": true
+    },
+    {
+      "id": "budgets",
+      "label": "Per-key budgets",
+      "detail": "Each key's limit, period and warning threshold, so a phone shows the ceiling this Mac enforces.",
+      "sealed": false
+    },
+    {
+      "id": "runnerDefaults",
+      "label": "Runner defaults",
+      "detail": "Which engine and effort a new run starts with.",
+      "sealed": false
+    },
+    {
+      "id": "endpointUrl",
+      "label": "Dossier endpoint",
+      "detail": "The URL this Mac points at.",
+      "sealed": false
+    },
+    {
+      "id": "appearance",
+      "label": "Appearance",
+      "detail": "Whether this Mac follows the system theme, or is pinned light or dark.",
+      "sealed": false
+    },
+    {
+      "id": "deviceName",
+      "label": "This Mac's name",
+      "detail": "So your other devices can name it in the fleet.",
+      "sealed": false
+    }
+  ],
+  "exclusions": [
+    "Report text and run output. Those already go to storage under this device’s id, whether sync is on or off.",
+    "The passphrase itself. It is stretched on this Mac and the derived key never leaves it."
+  ],
+  "passphraseWarning": "This is not your account password and it cannot be reset. If you forget it, the sealed keys cannot be opened by anyone — including us — and you enter your keys again.",
+  "conflictRule": "If two devices change the same setting, the most recent edit wins, field by field. Same moment, same field: the device whose id sorts first wins.",
+  "budgetConflictRule": "A budget is stored once in your account. The last change your devices send is the one that is enforced.",
+  "cases": [
+    {
+      "name": "a provider key",
+      "plaintext": "sk-proj-0123456789abcdef0123456789abcdef",
+      "nonce": "AwMDAwMDAwMDAwMD",
+      "sealed": {
+        "v": 1,
+        "kdf": "pbkdf2-sha256",
+        "iterations": 1000,
+        "salt": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+        "nonce": "AwMDAwMDAwMDAwMD",
+        "box": "nO_T4v7sFvAyyIigVVUMcTa4zyGvprobtmOc7KHL9nQlHz6DzGEn0g6NeqEGnjM1n-ksec_DDEQ"
+      }
+    },
+    {
+      "name": "a short key",
+      "plaintext": "pplx-abc",
+      "nonce": "BAQEBAQEBAQEBAQE",
+      "sealed": {
+        "v": 1,
+        "kdf": "pbkdf2-sha256",
+        "iterations": 1000,
+        "salt": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+        "nonce": "BAQEBAQEBAQEBAQE",
+        "box": "EHmyeJ2OJmDOedXmYwD2pTvnXdk-4ddo"
+      }
+    },
+    {
+      "name": "an empty secret",
+      "plaintext": "",
+      "nonce": "BQUFBQUFBQUFBQUF",
+      "sealed": {
+        "v": 1,
+        "kdf": "pbkdf2-sha256",
+        "iterations": 1000,
+        "salt": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+        "nonce": "BQUFBQUFBQUFBQUF",
+        "box": "vYekDCpZrJK1idVUDRwvdg"
+      }
+    },
+    {
+      "name": "a non-ascii secret",
+      "plaintext": "clé-café-🔐",
+      "nonce": "BgYGBgYGBgYGBgYG",
+      "sealed": {
+        "v": 1,
+        "kdf": "pbkdf2-sha256",
+        "iterations": 1000,
+        "salt": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+        "nonce": "BgYGBgYGBgYGBgYG",
+        "box": "cSTFOAIdkPJ2xmjQESNbAMFPXNsCGLEuFAuWqo9M5Q"
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import 'server-only';
 import { isDeviceId, type ReportOwner } from '@dossier/contract';
-import { ApiError, fleetApi } from './fleet';
+import { ApiError, fleetApi, readCredential } from './fleet';
 import { redis } from './redis';
 
 /**
@@ -70,7 +70,32 @@ function bearerFrom(req: Request): string | null {
 export async function resolveOwner(req: Request): Promise<OwnerResolution> {
   const credential = bearerFrom(req);
   if (credential === null) return { ok: false, status: 401 };
+  return resolveOwnerFromCredential(credential);
+}
 
+/**
+ * The same resolution for a BROWSER, whose credential is the httpOnly cookie
+ * rather than an `Authorization` header.
+ *
+ * `/claim` is a page a person opens, so it cannot send a header — the device
+ * credential is in a cookie this app set at pairing. `lib/http.ts` already
+ * describes this exact split and names `/claim` as the route that takes it:
+ * cookie-authenticated mutations get `sameOrigin`, header-authenticated device
+ * routes do not (and must not, because the native clients send no `Origin`).
+ *
+ * **This is not a widening of `resolveOwner`.** The header path stays
+ * header-only. A caller reaching this function must additionally hold a signed
+ * -in session and pass `sameOrigin`, which is what keeps the CSRF property that
+ * file spells out: a cross-origin page can send the cookie, but it cannot get
+ * past the origin check or produce a session for the account it is attacking.
+ */
+export async function resolveBrowserOwner(): Promise<OwnerResolution> {
+  const credential = await readCredential();
+  if (credential === null) return { ok: false, status: 401 };
+  return resolveOwnerFromCredential(credential);
+}
+
+async function resolveOwnerFromCredential(credential: string): Promise<OwnerResolution> {
   let fleet;
   try {
     fleet = await fleetApi.fleet(credential);

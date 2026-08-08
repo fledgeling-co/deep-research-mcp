@@ -684,9 +684,43 @@ export function noticeCopy(input: {
  * story, and it belongs with the cloud execution path rather than bolted onto
  * budgets (spec §4). Declaring it now means adding it later is not a breaking
  * wire change.
+ *
+ * `synced` was added by `DOS-cloud-sync` and is **not** that case, which is why
+ * it is a fourth value rather than a reuse of the third.
+ *
+ *   `held-in-cloud` — the server can READ it, because a Vercel Sandbox has to
+ *   make the paid call with it. APPS-00 § Web app: "this is the one place keys
+ *   leave the user's machine, and it must be stated plainly in the UI."
+ *
+ *   `synced` — sealed on the device before it left, so the server holds a box
+ *   it cannot open and cloud execution cannot use it. It exists so a second Mac
+ *   or a phone can obtain the key, and for nothing else.
+ *
+ * Collapsing them would tell a user their key is available to cloud runs when
+ * it is not, which is a lie about where their money can be spent from. Every
+ * renderer of this enum is exhaustive so a fifth case cannot slip through an
+ * `else`.
  */
-export const keyStorageStateSchema = z.enum(['absent', 'held-locally', 'held-in-cloud']);
+export const keyStorageStateSchema = z.enum(['absent', 'held-locally', 'held-in-cloud', 'synced']);
 export type KeyStorageState = z.infer<typeof keyStorageStateSchema>;
+
+/** Where a key of this state actually sits, in the words every surface uses. */
+export function keyLocationLabel(state: KeyStorageState): string {
+  switch (state) {
+    case 'absent':
+      return 'no key set';
+    case 'held-locally':
+      return 'on this device';
+    case 'held-in-cloud':
+      return 'in the cloud';
+    case 'synced':
+      return 'sealed in your account';
+    default: {
+      const exhaustive: never = state;
+      return exhaustive;
+    }
+  }
+}
 
 export const budgetRowSchema = z.object({
   provider: providerSchema,
@@ -729,9 +763,15 @@ export const setProviderKeyRequestSchema = z
      * The masked display string only. This endpoint records that a key exists
      * on a device and what it looks like; it does not accept key material, and
      * there is deliberately no field it could arrive in.
+     *
+     * `synced` is accepted here because the state has to be recordable — but a
+     * sealed box still travels on `PUT /v1/sync` rather than on this route, so
+     * this schema keeps having no field a secret could occupy. `held-in-cloud`
+     * stays out: it has no producer, and accepting a state nothing can write
+     * would make the wire claim a capability that does not exist.
      */
     maskedKey: z.string().max(64),
-    keyState: z.enum(['absent', 'held-locally']),
+    keyState: z.enum(['absent', 'held-locally', 'synced']),
   })
   .strict();
 export type SetProviderKeyRequest = z.infer<typeof setProviderKeyRequestSchema>;

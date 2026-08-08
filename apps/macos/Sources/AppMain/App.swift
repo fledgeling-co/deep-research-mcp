@@ -22,6 +22,7 @@ struct DossierApp: App {
                 RootWindow(
                     selection: $selection,
                     settings: store.settings,
+                    sync: store.cloudSync,
                     onIntent: { store.record($0) }
                 )
             }
@@ -50,7 +51,7 @@ struct DossierApp: App {
         // existing at all (R2).
         Settings {
             ThemedContainer(preference: store.settings.appearance) {
-                SettingsView(settings: store.settings)
+                SettingsView(settings: store.settings, sync: store.cloudSync)
             }
             .frame(width: 620, height: 420)
         }

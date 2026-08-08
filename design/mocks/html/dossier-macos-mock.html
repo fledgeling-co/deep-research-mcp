@@ -201,6 +201,7 @@ input[type=text],input[type=password],textarea,select{
   <a href="#ledger">Ledger</a>
   <a href="#credits">Credits</a>
   <a href="#settings">Settings</a>
+  <a href="#cloudsync">Cloud sync</a>
   <div class="grp">States</div>
   <a href="#firstrun">First run</a>
   <a href="#blocked">Budget blocked</a>
@@ -731,8 +732,10 @@ input[type=text],input[type=password],textarea,select{
     <div style="padding:14px 24px 22px" class="stack">
       <div class="row">
         <span class="grow"><div style="font-weight:500">Cloud sync</div>
-          <div class="sm muted">Keys, budgets and device names sync to your account and appear on iPhone, iPad and your other Macs. Off means nothing leaves this machine.</div></span>
+          <div class="sm muted">Keys, budgets and device names sync to your account and appear on iPhone, iPad and your other Macs. Off means nothing leaves this machine.</div>
+          <div class="mono xs faint" style="margin-top:7px">Last synced 14:21 · 5 items · keys sealed on this Mac</div></span>
         <span class="chip chip-ok">On</span>
+        <button class="btn btn-ghost xs">Turn off</button>
       </div>
       <div class="row">
         <span class="grow"><div style="font-weight:500">Keep running when the window is closed</div>
@@ -757,6 +760,88 @@ input[type=text],input[type=password],textarea,select{
           <div class="sm muted">Follows the system by default.</div></span>
         <select style="width:150px"><option>System</option><option>Light</option><option>Dark</option></select>
       </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════════════════ CLOUD SYNC ═══════════════════════════════ -->
+<section id="cloudsync">
+  <div class="shead"><h2>Cloud sync</h2><p>The sheet that precedes the toggle, the off state that is the default, and the failure.</p></div>
+
+  <p class="note">The sheet exists because “opt in” is not a checkbox, it is an informed decision. It is itemised rather than summarised, and the list is generated from the same table the uploader iterates — so a field that is uploaded and not named here cannot compile. The passphrase is not the account password and cannot be: sign-in is an emailed code, so anyone holding the mailbox would otherwise hold four provider keys. The price of that is stated on the sheet rather than discovered later — a forgotten passphrase is not recoverable and the keys are entered again. No red fill on the off panel or the failure panel: the confirm on the sheet is this viewport’s one red moment, and a failed sync is a statement, not a call to action.</p>
+
+  <div class="gsub" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start">
+    <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+      <span class="sm" style="font-weight:500;margin-left:6px">Turn on cloud sync</span></div>
+      <div style="padding:20px 24px 22px">
+        <div class="lab" style="margin-bottom:10px">What will be uploaded</div>
+        <div class="row" style="padding:9px 0"><span class="grow">
+          <div class="sm" style="font-weight:500">Your provider keys</div>
+          <div class="xs muted">Sealed on this Mac with the passphrase below before they leave it. We store the sealed box and cannot open it.</div></span>
+          <span class="chip">4 keys</span></div>
+        <div class="row" style="padding:9px 0"><span class="grow">
+          <div class="sm" style="font-weight:500">Per-key budgets</div>
+          <div class="xs muted">Each key’s limit, period and warning threshold, so a phone shows the ceiling this Mac enforces.</div></span></div>
+        <div class="row" style="padding:9px 0"><span class="grow">
+          <div class="sm" style="font-weight:500">Runner defaults</div>
+          <div class="xs muted">Which engine and effort a new run starts with.</div></span></div>
+        <div class="row" style="padding:9px 0"><span class="grow">
+          <div class="sm" style="font-weight:500">Dossier endpoint and appearance</div>
+          <div class="xs muted">The URL this Mac points at, and whether it follows the system theme.</div></span></div>
+        <div class="row" style="padding:9px 0"><span class="grow">
+          <div class="sm" style="font-weight:500">This Mac’s name</div>
+          <div class="xs muted">So your other devices can name it in the fleet.</div></span>
+          <span class="chip">Loft mini</span></div>
+
+        <div class="lab" style="margin:16px 0 8px">What will not</div>
+        <p class="sm muted" style="margin:0 0 4px">Report text and run output. Those already go to storage under this device’s id, whether sync is on or off.</p>
+        <p class="sm muted" style="margin:0 0 16px">The passphrase itself. It is stretched on this Mac and the derived key never leaves it.</p>
+
+        <div class="lab" style="margin-bottom:8px">Sync passphrase</div>
+        <input type="password" value="correct horse battery staple" style="width:100%;max-width:none">
+        <p class="sm" style="margin:9px 0 4px;color:var(--warn-ink);background:var(--warn-wash);border:1px solid var(--warn);border-radius:8px;padding:9px 11px">⚠ This is not your account password and it cannot be reset. If you forget it, the sealed keys cannot be opened by anyone — including us — and you enter your keys again.</p>
+        <p class="mono xs faint" style="margin:10px 0 16px;line-height:1.6">If two devices change the same setting, the most recent edit wins, field by field. Same moment, same field: the device whose id sorts first wins.</p>
+
+        <div class="wrap"><button class="btn btn-red">Turn on sync</button>
+          <button class="btn btn-text">Not now</button></div>
+        <p class="mono xs faint" style="margin:12px 0 0">Nothing is uploaded until you press that button.</p>
+      </div></div>
+
+    <div class="stack">
+      <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+        <span class="sm" style="font-weight:500;margin-left:6px">Settings — sync off</span></div>
+        <div style="padding:14px 24px 18px">
+          <div class="row" style="border-bottom:none">
+            <span class="grow"><div style="font-weight:500">Cloud sync</div>
+              <div class="sm muted">Keys, budgets and device names sync to your account and appear on iPhone, iPad and your other Macs. Off means nothing leaves this machine.</div>
+              <div class="mono xs faint" style="margin-top:7px">Off · this Mac has sent nothing to an account</div></span>
+            <span class="chip">Off</span>
+            <button class="btn btn-primary xs">Turn on…</button>
+          </div>
+        </div></div>
+
+      <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+        <span class="sm" style="font-weight:500;margin-left:6px">Settings — sync failed</span></div>
+        <div style="padding:14px 24px 18px">
+          <div class="row" style="border-bottom:none">
+            <span class="grow"><div style="font-weight:500">Cloud sync</div>
+              <div class="sm muted">Keys, budgets and device names sync to your account and appear on iPhone, iPad and your other Macs. Off means nothing leaves this machine.</div>
+              <div class="sm" style="margin-top:7px;color:var(--error-ink);background:var(--error-wash);border:1px solid var(--error);border-radius:8px;padding:8px 10px">✕ Could not reach your account since 13:04. Your settings are unchanged on this Mac and nothing was lost.</div></span>
+            <span class="chip chip-err">Stalled</span>
+            <button class="btn btn-ghost xs">Retry</button>
+          </div>
+        </div></div>
+
+      <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+        <span class="sm" style="font-weight:500;margin-left:6px">Turn off cloud sync</span></div>
+        <div style="padding:18px 24px 20px">
+          <div style="font-weight:500;margin-bottom:5px">Stop syncing this Mac?</div>
+          <p class="sm muted" style="margin:0 0 12px">This Mac stops sending and stops receiving. Your keys stay in this Mac’s Keychain and go on working here.</p>
+          <p class="sm muted" style="margin:0 0 14px">What is already in your account stays there, and your other devices keep using it. Remove it from the account to delete it.</p>
+          <div class="wrap"><button class="btn btn-ghost">Stop syncing</button>
+            <button class="btn btn-ghost">Stop and remove from my account</button>
+            <button class="btn btn-text">Cancel</button></div>
+        </div></div>
     </div>
   </div>
 </section>
