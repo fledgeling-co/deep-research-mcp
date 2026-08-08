@@ -64,6 +64,50 @@ final class PaletteFidelityTests: XCTestCase {
         XCTAssertEqual(ratio, 5.47, accuracy: 0.01)
     }
 
+    // MARK: - The dark scheme's accent, which had no ratio test at all
+
+    /// Every published-ratio test above is a LIGHT test. The dark scheme only had
+    /// to parse, and it parsed `#E06A5B` — neither the current token nor the one
+    /// the 8 August repair replaced — for the app's primary action, at 3.18:1.
+    /// These are the assertions whose absence let that ship.
+    ///
+    /// The pair is `--on-proof` on `--proof`, not white on `--proof`, and not
+    /// `--paper` on `--proof` either: `--paper` flips to `#131416` in dark, so
+    /// following it puts near-black on red. §2 forbids pure white outside a form
+    /// field's fill, so a white figure describes something the product does not
+    /// render — that is exactly how `oklch(58%…)` was signed off at 4.65 while
+    /// painting 4.49. This assertion caught both mistakes in one afternoon.
+    func testTheDarkProofButtonsLabelClearsAA() {
+        let ratio = dark.onProof.contrastRatio(against: dark.proof)
+        XCTAssertGreaterThanOrEqual(
+            ratio, TokenColor.aaNormalText,
+            "the Mac's primary action fails AA in dark at \(ratio)"
+        )
+        XCTAssertEqual(ratio, 4.69, accuracy: 0.02, "DESIGN.md's published figure for oklch(57%)")
+    }
+
+    /// The other end of the same squeeze. One token carries a near-white label
+    /// (which wants it darker) and stays visible as a fill on three dark grounds
+    /// (which wants it lighter); a change that fixes one end silently breaks the
+    /// other, so both ends are asserted together. `--paper-deep` is included
+    /// because leaving it out is what made 56% look like the middle of the window.
+    func testTheDarkAccentStaysVisibleAsAFillOnEveryDarkGround() {
+        for (name, ground) in [("paper", dark.paper), ("shade", dark.paperShade), ("deep", dark.paperDeep)] {
+            let ratio = dark.proof.contrastRatio(against: ground)
+            XCTAssertGreaterThanOrEqual(
+                ratio, TokenColor.aaNonText,
+                "--proof on dark --paper-\(name) measures \(ratio), below the 3:1 non-text floor"
+            )
+        }
+    }
+
+    /// The app and its own widgets must not render two different reds. They did:
+    /// `DossierKit`'s WidgetPalette carried the repaired value while this one
+    /// carried a stale literal, and nothing compared them.
+    func testTheDarkAccentIsTheRasterisedTokenDesignMdPublishes() {
+        XCTAssertEqual(dark.proof.hexString, "#C8433C")
+    }
+
     // MARK: - The contrast rule that is easy to get wrong
 
     /// DESIGN.md §2: `--ink-muted` moved to `#63676D` because it "measures 4.80–5.49

@@ -80,4 +80,10 @@ public struct TokenColor: Equatable, Hashable, Sendable {
 
     /// WCAG AA for normal-size text.
     public static let aaNormalText: Double = 4.5
+
+    /// WCAG 2.2 SC 1.4.11, non-text contrast: a fill, a meter, a state dot or a
+    /// hairline that carries meaning. Named because `--proof` is judged against
+    /// BOTH floors at once — 4.5 for the label it carries, 3.0 for the fill it is
+    /// — and a change made for one silently spends the other's margin.
+    public static let aaNonText: Double = 3.0
 }

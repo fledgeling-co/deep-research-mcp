@@ -50,6 +50,7 @@ public struct Theme: Sendable {
     public var inkFaint: Color { Color(palette.inkFaint) }
     public var proof: Color { Color(palette.proof) }
     public var proofDeep: Color { Color(palette.proofDeep) }
+    public var onProof: Color { Color(palette.onProof) }
 
     /// Promoted to `--rule-strong` under Increase Contrast or Reduce Transparency
     /// (R6). Views ask for `rule` and get the right one; there is no call site that

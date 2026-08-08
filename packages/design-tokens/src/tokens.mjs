@@ -38,9 +38,10 @@ export const light = {
   // The red fill is a red fill in dark mode too, so its label must not follow
   // the scheme: `--paper` was being used for it, which is #FBFBF9 in light and
   // #131416 in dark — near-black text on a red button, measured at 3.96:1 by
-  // the DOS-auth-billing contrast probe. DESIGN.md records what this value has
-  // to clear: white on light --proof is 6.08 and on dark --proof 4.65, so one
-  // near-white token passes on both.
+  // the DOS-auth-billing contrast probe. The figure to quote is THIS token's,
+  // not white's: #FBFBF9 measures 5.87 on light --proof and 4.69 on dark
+  // --proof. White's 6.08 and 4.65 describe a pair DESIGN.md §2 forbids, and
+  // quoting them is how dark --proof was signed off at 4.65 while painting 4.49.
   'on-proof': '#FBFBF9',
 
   // Highlighter — annotation only. Never a badge, chart series or confidence mark.
@@ -100,7 +101,7 @@ export const dark = {
   // from a file nobody hand-edits.
   'ink-faint': '#8A8E94',
 
-  proof: 'oklch(58% 0.17 27)',
+  proof: 'oklch(57% 0.17 27)',
   // DESIGN.md's dark block omits --proof-deep; the pairing mock supplies it,
   // and a button with no hover tone is not a shippable button.
   'proof-deep': 'oklch(52% 0.16 27)',

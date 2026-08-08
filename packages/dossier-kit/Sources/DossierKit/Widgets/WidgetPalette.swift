@@ -36,10 +36,10 @@ public struct WidgetPalette: Sendable, Equatable {
     /// **Rasterised, and that is the exception worth naming.** `tokens.mjs`
     /// stores proof as `oklch(52% 0.19 27)` because CSS can evaluate it; Swift
     /// cannot, so the sRGB equivalents DESIGN.md §2 states — `#BE2323` light,
-    /// `#CB473F` dark — are transcribed instead. The drift test asserts the
+    /// `#C8433C` dark — are transcribed instead. The drift test asserts the
     /// token file still holds the oklch strings those correspond to, so a change
     /// there is not silently ignored here.
-    public var proof: WidgetColor { pick("#BE2323", "#CB473F") }
+    public var proof: WidgetColor { pick("#BE2323", "#C8433C") }
 
     public var ok: WidgetColor { pick("#1F7A4D", "#4FB07E") }
     public var warn: WidgetColor { pick("#9A6A15", "#C79A45") }

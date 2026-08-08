@@ -209,9 +209,13 @@ public struct ShellButton: View {
 
     private var foreground: Color {
         switch style {
-        // White on `--proof` measures 6.08:1 (DESIGN.md, asserted in
-        // PaletteFidelityTests) — this is the one place a literal white is correct.
-        case .proof: return .white
+        // `--paper`, not white. DESIGN.md §2's "Pure #FFF / #000 never" has one
+        // exception and it is a form field's fill, not this. The literal white
+        // here was defended by the 6.08:1 figure, which is a LIGHT-scheme number
+        // for a pair the rule forbids — and measuring the pair actually painted
+        // is what found the dark accent failing. The web has always used
+        // `--on-proof` (#FBFBF9); this makes the three surfaces agree.
+        case .proof: return theme.onProof
         case .primary: return theme.paper
         case .ghost: return theme.ink
         case .text: return theme.inkSecondary

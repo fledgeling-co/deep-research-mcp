@@ -64,8 +64,26 @@ public struct Palette: Sendable {
     /// stylesheet's inline `≈ #C43A2B` comment is stale — that value measures 5.27
     /// against white, not 6.08 — so the measured statement governs and
     /// PaletteFidelityTests asserts both published ratios.
-    public var proof: TokenColor { scheme == .light ? Self.hex("#BE2323") : Self.hex("#E06A5B") }
+    ///
+    /// **The dark value never received the 8 August dark repair.** It read
+    /// `#E06A5B`, which is neither the current token nor the `#D9544B` that
+    /// repair replaced — `--paper` on it measures **3.18** and white **3.29**,
+    /// so the Mac's primary action failed AA in dark by a wider margin than the
+    /// bug the repair was for. It survived because every published-ratio test in
+    /// PaletteFidelityTests was a light-scheme test; the dark scheme only had to
+    /// parse. `DossierKit`'s WidgetPalette had `#CB473F` at the same time, so the
+    /// app and its own widgets were rendering two different reds.
+    public var proof: TokenColor { scheme == .light ? Self.hex("#BE2323") : Self.hex("#C8433C") }
     public var proofDeep: TokenColor { scheme == .light ? Self.hex("#9C1C1C") : Self.hex("#C4574A") }
+
+    /// The label ON a proof-red fill. **The same value in both schemes**, which is
+    /// why it is its own token rather than `paper`: `--paper` flips to `#131416`
+    /// in dark, and a red button whose label follows it is near-black on red.
+    /// `tokens.mjs` has carried `--on-proof` since DOS-auth-billing measured that
+    /// at 3.96:1; Swift had no counterpart, so `ShellButton` reached for a literal
+    /// white instead — the pair §2 forbids, and the pair the dark accent was
+    /// wrongly signed off against.
+    public var onProof: TokenColor { Self.hex("#FBFBF9") }
     public var proofWash: TokenColor { scheme == .light ? Self.hex("#FBF0EE") : Self.hex("#3A1D1A") }
 
     // MARK: - Highlighter — annotation only, never a badge or a chart series
