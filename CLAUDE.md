@@ -11,15 +11,18 @@ Two things under one brand.
 | Path | What it is |
 |---|---|
 | `packages/mcp/` | **`dossier-research-mcp`** — the published MCP server. Node + npm, one deployable, no database, `npx dossier-research-mcp`. Read its `CLAUDE.md` before touching it. |
+| `packages/app-mcp/` | **`dossier-app-mcp`** — the app-level MCP server: create a run, return the report URL and each MD file, surface errors and budget issues, configurable cloud URL. **Inside** the pnpm workspace, unlike `packages/mcp`, because it depends on `@dossier/contract` for the device and budget vocabulary. Not published yet — `docs/specs/spec-DOS-app-mcp.md`, DC-1. |
 | `packages/design-tokens/` | The token package: `src/tokens.mjs` is the single source, `tokens.css` is generated, and drift is checked by the gate. |
 | `apps/web` `apps/api` `apps/admin` `apps/macos` `apps/ios` | The clients. Free on your own Macs; subscription for cloud. Shells only so far — no product code yet. |
 | `design/` | `DESIGN.md` (binding for all UI), the mocks in `design/mocks/html/`, and the icon audit harness. |
 | `docs/features-to-triage/` | Product briefs for the client work, starting at `APPS-00`. |
 
-**Planned, not yet created:** `packages/app-mcp/` — `dossier-app-mcp`, the
-app-level MCP server (create a run, return the report URL and each MD file,
-surface errors and budget issues, configurable cloud URL). Its contract is in
-`docs/features-to-triage/APPS-00-product-brief.md`.
+**Two MCP servers, and neither proxies the other.** `dossier-research-mcp`
+exposes research primitives and authenticates with provider API keys;
+`dossier-app-mcp` exposes app actions and authenticates with a paired device
+credential. Installing both is normal. That separation is deliberate: it keeps
+cloud-client dependencies and auth out of the engine, which is a single
+deployable with no database by design.
 
 `packages/mcp/docs/` holds the **engine's** docs and its own BENCH fleet
 (`ORCHESTRATOR.md`, `docs/features-to-triage/BENCH-*`). Root `docs/` holds the
