@@ -134,7 +134,6 @@ public enum SkillInstallError: Error, Equatable {
 public struct SkillInstaller: Sendable {
     private let source: SkillSource
     private let home: URL
-    private let fileManager: FileManager
 
     public static let manifestName = ".dossier-install.json"
 
@@ -145,13 +144,15 @@ public struct SkillInstaller: Sendable {
 
     public init(
         source: SkillSource = .default(),
-        home: URL = FileManager.default.homeDirectoryForCurrentUser,
-        fileManager: FileManager = .default
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) {
         self.source = source
         self.home = home
-        self.fileManager = fileManager
     }
+
+    /// Not stored: `FileManager` is not `Sendable`, and a `Sendable` struct holding
+    /// one is an error in the Swift 6 language mode.
+    private var fileManager: FileManager { .default }
 
     public func directory(for target: SkillTargetID) -> URL {
         home

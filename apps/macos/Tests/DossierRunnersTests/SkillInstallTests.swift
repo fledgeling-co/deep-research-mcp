@@ -20,11 +20,7 @@ final class SkillInstallTests: XCTestCase {
         try write("references/evidence.md", "225 sources across five backends\n")
         try write("scripts/audit_page.py", "print('audit')\n")
 
-        installer = SkillInstaller(
-            source: SkillSource(root: sourceRoot),
-            home: home,
-            fileManager: .default
-        )
+        installer = SkillInstaller(source: SkillSource(root: sourceRoot), home: home)
     }
 
     override func tearDownWithError() throws {

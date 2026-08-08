@@ -15,7 +15,11 @@ public struct SettingsView: View {
     @State private var keepRunning: Bool
     @State private var appearance: AppearancePreference
     @State private var endpoint: String
-    @State private var skillStatuses: [SkillTargetStatus]
+    /// Loaded in `.task`, not in `init`. `State(initialValue:)` evaluates its
+    /// expression on EVERY view init even though only the first is kept, and
+    /// reading this one digests the whole skill source off disk — so doing it there
+    /// re-hashes 140K of files on every re-render.
+    @State private var skillStatuses: [SkillTargetStatus] = []
 
     private let settings: ShellSettings
     private let installer: SkillInstaller
@@ -26,7 +30,6 @@ public struct SettingsView: View {
         _keepRunning = State(initialValue: settings.keepRunningWhenWindowClosed)
         _appearance = State(initialValue: settings.appearance)
         _endpoint = State(initialValue: settings.endpointURL)
-        _skillStatuses = State(initialValue: installer.statusOfAll())
     }
 
     public var body: some View {
@@ -120,6 +123,7 @@ public struct SettingsView: View {
             .padding(Spacing.lg)
             .frame(maxWidth: 720, alignment: .leading)
         }
+        .task { skillStatuses = installer.statusOfAll() }
     }
 
     /// The mock's `.row` — 11pt vertical rhythm, hairline separated.

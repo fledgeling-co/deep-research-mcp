@@ -45,21 +45,16 @@ public protocol PathExistenceChecking: Sendable {
 
 public struct SystemBinaryLocator: BinaryLocating {
     private let pathVariable: String
-    private let fileManager: FileManager
 
-    public init(
-        pathVariable: String = ProcessInfo.processInfo.environment["PATH"] ?? "",
-        fileManager: FileManager = .default
-    ) {
+    public init(pathVariable: String = ProcessInfo.processInfo.environment["PATH"] ?? "") {
         self.pathVariable = pathVariable
-        self.fileManager = fileManager
     }
 
     public func locate(_ executableName: String) -> URL? {
         for directory in pathVariable.split(separator: ":", omittingEmptySubsequences: true) {
             let candidate = URL(fileURLWithPath: String(directory))
                 .appendingPathComponent(executableName, isDirectory: false)
-            guard fileManager.isExecutableFile(atPath: candidate.path) else { continue }
+            guard FileManager.default.isExecutableFile(atPath: candidate.path) else { continue }
             return candidate.resolvingSymlinksInPath()
         }
         return nil
@@ -136,12 +131,15 @@ public struct SystemVersionProbe: VersionProbing {
     }
 }
 
+// `FileManager` is not `Sendable`, so a `Sendable` struct cannot store one — a
+// warning under tools 5.9 and an error in the Swift 6 language mode this repo's
+// other Swift package already uses. `FileManager.default` is documented as safe to
+// use from multiple threads for these operations, and the injection point that
+// mattered for testing is the protocol, not the file manager.
 public struct SystemPathExistence: PathExistenceChecking {
-    private let fileManager: FileManager
-
-    public init(fileManager: FileManager = .default) { self.fileManager = fileManager }
+    public init() {}
 
     public func exists(_ url: URL) -> Bool {
-        fileManager.fileExists(atPath: url.path)
+        FileManager.default.fileExists(atPath: url.path)
     }
 }
