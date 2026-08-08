@@ -1,0 +1,154 @@
+{
+  "_": [
+    "The cross-language export fixture table. `packages/contract/src/export.test.ts`",
+    "and `packages/dossier-kit/Tests/DossierKitTests/ExportTests.swift` both read",
+    "this file, so the source registry rendered on the phone and the one rendered",
+    "by the web app are pinned to each other rather than each to itself (CP §6.10).",
+    "A drift on either side fails the other side's suite.",
+    "",
+    "`expected` is the renderer's own line array, joined with \\n. Storing the lines",
+    "rather than one blob keeps a diff readable and makes the trailing empty string",
+    "— the trailing newline — an explicit part of the contract rather than an",
+    "accident of the join.",
+    "",
+    "Dates are ISO-8601 instants in UTC. The renderer formats from an explicit",
+    "month table rather than a locale API precisely so these strings cannot move",
+    "under an OS ICU update on either side."
+  ],
+  "bundle": {
+    "slug": "8fe3a686aBcDeFgHiJkLmN",
+    "directory": "dossier-8fe3a686aBcDeFgHiJkLmN",
+    "filename": "dossier-8fe3a686aBcDeFgHiJkLmN.zip",
+    "entries": [
+      { "entry": "html", "filename": "report.html", "path": "dossier-8fe3a686aBcDeFgHiJkLmN/report.html" },
+      { "entry": "source", "filename": "source.md", "path": "dossier-8fe3a686aBcDeFgHiJkLmN/source.md" },
+      { "entry": "distilled", "filename": "distilled.md", "path": "dossier-8fe3a686aBcDeFgHiJkLmN/distilled.md" },
+      { "entry": "sources", "filename": "sources.md", "path": "dossier-8fe3a686aBcDeFgHiJkLmN/sources.md" }
+    ]
+  },
+  "badSlugs": [
+    "",
+    "too-short",
+    "8fe3a686aBcDeFgHiJkLm",
+    "8fe3a686aBcDeFgHiJkLmNx",
+    "../../etc/passwd000000",
+    "8fe3a686aBcDeFgHiJk.mN"
+  ],
+  "registries": [
+    {
+      "name": "a published report with a panel, a dereference pass and three sources",
+      "input": {
+        "slug": "8fe3a686aBcDeFgHiJkLmN",
+        "title": "Vector DB memory claims, vendor by vendor",
+        "summary": "Five vendors publish memory figures at 10M vectors; two are corroborated outside their own documentation.",
+        "publishedAt": "2026-08-08T09:15:00Z",
+        "domainCount": 23,
+        "sourceCount": 3,
+        "panel": ["gemini", "perplexity", "openai", "xai", "local-claude"],
+        "citationsCheckedAt": "2026-08-08T22:40:00Z",
+        "url": "https://dossier.fledgeling.app/r/8fe3a686aBcDeFgHiJkLmN",
+        "sources": [
+          { "n": 4, "label": "ANN-benchmarks", "kind": "benchmark", "live": true },
+          { "n": 7, "label": "Vendor documentation", "kind": "Primary · self", "live": false },
+          { "n": 11, "label": "VLDB 2025", "kind": "academic", "live": true }
+        ]
+      },
+      "expected": [
+        "# Sources — Vector DB memory claims, vendor by vendor",
+        "",
+        "Five vendors publish memory figures at 10M vectors; two are corroborated outside their own documentation.",
+        "",
+        "- Report: https://dossier.fledgeling.app/r/8fe3a686aBcDeFgHiJkLmN",
+        "- Published: 8 August 2026",
+        "- Independent domains: 23",
+        "- Sources: 3",
+        "- Panel: gemini, perplexity, openai, xai, local-claude",
+        "",
+        "Support is counted in independent registrable domains, never in how many backends agreed.",
+        "Every citation was dereferenced on 8 Aug 2026.",
+        "“Live” means the URL resolves — not that the source supports the claim.",
+        "",
+        "| # | Source | Kind | Resolves |",
+        "|---|---|---|---|",
+        "| 04 | ANN-benchmarks | benchmark | Live |",
+        "| 07 | Vendor documentation | Primary · self | Not checked |",
+        "| 11 | VLDB 2025 | academic | Live |",
+        ""
+      ]
+    },
+    {
+      "name": "no sources, no panel, no dereference pass — a sentence, never an empty table",
+      "input": {
+        "slug": "aaaaaaaaaaaaaaaaaaaaaa",
+        "title": "Untitled run",
+        "summary": "The title for this run could not be generated.",
+        "publishedAt": "2026-01-01T00:00:00Z",
+        "domainCount": 0,
+        "sourceCount": 0,
+        "panel": [],
+        "citationsCheckedAt": null,
+        "url": "https://dossier.fledgeling.app/r/aaaaaaaaaaaaaaaaaaaaaa",
+        "sources": []
+      },
+      "expected": [
+        "# Sources — Untitled run",
+        "",
+        "The title for this run could not be generated.",
+        "",
+        "- Report: https://dossier.fledgeling.app/r/aaaaaaaaaaaaaaaaaaaaaa",
+        "- Published: 1 January 2026",
+        "- Independent domains: 0",
+        "- Sources: 0",
+        "- Panel: not recorded",
+        "",
+        "Support is counted in independent registrable domains, never in how many backends agreed.",
+        "“Live” means the URL resolves — not that the source supports the claim.",
+        "",
+        "No source registry was published with this report.",
+        ""
+      ]
+    },
+    {
+      "name": "a label carrying a pipe, a backslash and newlines; a title carrying a non-breaking space",
+      "input": {
+        "slug": "Zz09_-Zz09_-Zz09_-Zz09",
+        "title": "Claims of “under 4 GB at 10M”",
+        "summary": "One line.",
+        "publishedAt": "2026-12-31T23:59:59Z",
+        "domainCount": 1,
+        "sourceCount": 1,
+        "panel": ["local-claude"],
+        "citationsCheckedAt": "2026-03-09T00:00:00Z",
+        "url": "https://dossier.fledgeling.app/r/Zz09_-Zz09_-Zz09_-Zz09",
+        "sources": [
+          {
+            "n": 1,
+            "label": "Bench \\ marks | vendor\n  docs",
+            "kind": "Primary | self",
+            "live": false
+          }
+        ]
+      },
+      "expected": [
+        "# Sources — Claims of “under 4 GB at 10M”",
+        "",
+        "One line.",
+        "",
+        "- Report: https://dossier.fledgeling.app/r/Zz09_-Zz09_-Zz09_-Zz09",
+        "- Published: 31 December 2026",
+        "- Independent domains: 1",
+        "- Sources: 1",
+        "- Panel: local-claude",
+        "",
+        "Support is counted in independent registrable domains, never in how many backends agreed.",
+        "Every citation was dereferenced on 9 Mar 2026.",
+        "“Live” means the URL resolves — not that the source supports the claim.",
+        "",
+        "| # | Source | Kind | Resolves |",
+        "|---|---|---|---|",
+        "| 01 | Bench \\\\ marks \\| vendor docs | Primary \\| self | Not checked |",
+        ""
+      ]
+    }
+  ]
+}

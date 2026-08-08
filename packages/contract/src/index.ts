@@ -27,3 +27,4 @@ export * from './sync';
 // something that is not AES-GCM. It ships as the `@dossier/contract/crypto`
 // subpath instead, which only server code can import.
 export * from './credits';
+export * from './export';
