@@ -49,7 +49,17 @@ export async function findSubject(_prev: SearchState, form: FormData): Promise<S
     return { error: 'That is not an email address.' };
   }
 
-  const found = await lookupAccount({ email: query, actor: session.email });
+  // Wrapped because an unreachable — or unconfigured — `apps/web` would
+  // otherwise throw out of the action and render the error boundary, which
+  // tells an operator nothing and loses what they typed. `redirect` throws its
+  // own control-flow signal, so it is called OUTSIDE this block.
+  let found: Awaited<ReturnType<typeof lookupAccount>>;
+  try {
+    found = await lookupAccount({ email: query, actor: session.email });
+  } catch {
+    return { error: 'Could not reach the account directory. This is not a statement about whether that address exists.' };
+  }
+
   if (!found.found) {
     return {
       error:
