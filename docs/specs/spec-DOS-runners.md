@@ -260,3 +260,45 @@ the pre-spend refusal.
 `package.json`) and has no gate script, so the Swift tests DOS-pairing shipped
 there run in no gate. Out of scope for this branch and flagged rather than
 silently fixed — CP §5, diff-scope discipline.
+
+---
+
+## 13. Contrast verification of the mock change (§5's fourth row)
+
+`#norunner` gained a row, so the mock was re-measured in both schemes with the
+theme asserted in the same probe that reports the result.
+
+| Scope | Light | Dark |
+|---|---|---|
+| Whole mock, base `ai/monorepo-and-design-contract` | 399 nodes, **0** failures, min 4.56 | 399 nodes, **1**, min 3.66 |
+| Whole mock, this branch | 405 nodes, **0** failures, min 4.56 | 405 nodes, **1**, min 3.66 |
+
+Six added nodes, zero added failures. The single dark item is the wordmark's
+trailing full stop — `oklch(58% 0.17 27)` on dark `--paper-shade` at 3.66 —
+which DESIGN.md already records and accepts: *"the fill still holds 3.96 against
+dark paper and 3.66 against dark shade, both above the 3:1 non-text floor."*
+
+**Two probe defects found and fixed before the numbers were believed**, both of
+them the failure mode DESIGN.md warns about — a check built so it cannot fail.
+
+1. **The oklch artifact, reproduced in my own probe.** Reading
+   `getComputedStyle(el).color` returns `oklch(0.62 0.17 27)` verbatim, so
+   parsing its digits reads `0.62 / 0.17 / 27` as an RGB triple and turns a
+   failing red into a comfortable pass. Found by a **negative control**: the old
+   dark `--proof` was injected deliberately, and the probe reported no failure.
+   The probe now rasterises through a canvas — painting the colour over white and
+   over black to recover alpha — and a colour the canvas rejects is reported as
+   unparseable rather than skipped. Re-run against the same injection it reports
+   **3.95 on `rgb(217,84,75)`**, which is exactly the value and the colour
+   DESIGN.md records for that bug.
+2. **A stale-style artifact that manufactured ten false failures.**
+   `setAttribute('data-theme', …)` followed immediately by `getComputedStyle` in
+   the same synchronous pass on a freshly-loaded page returns the *previous*
+   scheme's values for some nodes. It reported ten `.btn-text` elements at 1.95
+   in dark, which a single-element probe then contradicted. A warm pass before
+   measuring resolves it, and the base branch measures identically — so the
+   finding was mine, not the mock's, and was withdrawn rather than filed.
+
+The generalisable rule, which is the one DESIGN.md already states in different
+words: assert the theme in the same probe that reports the result, **and prove
+the probe can fail before believing a zero.**
