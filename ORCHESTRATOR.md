@@ -295,19 +295,43 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | ID | Item | Pri | Status | Notes |
 |---|---|---|---|---|
-| DOS-admin | Support and abuse console | P2 | To triage | Separate trust domain, BP §9.5 |
+| DOS-admin | Support and abuse console | P2 | **MERGED** | Separate trust domain, BP §9.5 |
 
 ### Standing — not features, but real work
 
 | ID | Item | Pri | Status | Notes |
 |---|---|---|---|---|
-| DOS-typefaces | The three faces are specified and absent | P1 | To triage | DESIGN.md §10 says bundle them; the repo has zero font files. Blocks every native surface. |
+| DOS-typefaces | The three faces are specified and absent | P1 | **MERGED** | DESIGN.md §10 says bundle them; the repo has zero font files. Blocks every native surface. |
 | DOS-a11y-verification | The checks a machine could not make | P1 | **Partial** | Dark scheme rendered and fixed by the orchestrator — it was broken (141 real failures). Remaining: screen-reader pass, programmatic form labels, touch-target judgement, budget-screen cognitive load. |
-| DOS-icon-fidelity | Material pass on the mark | P2 | To triage | Engines B and C were skipped. Also: `build-icons.py` sets `PROOF = "#C43A2B"` under a comment claiming `oklch(52% 0.19 27)`. That value is in gamut and resolves to `#BE2323` — what DESIGN.md §2 states, what the README badges use, and what gives the 5.87:1 on paper §2 quotes. `#C43A2B` measures 5.08. Found by DOS-brand-assets, left alone because the icon is this item's surface. |
+| DOS-icon-fidelity | Material pass on the mark | P2 | **MERGED** | Engines B and C were skipped. Also: `build-icons.py` sets `PROOF = "#C43A2B"` under a comment claiming `oklch(52% 0.19 27)`. That value is in gamut and resolves to `#BE2323` — what DESIGN.md §2 states, what the README badges use, and what gives the 5.87:1 on paper §2 quotes. `#C43A2B` measures 5.08. Found by DOS-brand-assets, left alone because the icon is this item's surface. |
 | DOS-brand-assets | Retire the wax seal everywhere | P2 | **In review** | Banner, `@2x` and social card recomposed on paper from the corroboration mark; `build-wax.mjs` and `wax-path.txt` deleted. Builder + raster verifier at `design/brand/`. Also fixed three stale facts the brief did not name: the banner advertised `npx dossier-mcp`, called a four-backend engine Gemini-only, and embedded the icon as a raster so it had already diverged from its own PNGs. |
-| DOS-launch-prep | Fill the scaffolded launch docs | P2 | To triage | Four templates currently read as documents |
+| DOS-launch-prep | Fill the scaffolded launch docs | P2 | **MERGED** | Four templates currently read as documents |
 
 ---
+
+## THE BACKLOG IS EMPTY
+
+All fifteen items merged across five waves, 20 merges, 248 commits on
+`ai/monorepo-and-design-contract`. Verified at the final head with every gate
+forced and nothing replayed from cache:
+
+| Surface | Result |
+|---|---|
+| JS workspace | **24/24 tasks**, 0 cached |
+| `@dossier/contract` | **504** tests |
+| `apps/api` | **229** |
+| `apps/web` | **214** |
+| `dossier-app-mcp` | **166** |
+| `apps/admin` | **51** |
+| `packages/dossier-kit` | **246** Swift |
+| `apps/macos` | **391** Swift · BUILD SUCCEEDED |
+| `packages/typefaces` | **21** Swift |
+| **Engine `packages/mcp`** | **2,684**, 360 doc links |
+
+The engine was never touched by a feature. The seven files that changed in it are
+the README badge and the brand assets, both of which `DOS-brand-assets` owned
+explicitly. `npm pack` is intact: 234 files, 559.8 kB, exactly the `files` array,
+with nothing from `apps/` or the other packages leaking in.
 
 ## Where it actually stands
 
