@@ -51,9 +51,13 @@ const browser = await chromium.launch();
 // Pass 1 — names, targets and the tree, with motion left alone.
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 await page.goto(url, { waitUntil: 'networkidle' });
+// The tree is RECORDED EVIDENCE of what a screen reader announces, so it is
+// taken before the controls are injected. Otherwise every recording ends with a
+// nameless textbox and a 10x10 button that exist only because the probe put
+// them there — the measurement contaminating the thing measured.
+const tree = await page.locator('body').ariaSnapshot();
 await page.evaluate(injectNameAndTargetControls);
 const { names, targets } = await page.evaluate(inspect, INTERACTIVE);
-const tree = await page.locator('body').ariaSnapshot();
 
 // Pass 2 — motion, in a context that was told to reduce it. No style override:
 // injecting one would make every page pass.
