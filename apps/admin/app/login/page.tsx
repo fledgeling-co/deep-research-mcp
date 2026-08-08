@@ -34,26 +34,6 @@ export default function AdminLoginPage(): React.ReactElement {
   }
 
   return (
-    <main style={{ maxWidth: 360, margin: '0 auto', padding: '4rem 1.5rem' }}>
-      <h1>Dossier Admin</h1>
-      {stage === 'email' ? (
-        <form onSubmit={async (e) => { e.preventDefault(); setError(null); (await post('/api/admin-auth/request-code', { email })) ? setStage('code') : setError('Could not send a code.'); }}>
-          {/* A placeholder is not a label. It is the accessible name a browser
-              falls back to when nothing else exists, so an automated pass reads
-              this as named — and it disappears the moment the user types. */}
-          <label htmlFor="admin-email">Email</label>
-          <input id="admin-email" type="email" required value={email} placeholder="admin@example.com" onChange={(e) => setEmail(e.target.value)} />
-          <button type="submit">Email me a code</button>
-        </form>
-      ) : (
-        <form onSubmit={async (e) => { e.preventDefault(); setError(null); (await post('/api/admin-auth/verify', { email, code })) ? router.push('/') : setError('Invalid or expired code.'); }}>
-          <label htmlFor="admin-code">Six-digit code</label>
-          <input id="admin-code" inputMode="numeric" pattern="\d{6}" required value={code} placeholder="6-digit code" onChange={(e) => setCode(e.target.value)} />
-          <button type="submit">Sign in</button>
-        </form>
-      )}
-      {error && <p role="alert">{error}</p>}
-    </main>
     <div className={styles.page}>
       <main className={`${styles.main} ${styles.mainNarrow}`}>
         <p className={styles.label}>Dossier</p>
