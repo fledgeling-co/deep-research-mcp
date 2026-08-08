@@ -31,43 +31,66 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   // Only the token-generation event is device-authenticated. The completion
   // callback is delivered by Vercel's servers, not by a device, and carries no
   // Authorization header — demanding one would 401 a request that is not ours
-  // to authenticate. Nothing here relies on it: registration is the explicit
-  // POST /api/reports call, so a lost callback costs nothing.
-  if (body.type !== 'blob.generate-client-token') {
-    return NextResponse.json({ error: 'Unsupported event' }, { status: 400 });
-  }
+  // to authenticate.
+  //
+  // It is passed through to `handleUpload` rather than refused. `handleUpload`
+  // puts a callbackUrl in every token it mints, so in production Vercel DOES
+  // POST a completion event back to this route; answering 400 would make every
+  // successful upload log a failed callback and be retried. `handleUpload`
+  // verifies that event's signature itself, and with no `onUploadCompleted`
+  // handler it simply acknowledges — which is right, because nothing here
+  // depends on the callback. Ownership is established at register time by
+  // head()-ing the blob, which behaves identically in dev, where Blob webhooks
+  // never fire at all (CP §3).
+  if (body.type === 'blob.generate-client-token') {
+    const device = await authenticateDevice(req);
+    if (!device) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
 
-  const device = await authenticateDevice(req);
-  if (!device) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+    // The real guard on Blob spend: a stolen device credential can still only
+    // burn 60 uploads an hour.
+    if (!(await uploadTokenAllowed(device.publicId))) {
+      return NextResponse.json({ error: 'Too many uploads' }, { status: 429 });
+    }
 
-  // The real guard on Blob spend: a stolen device credential can still only
-  // burn 60 uploads an hour.
-  if (!(await uploadTokenAllowed(device.publicId))) {
-    return NextResponse.json({ error: 'Too many uploads' }, { status: 429 });
+    try {
+      const result = await handleUpload({
+        body,
+        request: req,
+        onBeforeGenerateToken: async (pathname) => {
+          if (!isOwnArtifactPathname(pathname, device.publicId)) {
+            throw new Error(FORBIDDEN_PATHNAME);
+          }
+          return {
+            allowedContentTypes: ALLOWED_UPLOAD_CONTENT_TYPES,
+            maximumSizeInBytes: MAX_ARTIFACT_BYTES,
+            addRandomSuffix: true,
+            validUntil: Date.now() + TOKEN_TTL_MS,
+            tokenPayload: JSON.stringify({ devicePublicId: device.publicId }),
+          };
+        },
+      });
+      return NextResponse.json(result);
+    } catch (err) {
+      if (err instanceof Error && err.message === FORBIDDEN_PATHNAME) {
+        return NextResponse.json({ error: 'Pathname is not yours to write' }, { status: 403 });
+      }
+      // A Blob-side failure. Say nothing about it — the message can carry store
+      // detail the caller has no business seeing (CP §4).
+      return NextResponse.json({ error: 'Could not issue an upload token' }, { status: 400 });
+    }
   }
 
   try {
     const result = await handleUpload({
       body,
       request: req,
-      onBeforeGenerateToken: async (pathname) => {
-        if (!isOwnArtifactPathname(pathname, device.publicId)) throw new Error(FORBIDDEN_PATHNAME);
-        return {
-          allowedContentTypes: ALLOWED_UPLOAD_CONTENT_TYPES,
-          maximumSizeInBytes: MAX_ARTIFACT_BYTES,
-          addRandomSuffix: true,
-          validUntil: Date.now() + TOKEN_TTL_MS,
-          tokenPayload: JSON.stringify({ devicePublicId: device.publicId }),
-        };
+      // Unreachable for a completion event, but the option is required.
+      onBeforeGenerateToken: async () => {
+        throw new Error(FORBIDDEN_PATHNAME);
       },
     });
     return NextResponse.json(result);
-  } catch (err) {
-    if (err instanceof Error && err.message === FORBIDDEN_PATHNAME) {
-      return NextResponse.json({ error: 'Pathname is not yours to write' }, { status: 403 });
-    }
-    // A Blob-side failure. Say nothing about it — the message can carry store
-    // detail the caller has no business seeing (CP §4).
-    return NextResponse.json({ error: 'Could not issue an upload token' }, { status: 400 });
+  } catch {
+    return NextResponse.json({ error: 'Could not process the upload event' }, { status: 400 });
   }
 }
