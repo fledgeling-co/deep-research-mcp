@@ -304,6 +304,26 @@ async function claimingUserId(owner: ReportOwner): Promise<string | null> {
 }
 
 /**
+ * The address of the account that has claimed THIS DEVICE, or null.
+ *
+ * Deliberately narrower than `deliverBudgetNotice`, which resolves a whole
+ * fleet to every account that has claimed anything in it. A budget notice is
+ * news the fleet's owners should all hear; an export is a file, and a file goes
+ * to the person whose device asked for it. Widening this to the fleet would
+ * mail one member's research to another member's inbox.
+ *
+ * Null is a real answer — an unclaimed device has no address — and the caller
+ * reports it as `unaddressable` rather than as a delivered send.
+ */
+export async function claimingAccountEmail(owner: ReportOwner): Promise<string | null> {
+  await db();
+  const user = await UserModel.findOne({ claimedDeviceIds: owner.id })
+    .select('email')
+    .lean<{ email?: string | null } | null>();
+  return user?.email ?? null;
+}
+
+/**
  * Register three already-uploaded blobs as a published report.
  *
  * The two refusals are the whole security of this function, and they are

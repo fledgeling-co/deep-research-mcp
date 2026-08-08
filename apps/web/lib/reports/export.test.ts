@@ -200,6 +200,7 @@ describe('buildReportBundle', () => {
     // version of this test used. Three artifacts of 7 MiB clear the 20 MiB
     // ceiling once the fourth entry is added.
     const huge = new Uint8Array(randomBytes(7 * 1024 * 1024));
+    expect(huge.length * 3).toBeGreaterThan(MAX_BUNDLE_BYTES);
     fetchArtifactBytes.mockImplementation(async () => huge);
     await expect(buildReportBundle(SLUG, new Date())).resolves.toEqual({
       ok: false,

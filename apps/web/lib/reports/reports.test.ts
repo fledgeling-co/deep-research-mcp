@@ -7,6 +7,7 @@ import {
   isArtifactKind,
   MAX_ARTIFACT_BYTES,
 } from './artifacts';
+import { bundleFilename, isBundleSlug } from '@dossier/contract';
 import { availabilityOf, anonymousRetentionDays, expiryFrom } from './availability';
 import { renderReportMarkdown } from './markdown';
 
@@ -228,5 +229,38 @@ describe('markdown rendering is not an XSS surface (AC8)', () => {
     expect(html).toContain('<li>one</li>');
     expect(html).toContain('<blockquote>');
     expect(html).toContain('<pre>');
+  });
+});
+
+describe('the slug shape, on both sides of the contract boundary', () => {
+  // `packages/contract`'s `isBundleSlug` asserts the same alphabet without being
+  // able to import this module — `newReportSlug` needs `node:crypto` and the
+  // contract package is platform-neutral. The duplicated pattern is therefore
+  // pinned here, at the one place that can see both: the minting function and
+  // the guard the bundle filenames are built through.
+  it('agrees with the contract guard on a freshly minted slug', () => {
+    for (let i = 0; i < 50; i += 1) {
+      const slug = newReportSlug();
+      expect(isReportSlug(slug)).toBe(true);
+      expect(isBundleSlug(slug)).toBe(true);
+      expect(bundleFilename(slug)).toBe(`dossier-${slug}.zip`);
+    }
+  });
+
+  it('agrees on every rejection, so one side cannot accept what the other refuses', () => {
+    const rejected = [
+      '',
+      'short',
+      'x'.repeat(SLUG_LENGTH - 1),
+      'x'.repeat(SLUG_LENGTH + 1),
+      '../../etc/passwd000000',
+      'AbCdEfGhIjKlMnOpQrSt.v',
+      'AbCdEfGhIjKlMnOpQrSt v',
+    ];
+    for (const candidate of rejected) {
+      expect(isReportSlug(candidate)).toBe(false);
+      expect(isBundleSlug(candidate)).toBe(false);
+      expect(() => bundleFilename(candidate)).toThrow(/slug guard/);
+    }
   });
 });

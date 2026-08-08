@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ReportDocument, UnavailableDocument, type UnavailableReason } from './document';
+import {
+  ExportResultDocument,
+  ReportDocument,
+  UnavailableDocument,
+  type ExportResult,
+  type UnavailableReason,
+} from './document';
 import type { PublicReport } from '@/lib/reports/store';
 import { renderReportMarkdown } from '@/lib/reports/markdown';
 
@@ -73,12 +79,21 @@ describe('the published report document', () => {
     expect(html).not.toContain('reports/');
   });
 
-  it('keeps Zip by email visible, disabled, and carrying its reason', () => {
+  it('makes Zip by email a working form POST, and drops the deferred sentence', () => {
     const html = renderReport();
     expect(html).toContain('Zip by email');
-    expect(html).toContain('aria-disabled="true"');
-    // DESIGN.md §7: the reason is the actionable part.
-    expect(html).toMatch(/Zip by email[^<]*<\/button>[\s\S]*?class="deferred"/);
+    // DOS-reports shipped this control visible-and-disabled with its reason
+    // stated. DOS-exports is that reason arriving, so the disabled state and
+    // the sentence that explained it both go — leaving either would be the lie
+    // in the other direction.
+    expect(html).not.toContain('aria-disabled="true"');
+    expect(html).not.toContain('class="deferred"');
+    expect(html).not.toContain('arrives with exports');
+    expect(html).toContain(`action="/r/${SLUG}/email"`);
+    expect(html).toContain('method="post"');
+    // A form rather than a fetch button: this page serves no JavaScript, and
+    // the sibling test below holds the whole document to that.
+    expect(html).not.toContain('onclick');
   });
 
   it('spends no proof-red fill on this viewport (AC9)', () => {
@@ -226,5 +241,66 @@ describe('the unavailable states', () => {
     const html = renderUnavailable('missing');
     expect(html).not.toContain('blob.vercel-storage.com');
     expect(html).not.toContain('reports/');
+  });
+});
+
+describe('the export result document', () => {
+  const renderResult = (result: ExportResult): string =>
+    renderToStaticMarkup(<ExportResultDocument slug={SLUG} result={result} />);
+
+  it('names the address it went to, and says it is the only one it could go to', () => {
+    const html = renderResult({ outcome: 'sent', address: 'reader@example.com' });
+    expect(html).toContain('reader@example.com');
+    expect(html).toContain('the only address a Dossier export can go to');
+  });
+
+  it('lists what is in the archive, so sources.md is not a surprise', () => {
+    const html = renderResult({ outcome: 'sent', address: 'reader@example.com' });
+    expect(html).toContain('HTML');
+    expect(html).toContain('source markdown');
+    expect(html).toContain('distilled markdown');
+    expect(html).toContain('source registry');
+  });
+
+  it('tells a signed-out reader what to do, and that the downloads need no account', () => {
+    const html = renderResult({ outcome: 'sign-in' });
+    expect(html).toContain('Sign in to email yourself a copy');
+    expect(html).toContain('need no account at all');
+  });
+
+  it.each<ExportResult>([
+    { outcome: 'sent', address: 'reader@example.com' },
+    { outcome: 'sign-in' },
+    { outcome: 'rate-limited' },
+    { outcome: 'send-failed' },
+    { outcome: 'too-large' },
+  ])('names $outcome rather than collapsing it, and states its status', (result) => {
+    const html = renderResult(result);
+    expect(html).toContain('class="status"');
+    expect(html).toContain('HTTP ');
+    expect(html).toContain(`/r/${SLUG}`);
+  });
+
+  it.each<ExportResult>([
+    { outcome: 'sent', address: 'reader@example.com' },
+    { outcome: 'sign-in' },
+    { outcome: 'rate-limited' },
+    { outcome: 'send-failed' },
+    { outcome: 'too-large' },
+  ])('spends no proof-red fill on the $outcome result', (result) => {
+    // A result is a statement, not a call to action — the same reading the four
+    // unavailable states take.
+    const html = renderResult(result);
+    expect(html).not.toMatch(/background:\s*var\(--proof\)/);
+    expect(html).not.toContain('btn-red');
+  });
+
+  it('has no form on it, so it cannot resubmit itself', () => {
+    for (const outcome of ['sent', 'sign-in', 'rate-limited'] as const) {
+      const html = renderResult(
+        outcome === 'sent' ? { outcome, address: 'reader@example.com' } : { outcome },
+      );
+      expect(html).not.toContain('<form');
+    }
   });
 });
