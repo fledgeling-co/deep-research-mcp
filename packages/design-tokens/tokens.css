@@ -69,7 +69,7 @@
     --ink: #ECEDEE;
     --ink-secondary: #B9BCC0;
     --ink-muted: #8B8F95;
-    --ink-faint: #7C8085;
+    --ink-faint: #8A8E94;
     --proof: oklch(62% 0.17 27);
     --proof-deep: oklch(52% 0.16 27);
     --proof-wash: oklch(28% 0.05 27);
@@ -101,7 +101,7 @@
   --ink: #ECEDEE;
   --ink-secondary: #B9BCC0;
   --ink-muted: #8B8F95;
-  --ink-faint: #7C8085;
+  --ink-faint: #8A8E94;
   --proof: oklch(62% 0.17 27);
   --proof-deep: oklch(52% 0.16 27);
   --proof-wash: oklch(28% 0.05 27);
