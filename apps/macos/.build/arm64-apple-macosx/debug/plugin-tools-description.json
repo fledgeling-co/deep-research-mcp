@@ -103,6 +103,22 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/IntentWriter.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/ShellPaths.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/StatusReader.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/StatusSnapshot.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
         },
         {
@@ -118,7 +134,11 @@
         "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Metrics.swift.o",
         "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Palette.swift.o",
         "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/TokenColor.swift.o",
-        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Typography.swift.o"
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Typography.swift.o",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/IntentWriter.swift.o",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/ShellPaths.swift.o",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/StatusReader.swift.o",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/StatusSnapshot.swift.o"
       ],
       "otherArguments" : [
         "-target",
@@ -193,6 +213,22 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/IntentWriter.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/ShellPaths.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/StatusReader.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/StatusSnapshot.swift.o"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/AppCore.swiftmodule"
         }
       ],
@@ -202,7 +238,11 @@
         "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Metrics.swift",
         "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Palette.swift",
         "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/TokenColor.swift",
-        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Typography.swift"
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Typography.swift",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/IntentWriter.swift",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/ShellPaths.swift",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/StatusReader.swift",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/StatusSnapshot.swift"
       ],
       "tempsPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build",
       "wholeModuleOptimization" : false
@@ -215,6 +255,14 @@
         {
           "kind" : "file",
           "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/PaletteFidelityTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/RunStoreBoundaryTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/StatusReaderTests.swift"
         },
         {
           "kind" : "file",
@@ -233,7 +281,9 @@
       "moduleName" : "AppCoreTests",
       "moduleOutputPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/AppCoreTests.swiftmodule",
       "objects" : [
-        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/PaletteFidelityTests.swift.o"
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/PaletteFidelityTests.swift.o",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/RunStoreBoundaryTests.swift.o",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/StatusReaderTests.swift.o"
       ],
       "otherArguments" : [
         "-target",
@@ -291,12 +341,22 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/RunStoreBoundaryTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/StatusReaderTests.swift.o"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules/AppCoreTests.swiftmodule"
         }
       ],
       "prepareForIndexing" : false,
       "sources" : [
-        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/PaletteFidelityTests.swift"
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/PaletteFidelityTests.swift",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/RunStoreBoundaryTests.swift",
+        "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/StatusReaderTests.swift"
       ],
       "tempsPath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build",
       "wholeModuleOptimization" : false
@@ -620,6 +680,10 @@
       "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Palette.swift",
       "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/TokenColor.swift",
       "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Typography.swift",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/IntentWriter.swift",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/ShellPaths.swift",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/StatusReader.swift",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/StatusSnapshot.swift",
       "-I",
       "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules",
       "-target",
@@ -680,6 +744,8 @@
       "macos",
       "-c",
       "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/PaletteFidelityTests.swift",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/RunStoreBoundaryTests.swift",
+      "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/StatusReaderTests.swift",
       "-I",
       "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/Modules",
       "-target",
@@ -981,6 +1047,22 @@
         {
           "kind" : "file",
           "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Typography.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/IntentWriter.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/ShellPaths.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/StatusReader.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/StatusSnapshot.swift"
         }
       ],
       "outputFilePath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/sources"
@@ -995,6 +1077,14 @@
         {
           "kind" : "file",
           "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/PaletteFidelityTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/RunStoreBoundaryTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Tests/AppCoreTests/StatusReaderTests.swift"
         }
       ],
       "outputFilePath" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/sources"
@@ -1026,11 +1116,27 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/IntentWriter.swift.o"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Metrics.swift.o"
         },
         {
           "kind" : "file",
           "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Palette.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/ShellPaths.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/StatusReader.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/StatusSnapshot.swift.o"
         },
         {
           "kind" : "file",
@@ -1043,6 +1149,14 @@
         {
           "kind" : "file",
           "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/PaletteFidelityTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/RunStoreBoundaryTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCoreTests.build/StatusReaderTests.swift.o"
         },
         {
           "kind" : "file",

@@ -3,3 +3,7 @@
 /Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Palette.swift
 /Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/TokenColor.swift
 /Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/Design/Typography.swift
+/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/IntentWriter.swift
+/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/ShellPaths.swift
+/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/StatusReader.swift
+/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/StatusSnapshot.swift

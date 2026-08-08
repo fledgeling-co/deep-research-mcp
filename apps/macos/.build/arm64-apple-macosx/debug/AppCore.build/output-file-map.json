@@ -36,5 +36,33 @@
     "swiftmodule": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Typography~partial.swiftmodule",
     "swift-dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Typography.swiftdeps",
     "diagnostics": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/Typography.dia"
+  },
+  "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/IntentWriter.swift": {
+    "dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/IntentWriter.d",
+    "object": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/IntentWriter.swift.o",
+    "swiftmodule": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/IntentWriter~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/IntentWriter.swiftdeps",
+    "diagnostics": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/IntentWriter.dia"
+  },
+  "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/ShellPaths.swift": {
+    "dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/ShellPaths.d",
+    "object": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/ShellPaths.swift.o",
+    "swiftmodule": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/ShellPaths~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/ShellPaths.swiftdeps",
+    "diagnostics": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/ShellPaths.dia"
+  },
+  "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/StatusReader.swift": {
+    "dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/StatusReader.d",
+    "object": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/StatusReader.swift.o",
+    "swiftmodule": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/StatusReader~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/StatusReader.swiftdeps",
+    "diagnostics": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/StatusReader.dia"
+  },
+  "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/Sources/AppCore/State/StatusSnapshot.swift": {
+    "dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/StatusSnapshot.d",
+    "object": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/StatusSnapshot.swift.o",
+    "swiftmodule": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/StatusSnapshot~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/StatusSnapshot.swiftdeps",
+    "diagnostics": "/Users/lukerhodes/Dev/deep-research-mcp/.worktrees/DOS-macos-shell/apps/macos/.build/arm64-apple-macosx/debug/AppCore.build/StatusSnapshot.dia"
   }
 }
