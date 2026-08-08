@@ -167,6 +167,24 @@ export async function loadArtifact(
   };
 }
 
+/**
+ * The mutation that claims a report set, as a value rather than an inline
+ * literal.
+ *
+ * Acceptance A3 is "a claimed report set moves to the account and remains
+ * readable at its old URL", and the whole of "at its old URL" is the fact that
+ * `slug` is not in this object. That is a property worth asserting, and an
+ * inline `$set` inside an `updateMany` is not assertable without a database —
+ * so it is named, exported and tested (`claim.test.ts`).
+ *
+ * Clearing `expiresAt` is the other half: retention is for reports nobody has
+ * claimed, and a claimed report that kept its expiry would 410 on the same URL
+ * the account now owns.
+ */
+export function claimUpdate(userId: string): { userId: string; expiresAt: null } {
+  return { userId, expiresAt: null };
+}
+
 /** A device's own reports, newest first. Served by the `{ deviceId, publishedAt: -1 }` index. */
 export async function listDeviceReports(owner: ReportOwner, limit = 100): Promise<PublicReport[]> {
   await db();
@@ -176,6 +194,36 @@ export async function listDeviceReports(owner: ReportOwner, limit = 100): Promis
     .limit(Math.min(Math.max(limit, 1), 200))
     .lean<PublicRow[]>();
   return rows.map(toPublic);
+}
+
+/**
+ * The reports a claim would actually move: this device's, not yet on any
+ * account.
+ *
+ * `userId: null` is in the FILTER rather than applied after the fetch, and that
+ * is what makes the button honest (spec A9). The mock's panel says "Claim all
+ * 14" — a count taken from `listDeviceReports` would include reports already
+ * claimed on another visit, and the button would claim nine while promising
+ * fourteen.
+ */
+export async function listClaimableReports(
+  owner: ReportOwner,
+  limit = 100,
+): Promise<{ reports: PublicReport[]; total: number }> {
+  await db();
+  const filter = { ...ownedBy(owner), userId: null };
+  // Counted separately rather than taken from the returned array's length: the
+  // panel shows three rows and says "+ 11 more", so the total is a real total
+  // and not the size of the page.
+  const [rows, total] = await Promise.all([
+    ReportModel.find(filter)
+      .select(PUBLIC_FIELDS)
+      .sort({ publishedAt: -1 })
+      .limit(Math.min(Math.max(limit, 1), 200))
+      .lean<PublicRow[]>(),
+    ReportModel.countDocuments(filter),
+  ]);
+  return { reports: rows.map(toPublic), total };
 }
 
 // ---------------------------------------------------------------------------
@@ -337,7 +385,7 @@ export async function claimDeviceReports(owner: ReportOwner, userId: string): Pr
   await db();
   const res = await ReportModel.updateMany(
     { ...ownedBy(owner), userId: null },
-    { $set: { userId, expiresAt: null } },
+    { $set: claimUpdate(userId) },
   );
   // `$addToSet`, so claiming twice does not grow the array.
   await UserModel.updateOne({ _id: userId }, { $addToSet: { claimedDeviceIds: owner.id } });
