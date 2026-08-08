@@ -113,6 +113,13 @@ export type LoadedPage = {
   distilledUrl: string | null;
 };
 
+export type LoadedBundleSource = {
+  report: PublicReport;
+  availability: ReportAvailability;
+  /** One URL per artifact kind; every one is null unless the report is readable. */
+  urls: Record<ArtifactKind, string | null>;
+};
+
 /**
  * The public page's loader: metadata, availability and the one artifact URL the
  * page needs, in a single indexed query.
@@ -183,6 +190,39 @@ export async function loadArtifact(
  */
 export function claimUpdate(userId: string): { userId: string; expiresAt: null } {
   return { userId, expiresAt: null };
+ * The bundle builder's loader: the metadata the source registry is rendered
+ * from, plus all three artifact URLs, in one indexed query.
+ *
+ * `owner` is optional and, when present, goes INTO the filter rather than being
+ * compared afterwards (CP §4 A01). The two callers need different rules and
+ * both are correct: the browser route serves any report the public page would
+ * render — that page already hands every artifact to anyone holding the link —
+ * while the device route is an owner action, and an owner action that is not
+ * owner-scoped is an IDOR waiting for its second endpoint.
+ *
+ * The URLs are left null unless the report is readable, exactly as
+ * `loadArtifact` does, so a revoked report cannot be bundled by a caller that
+ * ignored the availability state.
+ */
+export async function loadReportForBundle(
+  slug: string,
+  now: Date,
+  owner?: ReportOwner,
+): Promise<LoadedBundleSource | null> {
+  await db();
+  const filter = owner ? { slug, ...ownedBy(owner) } : { slug };
+  const row = await ReportModel.findOne(filter)
+    .select(`${PUBLIC_FIELDS} artifacts.source.url artifacts.distilled.url artifacts.html.url`)
+    .lean<(PublicRow & { artifacts?: Partial<Record<ArtifactKind, { url?: string }>> }) | null>();
+  if (!row) return null;
+
+  const availability = availabilityOf({ status: row.status, expiresAt: row.expiresAt ?? null }, now);
+  const urls = {} as Record<ArtifactKind, string | null>;
+  for (const kind of ARTIFACT_KINDS) {
+    urls[kind] = availability.readable ? (row.artifacts?.[kind]?.url ?? null) : null;
+  }
+
+  return { report: toPublic(row), availability, urls };
 }
 
 /** A device's own reports, newest first. Served by the `{ deviceId, publishedAt: -1 }` index. */
