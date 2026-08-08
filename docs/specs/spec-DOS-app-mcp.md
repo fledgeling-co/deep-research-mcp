@@ -1,6 +1,6 @@
 # spec-DOS-app-mcp — the `dossier-app-mcp` package
 
-**Status:** In Progress
+**Status:** In Review
 **Id:** `DOS-app-mcp` (pre-allocated by the fleet; see `ORCHESTRATOR.md`)
 **Surface:** `packages/app-mcp` (new). Consumes `apps/api` and `apps/web`; hosted by `apps/macos` and `apps/web` later.
 **Integration branch:** `ai/monorepo-and-design-contract`
@@ -330,3 +330,44 @@ only one with `readOnlyHint: false`.
 | DC-3 | Host the server in-process from `apps/macos` and `apps/web` | The HTTP transport is built and testable standalone; embedding it is each host's own work |
 | DC-4 | A credits tool | `DOS-credits`, Wave 4 |
 | DC-5 | Clarifying-question round trip | `/dossier-report`'s interview is `DOS-run-lifecycle`'s push path |
+
+---
+
+## 9. Progress — delivered 9 August 2026
+
+`packages/app-mcp/`, seven source modules and eight test files. Nothing outside
+that directory changed except `docs/`, `CLAUDE.md`'s package table, the ledger
+row, and `pnpm-lock.yaml`. Verified: **0 diff lines** against
+`packages/mcp`, `apps/`, `design/`, `packages/contract` and `ORCHESTRATOR.md`.
+
+| AC | How it is met | Where it is proved |
+|---|---|---|
+| AC1 handle immediately | `createRun` is one request and one parse; nothing waits on a state change | `runs.test.ts` — one POST, one call |
+| AC2 report URL + each file | `renderRun`/`renderReport` list three artifacts as three entries with their own URLs | `render.test.ts`, `reports.test.ts` |
+| AC3 budget refusal as a result | `createRefusalSchema` reuses the contract's `spendRefusalSchema`; every offending provider rendered | `runs.test.ts`, `render.test.ts`, `tools.test.ts` |
+| AC4 re-pointable | two origins from env, normalised, nothing compiled in | `config.test.ts` (five origin shapes) |
+| AC5 paid tools declared | exactly one tool has `readOnlyHint: false` and says `SPENDS MONEY` | `tools.test.ts`, and `tools/list` over live HTTP |
+| AC6 no URL from a body is fetched | every request built from a configured origin + validated segment | `reports.test.ts` asserts no request left the configured origin |
+| AC7 degrades honestly | 404/501 → a stated sentence naming `DOS-run-lifecycle` and what still works | `runs.test.ts`, `tools.test.ts`, `app_doctor` |
+| AC8 truncation stated | ceiling clamped both ends, note non-null exactly when truncated | `reports.test.ts` |
+| AC9 one table, two transports | table built once by `buildTools`; both transports register it | `server.test.ts`, and a live HTTP `tools/list` returning all ten |
+| AC10 credential never printed | attached in one place; seven failure paths asserted clean, with a negative control | `config.test.ts`, `client.test.ts` |
+
+### Three defects found while building, not after
+
+1. **`z.string().url()` is not a scheme check.** Zod 4 passed
+   `javascript:alert(1)` for a report URL this server returns for a human to
+   click. Replaced with an explicit protocol check (CP §4 A03).
+2. **The startup line advertised an address that refused the connection.**
+   `fastmcp` binds the hostname, which resolves to `::1` first on macOS, so
+   `http://127.0.0.1:<port>` was wrong. Found by curling it rather than by
+   reading the code.
+3. **Vitest cannot check the CJS→ESM seam.** Its imports go through Vite's
+   resolver, which has its own interop and would pass whatever Node did.
+   `interop.test.ts` spawns a real Node process instead.
+
+### Deferred children, unchanged from §8
+
+DC-1 publishing · DC-2 reconcile the run shape into `packages/contract` ·
+DC-3 host in-process from `apps/macos` and `apps/web` · DC-4 credits ·
+DC-5 clarifying-question round trip.

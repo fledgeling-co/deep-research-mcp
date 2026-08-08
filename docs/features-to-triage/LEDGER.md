@@ -19,7 +19,7 @@ them.
 | DOS-runners | Runner abstraction and skill install | [brief](DOS-runners.md) | macos | P0 | To triage |
 | DOS-run-lifecycle | Dispatch, progress, recovery | [brief](DOS-run-lifecycle.md) | all | P0 | To triage |
 | DOS-reports | Storage, published URLs, downloads | [brief](DOS-reports.md) | web · api | P0 | To triage |
-| DOS-app-mcp | The `dossier-app-mcp` package | [brief](DOS-app-mcp.md) | api · macos · web | P1 | To triage |
+| DOS-app-mcp | The `dossier-app-mcp` package | [brief](DOS-app-mcp.md) · [spec](../specs/spec-DOS-app-mcp.md) · [plan](../plans/plan-DOS-app-mcp.md) | api · macos · web | P1 | In review |
 | DOS-ledger | Balances, usage, legible transactions | [brief](DOS-ledger.md) | macos · ios · web | P1 | To triage |
 | DOS-cloud-sync | Settings sync and account claiming | [brief](DOS-cloud-sync.md) | all | P1 | To triage |
 | DOS-auth-billing | OTP, Stripe, StoreKit, one entitlement | [brief](DOS-auth-billing.md) | web · ios · api | P1 | To triage |
