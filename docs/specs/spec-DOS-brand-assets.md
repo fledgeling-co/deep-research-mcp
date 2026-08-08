@@ -109,3 +109,35 @@ source: it outlines the type, emits `banner.svg`, and rasterises all three PNGs.
 Geometry, palette and copy are named constants at the top of that file, following
 the precedent `build-icons.py` set — a later fidelity round is a parameter edit,
 never path surgery in the output.
+
+### What was measured, not asserted
+
+`design/brand/verify-brand.py` reads pixels out of the rendered PNGs. It carries a
+negative control — `#8A8E94` on `#F4F4F1` — which it must report at 2.99 before
+any clean result is believed.
+
+| Check | Result |
+|---|---|
+| Second accent | None. Every non-neutral pixel on both assets falls in the red hue band, so no stray colour survives anywhere in the composition |
+| Text contrast, foreground and background both read off the raster | wordmark 16.12 · install line 9.15 · tagline 8.60. AA floor 4.5 |
+| Accent budget | Two red regions per asset, classified by where they land: the mark's triple intersection (a FILL, inside the tile) and the wordmark's trailing stop (TEXT, exempt under §2). One filled red moment |
+| Renderer independence | Chromium's render of `banner.svg` differs from librsvg's by 4,353 of 537,600 pixels at 2% fuzz — 0.8%, all antialiasing. A font substitution would have been an order of magnitude worse |
+| Tarball | 234 files, `assets/icon.svg` the only asset. No banner, no social preview, no wax artifact |
+| Engine gate | Green, exit 0. 120 test files, **2,684 passed**, 2 skipped. Run twice, per `packages/mcp/CLAUDE.md` |
+
+### The two reds, since the answer is not obvious
+
+The tile shows the icon as shipped, so its core is `#C43A2B`; the wordmark's stop
+is the token, `#BE2323`. They differ by 25 in sRGB distance and 5.9° of hue. The
+alternative — recolouring the mark inside the banner — would have made the banner
+misrepresent the icon it exists to show, and would have created a third variant.
+The one that decided it: in the rendered README the banner sits directly above
+five badges already using `BE2323`, so the token is the value with the visible
+adjacency. When `DOS-icon-fidelity` corrects the icon the two converge with no
+change here.
+
+### Left for someone else
+
+- The icon's `PROOF` constant, recorded against `DOS-icon-fidelity` in `ORCHESTRATOR.md`.
+- The three brand fonts, which are fetched into `~/.cache/dossier-brand-fonts` and
+  are still absent from the tree. `DOS-typefaces`, P1.

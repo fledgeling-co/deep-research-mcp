@@ -30,7 +30,7 @@ them.
 | DOS-exports | Files, downloads, zip by email | [brief](DOS-exports.md) | ios · macos · web · api | P2 | To triage |
 | DOS-admin | Support and abuse console | [brief](DOS-admin.md) · [spec](../specs/spec-DOS-admin.md) · [plan](../plans/plan-DOS-admin.md) | admin · api · web · contract | P2 | In review |
 | DOS-icon-fidelity | Material pass on the corroboration mark | [brief](DOS-icon-fidelity.md) | design | P2 | To triage |
-| DOS-brand-assets | Retire the wax seal everywhere | [brief](DOS-brand-assets.md) | docs · package | P2 | To triage |
+| DOS-brand-assets | Retire the wax seal everywhere | [brief](DOS-brand-assets.md) · [spec](../specs/spec-DOS-brand-assets.md) · [plan](../plans/plan-DOS-brand-assets.md) | design · package | P2 | In review |
 | DOS-launch-prep | Fill the scaffolded launch docs | [brief](DOS-launch-prep.md) | web | P2 | To triage |
 | DOS-ios-shell | The iOS app: tabs, tokens, networking | [brief](DOS-ios-shell.md) | ios | P1 | To triage |
 
