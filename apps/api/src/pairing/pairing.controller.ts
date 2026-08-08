@@ -25,6 +25,18 @@ import { PairingError, PairingService } from './pairing.service';
 
 type IssueCodeResponse = { fleetId: string } & IssuedCode;
 
+/**
+ * Per-minute ceilings for the two routes a stranger can reach.
+ *
+ * Configurable because the right number depends on how many people share one
+ * address. The defaults are sized for a household or a small office; a test
+ * harness, where every request comes from loopback, raises them rather than
+ * discovering the ceiling as a flake. Neither is the real control — the attempt
+ * counter and the lockout in `PairingService` are, and they are not tunable.
+ */
+const ISSUE_LIMIT_PER_MINUTE = Number(process.env.PAIRING_ISSUE_LIMIT ?? 30);
+const REDEEM_LIMIT_PER_MINUTE = Number(process.env.PAIRING_REDEEM_LIMIT ?? 60);
+
 @Controller('v1/pairing')
 export class PairingController {
   constructor(private readonly pairing: PairingService) {}
@@ -46,7 +58,7 @@ export class PairingController {
    */
   @Post('codes')
   @UseGuards(OptionalDeviceCredentialGuard)
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Throttle({ default: { limit: ISSUE_LIMIT_PER_MINUTE, ttl: 60_000 } })
   async issue(
     @Body() body: IssueCodeDto,
     @CallerDevice() caller: DeviceIdentity | null,
@@ -98,7 +110,7 @@ export class PairingController {
    */
   @Post('redeem')
   @HttpCode(200)
-  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Throttle({ default: { limit: REDEEM_LIMIT_PER_MINUTE, ttl: 60_000 } })
   async redeem(
     @Body() body: RedeemDto,
     @Res({ passthrough: true }) res: Response,

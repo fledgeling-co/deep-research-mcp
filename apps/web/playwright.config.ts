@@ -24,6 +24,12 @@ export default defineConfig({
         // Fixed so codes and credentials survive a restart mid-suite. Not a
         // secret: this value only ever exists on a developer's machine.
         PAIRING_HMAC_SECRET: 'e2e-only-pairing-secret-not-for-production-use',
+        // Every request in a suite comes from loopback, so the per-address
+        // ceilings that are right for a household are wrong here. Raised only
+        // for the harness; the defaults are what production uses, and the real
+        // control (the five-attempt lockout) is untouched either way.
+        PAIRING_ISSUE_LIMIT: '2000',
+        PAIRING_REDEEM_LIMIT: '2000',
       },
       reuseExistingServer: true,
       timeout: 60_000,

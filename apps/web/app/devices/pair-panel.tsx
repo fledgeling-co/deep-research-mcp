@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatCountdown, formatPairingCode, type PairingCodeState } from '@dossier/contract';
 import { PairingQr } from './pairing-qr';
 import styles from './devices.module.css';
@@ -46,10 +46,17 @@ export function PairPanel({
   // Arriving with no code means the browser has no fleet yet. Asking for one on
   // mount is what makes "free, no account" true without a sign-in step: the
   // route handler creates the fleet, because only a handler may set the cookie.
+  //
+  // The ref is not defensive padding. React StrictMode invokes effects twice in
+  // development, and without it a first visit creates TWO fleets and abandons
+  // one — a real orphan in the database, not a development-only annoyance.
+  const asked = useRef(false);
   useEffect(() => {
-    if (initial === null) void issue();
-    // Once, on mount. `issue` is stable enough for this and re-running it on
-    // every render would ask the server for a fresh code every second.
+    if (initial !== null || asked.current) return;
+    asked.current = true;
+    void issue();
+    // Once, on mount. Re-running on every render would ask for a fresh code
+    // every second.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -63,11 +70,10 @@ export function PairPanel({
     try {
       const response = await fetch('/api/pairing/codes', { method: 'POST' });
       if (!response.ok) {
-        setError(
-          response.status === 409
-            ? 'Three codes are already live. Wait for one to expire.'
-            : 'A new code could not be issued.',
-        );
+        // A control that fails without saying why is the failure the mock's
+        // lockout frame exists to avoid, so each refusal names itself and says
+        // what to do next.
+        setError(refusalSentence(response.status));
         return;
       }
       setCode((await response.json()) as IssuedCode);
@@ -131,6 +137,13 @@ export function PairPanel({
       <p className={styles.panelFoot}>{footnote}</p>
     </aside>
   );
+}
+
+function refusalSentence(status: number): string {
+  if (status === 409) return 'Three codes are already live. Wait for one to expire.';
+  if (status === 429) return 'Too many codes from here just now. Try again in a minute.';
+  if (status === 401) return 'This browser is no longer paired. Reload the page to start again.';
+  return 'A new code could not be issued. The Dossier service did not answer.';
 }
 
 /**
