@@ -170,7 +170,8 @@ public struct PopoverModel: Equatable, Sendable {
 
     // MARK: - Formatting
 
-    /// `41 minutes ago — “Vector DB memory claims”`, the mock's own line.
+    /// `41 minutes ago — “Vector DB memory claims”`, the mock's own line. Prose, not
+    /// the mono counter: this is a sentence, and `41m 00s` reads as a stopwatch.
     private static func lastFinishedLine(in snapshot: StatusSnapshot, now: Date) -> String? {
         let settled = snapshot.runs
             .filter { $0.state == .done }
@@ -180,7 +181,7 @@ public struct PopoverModel: Equatable, Sendable {
             }
         guard let latest = settled.max(by: { $0.0 < $1.0 }) else { return nil }
         let age = now.timeIntervalSince(Date(timeIntervalSince1970: Double(latest.0) / 1000))
-        return "Last finished \(ElapsedFormatter.compact(max(0, age))) ago — “\(latest.1)”."
+        return "Last finished \(ElapsedFormatter.prose(max(0, age))) ago — “\(latest.1)”."
     }
 
     /// `$60`, `$41.20`. Whole amounts drop the cents, exactly as the mock writes

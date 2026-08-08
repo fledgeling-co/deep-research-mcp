@@ -19,7 +19,7 @@ final class PopoverModelTests: XCTestCase {
         guard case let .live(runs) = model.mode else { return XCTFail("expected the live variant") }
         XCTAssertEqual(runs.count, 2, "the mock's `Running · 2`")
         XCTAssertEqual(runs[0].title, "Australian AI procurement rules for SMEs")
-        XCTAssertEqual(runs[0].detail, "gemini · max · 12m 4s elapsed")
+        XCTAssertEqual(runs[0].detail, "gemini · max · 12m 04s elapsed")
         XCTAssertEqual(runs[0].cost, "~$3–7")
         XCTAssertEqual(runs[1].detail, "free panel · 4 CLIs · 3m 41s elapsed")
         XCTAssertEqual(runs[1].cost, "$0", "a free panel costs nothing and says so")
@@ -64,7 +64,7 @@ final class PopoverModelTests: XCTestCase {
         guard case let .idle(lastFinished, spend) = model.mode else {
             return XCTFail("expected the idle variant")
         }
-        XCTAssertEqual(lastFinished, "Last finished 41m 0s ago — “Vector DB memory claims”.")
+        XCTAssertEqual(lastFinished, "Last finished 41 minutes ago — “Vector DB memory claims”.")
         XCTAssertEqual(spend?.spent, "$58.60")
         XCTAssertEqual(spend?.context, "of $110 across 4 keys")
         XCTAssertEqual(spend?.presentation.tone, .normal)
@@ -92,7 +92,7 @@ final class PopoverModelTests: XCTestCase {
         )
         let model = PopoverModel.make(from: .init(snapshot: snapshot, outcome: .loaded), now: now)
         guard case let .idle(lastFinished, _) = model.mode else { return XCTFail("expected idle") }
-        XCTAssertEqual(lastFinished, "Last finished 41m 0s ago — “Vector DB memory claims”.",
+        XCTAssertEqual(lastFinished, "Last finished 41 minutes ago — “Vector DB memory claims”.",
                        "a cancelled run is not a finished one, even though it is more recent")
     }
 

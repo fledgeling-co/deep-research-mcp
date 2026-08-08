@@ -119,15 +119,31 @@ final class ShellPolicyTests: XCTestCase {
     }
 
     func testTheCompactRegisterMatchesTheMock() {
-        XCTAssertEqual(ElapsedFormatter.compact(221), "3m 41s")  // the mock's 3m 41s
-        XCTAssertEqual(ElapsedFormatter.compact(724), "12m 4s")
+        // The mock writes `3m 41s` and `12m 04s` — seconds zero-padded once minutes
+        // are present, so the line does not jitter in width as a run ticks over.
+        XCTAssertEqual(ElapsedFormatter.compact(221), "3m 41s")
+        XCTAssertEqual(ElapsedFormatter.compact(724), "12m 04s")
         XCTAssertEqual(ElapsedFormatter.compact(41), "41s")
         XCTAssertEqual(ElapsedFormatter.compact(4320), "1h 12m")
+        XCTAssertEqual(ElapsedFormatter.compact(2460), "41m 00s")
+    }
+
+    func testTheProseRegisterReadsAsASentenceRatherThanAStopwatch() {
+        // The mock's idle panel says "Last finished 41 minutes ago", in words.
+        XCTAssertEqual(ElapsedFormatter.prose(41 * 60), "41 minutes")
+        XCTAssertEqual(ElapsedFormatter.prose(60), "1 minute")
+        XCTAssertEqual(ElapsedFormatter.prose(3600), "1 hour")
+        XCTAssertEqual(ElapsedFormatter.prose(3 * 3600), "3 hours")
+        XCTAssertEqual(ElapsedFormatter.prose(86_400), "1 day")
+        XCTAssertEqual(ElapsedFormatter.prose(3 * 86_400), "3 days")
+        XCTAssertEqual(ElapsedFormatter.prose(5), "5 seconds")
+        XCTAssertEqual(ElapsedFormatter.prose(0), "1 second", "never \"0 seconds ago\"")
     }
 
     func testANegativeIntervalIsClampedRatherThanRenderedAsNonsense() {
         XCTAssertEqual(ElapsedFormatter.clock(-30), "0:00")
         XCTAssertEqual(ElapsedFormatter.compact(-30), "0s")
+        XCTAssertEqual(ElapsedFormatter.prose(-30), "1 second")
     }
 
     // MARK: - Helpers

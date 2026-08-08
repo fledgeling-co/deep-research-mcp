@@ -141,14 +141,33 @@ public enum ElapsedFormatter {
         return String(format: "%d:%02d", minutes, seconds)
     }
 
-    /// `41s`, `3m 41s`, `1h 12m`. For the compact detail line.
+    /// `41s`, `3m 41s`, `12m 04s`, `1h 12m`. For the compact detail line.
+    ///
+    /// Seconds are zero-padded once minutes are present, which is what the mock
+    /// writes (`12m 04s`, `3m 41s`) and what stops the line jittering in width as a
+    /// run ticks past each ten-second mark.
     public static func compact(_ interval: TimeInterval) -> String {
         let total = Int(max(0, interval).rounded(.down))
         let hours = total / 3600
         let minutes = (total % 3600) / 60
         let seconds = total % 60
         if hours > 0 { return "\(hours)h \(minutes)m" }
-        if minutes > 0 { return "\(minutes)m \(seconds)s" }
+        if minutes > 0 { return String(format: "%dm %02ds", minutes, seconds) }
         return "\(seconds)s"
+    }
+
+    /// `41 minutes`, `1 hour`, `3 days`. The reading register, for prose lines like
+    /// the idle panel's "Last finished 41 minutes ago" — the mock writes that one in
+    /// words, not in the mono elapsed register, because it is a sentence rather than
+    /// a counter.
+    public static func prose(_ interval: TimeInterval) -> String {
+        let total = Int(max(0, interval).rounded(.down))
+        func unit(_ value: Int, _ name: String) -> String {
+            "\(value) \(name)\(value == 1 ? "" : "s")"
+        }
+        if total < 60 { return unit(max(total, 1), "second") }
+        if total < 3600 { return unit(total / 60, "minute") }
+        if total < 86_400 { return unit(total / 3600, "hour") }
+        return unit(total / 86_400, "day")
     }
 }
