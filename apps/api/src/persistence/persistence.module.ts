@@ -40,6 +40,7 @@ import {
 } from '../budgets/ports';
 import { QUESTION_STORE, RUN_NOTIFIER, RUN_STORE } from '../runs/ports';
 import { LEDGER_STORE } from '../ledger/ports';
+import { SYNC_STORE } from '../sync/ports';
 import { ConfiguredAccountZone, HttpBudgetNotifier } from '../budgets/budget.notifier';
 import {
   MemoryDeviceStore,
@@ -49,8 +50,11 @@ import {
 import { MemoryBudgetStore, MemoryUsageStore } from './budget.memory.stores';
 import { MemoryQuestionStore, MemoryRunStore, RecordingRunNotifier } from './run.memory.stores';
 import { MemoryLedgerStore } from './ledger.memory.store';
+import { MemorySyncStore } from './sync.memory.store';
 import { MongoLedgerStore } from './ledger.mongo.store';
+import { MongoSyncStore } from './sync.mongo.store';
 import { LEDGER_MODEL, ledgerSchema } from './ledger.schemas';
+import { SYNC_MODEL, syncSchema } from './sync.schemas';
 import { MongoBudgetStore, MongoUsageStore } from './budget.mongo.stores';
 import { BUDGET_MODEL, USAGE_MODEL, budgetSchema, usageSchema } from './budget.schemas';
 import {
@@ -131,6 +135,7 @@ export class PersistenceModule {
           { name: LEDGER_MODEL, schema: ledgerSchema },
           { name: ENTITLEMENT_MODEL, schema: entitlementSchema },
           { name: FLEET_LINK_MODEL, schema: fleetLinkSchema },
+          { name: SYNC_MODEL, schema: syncSchema },
         ]),
       );
       providers.push(
@@ -141,6 +146,7 @@ export class PersistenceModule {
         { provide: LEDGER_STORE, useClass: MongoLedgerStore },
         { provide: ENTITLEMENT_STORE, useClass: MongoEntitlementStore },
         { provide: FLEET_LINK_STORE, useClass: MongoFleetLinkStore },
+        { provide: SYNC_STORE, useClass: MongoSyncStore },
       );
     } else {
       logger.warn('MONGODB_URI is unset — pairing state is in memory and will not survive a restart.');
@@ -159,6 +165,11 @@ export class PersistenceModule {
         // without MONGODB_URI, above, which is what keeps that hypothetical.
         { provide: ENTITLEMENT_STORE, useClass: MemoryEntitlementStore },
         { provide: FLEET_LINK_STORE, useClass: MemoryFleetLinkStore },
+        // In memory a restart forgets the fleet's synced settings. The keys
+        // themselves are unaffected — they live in each Mac's Keychain, and the
+        // envelope is a replica rather than the original — so the failure mode
+        // is 'the other Mac has to re-enter', not 'the keys are gone'.
+        { provide: SYNC_STORE, useClass: MemorySyncStore },
       );
     }
 
@@ -206,6 +217,7 @@ export class PersistenceModule {
         QUESTION_STORE,
         RUN_NOTIFIER,
         LEDGER_STORE,
+        SYNC_STORE,
       ],
     };
   }

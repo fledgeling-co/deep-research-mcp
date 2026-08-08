@@ -13,6 +13,7 @@ import { PairingModule } from './pairing/pairing.module';
 import { PersistenceModule } from './persistence/persistence.module';
 import { RunsModule } from './runs/runs.module';
 import { SecretsModule } from './pairing/secrets.module';
+import { SyncModule } from './sync/sync.module';
 
 // The dAIolog platform baseline: global env config, in-process scheduling
 // (BP §16: a persistent process runs its own cron — no CRON_SECRET endpoints
@@ -30,6 +31,7 @@ import { SecretsModule } from './pairing/secrets.module';
     BillingModule,
     RunsModule,
     LedgerModule,
+    SyncModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: DeviceThrottlerGuard }],
