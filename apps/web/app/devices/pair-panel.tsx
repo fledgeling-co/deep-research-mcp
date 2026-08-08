@@ -1,0 +1,136 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { formatCountdown, formatPairingCode, type PairingCodeState } from '@dossier/contract';
+import { PairingQr } from './pairing-qr';
+import styles from './devices.module.css';
+
+export type IssuedCode = {
+  codeId: string;
+  code: string;
+  issuedAt: number;
+  expiresAt: number;
+  uri: string;
+};
+
+/**
+ * The pairing panel — QR, the mono code grouped in threes, an explicit expiry
+ * counting down in mono, and `New code` as the viewport's one red fill.
+ *
+ * The spent frame is the mock's own: the QR fades to .14 and the code is struck
+ * rather than disappearing, because "a user holding a phone up to a stale
+ * screen needs to see that THIS is the thing that stopped working".
+ */
+export function PairPanel({
+  initial,
+  heading,
+  footnote,
+}: {
+  initial: IssuedCode | null;
+  heading: string;
+  footnote: string;
+}): React.ReactElement {
+  const [code, setCode] = useState<IssuedCode | null>(initial);
+  const [now, setNow] = useState<number>(() => Date.now());
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // One second is the resolution the countdown is displayed at. This is a clock,
+  // not a progress bar: it counts down to a real deadline the server set, which
+  // is the only kind of progress these surfaces are allowed to draw.
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const state: PairingCodeState =
+    code === null ? 'expired' : now >= code.expiresAt ? 'expired' : 'live';
+  const spent = state !== 'live';
+
+  async function issue(): Promise<void> {
+    setPending(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/pairing/codes', { method: 'POST' });
+      if (!response.ok) {
+        setError(
+          response.status === 409
+            ? 'Three codes are already live. Wait for one to expire.'
+            : 'A new code could not be issued.',
+        );
+        return;
+      }
+      setCode((await response.json()) as IssuedCode);
+      setNow(Date.now());
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <aside className={styles.split}>
+      <h2 className={styles.label} style={{ marginBottom: 12 }}>
+        {heading}
+      </h2>
+
+      {code === null ? (
+        <p className={styles.panelNote}>No code yet.</p>
+      ) : (
+        <>
+          <PairingQr uri={code.uri} spent={spent} />
+          <p className={spent ? `${styles.code} ${styles.codeSpent}` : styles.code}>
+            {formatPairingCode(code.code)}
+          </p>
+
+          {spent ? (
+            <>
+              <div className={styles.chipRow}>
+                <span className={`${styles.chip} ${styles.chipError}`}>Expired</span>
+              </div>
+              <p className={styles.panelNote}>
+                Issued {clock(code.issuedAt)}, expired {clock(code.expiresAt)}. Codes last five
+                minutes so one read aloud in a room does not stay usable after everyone leaves.
+              </p>
+            </>
+          ) : (
+            <p className={styles.countdown}>
+              Expires in{' '}
+              <time dateTime={new Date(code.expiresAt).toISOString()}>
+                {formatCountdown(code.expiresAt - now)}
+              </time>
+            </p>
+          )}
+        </>
+      )}
+
+      {error !== null && (
+        <p className={styles.noticeMono} role="alert">
+          {error}
+        </p>
+      )}
+
+      <button
+        type="button"
+        className={`${styles.btn} ${styles.btnRed} ${styles.btnFull}`}
+        onClick={() => void issue()}
+        disabled={pending}
+      >
+        New code
+      </button>
+
+      <p className={styles.panelFoot}>{footnote}</p>
+    </aside>
+  );
+}
+
+/**
+ * `14:21`, in the reader's own timezone.
+ *
+ * Rendered on the client only — this component mounts before it draws a time,
+ * and a server-rendered local time is a hydration mismatch waiting to happen
+ * (CP §3).
+ */
+function clock(epochMillis: number): string {
+  const d = new Date(epochMillis);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}

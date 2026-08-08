@@ -1,0 +1,487 @@
+/* The device and pairing surfaces, ported from
+   design/mocks/html/dossier-pairing-mock.html frame by frame.
+
+   Every value is a token from packages/design-tokens (itself generated from
+   DESIGN.md) or a measurement the mock states. There is no literal colour in
+   this file, so a shade cannot drift in without showing up as a new hex. */
+
+.page {
+  min-height: 100vh;
+  background: var(--paper-deep);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--text-15);
+  line-height: 1.45;
+}
+
+/* ── app chrome ────────────────────────────────────────────────── */
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-3) var(--space-6);
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.wordmark {
+  font-weight: 600;
+  font-size: var(--text-17);
+}
+
+/* The trailing full stop is the one place proof-red appears as TEXT in the
+   chrome. Red text is exempt from the accent budget; only fills count. */
+.wordmarkStop {
+  color: var(--proof);
+}
+
+.navLink {
+  font-size: var(--text-13-5);
+  color: var(--ink-secondary);
+  text-decoration: none;
+}
+
+.navLink:hover {
+  text-decoration: underline;
+}
+
+.navLinkOn {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.navSpacer {
+  flex: 1;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  align-items: start;
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  margin: var(--space-6) auto;
+  max-width: 1100px;
+}
+
+@media (max-width: 860px) {
+  .shell {
+    grid-template-columns: 1fr;
+    margin: var(--space-4);
+  }
+}
+
+.main {
+  padding: var(--space-6) var(--space-8);
+}
+
+/* ── the fleet list ───────────────────────────────────────────── */
+
+.listHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+/* ALL-CAPS mono label, tracked, per DESIGN.md §3. */
+.label {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin: 0;
+}
+
+.count {
+  font-family: var(--mono);
+  font-size: var(--text-13-5);
+  color: var(--ink-muted);
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Rule a line wherever the proof desk would (DESIGN.md §4). */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.rows > .row:last-child {
+  border-bottom: none;
+}
+
+/* An unreachable machine is DIMMED, never hidden. A fleet that silently drops
+   a machine is how a user concludes the product is broken (DESIGN.md §7). */
+.rowUnreachable {
+  opacity: 0.5;
+}
+
+.rowBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.rowName {
+  font-weight: 500;
+}
+
+.rowSelf {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  font-weight: 400;
+}
+
+.rowDetail {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ── the state dot ────────────────────────────────────────────── */
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  display: inline-block;
+}
+
+.dotOk {
+  background: var(--ok);
+}
+
+.dotOff {
+  background: var(--ink-faint);
+}
+
+/* Progress is a state change, not choreography: a run in flight is a pulsing
+   dot, never a bar and never a percentage nothing can honestly compute. */
+.dotLive {
+  background: var(--proof);
+  animation: pulse 1.8s var(--ease) infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* ── chips ────────────────────────────────────────────────────── */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--rule-strong);
+  color: var(--ink-secondary);
+}
+
+/* Text on a semantic wash takes the matching *-ink token: the base semantic
+   colours are sized for borders, dots and icons and fall under 4.5:1 as small
+   text on their own wash. */
+.chipError {
+  color: var(--error-ink);
+  border-color: var(--error);
+  background: var(--error-wash);
+}
+
+.chipWarn {
+  color: var(--warn-ink);
+  border-color: var(--warn);
+  background: var(--warn-wash);
+}
+
+.chipOk {
+  color: var(--ok);
+  border-color: var(--ok);
+  background: var(--ok-wash);
+}
+
+/* ── buttons ──────────────────────────────────────────────────── */
+
+.btn {
+  font-family: var(--sans);
+  font-size: var(--text-13-5);
+  border-radius: var(--radius-pill);
+  padding: 9px var(--space-4);
+  min-height: 36px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* THE one filled red moment per viewport. On /devices that is `New code`; on
+   the empty state it is `Pair a device`. Nothing else on these screens fills. */
+.btnRed {
+  background: var(--proof);
+  color: var(--paper);
+}
+
+.btnRed:hover:not(:disabled) {
+  background: var(--proof-deep);
+}
+
+.btnPrimary {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.btnPrimary:hover:not(:disabled) {
+  background: var(--ink-secondary);
+}
+
+.btnGhost {
+  background: var(--paper-deep);
+  color: var(--ink);
+  border-color: var(--rule-strong);
+}
+
+.btnGhost:hover:not(:disabled) {
+  background: var(--paper-shade);
+}
+
+.btnText {
+  background: none;
+  border: none;
+  color: var(--ink-secondary);
+  text-decoration: underline;
+  padding: var(--space-1) 2px;
+  min-height: 0;
+  font-size: 11.5px;
+  font-family: var(--sans);
+  cursor: pointer;
+}
+
+.btnText:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.btnFull {
+  width: 100%;
+}
+
+:focus-visible {
+  outline: 2px solid var(--proof);
+  outline-offset: 2px;
+}
+
+/* ── the pairing panel ────────────────────────────────────────── */
+
+.split {
+  border-left: 1px solid var(--rule);
+  padding: var(--space-6) var(--space-4);
+  background: var(--paper-shade);
+  text-align: center;
+}
+
+@media (max-width: 860px) {
+  .split {
+    border-left: none;
+    border-top: 1px solid var(--rule);
+  }
+}
+
+/* A QR code on paper with a hairline frame (DESIGN.md §7). */
+.qr {
+  width: 128px;
+  height: 128px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-menu);
+  background-color: var(--paper);
+  margin: 0 auto var(--space-3);
+  display: block;
+  opacity: 0.86;
+}
+
+.qrSpent {
+  opacity: 0.14;
+}
+
+/* Mono, 25-32px, tracked +0.12em, grouped in threes. It is read aloud across a
+   room; that is its whole job (DESIGN.md §3). */
+.code {
+  font-family: var(--mono);
+  font-size: 27px;
+  letter-spacing: 0.12em;
+  font-weight: 700;
+  margin: 0;
+}
+
+.codeSpent {
+  color: var(--ink-faint);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.countdown {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  margin: var(--space-2) 0 var(--space-3);
+}
+
+.panelNote {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+  margin: 0 0 var(--space-4);
+}
+
+.panelFoot {
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-faint);
+  margin: var(--space-3) 0 0;
+}
+
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 6px;
+}
+
+/* ── the empty state ──────────────────────────────────────────── */
+
+.empty {
+  text-align: center;
+  padding: var(--space-12) var(--space-6);
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--radius-card);
+}
+
+.emptyCopy {
+  font-size: var(--text-13-5);
+  color: var(--ink-muted);
+  max-width: 48ch;
+  margin: 9px auto var(--space-4);
+  line-height: 1.55;
+}
+
+.listFoot {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-faint);
+  margin: var(--space-4) 0 0;
+}
+
+/* ── rename in place ──────────────────────────────────────────── */
+
+/* The row becomes the field; the list does not move and nothing overlays it. */
+.renameField {
+  font-family: var(--sans);
+  font-size: var(--text-13-5);
+  padding: 9px var(--space-3);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+  color: var(--ink);
+  width: 100%;
+  max-width: 280px;
+}
+
+.renameHint {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-faint);
+  margin: var(--space-2) 0 var(--space-3);
+}
+
+/* ── an error, stated ─────────────────────────────────────────── */
+
+.notice {
+  border: 1px solid var(--error);
+  background: var(--error-wash);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  text-align: left;
+}
+
+.noticeTitle {
+  font-weight: 500;
+  font-size: var(--text-13-5);
+  margin: 7px 0 3px;
+}
+
+.noticeBody {
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+  margin: 0;
+}
+
+.noticeMono {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--error-ink);
+  margin: 5px 0 0;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px
+  ;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The pulse becomes a static filled dot; transitions become fades. */
+  .dotLive {
+    animation: none;
+  }
+
+  .btn {
+    transition: none;
+  }
+}

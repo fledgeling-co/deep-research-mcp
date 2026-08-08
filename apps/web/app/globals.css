@@ -1,5 +1,30 @@
-/* Minimal reset — replace with design tokens (packages/design-tokens) as the
-   design system lands (BP §22). Components use var(--*), never literal hex. */
-*, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; font-family: system-ui, -apple-system, sans-serif; line-height: 1.5; }
-main { max-width: 42rem; margin: 0 auto; padding: 4rem 1.5rem; }
+/* Design tokens first: everything below and every component uses var(--*),
+   never a literal hex (BP §22). Generated from packages/design-tokens/src. */
+@import '@dossier/design-tokens/tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--paper-deep);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  /* Chrome is grotesk. The reading register (serif, 68ch) belongs to report
+     pages and must not leak into application chrome — DESIGN.md §3. */
+  font-family: var(--sans);
+  font-size: var(--text-15);
+  line-height: 1.45;
+}
+
+main {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: var(--space-16) var(--space-6);
+}
