@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // ESM, unlike `packages/contract`. `fastmcp` is ESM-first and the published
+    // engine is ESM too, so this is the idiom an MCP server in this repo takes.
+    //
+    // `@dossier/contract` emits CommonJS, and an ESM package taking NAMED
+    // imports from a CJS one depends on cjs-module-lexer detecting TypeScript's
+    // `__exportStar` re-exports. It does — verified against the built dist
+    // before this package was committed to ESM, and kept verified by
+    // `src/interop.test.ts`, which fails loudly rather than at a user's first
+    // tool call if that ever stops being true.
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}
