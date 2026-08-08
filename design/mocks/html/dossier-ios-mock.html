@@ -52,6 +52,12 @@ figcaption b{display:block;font-size:13.5px;font-weight:600}
 figcaption>span{display:block;font-family:var(--mono);font-size:11px;color:var(--ink-secondary);
   line-height:1.6;margin-top:3px}
 figcaption span span{display:inline}
+/* A token named in a caption used to be set IN its own colour, which put dark
+   --proof on dark paper at 3.37 — a caption is prose and its floor is 4.5, not
+   the 3:1 a fill gets. The name now takes the caption's own ink and the colour
+   rides a swatch beside it, which is DESIGN.md §2's "always paired with icon or
+   label, never colour alone" and is judged as non-text at 3:1. */
+.tok i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
 
 /* iPhone 16 Pro — 393x852pt */
 .ph{width:290px;height:629px;border-radius:40px;background:var(--paper);
@@ -129,7 +135,13 @@ textarea,input,select{font-family:var(--sans);font-size:13px;padding:9px 11px;bo
   display:flex;flex-direction:column;gap:10px}
 .lock .clock{color:#fff;text-align:center;font-size:44px;font-weight:600;letter-spacing:-.03em;margin:44px 0 30px}
 .push{background:rgba(255,255,255,.94);border-radius:16px;padding:11px 13px}
-.push .ap{font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:#6E7278}
+/* The notification card is iOS's own light material in BOTH schemes, so its
+   three inks are literals rather than tokens — a token would flip to the dark
+   ramp and put #8B8F95 on near-white. `.ap` carried #6E7278, the pre-repair
+   --ink-muted that DESIGN.md §2 retired for failing on every ground but paper;
+   it measured 4.32 here. #63676D is the repaired value, and matches how .ti and
+   .bd already state theirs. */
+.push .ap{font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:#63676D}
 .push .ti{font-size:13px;font-weight:600;margin:3px 0 2px;color:#17181A}
 .push .bd{font-size:12px;color:#43464B;line-height:1.45}
 /* Live Activity */
@@ -346,7 +358,7 @@ textarea,input,select{font-family:var(--sans);font-size:13px;padding:9px 11px;bo
   <div class="tabs"><a href="#"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
     <a href="#" class="on"><b>≡</b>Spend</a><a href="#"><b>⚙</b>Settings</a></div>
 </div>
-<figcaption><b>Spend</b><span>Per-key budgets and a legible ledger. The breached key is hatched, not a filled red bar — <span style="color:var(--error)">--error</span> next to <span style="color:var(--proof)">--proof</span> would read as a second red.</span></figcaption></figure>
+<figcaption><b>Spend</b><span>Per-key budgets and a legible ledger. The breached key is hatched, not a filled red bar — <span class="tok"><i style="background:var(--error)"></i>--error</span> next to <span class="tok"><i style="background:var(--proof)"></i>--proof</span> would read as a second red.</span></figcaption></figure>
 
 <!-- PAIRING -->
 <figure><div class="ph"><div class="island"></div>
