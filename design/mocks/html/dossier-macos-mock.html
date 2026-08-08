@@ -794,11 +794,15 @@ input[type=text],input[type=password],textarea,select{
 
 <section id="norunner">
   <div class="shead"><h2>No runner available</h2><p>Every option visible, each with the actionable reason.</p></div>
+  <p class="note">Four reasons, not three. “Cannot be identified” is its own state and not a variety of “not installed”: the binary <em>is</em> there, and that is exactly why it is refused. Two vendors ship a <span class="mono">grok</span>, and Cursor’s agent reports its version as a bare date and hash naming nothing — so a binary that resolves but cannot prove what it is gets stated as such and is never run, because the alternative is handing a research job to a different vendor’s tool on a different bill.</p>
   <div class="card" style="max-width:600px">
     <div class="lab" style="margin-bottom:10px">Nothing can run this</div>
     <div class="row"><span class="grow sm">Claude</span><span class="chip">Not signed in</span></div>
     <div class="row"><span class="grow sm">Codex</span><span class="chip">Not installed</span></div>
-    <div class="row"><span class="grow sm">Cursor</span><span class="chip">Not installed</span></div>
+    <div class="row">
+      <span class="grow"><div class="sm">Cursor</div>
+        <div class="mono xs faint">resolves to /usr/local/bin/cursor-agent · reports “2026.07.17-3e2a980”</div></span>
+      <span class="chip chip-warn">Cannot be identified</span></div>
     <div class="row"><span class="grow sm">Vercel AI SDK</span><span class="chip">No key</span></div>
     <div class="flex" style="margin-top:14px;gap:8px"><button class="btn btn-red">Run setup</button>
       <button class="btn btn-ghost">Use the cloud instead</button></div>

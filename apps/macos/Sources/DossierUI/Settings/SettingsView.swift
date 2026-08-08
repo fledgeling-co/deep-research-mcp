@@ -1,23 +1,32 @@
 import SwiftUI
 import AppCore
+import DossierRunners
 
-/// The three Settings rows this feature owns.
+/// The Settings rows this shell owns, plus the skill-install row `DOS-runners`
+/// adds.
 ///
-/// The mock's Settings screen carries five. Cloud sync belongs to `DOS-cloud-sync`
-/// and skill install to `DOS-runners`; drawing either here would duplicate a sibling
-/// and collide with it at merge, so neither appears. The rows that *are* here are
-/// the mock's own, in the mock's order.
+/// The mock's Settings screen carries five. Cloud sync belongs to
+/// `DOS-cloud-sync`; drawing it here would duplicate a sibling and collide with it
+/// at merge, so it does not appear. The rows that *are* here are the mock's own, in
+/// the mock's order.
 public struct SettingsView: View {
     @Environment(\.theme) private var theme
 
     @State private var keepRunning: Bool
     @State private var appearance: AppearancePreference
     @State private var endpoint: String
+    /// Loaded in `.task`, not in `init`. `State(initialValue:)` evaluates its
+    /// expression on EVERY view init even though only the first is kept, and
+    /// reading this one digests the whole skill source off disk — so doing it there
+    /// re-hashes 140K of files on every re-render.
+    @State private var skillStatuses: [SkillTargetStatus] = []
 
     private let settings: ShellSettings
+    private let installer: SkillInstaller
 
-    public init(settings: ShellSettings) {
+    public init(settings: ShellSettings, installer: SkillInstaller = SkillInstaller()) {
         self.settings = settings
+        self.installer = installer
         _keepRunning = State(initialValue: settings.keepRunningWhenWindowClosed)
         _appearance = State(initialValue: settings.appearance)
         _endpoint = State(initialValue: settings.endpointURL)
@@ -97,7 +106,16 @@ public struct SettingsView: View {
 
                 HairlineDivider()
 
-                Text("Cloud sync and skill install land here with DOS-cloud-sync and DOS-runners.")
+                SkillInstallRow(statuses: skillStatuses) {
+                    // Records the outcome and re-reads. Nothing here spawns a runner
+                    // or reaches the network; the worst an install can do is refuse.
+                    installer.installAll()
+                    skillStatuses = installer.statusOfAll()
+                }
+
+                HairlineDivider()
+
+                Text("Cloud sync lands here with DOS-cloud-sync.")
                     .font(theme.mono)
                     .foregroundStyle(theme.inkFaint)
                     .padding(.top, Spacing.md)
@@ -105,6 +123,7 @@ public struct SettingsView: View {
             .padding(Spacing.lg)
             .frame(maxWidth: 720, alignment: .leading)
         }
+        .task { skillStatuses = installer.statusOfAll() }
     }
 
     /// The mock's `.row` — 11pt vertical rhythm, hairline separated.
