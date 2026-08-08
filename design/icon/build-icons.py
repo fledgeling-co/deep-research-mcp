@@ -145,16 +145,17 @@ DISCS = [(CX, CY - SP), (CX - SP * 0.92, CY + SP * 0.62), (CX + SP * 0.92, CY + 
 # ── B's material constants ───────────────────────────────────────────────────
 # Every fidelity round is an edit to this block and to nothing else. Geometry
 # above is fixed by DESIGN.md §6 and is out of scope for the loop.
-DISC_FILL_OP   = 0.26   # flat ink wash inside each plane
+DISC_FILL_OP   = 0.29   # flat ink wash inside each plane
 DISC_STROKE_OP = 0.72
 DISC_STROKE_W  = 12
-BLEND_OP       = 0.16   # the authored pairwise multiply
+BLEND_OP       = 0.22   # the authored pairwise multiply
 RAMP_TOP_OP    = 0.17   # per-disc inner ramp, light at the top edge
-RAMP_BOT_OP    = 0.15   # …deepening toward the lower edge
+RAMP_BOT_OP    = 0.60   # …deepening toward the lower edge
 RIM_OP         = 0.58   # specular arc along each plane's upper edge
 RIM_W          = 9
-AO_OP          = 0.00   # occlusion pooled under the cluster, on the tile
-AO_BLUR        = 0
+AO_OP          = 0.80   # occlusion pooled under the cluster, on the tile
+AO_BLUR        = 30
+AO_DY          = 32     # …offset down: the light is above
 CORE_GLOSS_OP  = 0.00   # the finding's own top light
 CORE_DEEP_OP   = 0.00   # …and its lower body
 
@@ -171,26 +172,43 @@ if RAMP_TOP_OP or RAMP_BOT_OP:
       <stop offset="1" stop-color="{INK}" stop-opacity="{RAMP_BOT_OP}"/>
     </linearGradient>'''
 if AO_OP:
+    _ao_holes = "\n".join(f'      <circle cx="{cx:.1f}" cy="{cy:.1f}" r="{R}" fill="#000"/>'
+                          for (cx, cy) in DISCS)
     b_defs += f'''
     <filter id="ao" x="-40%" y="-40%" width="180%" height="180%">
       <feGaussianBlur stdDeviation="{AO_BLUR}"/>
-    </filter>'''
+    </filter>
+    <mask id="aomask" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect width="1024" height="1024" fill="#fff"/>
+{_ao_holes}
+    </mask>'''
 if CORE_GLOSS_OP or CORE_DEEP_OP:
+    # Spanned across the core's OWN bounding box, computed from the circles
+    # rather than borrowed from a disc's: a gradient sized to the disc puts its
+    # whole usable range outside the 163px the core actually occupies, so the
+    # constants read as "almost nothing" whatever they are set to.
+    _core_top = DISCS[1][1] - (R ** 2 - ((DISCS[2][0] - DISCS[1][0]) / 2) ** 2) ** 0.5
+    _core_bot = DISCS[0][1] + R
     b_defs += f'''
-    <linearGradient id="coreshade" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="coreshade" gradientUnits="userSpaceOnUse"
+                    x1="{CX}" y1="{_core_top:.1f}" x2="{CX}" y2="{_core_bot:.1f}">
       <stop offset="0" stop-color="#fff" stop-opacity="{CORE_GLOSS_OP}"/>
-      <stop offset="0.45" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="0.4" stop-color="#fff" stop-opacity="0"/>
       <stop offset="1" stop-color="{PROOF_DEEP}" stop-opacity="{CORE_DEEP_OP}"/>
     </linearGradient>'''
 
 b_mid = []
-# occlusion: the cluster's own weight on the tile, under everything it seats
+# the cluster's own weight on the tile. Masked OUT of the discs' union: a cast
+# shadow lands on the tile, and a translucent plane does not show you the shadow
+# it is itself casting. Unmasked, it bled through all three 29%-opacity planes
+# and darkened the object instead of seating it — the contact band improved and
+# the whole-image error got worse, which is what gave the bug away.
 if AO_OP:
-    b_mid.append('    <g filter="url(#ao)">')
+    b_mid.append('    <g mask="url(#aomask)"><g filter="url(#ao)">')
     for (cx, cy) in DISCS:
-        b_mid.append(f'      <circle cx="{cx:.1f}" cy="{cy + 26:.1f}" r="{R - 10}" '
+        b_mid.append(f'      <circle cx="{cx:.1f}" cy="{cy + AO_DY:.1f}" r="{R - 10}" '
                      f'fill="{INK}" fill-opacity="{AO_OP}"/>')
-    b_mid.append('    </g>')
+    b_mid.append('    </g></g>')
 b_mid.append('    <g filter="url(#cast)">')
 for (cx, cy) in DISCS:
     b_mid.append(f'      <circle cx="{cx:.1f}" cy="{cy:.1f}" r="{R}" fill="{INK}" '
@@ -218,17 +236,23 @@ if CORE_GLOSS_OP or CORE_DEEP_OP:
                 f'<rect x="{CX - R}" y="{CY - R}" width="{2 * R}" height="{2 * R}" '
                 'fill="url(#coreshade)"/></g></g></g>')
 
-# the plane's specular: a short arc on the upper edge only, never a full ring
-b_hl = []
+b_hl = []   # the tile's own light only; shell() adds the vignette and rim
+
+# the plane's specular: a short arc on the upper edge only, never a full ring.
+# It lives at the end of `mid`, above the blends and BELOW the finding: a
+# specular belongs to the plane that carries it, and the triple intersection is
+# above every plane. Drawn in `highlight` instead, the two lower discs' arcs cut
+# white slashes across the proof-red core — which the gate ACCEPTed, because a
+# similarity metric has no opinion about whether the accent is still a shape.
 if RIM_OP:
     import math
     _ax = 0.80                      # arc half-width as a fraction of R…
     _ay = math.sqrt(1 - _ax ** 2)   # …and the y that puts its ends exactly on the circle
     for (cx, cy) in DISCS:
-        b_hl.append(f'    <path d="M {cx - R * _ax:.1f} {cy - R * _ay:.1f} '
-                    f'A {R} {R} 0 0 1 {cx + R * _ax:.1f} {cy - R * _ay:.1f}" '
-                    f'fill="none" stroke="#fff" stroke-opacity="{RIM_OP}" '
-                    f'stroke-width="{RIM_W}" stroke-linecap="round"/>')
+        b_mid.append(f'    <path d="M {cx - R * _ax:.1f} {cy - R * _ay:.1f} '
+                     f'A {R} {R} 0 0 1 {cx + R * _ax:.1f} {cy - R * _ay:.1f}" '
+                     f'fill="none" stroke="#fff" stroke-opacity="{RIM_OP}" '
+                     f'stroke-width="{RIM_W}" stroke-linecap="round"/>')
 
 B = shell("\n".join(b_mid), fg="\n".join(b_fg), highlight="\n".join(b_hl), defs=b_defs,
           title="Dossier",
