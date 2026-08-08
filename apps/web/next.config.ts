@@ -21,6 +21,19 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
+      // The self-hosted typefaces. Immutable is safe because every filename
+      // carries a content hash — `scripts/build-fonts.mjs` rewrites the whole
+      // directory, so a changed font is a changed URL and a stale cache cannot
+      // serve the old bytes under the new name. `crossorigin` matters here: a
+      // font is fetched in CORS mode even same-origin, so a preload without it
+      // is a second download rather than a warm cache.
+      {
+        source: '/fonts/:file*',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+          { key: 'Access-Control-Allow-Origin', value: '*' },
+        ],
+      },
       // Published report pages, and only them. A report URL is a capability —
       // the unguessable slug IS the access control — so it must not travel in a
       // Referer header to every site the report cites. The prose renderer

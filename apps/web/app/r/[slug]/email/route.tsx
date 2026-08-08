@@ -24,8 +24,8 @@ const EXPORTS_PER_USER_PER_HOUR = 10;
  */
 const CSP = [
   "default-src 'none'",
-  "style-src 'unsafe-inline' https://fonts.googleapis.com",
-  'font-src https://fonts.gstatic.com',
+  "style-src 'unsafe-inline'",
+  "font-src 'self'",
   "img-src 'self' data:",
   "base-uri 'none'",
   "form-action 'none'",
