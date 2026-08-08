@@ -104,8 +104,8 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 | ID | Item | Pri | Status | Notes |
 |---|---|---|---|---|
-| DOS-pairing | Device pairing and the fleet | P0 | **In progress** | Slot 1 · run `wf_6879f579-e31` · gates every other client feature |
-| DOS-macos-shell | Menu bar + window, co-equal | P0 | **In progress** | Slot 2 · run `wf_6879f579-e31` · the shell everything else renders into |
+| DOS-pairing | Device pairing and the fleet | P0 | To triage | Attempt 1 died (ConnectionRefused). Salvaged `design/mocks/html/dossier-pairing-mock.html`. |
+| DOS-macos-shell | Menu bar + window, co-equal | P0 | To triage | Attempt 1 died (ConnectionRefused), nothing salvageable |
 
 ### Wave 2 — the execution path
 
@@ -113,7 +113,7 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 |---|---|---|---|---|
 | DOS-runners | Runner abstraction + skill install | P0 | To triage | Needs Wave 1 shell |
 | DOS-keys-budgets | Provider keys, per-key budgets | P0 | To triage | Needs Wave 1 shell |
-| DOS-reports | Blob storage, published URLs | P0 | **In progress** | Slot 3 · run `wf_6879f579-e31` · independent of Wave 1 per the DAG |
+| DOS-reports | Blob storage, published URLs | P0 | To triage | Attempt 1 died (ConnectionRefused), nothing salvageable |
 
 ### Wave 3 — the run, and what displays it
 
@@ -187,6 +187,8 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 |---|---|
 | 2026-08-08 | Baseline committed `17a026e`; header reconciled `5e8854f`. Preflight repaired: root `docs/CODING_PRACTICES.md`, `docs/NEW_PROJECT_BEST_PRACTICES.md`, `docs/deep-research/`. |
 | 2026-08-08 | **Wave 1 launched** — run `wf_6879f579-e31`, 3 slots: DOS-pairing, DOS-macos-shell, DOS-reports. Runners are Opus/high, stop before merge; this orchestrator serializes every merge. |
+| 2026-08-08 | **Wave 1 attempt 1 LOST.** All three runners died on `ConnectionRefused` after ~43 min and ~1.0M subagent tokens. The run still reported `completed` — the documented shape where an agent's API error becomes `null` and nothing surfaces the loss. Reconciled against git: no worktrees, no branches, no specs, no plans. Journal `started=0 results=0`, so a resume would cold-start and was not worth running. One artifact survived and is committed at `739dbb2`. |
+| 2026-08-08 | **Lesson applied to the runner contract:** commit early. Attempt 1 lost 43 minutes because `ship-feature` had not committed when the outage hit. Runners now create the worktree and commit the spec and the plan *before* implementation begins, then commit per slice, so an outage costs minutes rather than a run. |
 
 ## Suggested next step
 
