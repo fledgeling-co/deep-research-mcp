@@ -146,13 +146,18 @@ Three artifacts per report, all in Vercel Blob under a per-report random prefix:
 
 Recorded rather than buried. Each is a real decision; each is reversible.
 
-**A1 — This feature owns a *narrow* anonymous device identity.** The brief needs
-an owner axis ("a unique id the apps pair against") and the DAG makes this item
-independent of `DOS-pairing`. So it defines the minimum: a device record with an
-opaque `publicId` and an HMAC-hashed `secret`, self-registered with no account.
-It deliberately does **not** model pairing, fleet membership, reachability or
-device naming — `DOS-pairing` owns those and should extend this record rather
-than mint a second id. Flagged to the fleet as the seam between the two items.
+**A1 — This feature owns a *narrow* anonymous device identity.**
+**SUPERSEDED at merge time. See §8.** The brief needs an owner axis ("a unique
+id the apps pair against") and the DAG made this item independent of
+`DOS-pairing`, so this spec defined the minimum: a device record with an opaque
+`publicId` and an HMAC-hashed `secret`, self-registered with no account. It
+deliberately did **not** model pairing, fleet membership, reachability or device
+naming — `DOS-pairing` owns those and was asked to extend this record rather
+than mint a second id. `DOS-pairing` merged first and defined its own, and
+`ORCHESTRATOR.md` § ARBITRATION resolved the seam the other way round: the
+contract owns the vocabulary and this item conforms. The reconciliation is
+recorded in §8; the failure mode this assumption named — two independent device
+tables — is what it avoided.
 
 **A2 — The page renders Markdown; it never renders the uploaded HTML.** The HTML
 artifact is produced by an LLM-driven pipeline and uploaded by a client, which
@@ -280,9 +285,9 @@ steps landed.
 
 | Gate | Result |
 |---|---|
-| `pnpm gate` (lint · typecheck · build) | 13/13 tasks green |
+| `pnpm gate` (lint · typecheck · build) | 13/13 pre-rebase; **16/16 uncached** at the rebased head — see §8 |
 | `pnpm test` (vitest + api jest) | 82 web unit tests, 1 api test, green |
-| `pnpm --filter web test:e2e` | 31/31 Playwright tests green against a running app, real Mongo and real Redis |
+| `pnpm --filter web test:e2e` | 31/31 pre-rebase; **47/47** at the rebased head with apps/api live — see §8 |
 | `pnpm mcp:gate` | green — 120 test files, 2,684 passed, 2 skipped. Run from the main checkout: `packages/mcp` is excluded from the pnpm workspace, so its npm `node_modules` is never installed into a worktree and the gate cannot run here. `git diff` against the integration branch reports **0 files changed** under `packages/mcp`, so the engine on this branch is byte-identical to what was measured. |
 
 ### Decisions taken during work, beyond §4
@@ -355,7 +360,138 @@ than papered over.
 4. **A retention sweeper.** Expiry is enforced at read time, so the rule is
    correct even if no sweeper ever runs, but expired blobs are never reclaimed
    and will accrue storage cost.
-5. **The device model seam with `DOS-pairing`** (A1). This item defines the
-   minimum anonymous device record. `DOS-pairing` should extend it; two
-   independent device tables is the failure mode.
+5. ~~**The device model seam with `DOS-pairing`** (A1).~~ **Closed — see §8.**
+
+---
+
+## 8. The device reconciliation, at merge time
+
+Rebased onto `ai/monorepo-and-design-contract` at `d66163d` (39 commits, from 20
+behind to 0). Two conflicts were mechanical — `pnpm-lock.yaml` (resolved by
+taking the base wholesale and re-running `pnpm install`, never hand-merged) and
+`playwright.config.ts` (both sides' server setup merged). One was not.
+
+### What was actually wrong
+
+`ORCHESTRATOR.md` § ARBITRATION decided `packages/contract` owns the device
+vocabulary. Conforming to it was not a rename:
+
+- `apps/api` (DOS-pairing) persists devices as Mongoose model `Device` on
+  collection `devices`, requiring `id`, `fleetId`, `kind`, `name`,
+  `credentialHmac`, `pairedAt`, with a **unique compound index on
+  `{ fleetId, id }`**.
+- `apps/web` (this item) persisted its own model `Device`, on the same default
+  collection name, requiring `publicId` and `secretHash`.
+- Both apps read `MONGODB_URI`, and the dev default is one Mongo.
+
+Pointed at one database, this app's registration wrote rows carrying neither
+`id` nor `fleetId`; the second such row violates that unique compound index with
+a duplicate-key error. "Two independent device tables" had a reproduction, not
+just a smell — which is why this was a code change and not a merge formality.
+
+### What changed
+
+**`packages/contract` was extended, not forked.** `DEVICE_ID_PATTERN` /
+`isDeviceId` (the `dev_`+16 shape `apps/api` mints) and `reportOwnerSchema`,
+built as `deviceSchema.pick({ id: true })` extended with `fleetId` so the id
+keeps the contract's own constraints by construction. A test pins that identity,
+so a future change to the device id breaks compilation here rather than drifting.
+`deviceSchema.id` was deliberately **not** tightened to the pattern: the pairing
+tests seed readable ids (`d1`, `loft`, `studio`) and tightening the wire schema
+would fail another item's green tests for saying what they mean.
+
+**`apps/web` stopped owning a device.** `lib/devices.ts` no longer registers or
+stores anything; it resolves the pairing credential through `apps/api`'s
+`GET /v1/fleet`, whose `isSelf` flag is the answer. The pairing HMAC secret
+stays in one process — a second copy in this app would be a second place for it
+to leak from and to drift. `DeviceModel` is deleted, `POST /api/devices` is
+gone, and `reportSchema` carries the contract's `deviceId` plus `fleetId`.
+
+**Two things this surfaced that the rename alone would have missed:**
+
+- *Resolution is a union, not `ReportOwner | null`.* 401 means "your credential
+  did not resolve"; 502 means "we could not ask". Collapsing them would have a
+  caller retrying a pairing-service outage as their own bad credential for ever
+  — the same honest-failure discipline §3.2's fourth state exists for.
+- *The resolver reads the `Authorization` header and NOT the credential cookie.*
+  `lib/http.ts` records that this API's CSRF safety rests on exactly that. A
+  cookie fallback — the obvious convenience, and the first thing written — would
+  have made every publish and revoke forgeable by any page on the internet.
+
+**`claimedByUserId` moved off the device onto the account** as
+`UserModel.claimedDeviceIds`: `apps/api` owns the device row and this app has no
+business writing to it. It also fixes something the old shape got wrong — it is
+what keeps reports published *after* a claim from silently going back on a
+180-day clock.
+
+**The acceptance suite pairs a real device** rather than registering one, via the
+real `POST /v1/pairing/codes` → `redeem` path. Two cases were added: the paired
+id matches the contract's shape, and `POST /api/devices` answers 405 — a
+leftover registration endpoint would be the second device table growing back,
+and "unused" is not the same as "gone".
+
+### Gates at the rebased head
+
+| Gate | Result |
+|---|---|
+| `pnpm gate --force` | **16 successful, 16 total, 0 cached.** Forced, because a FULL TURBO replay of cached results says nothing about a merge. |
+| `pnpm test --force` | 5/5 tasks, 0 cached: web 83 unit, `@dossier/contract` 75, `apps/api` 47 |
+| `pnpm --filter web test:e2e` | **47 passed** against a running app, real Mongo, real Redis, with `apps/api` and `apps/web` both live — 31 reports, 15 `DOS-pairing` devices, 1 smoke |
+| `packages/mcp` | **0 files, 0 diff lines** against the integration branch |
+
+`DOS-pairing`'s own 15 device tests and 47 api tests passing unchanged on this
+branch is the evidence that the reconciliation conformed to their contract
+rather than bending it.
+
+### The five defects found before the rebase all survived it
+
+Markdown types (`@types/markdown-it`), the `Referrer-Policy: no-referrer`
+override in `next.config.ts` (A13), `X-Robots-Tag` on `/r/:path*`, the
+`REPORT_PUBLIC_BASE_URL || …` chain (a `??` chain passes a committed empty
+string straight through), and the `isBlobUrl` exact-suffix hostname check that
+closes the SSRF hole. Each re-verified in the rebased tree.
+
+### Escalation: a dark-scheme defect that is NOT this item's to fix
+
+`ORCHESTRATOR.md`'s merge checklist step 5 asks this branch to apply the
+deferred dark-token fix to `design/mocks/html/dossier-web-mock.html` and confirm
+**0 real contrast failures**. The token fix is present and correct
+(`--ink-faint:#8A8E94`, and the dark block carries `--warn-ink:#C79A45`,
+`--error-ink:#D8695F`, `--info-ink:#7CA6DE`). **The 0-failures confirmation
+cannot honestly be given**, and the reason is not local to this mock.
+
+Measured with `data-theme="dark"` asserted in the same evaluation that reported
+the result, and with every colour resolved by painting it to a canvas and
+sampling the pixel — so `oklch()` resolves to real sRGB instead of producing the
+phantom ~1.0:1 readings a naive probe invents:
+
+| Defect | Measured | Where |
+|---|---|---|
+| White text on dark `--proof` | **3.95:1** (needs 4.5) | all six mocks |
+| `--ink` on the light-yellow highlight `oklch(92% 0.12 95)`, which never got a dark value | **1.08:1** | web, ios, ipados mocks |
+
+Both are `design/DESIGN.md` token properties, not properties of this feature's
+mock — including in the four mocks the fleet log records as "0 real failures in
+dark". The likely history is visible in the numbers: white on the **light**
+`--proof` measures **6.08:1**, which is the value a reviewer would have found
+when checking whether a ~1.0:1 report was an artifact. It was an artifact in
+light. In dark the true value is 3.95, and it appears to have been dismissed
+along with it.
+
+Not fixed here, deliberately. `design/DESIGN.md` is not this item's to edit, and
+patching one mock's tokens would put it out of step with DESIGN.md and its five
+siblings — the divergence the design contract exists to prevent. Raised for the
+orchestrator, which owns both.
+
+**This item's own surface is unaffected and was checked rather than assumed.**
+`app/r/[slug]/styles.ts` gives `--hilite` a real dark value
+(`oklch(38% 0.09 95)`), so the reading column's highlight measures **8.51:1** in
+dark and **14.05:1** in light; and the published report carries no proof-red
+fill at all (AC9), so the 3.95:1 pair does not occur on it. The implementation
+is more correct in dark than the mock it was built from.
+
+One observation, not a defect: `.read mark` is currently unreachable CSS —
+markdown-it at `html: false` with no plugins never emits `<mark>`. It is left in
+place because it is correct in both schemes and is what a future highlight
+feature would use.
 
