@@ -16,7 +16,7 @@ import Redis from 'ioredis';
 // app/r/[slug]/document.test.tsx.
 
 const REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6399';
-const MONGODB_URI = process.env.MONGODB_URI ?? 'mongodb://localhost:27119/dossier_e2e';
+const MONGODB_URI = process.env.MONGODB_URI ?? 'mongodb://localhost:27099/dossier_e2e';
 
 // Fixtures are seeded through mongoose's own connection rather than the raw
 // driver. mongoose is a declared dependency; `mongodb` is only present because

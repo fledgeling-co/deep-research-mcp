@@ -18,8 +18,10 @@ const API_PORT = process.env.E2E_API_PORT ?? '3101';
 // and producing a suite that passes against an empty database.
 //
 // The reports suite needs Mongo and Redis. Locally:
-//   docker run -d -p 27119:27017 --name dossier-e2e-mongo mongo:7
-//   docker run -d -p 6479:6379  --name dossier-e2e-redis redis:7-alpine
+//   docker run -d -p 27099:27017 --name dossier-e2e-mongo mongo:7
+//   docker run -d -p 6399:6379  --name dossier-e2e-redis redis:7-alpine
+// These ports must match the defaults in e2e/reports.spec.ts, or following the
+// documented setup produces containers the suite cannot reach.
 // Playwright transpiles this config to CommonJS before running it, so
 // `import.meta` is not available here however the file is written. Playwright
 // resolves the config relative to the package root and runs from it, so
