@@ -243,10 +243,10 @@ behind it in a comment, not a runtime probe.
 | Surface | Payload | Faces |
 |---|---|---|
 | macOS / iOS app | 1,057,748 B of TTF in the resource bundle | Bricolage variable (all 3 axes), Newsreader variable, Space Mono 400 + 700 |
-| Web, committed | 656,576 B across 8 content-hashed woff2 | the same three, plus Newsreader Italic, split latin / latin-ext |
-| Web, per page | ~258 KB for a plain-English report | Bricolage latin 90 KB + Newsreader latin 138 KB + Space Mono 400 30 KB |
+| Web, committed | 655,596 B across 8 content-hashed woff2 | the same three, plus Newsreader Italic, split latin / latin-ext |
+| Web, per page | ~251 KB for a plain-English report | Bricolage latin 90 KB + Newsreader latin 134 KB + Space Mono 400 29 KB |
 
-The italic (154 KB latin) is fetched only when a page actually renders `<em>`;
+The italic (151 KB latin) is fetched only when a page actually renders `<em>`;
 `latin-ext` only when a page renders a character in that range. A `@font-face`
 with a `unicode-range` is not downloaded until something needs it, which is why
 splitting the two big variable faces was worth two extra files each and Space
@@ -269,10 +269,13 @@ HTTP origin and loads the generated CSS in Chromium. Run 9 August 2026:
 
 ```
 --- files fetched over HTTP ---
-  200  bricolage-grotesque-latin.f8a3a4fa.woff2      200  newsreader-latin.478d4ced.woff2
-  200  bricolage-grotesque-latin-ext.9586f25f.woff2  200  newsreader-latin-ext.ba5c8853.woff2
-  200  newsreader-italic-latin.39f8d96a.woff2        200  newsreader-italic-latin-ext.adec6a91.woff2
-  200  space-mono-400-full.34835e15.woff2            200  space-mono-700-full.b00dd4fd.woff2
+  200  bricolage-grotesque-latin.2125245c.woff2      200  newsreader-latin.ca9190c3.woff2
+  200  bricolage-grotesque-latin-ext.e4133c8a.woff2  200  newsreader-latin-ext.4ce1e766.woff2
+  200  newsreader-italic-latin.d6cae701.woff2        200  newsreader-italic-latin-ext.6128d9b6.woff2
+  200  space-mono-400-full.570b62f5.woff2            200  space-mono-700-full.0c4045c0.woff2
+
+--- FontFace status (an unparseable woff2 reports "error") ---
+  all 8 loaded
 
 --- canvas measureText, "Handgloves 123" at 64px ---
   CONTROL (absent family)  417.72
@@ -284,6 +287,12 @@ HTTP origin and loads the generated CSS in Chromium. Run 9 August 2026:
   Bricolage Grotesque      7.2467 vs 6.4767   opsz ACTIVE
   Newsreader               7.4965 vs 7.3045   opsz ACTIVE
 ```
+
+The filenames above will not reproduce. `build-fonts.mjs` is not deterministic:
+fontTools stamps `head.modified` with the current time, so the same input yields
+different bytes, a different hash and a different filename on every run. That is
+why the drift test asserts invariants rather than comparing bytes — a byte-drift
+gate would fail on a second run of an unchanged repository.
 
 Three things worth reading carefully.
 
@@ -315,10 +324,15 @@ so only the native path needed the explicit variation.
 
 ### 5.4 Deferred, with the trigger named
 
-1. **Newsreader Italic on native.** Vendored and not registered. Trigger: the
-   first native surface that renders report prose. The change is one entry in
-   `BundledTypefaces.registeredFontFileNames`, and `RegistrationTests` holds the
-   current state so the choice cannot decay into an oversight.
+1. **Newsreader Italic on native.** Vendored at
+   `packages/typefaces/Sources/DossierTypefaces/WebOnly/` and excluded from the
+   Swift target's resources, so it is not in the app binary at all — merely not
+   registering it would still have shipped 484 KB, because `.copy("Resources")`
+   copies the directory. Trigger: the first native surface that renders report
+   prose. The change is to move the file into `Resources/Fonts/` and add it to
+   `BundledTypefaces.registeredFontFileNames`; `RegistrationTests` asserts the
+   shipped `Fonts` directory holds exactly the four registered faces, so the
+   choice cannot decay into an oversight.
 2. **Widget extensions still draw with the system font.**
    `packages/dossier-kit`'s `PaperWidgetView` is shared by the Mac's and the
    phone's widget extensions, and that package is deliberately dependency-free.
