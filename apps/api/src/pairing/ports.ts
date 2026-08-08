@@ -1,4 +1,4 @@
-import type { DeviceKind } from '@dossier/contract';
+import type { CloudAccess, DeviceKind } from '@dossier/contract';
 
 /**
  * The storage ports.
@@ -135,16 +135,21 @@ export interface DeviceStore {
 
 // ── entitlement ──────────────────────────────────────────────────────────────
 
-export type CloudEntitlement = {
-  available: boolean;
-  unavailableReason: string | null;
-};
+/**
+ * Aliased to the contract's `CloudAccess` rather than restated.
+ *
+ * The shape was declared here first, before there was an entitlement model to
+ * declare it beside. `DOS-auth-billing` gave the reconciliation a home in
+ * `@dossier/contract`, and `reconcile()` now RETURNS this shape — so two
+ * structurally identical declarations would be exactly the drift CP §6.10 is
+ * about, one of them free to gain a field the other never hears about.
+ */
+export type CloudEntitlement = CloudAccess;
 
 /**
- * Read-only here. `DOS-auth-billing` owns creating an entitlement; this item
- * only renders the fleet entry derived from one, so the port exists to keep the
- * dependency one-way and to let a test say "this fleet has no subscription"
- * without standing up billing.
+ * Read-only here. `DOS-auth-billing` owns creating an entitlement — see
+ * `apps/api/src/billing` — and this port is how the fleet reads one without
+ * `DevicesService` learning anything about tills, webhooks or plans.
  */
 export interface Entitlements {
   forFleet(fleetId: string): Promise<CloudEntitlement>;
