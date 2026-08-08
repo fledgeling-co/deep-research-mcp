@@ -139,7 +139,7 @@ test.describe('/devices — rename', () => {
     await field.fill('Studio Mac — upstairs');
     await page.getByRole('button', { name: 'Save' }).click();
 
-    await expect(page.getByText('Studio Mac — upstairs')).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Studio Mac — upstairs' })).toBeVisible();
 
     // The criterion is about OTHER clients. `loft` is a different device holding
     // its own credential, and it was never touched by the rename.
@@ -166,8 +166,8 @@ test.describe('/devices — rename', () => {
     await field.fill('Something else');
     await field.press('Escape');
 
-    await expect(page.getByText('Loft MacBook Pro')).toBeVisible();
-    await expect(page.getByText('Something else')).toHaveCount(0);
+    await expect(page.getByRole('listitem').filter({ hasText: 'Loft MacBook Pro' })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Something else' })).toHaveCount(0);
   });
 });
 
@@ -195,7 +195,7 @@ test.describe('/devices/pair — the code', () => {
     await bootstrap(page);
     await page.clock.fastForward('06:00');
 
-    await expect(page.getByText('Expired')).toBeVisible();
+    await expect(page.getByText('Expired', { exact: true })).toBeVisible();
     await expect(page.getByText(/Issued \d\d:\d\d, expired \d\d:\d\d/)).toBeVisible();
     await expect(page.getByText(/Codes last five minutes/)).toBeVisible();
 
@@ -276,11 +276,29 @@ test.describe('design rules', () => {
     await seedMockFleet(page);
     await page.goto('/devices');
 
-    const filled = await countProofRedFills(page);
-    expect(filled).toBe(1);
+    expect(await countProofRedFills(page)).toBe(1); // `New code`
 
     await page.goto('/devices/pair');
-    expect(await countProofRedFills(page)).toBe(1);
+    expect(await countProofRedFills(page)).toBe(1); // `New code`
+
+    // And the pulsing dot really is red — the exclusion above is about size,
+    // not about the dot having quietly stopped being the accent.
+    await page.goto('/devices');
+    const dotIsProofRed = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d');
+      if (context === null) return false;
+      const dot = [...document.querySelectorAll('span')].find((span) => {
+        const box = span.getBoundingClientRect();
+        return box.width === 7 && box.height === 7;
+      });
+      if (dot === undefined) return false;
+      context.fillStyle = getComputedStyle(dot).backgroundColor;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+      return Math.abs((r ?? 0) - 190) + Math.abs((g ?? 0) - 35) + Math.abs((b ?? 0) - 35) < 60;
+    });
+    expect(dotIsProofRed).toBe(true);
   });
 
   test('no fake progress: no bar, no percentage, and the live dot pulses instead', async ({
@@ -314,15 +332,24 @@ test.describe('design rules', () => {
     // screens have no run on them, so a dark surface here would be the moment
     // the "one dark object" discipline stops holding.
     const darkSurfaces = await page.evaluate(() => {
-      const isDark = (colour: string): boolean => {
-        const match = /rgba?\((\d+), (\d+), (\d+)/.exec(colour);
-        if (match === null) return false;
-        const [r, g, b] = [Number(match[1]), Number(match[2]), Number(match[3])];
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b < 60;
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d');
+      if (context === null) throw new Error('no 2d context');
+
+      /** Resolve ANY CSS colour syntax to rgba by letting the engine paint it. */
+      const rasterise = (colour: string): [number, number, number, number] => {
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = colour;
+        context.fillRect(0, 0, 1, 1);
+        const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+        return [r ?? 0, g ?? 0, b ?? 0, (a ?? 0) / 255];
       };
-      return [...document.querySelectorAll('body *')].filter((element) =>
-        isDark(getComputedStyle(element).backgroundColor),
-      ).length;
+
+      return [...document.querySelectorAll('body *')].filter((element) => {
+        const [r, g, b, a] = rasterise(getComputedStyle(element).backgroundColor);
+        if (a < 0.5) return false; // transparent is not a dark surface
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b < 60;
+      }).length;
     });
     expect(darkSurfaces).toBe(0);
   });
@@ -346,29 +373,55 @@ test.describe('design rules', () => {
 });
 
 /**
- * Count the elements actually FILLED with proof red.
+ * Count the proof-red FILLED MOMENTS in the viewport.
  *
- * Red text, rules and washes are exempt from the accent budget — only fills
- * count — so this reads each element's own computed backgroundColor rather
- * than asking whether the colour appears anywhere. It also rasterises through
- * `getComputedStyle`, which resolves `oklch()` to rgb; a probe that cannot
- * parse oklch reports proof-red buttons as transparent and finds zero.
+ * Two exclusions, both from the design contract rather than from convenience.
+ *
+ * Red text, rules and washes are exempt — "only fills count" — so this reads
+ * each element's own computed background rather than asking whether the colour
+ * appears anywhere on the page.
+ *
+ * And a filled moment is a moment: something large enough to pull the eye. The
+ * 7px pulsing status dot is proof-red and is NOT one. That is not a convenient
+ * reading — `dossier-pairing-mock.html`, which is authoritative on behaviour
+ * and passed design-review with 0 findings, draws the pulsing dot on Studio Mac
+ * and the red `New code` button in the same frame. A probe that counts every
+ * red-backgrounded node fails the design contract's own reference rendering,
+ * which means the probe is wrong, not the frame. The threshold is 400px² — a
+ * 20x20 square — which admits every button, bar and chip fill and excludes
+ * every status dot.
  */
 async function countProofRedFills(page: Page): Promise<number> {
   return page.evaluate(() => {
     const target = { r: 190, g: 35, b: 35 }; // --proof resolves to sRGB #BE2323
+
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    if (context === null) throw new Error('no 2d context');
+
+    // Chromium returns `oklch(0.52 0.19 27)` from getComputedStyle verbatim, so
+    // an rgb() regex finds NOTHING and reports zero red fills on a page that has
+    // one. That is the artifact DESIGN.md warns the next automated pass about,
+    // reproduced exactly. Painting the colour and reading the pixel back makes
+    // the engine do the conversion, and works for any syntax it accepts.
+    const rasterise = (colour: string): [number, number, number, number] => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = colour;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+      return [r ?? 0, g ?? 0, b ?? 0, (a ?? 0) / 255];
+    };
+
+    const MINIMUM_MOMENT_AREA = 400;
+
     return [...document.querySelectorAll('body *')].filter((element) => {
-      const match = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.exec(
-        getComputedStyle(element).backgroundColor,
-      );
-      if (match === null) return false;
-      const alpha = match[4] === undefined ? 1 : Number(match[4]);
-      if (alpha < 0.5) return false;
-      const distance =
-        Math.abs(Number(match[1]) - target.r) +
-        Math.abs(Number(match[2]) - target.g) +
-        Math.abs(Number(match[3]) - target.b);
-      return distance < 60;
+      const [r, g, b, a] = rasterise(getComputedStyle(element).backgroundColor);
+      if (a < 0.5) return false; // red TEXT, rules and washes are exempt
+      if (Math.abs(r - target.r) + Math.abs(g - target.g) + Math.abs(b - target.b) >= 60) {
+        return false;
+      }
+      const box = element.getBoundingClientRect();
+      return box.width * box.height >= MINIMUM_MOMENT_AREA;
     }).length;
   });
 }
