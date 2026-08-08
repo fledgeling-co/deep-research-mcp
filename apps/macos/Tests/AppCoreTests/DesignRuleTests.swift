@@ -201,7 +201,10 @@ final class DesignRuleTests: XCTestCase {
 }
 
 extension StatusSnapshot.RunState {
-    static var allCasesForTesting: [StatusSnapshot.RunState] {
-        [.running, .retrying, .paused, .done, .failed, .cancelled]
-    }
+    /// Was a hand-written list, which silently stopped covering the enum the
+    /// moment `DOS-run-lifecycle` added `awaitingAnswer` and `stalled` — a
+    /// design-rule test that quietly narrows as the product grows is worse than
+    /// no test, because it keeps reporting green over the states it stopped
+    /// looking at. `CaseIterable` cannot narrow.
+    static var allCasesForTesting: [StatusSnapshot.RunState] { allCases }
 }
