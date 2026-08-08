@@ -91,7 +91,7 @@ export const dark = {
   // from a file nobody hand-edits.
   'ink-faint': '#8A8E94',
 
-  proof: 'oklch(62% 0.17 27)',
+  proof: 'oklch(58% 0.17 27)',
   // DESIGN.md's dark block omits --proof-deep; the pairing mock supplies it,
   // and a button with no hover tone is not a shippable button.
   'proof-deep': 'oklch(52% 0.16 27)',

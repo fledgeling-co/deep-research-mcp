@@ -140,6 +140,23 @@ given dark values — inherited their light values onto dark washes at 1.79–2.
 Both are fixed above. The lesson generalises: a token block that has never been
 rendered is not a design, it is a guess with syntax.
 
+**The dark accent was wrong until 8 August, and the check that should have caught
+it was built so it could not.** Dark `--proof` was `oklch(62% 0.17 27)`, which
+rasterises to `#D9544B`; white on it measures **3.95:1** and fails AA. It is now
+`oklch(58% 0.17 27)` (`#CB473F`) — white reaches **4.65**, and the fill still
+holds 3.96 against dark paper and 3.66 against dark shade, both above the 3:1
+non-text floor.
+
+The reason it survived two dark sweeps is worth more than the fix. The sweeps
+excluded every white-on-`oklch()` pair as the artifact described below. In light
+that exclusion is correct — the real value is 6.08. In dark it silently
+discarded a genuine failure, because the filter keyed on *the colour being
+unparseable* rather than on *the measured ratio*. A filter that cannot fail on
+the pair it is filtering is not a check.
+
+Measure by resolving the element's own painted background and computing the
+ratio. Never exclude a pair by name.
+
 **A note for whoever runs the next automated pass:** a contrast probe that
 cannot parse `oklch()` reports every red-filled button as **1.04:1** white-on-
 paper, because it fails to read the button's own background and walks up to the
@@ -152,7 +169,7 @@ before believing any tool that flags it.
 [data-theme="dark"] {
   --paper: #131416; --paper-shade: #1B1C1F; --paper-deep: #222327;
   --ink: #ECEDEE; --ink-secondary: #B9BCC0; --ink-muted: #8B8F95; --ink-faint: #8A8E94;
-  --proof: oklch(62% 0.17 27); --proof-wash: oklch(28% 0.05 27);
+  --proof: oklch(58% 0.17 27); --proof-wash: oklch(28% 0.05 27);
   --hilite: oklch(38% 0.09 95); --hilite-edge: oklch(60% 0.11 85);
   --rule: rgba(236,237,238,.12); --rule-strong: rgba(236,237,238,.24);
   --ok: #4FB07E;  --ok-wash: #17281F;

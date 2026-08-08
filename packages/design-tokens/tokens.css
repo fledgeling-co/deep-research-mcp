@@ -70,7 +70,7 @@
     --ink-secondary: #B9BCC0;
     --ink-muted: #8B8F95;
     --ink-faint: #8A8E94;
-    --proof: oklch(62% 0.17 27);
+    --proof: oklch(58% 0.17 27);
     --proof-deep: oklch(52% 0.16 27);
     --proof-wash: oklch(28% 0.05 27);
     --hilite: oklch(38% 0.09 95);
@@ -102,7 +102,7 @@
   --ink-secondary: #B9BCC0;
   --ink-muted: #8B8F95;
   --ink-faint: #8A8E94;
-  --proof: oklch(62% 0.17 27);
+  --proof: oklch(58% 0.17 27);
   --proof-deep: oklch(52% 0.16 27);
   --proof-wash: oklch(28% 0.05 27);
   --hilite: oklch(38% 0.09 95);
