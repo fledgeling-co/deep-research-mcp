@@ -119,6 +119,30 @@ public struct Palette: Sendable {
     /// The one dim tone legible inside the terminal block (5.47:1 on `#17181A`).
     /// `--ink-muted` measures 3.12 there in either scheme and must not be used.
     public var terminalDim: TokenColor { Self.hex("#8B8F95") }
+
+    // The terminal block's own inks, taken from the mock's `.term` rules.
+    //
+    // Scheme-INDEPENDENT, like `terminalDim` and for the same reason: the block
+    // is dark in both schemes, so a tone chosen for a paper ground is wrong
+    // inside it. That is not a stylistic point. `semantic(.ok)` in the light
+    // scheme is `#1F7A4D`, which measures **3.28:1** on `#17181A` and fails AA
+    // as text — so a view that reached for the ordinary semantic colour to paint
+    // `done` green inside the block would be unreadable in the default scheme,
+    // and would look correct to anyone testing in dark.
+
+    /// `.term` base text — `#C7C9CB`, 9.4:1 on the ground.
+    public var terminalInk: TokenColor { Self.hex("#C7C9CB") }
+
+    /// `.term .g` — the running/done green. 6.34:1.
+    public var terminalGood: TokenColor { Self.hex("#4FB07E") }
+
+    /// `.term .r` — retrying, and the worst-case cost. 4.99:1.
+    public var terminalBad: TokenColor { Self.hex("#D8695F") }
+
+    /// `.term .w` — emphasis. Bright rather than amber: the mock uses it for
+    /// `panel reserved` and `merge pending`, which are structural lines rather
+    /// than warnings.
+    public var terminalEmphasis: TokenColor { Self.hex("#ECEDEE") }
 }
 
 /// Text tones for use *on* a semantic wash.

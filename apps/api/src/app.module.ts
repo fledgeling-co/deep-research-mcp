@@ -9,6 +9,7 @@ import { BudgetsModule } from './budgets/budgets.module';
 import { DevicesModule } from './devices/devices.module';
 import { PairingModule } from './pairing/pairing.module';
 import { PersistenceModule } from './persistence/persistence.module';
+import { RunsModule } from './runs/runs.module';
 import { SecretsModule } from './pairing/secrets.module';
 
 // The dAIolog platform baseline: global env config, in-process scheduling
@@ -24,6 +25,7 @@ import { SecretsModule } from './pairing/secrets.module';
     PairingModule,
     DevicesModule,
     BudgetsModule,
+    RunsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: DeviceThrottlerGuard }],

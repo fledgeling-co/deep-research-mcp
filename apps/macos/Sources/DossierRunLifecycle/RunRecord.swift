@@ -1,0 +1,307 @@
+import Foundation
+import AppCore
+import DossierKit
+
+/// A run's state, rebuilt from its journal.
+///
+/// This is a CACHE of the journal, never a second source of truth. `replay` is
+/// the only way to construct one from history, so a field that no event can
+/// produce cannot exist — which is what stops the record and the journal drifting
+/// into disagreement about whether a member ever reported.
+public struct RunRecord: Equatable, Sendable {
+    public var id: String
+    public var title: String
+    public var summary: String?
+    public var question: String
+    public var runnerLine: String
+    public var targetName: String
+    /// Who started it, and therefore who a clarifying question goes back to.
+    public var originDeviceId: String
+    public var startedAt: Int
+    public var finishedAt: Int?
+    public var lastProgressAt: Int
+    public var cancelledAt: Int?
+    public var offline: Bool
+    public var members: [Member]
+    public var estimateLowCents: Int
+    public var estimateHighCents: Int
+    /// Cents actually committed to the ledger. Charged at the band's HIGH end.
+    public var committedCents: Int
+    public var openQuestion: StatusSnapshot.RunQuestion?
+    public var lines: [StatusSnapshot.RunLine]
+    public var lastSeq: Int
+
+    public struct Member: Equatable, Sendable, Identifiable {
+        public var id: String
+        public var label: String
+        public var state: MemberState
+        public var failure: FailureClass?
+        /// Transient attempts consumed. Renders as `attempt 2 of 30`.
+        public var attempt: Int
+        public var resumeAt: Int?
+        /// True once this member's provider accepted the job.
+        public var spendCommitted: Bool
+        public var detail: String
+
+        public init(
+            id: String, label: String, state: MemberState = .pending,
+            failure: FailureClass? = nil, attempt: Int = 0, resumeAt: Int? = nil,
+            spendCommitted: Bool = false, detail: String = ""
+        ) {
+            self.id = id
+            self.label = label
+            self.state = state
+            self.failure = failure
+            self.attempt = attempt
+            self.resumeAt = resumeAt
+            self.spendCommitted = spendCommitted
+            self.detail = detail
+        }
+
+        public var view: RunMemberView {
+            RunMemberView(id: id, label: label, state: state, failure: failure)
+        }
+    }
+
+    public init(
+        id: String, title: String = "Untitled run", summary: String? = nil,
+        question: String = "", runnerLine: String = "", targetName: String = "",
+        originDeviceId: String = "", startedAt: Int = 0, finishedAt: Int? = nil,
+        lastProgressAt: Int = 0, cancelledAt: Int? = nil, offline: Bool = false,
+        members: [Member] = [], estimateLowCents: Int = 0, estimateHighCents: Int = 0,
+        committedCents: Int = 0, openQuestion: StatusSnapshot.RunQuestion? = nil,
+        lines: [StatusSnapshot.RunLine] = [], lastSeq: Int = 0
+    ) {
+        self.id = id
+        self.title = title
+        self.summary = summary
+        self.question = question
+        self.runnerLine = runnerLine
+        self.targetName = targetName
+        self.originDeviceId = originDeviceId
+        self.startedAt = startedAt
+        self.finishedAt = finishedAt
+        self.lastProgressAt = lastProgressAt
+        self.cancelledAt = cancelledAt
+        self.offline = offline
+        self.members = members
+        self.estimateLowCents = estimateLowCents
+        self.estimateHighCents = estimateHighCents
+        self.committedCents = committedCents
+        self.openQuestion = openQuestion
+        self.lines = lines
+        self.lastSeq = lastSeq
+    }
+
+    /// How many terminal-block lines a record keeps.
+    ///
+    /// A 60-minute panel run emits thousands of progress events, and every one
+    /// of them would otherwise ride into `status.json`, which the shell re-reads
+    /// on a timer. The journal keeps all of them; the projection keeps the tail
+    /// the block can actually show.
+    public static let maxLines = 200
+
+    /// The state this run is in. Delegates to the shared settler — there is no
+    /// second opinion about when a run is done.
+    public func decision(now: Int) -> RunStateDecision {
+        RunSettler.decide(
+            members: members.map(\.view),
+            cancelledAt: cancelledAt.map(Self.date),
+            awaitingAnswer: openQuestion != nil,
+            offline: offline,
+            lastProgressAt: Self.date(lastProgressAt),
+            now: Self.date(now)
+        )
+    }
+
+    private static func date(_ millis: Int) -> Date {
+        Date(timeIntervalSince1970: Double(millis) / 1000)
+    }
+}
+
+// MARK: - Replay
+
+public extension RunRecord {
+    /// Rebuilds a run from its events.
+    ///
+    /// Deliberately total: an event referring to a member that was never added
+    /// is ignored rather than throwing, because a journal that cannot be replayed
+    /// is a run that has to be abandoned — the outcome the whole feature exists
+    /// to avoid. Anything genuinely wrong with the file is reported by
+    /// `JournalIntegrity` instead, which is a fact about the file rather than a
+    /// reason to lose the work.
+    static func replay(
+        id: String,
+        events: [RunEvent],
+        offsetSeconds: Int = TimeZone.current.secondsFromGMT()
+    ) -> RunRecord {
+        var record = RunRecord(id: id)
+        var indexOf: [String: Int] = [:]
+
+        func touch(_ at: Int) {
+            record.lastProgressAt = max(record.lastProgressAt, at)
+        }
+
+        func line(_ event: RunEvent, tone: StatusSnapshot.RunLine.LineTone) {
+            record.lines.append(StatusSnapshot.RunLine(
+                id: "\(id)-\(event.seq)",
+                at: Self.clock(event.at, offsetSeconds: offsetSeconds),
+                member: event.memberId ?? "",
+                tone: tone,
+                text: event.detail
+            ))
+            if record.lines.count > maxLines {
+                record.lines.removeFirst(record.lines.count - maxLines)
+            }
+        }
+
+        for event in events {
+            record.lastSeq = max(record.lastSeq, event.seq)
+
+            switch event.kind {
+            case .created:
+                record.startedAt = event.at
+                record.lastProgressAt = event.at
+                if let meta = event.meta {
+                    record.title = meta.title
+                    record.question = meta.question
+                    record.runnerLine = meta.runnerLine
+                    record.targetName = meta.targetName
+                    record.originDeviceId = meta.originDeviceId
+                    record.estimateLowCents = meta.estimateLowCents
+                    record.estimateHighCents = meta.estimateHighCents
+                }
+                line(event, tone: .warn)
+
+            case .memberAdded:
+                guard let memberId = event.memberId else { break }
+                if indexOf[memberId] == nil {
+                    indexOf[memberId] = record.members.count
+                    record.members.append(Member(id: memberId, label: event.detail))
+                }
+                touch(event.at)
+
+            case .spendCommitted:
+                record.committedCents += event.cents ?? 0
+                if let memberId = event.memberId, let i = indexOf[memberId] {
+                    record.members[i].spendCommitted = true
+                }
+                touch(event.at)
+                line(event, tone: .warn)
+
+            case .memberDispatched:
+                if let memberId = event.memberId, let i = indexOf[memberId] {
+                    record.members[i].state = .running
+                    record.members[i].resumeAt = nil
+                    record.members[i].detail = event.detail
+                }
+                touch(event.at)
+                line(event, tone: .good)
+
+            case .memberProgress:
+                if let memberId = event.memberId, let i = indexOf[memberId] {
+                    record.members[i].detail = event.detail
+                }
+                touch(event.at)
+                line(event, tone: .plain)
+
+            case .memberDone:
+                if let memberId = event.memberId, let i = indexOf[memberId] {
+                    record.members[i].state = .done
+                    record.members[i].resumeAt = nil
+                    record.members[i].detail = event.detail
+                }
+                touch(event.at)
+                line(event, tone: .good)
+
+            case .memberFailed:
+                if let memberId = event.memberId, let i = indexOf[memberId] {
+                    record.members[i].state = .failed
+                    record.members[i].failure = event.failure.flatMap(FailureClass.init(rawValue:))
+                    record.members[i].resumeAt = nil
+                    record.members[i].detail = event.detail
+                }
+                touch(event.at)
+                line(event, tone: .bad)
+
+            case .memberRetrying:
+                if let memberId = event.memberId, let i = indexOf[memberId] {
+                    record.members[i].state = .retrying
+                    record.members[i].attempt = event.attempt ?? record.members[i].attempt + 1
+                    // The backoff deadline. Without it a retrying member has no
+                    // resume time, and the tick — which only re-dispatches once
+                    // `resumeAt` has passed — would never pick it up again. A
+                    // retry that never retries is indistinguishable from a lost
+                    // member, which is the failure this whole feature is about.
+                    record.members[i].resumeAt = event.resumeAt
+                    record.members[i].detail = event.detail
+                }
+                touch(event.at)
+                line(event, tone: .bad)
+
+            case .memberParked:
+                if let memberId = event.memberId, let i = indexOf[memberId] {
+                    record.members[i].state = .parked
+                    record.members[i].resumeAt = event.resumeAt
+                    record.members[i].detail = event.detail
+                }
+                touch(event.at)
+                line(event, tone: .bad)
+
+            case .questionAsked:
+                // The prompt is the detail; ordinal/total ride in attempt/cents
+                // rather than as their own keys, because the event shape is one
+                // struct for every kind and a per-kind payload would need a
+                // discriminated union across a process boundary.
+                record.openQuestion = StatusSnapshot.RunQuestion(
+                    id: event.memberId ?? "q",
+                    ordinal: event.attempt ?? 1,
+                    total: event.cents ?? 1,
+                    prompt: event.detail
+                )
+                touch(event.at)
+
+            case .questionAnswered:
+                record.openQuestion = nil
+                touch(event.at)
+
+            case .paused:
+                record.offline = true
+                line(event, tone: .warn)
+
+            case .resumed:
+                record.offline = false
+                touch(event.at)
+                line(event, tone: .warn)
+
+            case .cancelled:
+                record.cancelledAt = event.at
+                line(event, tone: .warn)
+
+            case .settled:
+                record.finishedAt = event.at
+                if !event.detail.isEmpty { record.summary = event.detail }
+                line(event, tone: .warn)
+            }
+        }
+
+        return record
+    }
+
+    /// `14:09:02` — the terminal block's mono timestamp, in a stated zone.
+    ///
+    /// Hand-built from arithmetic rather than `DateFormatter`, and the offset is
+    /// a PARAMETER rather than read inside: the block is read by a person, so it
+    /// must be their wall clock, but a function that reads the ambient zone
+    /// silently makes every test that touches it depend on where it runs. Both
+    /// properties are wanted, so the caller supplies the zone and the default is
+    /// the machine's own.
+    static func clock(_ millis: Int, offsetSeconds: Int = TimeZone.current.secondsFromGMT()) -> String {
+        let seconds = millis / 1000 + offsetSeconds
+        let dayseconds = ((seconds % 86_400) + 86_400) % 86_400
+        let h = dayseconds / 3600
+        let m = (dayseconds % 3600) / 60
+        let s = dayseconds % 60
+        return String(format: "%02d:%02d:%02d", h, m, s)
+    }
+}

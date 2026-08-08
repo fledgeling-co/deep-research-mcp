@@ -1,0 +1,509 @@
+import Foundation
+import AppCore
+import DossierKit
+
+/// What the engine wants done next.
+///
+/// The engine decides and returns; it never spawns. That is the same discipline
+/// `DossierRunners` applies to an invocation — an execution is a VALUE — and it
+/// is what lets the whole recovery loop be asserted in `swift test` with no
+/// subprocess, no network and no clock.
+public enum EngineAction: Equatable, Sendable {
+    /// Start this member. The caller resolves the execution and spawns it.
+    case dispatch(runId: String, memberId: String)
+    /// Tell someone. The copy is already resolved.
+    case notify(runId: String, notice: RunNotice)
+    /// This run reached a terminal state and has been journalled as such.
+    case settled(runId: String, state: DossierKit.RunState)
+}
+
+/// The run lifecycle engine.
+///
+/// Owns `~/.dossier/runs/`, consumes the shell's intents, and is the only writer
+/// of `~/.dossier/status.json`.
+///
+/// ## What makes this recoverable
+///
+/// Every method that changes anything appends to the journal FIRST and mutates
+/// the in-memory record from that same event, so memory and disk cannot diverge:
+/// there is no path that updates state without a durable record of why. A
+/// process killed at any point resumes by replaying, and `recover` is what runs
+/// on start.
+///
+/// ## What it refuses to do
+///
+/// It never re-dispatches a member whose spend is committed — that decision
+/// belongs to `RecoveryGuard` and is not re-implemented here. It never decides a
+/// budget; `BudgetGuard` does. It never builds an argv; `RunnerCatalogue` does.
+/// Three features already own those answers and a fourth opinion is how they
+/// come to disagree.
+public final class RunEngine: @unchecked Sendable {
+    private let journal: RunJournal
+    private let writer: StatusWriter
+    private let inbox: IntentInbox
+    private let clock: () -> Date
+    private let jitter: (TimeInterval) -> TimeInterval
+    private let zoneOffset: Int
+
+    /// Records keyed by run id. A cache of the journals, rebuilt by `recover`.
+    private var records: [String: RunRecord] = [:]
+    private var online = true
+
+    public init(
+        journal: RunJournal = RunJournal(),
+        writer: StatusWriter = StatusWriter(),
+        inbox: IntentInbox = IntentInbox(),
+        clock: @escaping () -> Date = { Date() },
+        jitter: @escaping (TimeInterval) -> TimeInterval = { Double.random(in: 0...$0) },
+        zoneOffset: Int = TimeZone.current.secondsFromGMT()
+    ) {
+        self.journal = journal
+        self.writer = writer
+        self.inbox = inbox
+        self.clock = clock
+        self.jitter = jitter
+        self.zoneOffset = zoneOffset
+    }
+
+    private var nowMillis: Int { Int(clock().timeIntervalSince1970 * 1000) }
+
+    public var allRecords: [RunRecord] {
+        records.values.sorted { $0.startedAt < $1.startedAt }
+    }
+
+    public func record(_ runId: String) -> RunRecord? { records[runId] }
+
+    // MARK: - Journalling
+
+    /// Appends an event and folds it into the record in one step.
+    ///
+    /// One method rather than two so there is no call site that can do only half
+    /// of it. A mutation with no journal entry is a state the next recovery
+    /// cannot rebuild; a journal entry with no mutation is a state the current
+    /// process will act on wrongly until it restarts.
+    @discardableResult
+    private func commit(_ runId: String, _ make: (Int, Int) -> RunEvent) -> RunEvent? {
+        let at = nowMillis
+        let seq = (records[runId]?.lastSeq ?? 0) + 1
+        let event = make(seq, at)
+
+        do {
+            try journal.append(event, runId: runId)
+        } catch {
+            // A journal that will not accept an append is a run that cannot be
+            // made durable. Refusing to mutate is the safe half: the in-memory
+            // state stays equal to what is on disk, so a restart is consistent
+            // rather than a state nobody can explain.
+            return nil
+        }
+
+        let existing = records[runId]
+        var rebuilt = RunRecord.replay(
+            id: runId,
+            events: journal.load(runId: runId).events,
+            offsetSeconds: zoneOffset
+        )
+        // `offline` is a property of the machine, not of the journal, so it
+        // survives a rebuild rather than being reset by one.
+        //
+        // Written `!online` rather than `online == false` on purpose: Swift's
+        // `??` binds TIGHTER than `==`, so `existing?.offline ?? online == false`
+        // parses as `(existing?.offline ?? online) == false` and evaluates to the
+        // opposite of what it reads like. It marked every run offline, and every
+        // run then settled `paused` and never dispatched again — four tests
+        // caught it and the code looked correct in review.
+        rebuilt.offline = existing?.offline ?? !online
+        records[runId] = rebuilt
+        return event
+    }
+
+    // MARK: - Recovery
+
+    /// Rebuilds every run from disk. Runs on start, before anything else.
+    ///
+    /// This is the answer to *"a crash of the UI does not affect an in-flight
+    /// run"* and to the harder half of it — a crash of the ENGINE does not lose
+    /// one either. A member with a dispatch and no terminal event is visibly
+    /// unaccounted for after a replay, and `RunSettler` will not call its run
+    /// done.
+    @discardableResult
+    public func recover() -> [String: JournalIntegrity] {
+        var integrity: [String: JournalIntegrity] = [:]
+        for runId in journal.knownRunIds() {
+            let load = journal.load(runId: runId)
+            integrity[runId] = load.integrity
+            // A corrupt journal is still replayed as far as it parsed. Abandoning
+            // the run would lose work that demonstrably happened, and the
+            // integrity value is returned so the caller can say so out loud
+            // rather than presenting a partial run as a whole one.
+            var rebuilt = RunRecord.replay(id: runId, events: load.events, offsetSeconds: zoneOffset)
+            rebuilt.offline = !online
+            records[runId] = rebuilt
+        }
+        return integrity
+    }
+
+    // MARK: - Starting
+
+    public struct StartRequest: Sendable {
+        public let intentId: String
+        public let title: String
+        public let question: String
+        public let runnerLine: String
+        public let targetName: String
+        public let originDeviceId: String
+        public let estimateLowCents: Int
+        public let estimateHighCents: Int
+        /// One entry per panel member: a stable id and the mono label.
+        public let members: [(id: String, label: String)]
+
+        public init(
+            intentId: String, title: String, question: String, runnerLine: String,
+            targetName: String, originDeviceId: String,
+            estimateLowCents: Int, estimateHighCents: Int,
+            members: [(id: String, label: String)]
+        ) {
+            self.intentId = intentId
+            self.title = title
+            self.question = question
+            self.runnerLine = runnerLine
+            self.targetName = targetName
+            self.originDeviceId = originDeviceId
+            self.estimateLowCents = estimateLowCents
+            self.estimateHighCents = estimateHighCents
+            self.members = members
+        }
+    }
+
+    /// Creates a run, or returns the existing one.
+    ///
+    /// Idempotent on the intent id, which is what makes replaying an intent
+    /// harmless. Returns the run id and the dispatch actions its members need.
+    @discardableResult
+    public func start(_ request: StartRequest) -> (runId: String, actions: [EngineAction]) {
+        let runId = "run_" + String(request.intentId.filter { $0.isLetter || $0.isNumber }.prefix(32)).lowercased()
+
+        if records[runId] != nil {
+            // Already created. Replaying an intent must not start a second run
+            // or spend a second time.
+            return (runId, [])
+        }
+
+        commit(runId) { seq, at in
+            RunEvent(
+                seq: seq, at: at, kind: .created,
+                detail: "run created — \(request.members.count) member\(request.members.count == 1 ? "" : "s")",
+                meta: RunEvent.RunMeta(
+                    title: request.title,
+                    question: request.question,
+                    runnerLine: request.runnerLine,
+                    targetName: request.targetName,
+                    originDeviceId: request.originDeviceId,
+                    estimateLowCents: request.estimateLowCents,
+                    estimateHighCents: request.estimateHighCents
+                )
+            )
+        }
+
+        for member in request.members {
+            commit(runId) { seq, at in
+                RunEvent(seq: seq, at: at, kind: .memberAdded, memberId: member.id, detail: member.label)
+            }
+        }
+
+        return (runId, request.members.map { .dispatch(runId: runId, memberId: $0.id) })
+    }
+
+    /// Records that a provider accepted a member's job and the estimate is on
+    /// the ledger.
+    ///
+    /// **Call this BEFORE the dispatch it authorises**, not after. Written after,
+    /// the one state that costs real money — provider accepted, no record of it —
+    /// is reachable by any crash in the gap, and `RecoveryGuard` would then
+    /// re-dispatch and buy a second report. Written before, the worst a crash
+    /// leaves is a committed estimate against a run that did nothing, which is a
+    /// reconcilable bookkeeping entry rather than an unreconcilable charge.
+    public func commitSpend(runId: String, memberId: String, cents: Int) {
+        commit(runId) { seq, at in
+            RunEvent(
+                seq: seq, at: at, kind: .spendCommitted, memberId: memberId,
+                detail: "reserved \(Money.format(cents, .exact)) — the estimate's high end",
+                cents: cents
+            )
+        }
+    }
+
+    public func dispatched(runId: String, memberId: String, detail: String) {
+        commit(runId) { seq, at in
+            RunEvent(seq: seq, at: at, kind: .memberDispatched, memberId: memberId, detail: detail)
+        }
+    }
+
+    public func progressed(runId: String, memberId: String, detail: String) {
+        commit(runId) { seq, at in
+            RunEvent(seq: seq, at: at, kind: .memberProgress, memberId: memberId, detail: detail)
+        }
+    }
+
+    // MARK: - Outcomes
+
+    public func succeeded(runId: String, memberId: String, detail: String) -> [EngineAction] {
+        commit(runId) { seq, at in
+            RunEvent(seq: seq, at: at, kind: .memberDone, memberId: memberId, detail: detail)
+        }
+        return settleIfFinished(runId)
+    }
+
+    /// A member died. Classify it, decide, journal the decision, and say what to
+    /// do next.
+    ///
+    /// The classification and the decision both come from `DossierKit`, which is
+    /// pinned to `packages/contract` by shared fixtures. This method's own job is
+    /// only to supply the evidence honestly — in particular `spendCommitted`,
+    /// which it reads from the record rather than from the caller, because a
+    /// caller that forgot to pass it would silently re-enable the branch that
+    /// buys a second report.
+    public func failed(
+        runId: String,
+        memberId: String,
+        evidence: FailureEvidence,
+        phase: AttemptPhase,
+        retryAfter: TimeInterval? = nil
+    ) -> [EngineAction] {
+        guard let record = records[runId],
+              let member = record.members.first(where: { $0.id == memberId }) else { return [] }
+
+        let failure = FailureClassifier.classify(evidence)
+        let action = RecoveryGuard.decide(
+            failure: failure,
+            phase: phase,
+            // Read from the journal-derived record, never taken on trust from the
+            // call site. This is the input the money rule turns on.
+            spendCommitted: member.spendCommitted,
+            transientAttemptsUsed: member.attempt,
+            retryAfter: retryAfter,
+            now: clock(),
+            jitter: jitter
+        )
+
+        switch action {
+        case let .retry(_, attempt, delay):
+            commit(runId) { seq, at in
+                RunEvent(
+                    seq: seq, at: at, kind: .memberRetrying, memberId: memberId,
+                    detail: "\(failure.rawValue), attempt \(attempt) of \(RunLifecycle.maxTransientAttempts)",
+                    failure: failure.rawValue,
+                    attempt: attempt,
+                    resumeAt: at + Int(delay * 1000)
+                )
+            }
+            // A retrying member parks until its delay elapses; `tick` re-dispatches
+            // it. Returning a dispatch here would ignore the backoff entirely.
+            return []
+
+        case let .park(resumeAt):
+            commit(runId) { seq, at in
+                RunEvent(
+                    seq: seq, at: at, kind: .memberParked, memberId: memberId,
+                    detail: "rate limited — waiting for capacity",
+                    failure: failure.rawValue,
+                    resumeAt: Int(resumeAt.timeIntervalSince1970 * 1000)
+                )
+            }
+            return []
+
+        case .pause:
+            return pause(runId: runId)
+
+        case let .fail(_, reason):
+            commit(runId) { seq, at in
+                RunEvent(
+                    seq: seq, at: at, kind: .memberFailed, memberId: memberId,
+                    detail: reason, failure: failure.rawValue
+                )
+            }
+            return settleIfFinished(runId)
+        }
+    }
+
+    // MARK: - Questions
+
+    public func askQuestion(
+        runId: String, questionId: String, prompt: String, ordinal: Int, total: Int
+    ) -> [EngineAction] {
+        guard let record = records[runId] else { return [] }
+        commit(runId) { seq, at in
+            RunEvent(
+                seq: seq, at: at, kind: .questionAsked, memberId: questionId,
+                detail: prompt, attempt: ordinal, cents: total
+            )
+        }
+        return [.notify(
+            runId: runId,
+            notice: RunNotices.notice(kind: .question, runTitle: record.title, questionPrompt: prompt)
+        )]
+    }
+
+    public func answerQuestion(runId: String, answeredByDeviceId: String) -> [EngineAction] {
+        commit(runId) { seq, at in
+            RunEvent(
+                seq: seq, at: at, kind: .questionAnswered, memberId: answeredByDeviceId,
+                detail: "answered"
+            )
+        }
+        return []
+    }
+
+    // MARK: - Network
+
+    /// The network came or went.
+    ///
+    /// Pausing costs nothing and re-charges nothing, so every live run pauses
+    /// together and resumes together. The mock is explicit: *"They resume on
+    /// their own when the connection returns. Nothing is lost and nothing is
+    /// re-charged."*
+    @discardableResult
+    public func networkChanged(online isOnline: Bool) -> [EngineAction] {
+        guard isOnline != online else { return [] }
+        online = isOnline
+        var actions: [EngineAction] = []
+        for (runId, record) in records {
+            let state = record.decision(now: nowMillis).state
+            guard state.isLive || state == .awaitingAnswer else { continue }
+            actions += isOnline ? resume(runId: runId) : pause(runId: runId)
+        }
+        return actions
+    }
+
+    private func pause(runId: String) -> [EngineAction] {
+        guard records[runId]?.offline != true else { return [] }
+        commit(runId) { seq, at in
+            RunEvent(seq: seq, at: at, kind: .paused, detail: "paused — offline")
+        }
+        records[runId]?.offline = true
+        return []
+    }
+
+    private func resume(runId: String) -> [EngineAction] {
+        guard records[runId]?.offline == true else { return [] }
+        commit(runId) { seq, at in
+            RunEvent(seq: seq, at: at, kind: .resumed, detail: "connection returned — resuming")
+        }
+        records[runId]?.offline = false
+        return dispatchesReady(runId: runId)
+    }
+
+    // MARK: - Cancelling
+
+    public func cancel(runId: String) -> [EngineAction] {
+        guard records[runId] != nil else { return [] }
+        commit(runId) { seq, at in
+            RunEvent(seq: seq, at: at, kind: .cancelled, detail: "stopped")
+        }
+        return settleIfFinished(runId, force: true)
+    }
+
+    // MARK: - The tick
+
+    /// Advances every run: resumes members whose wait has elapsed, and settles
+    /// runs that have finished or stalled.
+    ///
+    /// Called on a timer. Everything it does is derived from the records, so a
+    /// tick that never runs delays work but cannot corrupt it — and a tick that
+    /// runs twice does nothing the first did not already do.
+    public func tick() -> [EngineAction] {
+        var actions: [EngineAction] = []
+        for runId in records.keys.sorted() {
+            guard let record = records[runId] else { continue }
+            if record.offline { continue }
+            let state = record.decision(now: nowMillis).state
+            if state.isLive || state == .awaitingAnswer {
+                actions += dispatchesReady(runId: runId)
+            }
+            actions += settleIfFinished(runId)
+        }
+        return actions
+    }
+
+    /// Members whose retry delay or capacity park has elapsed.
+    private func dispatchesReady(runId: String) -> [EngineAction] {
+        guard let record = records[runId], record.openQuestion == nil else { return [] }
+        let now = nowMillis
+        return record.members.compactMap { member in
+            switch member.state {
+            case .pending:
+                return .dispatch(runId: runId, memberId: member.id)
+            case .retrying, .parked:
+                guard let resumeAt = member.resumeAt, now >= resumeAt else { return nil }
+                return .dispatch(runId: runId, memberId: member.id)
+            default:
+                return nil
+            }
+        }
+    }
+
+    /// Journals a settlement when the run has reached a terminal state.
+    ///
+    /// The terminal decision is `RunSettler`'s, never this method's: it asks and
+    /// records the answer. That is what keeps the invariant — no run is called
+    /// done with an unsettled member — in exactly one place for both languages.
+    private func settleIfFinished(_ runId: String, force: Bool = false) -> [EngineAction] {
+        guard let record = records[runId], record.finishedAt == nil else { return [] }
+        let decision = record.decision(now: nowMillis)
+
+        let terminal: Set<DossierKit.RunState> = [.done, .failed, .cancelled, .stalled]
+        guard force || terminal.contains(decision.state) else { return [] }
+
+        commit(runId) { seq, at in
+            RunEvent(
+                seq: seq, at: at, kind: .settled,
+                detail: decision.reason ?? "complete"
+            )
+        }
+
+        let kind: RunNoticeKind
+        switch decision.state {
+        case .done: kind = .landed
+        case .stalled: kind = .stalled
+        default: kind = .failed
+        }
+
+        return [
+            .settled(runId: runId, state: decision.state),
+            .notify(
+                runId: runId,
+                notice: RunNotices.notice(
+                    kind: kind,
+                    runTitle: record.title,
+                    summary: record.summary,
+                    reason: decision.reason
+                )
+            ),
+        ]
+    }
+
+    // MARK: - Publishing
+
+    /// Writes the shell's status file.
+    ///
+    /// Budgets, fleet and spend are passed through from their owning features —
+    /// this engine forms no opinion about a budget, which is guaranteed by there
+    /// being no code here that could.
+    public func publish(
+        machine: StatusSnapshot.Machine,
+        budgets: [StatusSnapshot.Budget],
+        fleet: StatusSnapshot.Fleet,
+        spendThisMonth: StatusSnapshot.Spend?
+    ) throws {
+        let snapshot = writer.compose(
+            records: allRecords,
+            machine: machine,
+            budgets: budgets,
+            fleet: fleet,
+            spendThisMonth: spendThisMonth,
+            online: online,
+            now: nowMillis
+        )
+        try writer.write(snapshot)
+    }
+}

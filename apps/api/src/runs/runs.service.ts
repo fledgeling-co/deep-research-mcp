@@ -1,0 +1,414 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  decideRunState,
+  formatAlsoSentTo,
+  isReachable,
+  noticeFor,
+  routeQuestion,
+  type ClarifyingQuestion,
+  type MemberState,
+  type Run,
+  type RunState,
+  type StartRunRequest,
+  type StartRunResponse,
+} from '@dossier/contract';
+import { DEVICE_STORE, type DeviceStore } from '../pairing/ports';
+import { DevicesService } from '../devices/devices.service';
+import { BudgetsService } from '../budgets/budgets.service';
+import {
+  MAX_RUNS_RETURNED,
+  QUESTION_STORE,
+  RUN_NOTIFIER,
+  RUN_STORE,
+  TERMINAL_RUN_STATES,
+  type QuestionDoc,
+  type QuestionStore,
+  type RunDoc,
+  type RunNotifier,
+  type RunStore,
+} from './ports';
+
+const logger = new Logger('RunsService');
+
+/**
+ * Runs, over the wire.
+ *
+ * Every query is scoped by the fleet the credential resolved to, and there is no
+ * method that takes a fleet id from the caller (CP §4 A01).
+ *
+ * ## What this service does NOT decide
+ *
+ * Whether a run fits a budget (`BudgetsService`), whether a target can take work
+ * (`decideDispatch`, through `DevicesService`), and whether a run is done
+ * (`decideRunState`). Three features already own those answers; a fourth
+ * opinion here is how they come to disagree, and two of the three are about
+ * money.
+ */
+@Injectable()
+export class RunsService {
+  constructor(
+    @Inject(RUN_STORE) private readonly runs: RunStore,
+    @Inject(QUESTION_STORE) private readonly questions: QuestionStore,
+    @Inject(RUN_NOTIFIER) private readonly notifier: RunNotifier,
+    @Inject(DEVICE_STORE) private readonly devices: DeviceStore,
+    private readonly fleet: DevicesService,
+    private readonly budgets: BudgetsService,
+  ) {}
+
+  /**
+   * Every run in the fleet, newest first.
+   *
+   * Bounded: an unbounded list query on a path every client polls is the
+   * hot-path shape CP §6.14 names.
+   */
+  async listFor(fleetId: string, now: number): Promise<{ runs: Run[]; now: number }> {
+    const docs = await this.runs.listByFleet(fleetId, MAX_RUNS_RETURNED);
+    return {
+      runs: docs
+        .map((doc) => this.withCurrentState(doc, now))
+        .sort((a, b) => b.startedAt - a.startedAt),
+      now,
+    };
+  }
+
+  /**
+   * Re-derives the state on every read rather than trusting the stored one.
+   *
+   * A run whose executor died stops writing, and a stored `running` would then
+   * stay `running` for ever — the exact "reports a state it is no longer in"
+   * shape this feature exists to prevent. Stall detection is a function of the
+   * clock, so it only produces the right answer if it is evaluated against the
+   * clock at READ time.
+   */
+  private withCurrentState(doc: RunDoc, now: number): Run {
+    const run = toRun(doc);
+
+    // A settled run is history: its state was decided when it settled and must
+    // not be recomputed, or every finished run would eventually be re-labelled
+    // stalled once its last progress aged past the window.
+    if (TERMINAL_RUN_STATES.has(run.state)) return run;
+
+    const decision = decideRunState({
+      members: run.members.map((m) => ({
+        id: m.id,
+        label: m.label,
+        state: m.state,
+        failure: m.failure,
+      })),
+      cancelledAt: null,
+      awaitingAnswer: run.state === 'awaitingAnswer',
+      offline: run.state === 'paused',
+      lastProgressAt: run.lastProgressAt,
+      now,
+    });
+
+    return { ...run, state: decision.state, reason: decision.reason };
+  }
+
+  async find(fleetId: string, runId: string, now: number): Promise<Run | null> {
+    const doc = await this.runs.find(fleetId, runId);
+    return doc === null ? null : this.withCurrentState(doc, now);
+  }
+
+  /**
+   * Starts a run, or refuses it before anything spends.
+   *
+   * The order is the point, and it is cheapest-and-most-refusable first:
+   *
+   *  1. the target must be able to take work — `decideDispatch`, re-checked at
+   *     process time rather than trusted from the fleet list the client read;
+   *  2. the budget must have room — `decideSpend`, charged at the estimate's
+   *     HIGH end.
+   *
+   * Both refuse with `charged: false`, because both happen before spend. That
+   * literal is a type in `@dossier/contract`, so a refusal that claimed a charge
+   * would not compile.
+   */
+  async start(
+    fleetId: string,
+    originDeviceId: string,
+    body: StartRunRequest,
+    now: number,
+  ): Promise<StartRunResponse> {
+    // The dispatch guard, re-checked at process time rather than trusted from
+    // the fleet list the client read (CP §6.14).
+    const dispatch = await this.fleet.preflight(fleetId, body.targetId, now);
+
+    if (!dispatch.ok) {
+      return {
+        ok: false,
+        refusal: {
+          kind: dispatch.reason === 'cloud-unavailable' ? 'cloud-unavailable' : 'dispatch',
+          message: dispatch.message,
+          detail: dispatch.alternatives
+            .map((a) => `${a.name} — ${a.detail}`)
+            .join(' · '),
+          charged: false,
+        },
+      };
+    }
+
+    const estimate = estimateFor(body.tier);
+    const providers = providersFor(body.tier);
+    const decision = await this.budgets.preflight(
+      fleetId,
+      { estimate, requested: providers },
+      now,
+    );
+
+    if (!decision.ok) {
+      return {
+        ok: false,
+        refusal: {
+          kind: 'budget',
+          message: decision.message,
+          // The refusal's own sentence, from the shared rules. Reconstructing it
+          // here would give the web and the Mac two different wordings for one
+          // event.
+          detail: decision.refusals.map((r) => r.message).join(' '),
+          charged: false,
+        },
+      };
+    }
+
+    const run: RunDoc = {
+      fleetId,
+      id: `run_${cryptoId()}`,
+      // A run carries a human label from the moment it exists, because the
+      // ledger row is labelled with it (APPS-00). The engine replaces this with
+      // the AI-generated title once it has one.
+      title: firstLine(body.question),
+      summary: null,
+      question: body.question,
+      state: body.skipInterview ? 'running' : 'awaitingAnswer',
+      tier: body.tier,
+      targetId: dispatch.targetId,
+      targetName: dispatch.targetName,
+      originDeviceId,
+      startedAt: now,
+      finishedAt: null,
+      lastProgressAt: now,
+      members: providers.map((provider) => ({
+        id: `${provider}`,
+        label: provider,
+        state: 'pending' as MemberState,
+        failure: null,
+        attempt: 0,
+        resumeAt: null,
+        detail: 'queued',
+      })),
+      estimate,
+      reason: null,
+      reportSlug: null,
+    };
+
+    const stored = await this.runs.upsert(run);
+    return { ok: true, run: toRun(stored) };
+  }
+
+  /**
+   * Raises a clarifying question and routes it back to whoever started the run.
+   *
+   * The origin device leads. Reachable others are also delivered to, because a
+   * user who walked away from the Mac must not be the reason a run waits for
+   * ever — the mock states that outcome directly.
+   */
+  async askQuestion(
+    fleetId: string,
+    runId: string,
+    input: { questionId: string; prompt: string; ordinal: number; total: number; field?: string },
+    now: number,
+  ): Promise<QuestionDoc | null> {
+    const run = await this.runs.find(fleetId, runId);
+    if (run === null) return null;
+
+    const docs = await this.devices.listByFleet(fleetId);
+    const deliveries = routeQuestion({
+      originDeviceId: run.originDeviceId,
+      devices: docs.map((d) => ({
+        id: d.id,
+        name: d.name,
+        reachable: isReachable(d.lastSeenAt, now),
+      })),
+    });
+
+    const question: QuestionDoc = {
+      fleetId,
+      id: input.questionId,
+      runId,
+      ordinal: input.ordinal,
+      total: input.total,
+      prompt: input.prompt,
+      helpText: null,
+      field: input.field ?? null,
+      askedAt: now,
+      answeredAt: null,
+      answeredByDeviceId: null,
+      answer: null,
+      deliveredTo: deliveries,
+    };
+
+    const stored = await this.questions.upsert(question);
+    await this.runs.upsert({ ...run, state: 'awaitingAnswer', lastProgressAt: now });
+
+    const notice = noticeFor({
+      kind: 'question',
+      runTitle: run.title,
+      questionPrompt: input.prompt,
+    });
+    // Notifying must never fail the run: losing a report because a push did not
+    // go out would invert what matters. Voided with a catch that logs (CP §6.8's
+    // audit rule, same shape).
+    void this.notifier
+      .notify({
+        fleetId,
+        deviceIds: deliveries.map((d) => d.deviceId),
+        title: notice.title,
+        body: notice.body,
+        runId,
+        kind: 'question',
+      })
+      .catch((error: unknown) => logger.warn(`question notice failed: ${String(error)}`));
+
+    return stored;
+  }
+
+  /** `Also sent to · iPhone (Luke) · answered there, it continues here` */
+  alsoSentTo(question: QuestionDoc): string | null {
+    return formatAlsoSentTo(question.deliveredTo);
+  }
+
+  /**
+   * Answers a question from ANY paired device, attributed to the answerer.
+   *
+   * Answering is deliberately not restricted to the origin: the whole point of
+   * routing it to the phone as well is that it can be answered there. The origin
+   * is who it was ADDRESSED to, not who is permitted to reply — the fleet
+   * credential is the authorisation, and it is already established by the guard.
+   */
+  async answerQuestion(
+    fleetId: string,
+    answeredByDeviceId: string,
+    input: { questionId: string; answer: string },
+    now: number,
+  ): Promise<ClarifyingQuestion | null> {
+    const question = await this.questions.find(fleetId, input.questionId);
+    if (question === null) return null;
+    // Already answered: return it unchanged rather than overwriting. Two devices
+    // answering the same question within a second must not have the second reply
+    // silently replace the first.
+    if (question.answeredAt !== null) return toQuestion(question);
+
+    const stored = await this.questions.upsert({
+      ...question,
+      answer: input.answer,
+      answeredAt: now,
+      answeredByDeviceId,
+    });
+
+    const run = await this.runs.find(fleetId, question.runId);
+    if (run !== null && run.state === 'awaitingAnswer') {
+      await this.runs.upsert({ ...run, state: 'running', lastProgressAt: now });
+    }
+
+    return toQuestion(stored);
+  }
+
+  /** The open question on a run, if it has one. */
+  async openQuestion(fleetId: string, runId: string): Promise<QuestionDoc | null> {
+    return this.questions.open(fleetId, runId);
+  }
+
+  /**
+   * Stops a run.
+   *
+   * A request, not a kill: the executor observes it and winds down. Settling it
+   * here is honest because `decideRunState` treats a cancellation as outranking
+   * a member still finishing — the person asked, and the answer is not "still
+   * running".
+   */
+  async cancel(fleetId: string, runId: string, now: number): Promise<Run | null> {
+    const run = await this.runs.find(fleetId, runId);
+    if (run === null) return null;
+    if (TERMINAL_RUN_STATES.has(run.state)) return toRun(run);
+
+    const stored = await this.runs.upsert({
+      ...run,
+      state: 'cancelled' as RunState,
+      finishedAt: now,
+      reason: 'Stopped.',
+    });
+    return toRun(stored);
+  }
+}
+
+/**
+ * Strips the authorisation scope before a document leaves the service.
+ *
+ * Written as an explicit mapper rather than a rest-destructure so that adding a
+ * server-only field to `RunDoc` is a compile error here rather than a field that
+ * silently ships to every client.
+ */
+function toRun(doc: RunDoc): Run {
+  return {
+    id: doc.id,
+    title: doc.title,
+    summary: doc.summary,
+    question: doc.question,
+    state: doc.state,
+    tier: doc.tier,
+    targetId: doc.targetId,
+    targetName: doc.targetName,
+    originDeviceId: doc.originDeviceId,
+    startedAt: doc.startedAt,
+    finishedAt: doc.finishedAt,
+    lastProgressAt: doc.lastProgressAt,
+    members: doc.members,
+    estimate: doc.estimate,
+    reason: doc.reason,
+    reportSlug: doc.reportSlug,
+  };
+}
+
+/** Same, for a question: `deliveredTo` is delivery bookkeeping, not client data. */
+function toQuestion(doc: QuestionDoc): ClarifyingQuestion {
+  return {
+    id: doc.id,
+    runId: doc.runId,
+    ordinal: doc.ordinal,
+    total: doc.total,
+    prompt: doc.prompt,
+    helpText: doc.helpText,
+    field: doc.field,
+    askedAt: doc.askedAt,
+    answeredAt: doc.answeredAt,
+    answeredByDeviceId: doc.answeredByDeviceId,
+    answer: doc.answer,
+  };
+}
+
+/**
+ * The estimate band for a tier.
+ *
+ * A BAND, and it stays one. The engine's own documented figures: fast is
+ * ~$1–3 and max ~$3–7, which is exactly what every mock prints.
+ */
+export function estimateFor(tier: 'fast' | 'max'): { lowUsd: number; highUsd: number } {
+  return tier === 'fast' ? { lowUsd: 1, highUsd: 3 } : { lowUsd: 3, highUsd: 7 };
+}
+
+/** Which providers a tier spends on. */
+export function providersFor(tier: 'fast' | 'max'): ('gemini' | 'perplexity')[] {
+  return tier === 'fast' ? ['gemini'] : ['gemini', 'perplexity'];
+}
+
+/** A provisional title until the engine generates one. Never blank. */
+function firstLine(question: string): string {
+  const line = question.trim().split('\n')[0] ?? '';
+  const trimmed = line.length > 120 ? `${line.slice(0, 117)}…` : line;
+  return trimmed.length > 0 ? trimmed : 'Untitled run';
+}
+
+function cryptoId(): string {
+  return globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+}

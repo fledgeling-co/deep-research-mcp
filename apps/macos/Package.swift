@@ -2,13 +2,19 @@
 // Testable app logic lives here (SPM) so `swift test` runs without Xcode signing;
 // the signable .app is wired by project.yml (XcodeGen).
 //
-// Three targets, and the split is load-bearing:
+// Four targets, and the split is load-bearing:
 //   AppCore   — pure Swift, NO SwiftUI import. Every design rule and every state
 //               decision lives here, so `swift test` can assert them directly.
 //   DossierRunners — which engine can execute a research job, how it is invoked,
 //               and the /dossier-report skill install. Pure Swift, no SwiftUI, and
 //               it produces an invocation as a VALUE rather than spawning one, so
 //               every runner's argv is assertable without a subprocess.
+//   DossierRunLifecycle — the run store and the engine: the durable journal, the
+//               recovery loop, and the only writer of `~/.dossier/status.json`.
+//               It is a separate target from AppCore ON PURPOSE — `RunStoreBoundary`
+//               asserts the shell can never resolve into the run store, and that
+//               claim is only meaningful while the shell cannot import the code
+//               that owns it.
 //   DossierUI — the SwiftUI views. A real library target rather than app-target-only
 //               source, so `swift build` compiles every view and none can rot unseen.
 //   (AppMain lives outside SPM: it is the @main App wired by project.yml.)
@@ -20,7 +26,15 @@ let package = Package(
     products: [
         .library(name: "AppCore", targets: ["AppCore"]),
         .library(name: "DossierRunners", targets: ["DossierRunners"]),
+        .library(name: "DossierRunLifecycle", targets: ["DossierRunLifecycle"]),
         .library(name: "DossierUI", targets: ["DossierUI"]),
+    ],
+    dependencies: [
+        // The shared rules, mirrored from `packages/contract` and pinned to it by
+        // fixtures both suites read. Depended on rather than re-implemented: a
+        // third copy of "should this retry" is a third answer, and the answers
+        // are about money.
+        .package(path: "../../packages/dossier-kit"),
     ],
     targets: [
         .target(name: "AppCore", path: "Sources/AppCore"),
@@ -30,8 +44,17 @@ let package = Package(
             path: "Sources/DossierRunners"
         ),
         .target(
+            name: "DossierRunLifecycle",
+            dependencies: [
+                "AppCore",
+                "DossierRunners",
+                .product(name: "DossierKit", package: "dossier-kit"),
+            ],
+            path: "Sources/DossierRunLifecycle"
+        ),
+        .target(
             name: "DossierUI",
-            dependencies: ["AppCore", "DossierRunners"],
+            dependencies: ["AppCore", "DossierRunners", "DossierRunLifecycle"],
             path: "Sources/DossierUI",
             resources: [.process("Resources")]
         ),
@@ -40,6 +63,11 @@ let package = Package(
             name: "DossierRunnersTests",
             dependencies: ["DossierRunners"],
             path: "Tests/DossierRunnersTests"
+        ),
+        .testTarget(
+            name: "DossierRunLifecycleTests",
+            dependencies: ["DossierRunLifecycle"],
+            path: "Tests/DossierRunLifecycleTests"
         ),
         .testTarget(name: "DossierUITests", dependencies: ["DossierUI"], path: "Tests/DossierUITests"),
     ]

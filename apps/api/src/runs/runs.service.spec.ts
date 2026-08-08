@@ -1,0 +1,415 @@
+
+import { MemoryDeviceStore } from '../persistence/memory.stores';
+import { MemoryBudgetStore, MemoryUsageStore } from '../persistence/budget.memory.stores';
+import {
+  MemoryQuestionStore,
+  MemoryRunStore,
+  RecordingRunNotifier,
+} from '../persistence/run.memory.stores';
+import { DevicesService } from '../devices/devices.service';
+import { BudgetsService } from '../budgets/budgets.service';
+import { RunsService } from './runs.service';
+
+const FLEET = 'fleet-1';
+const NOW = 1_700_000_000_000;
+
+class AlwaysEntitled {
+  forFleet() {
+    return Promise.resolve({ available: true, unavailableReason: null });
+  }
+}
+class NeverEntitled {
+  forFleet() {
+    return Promise.resolve({
+      available: false,
+      unavailableReason: 'Cloud runs need a subscription. Your own Macs stay free.',
+    });
+  }
+}
+class FixedZone {
+  forFleet() {
+    return Promise.resolve('Pacific/Auckland');
+  }
+}
+class SilentNotifier {
+  notify() {
+    return Promise.resolve();
+  }
+}
+
+async function build(entitlements: unknown = new AlwaysEntitled()) {
+  const devices = new MemoryDeviceStore();
+  const runs = new MemoryRunStore();
+  const questions = new MemoryQuestionStore();
+  const notifier = new RecordingRunNotifier();
+  const budgetStore = new MemoryBudgetStore();
+
+  // Constructed directly rather than through `@nestjs/testing`, matching
+  // `budgets.service.spec.ts`: the DI container is not what these tests are
+  // about, and the wiring is asserted by the app booting in the build gate.
+  const fleet = new DevicesService(devices, entitlements as never);
+  const budgets = new BudgetsService(
+    budgetStore,
+    new MemoryUsageStore(),
+    new SilentNotifier() as never,
+    new FixedZone() as never,
+  );
+  const service = new RunsService(runs, questions, notifier, devices, fleet, budgets);
+
+  return { service, devices, notifier, budgetStore };
+}
+
+async function pairMac(devices: MemoryDeviceStore, id: string, name: string, lastSeenAt: number | null) {
+  await devices.insert({
+    id,
+    fleetId: FLEET,
+    kind: 'mac',
+    name,
+    lastSeenAt,
+    pairedAt: NOW - 86_400_000,
+    keyCount: 4,
+    signedInRunners: 4,
+    runningCount: 0,
+    credentialHmac: `hmac-${id}`,
+  });
+}
+
+async function pairPhone(devices: MemoryDeviceStore, id: string, name: string, lastSeenAt: number | null) {
+  await devices.insert({
+    id,
+    fleetId: FLEET,
+    kind: 'ios',
+    name,
+    lastSeenAt,
+    pairedAt: NOW - 86_400_000,
+    keyCount: 0,
+    signedInRunners: 0,
+    runningCount: 0,
+    credentialHmac: `hmac-${id}`,
+  });
+}
+
+describe('RunsService', () => {
+  let harness: Awaited<ReturnType<typeof build>>;
+
+  beforeEach(async () => {
+    harness = await build();
+    await pairMac(harness.devices, 'd1', 'Studio Mac', NOW - 3_000);
+  });
+
+  describe('starting', () => {
+    it('starts a run on a reachable Mac', async () => {
+      const result = await harness.service.start(
+        FLEET,
+        'd1',
+        { question: 'What do vector DB vendors claim?', targetId: 'd1', tier: 'fast', skipInterview: true },
+        NOW,
+      );
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.run.targetName).toBe('Studio Mac');
+      expect(result.run.originDeviceId).toBe('d1');
+      // A run carries a human label from the moment it exists, because the
+      // ledger row is labelled with it.
+      expect(result.run.title.length).toBeGreaterThan(0);
+      // Cost is a band, both ends present.
+      expect(result.run.estimate).toEqual({ lowUsd: 1, highUsd: 3 });
+    });
+
+    it('refuses a Mac that stopped answering, and offers the alternatives', async () => {
+      // The dispatch guard, re-checked at process time. The fleet list the
+      // client read said this machine was fine.
+      await pairMac(harness.devices, 'd2', 'Loft MacBook Pro', NOW - 3_000);
+      // Age the Mac out through the real heartbeat path — there is no generic
+      // update, and reaching around the store would test a state the product
+      // cannot actually reach.
+      await harness.devices.heartbeat(FLEET, 'd1', {
+        lastSeenAt: NOW - 600_000,
+        keyCount: 4,
+        signedInRunners: 4,
+        runningCount: 0,
+      });
+
+      const result = await harness.service.start(
+        FLEET,
+        'd2',
+        { question: 'q', targetId: 'd1', tier: 'fast', skipInterview: true },
+        NOW,
+      );
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.refusal.kind).toBe('dispatch');
+      expect(result.refusal.charged).toBe(false);
+      expect(result.refusal.message).toContain('nothing has been charged');
+      // The alternatives are rows a person can act on, not a sentence telling
+      // them to go and look.
+      expect(result.refusal.detail).toContain('Loft MacBook Pro');
+    });
+
+    it('refuses when the budget has no room, before anything spends', async () => {
+      await harness.budgetStore.upsert({
+        fleetId: FLEET,
+        provider: 'gemini',
+        limitCents: 500,
+        period: 'calendar-month',
+        warnThreshold: 0.8,
+        keyState: 'held-locally',
+        maskedKey: 'sk-••••••••••••••••3f9a',
+        updatedAt: NOW,
+      });
+
+      const result = await harness.service.start(
+        FLEET,
+        'd1',
+        // max is ~$3–7; $7 does not fit in a $5 ceiling. The HIGH end is what is
+        // argued against the remainder.
+        { question: 'q', targetId: 'd1', tier: 'max', skipInterview: true },
+        NOW,
+      );
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.refusal.kind).toBe('budget');
+      expect(result.refusal.charged).toBe(false);
+      expect(result.refusal.detail).toContain('Nothing has been charged');
+    });
+
+    it('refuses cloud without an entitlement, and says why', async () => {
+      const withoutCloud = await build(new NeverEntitled());
+      await pairMac(withoutCloud.devices, 'd1', 'Studio Mac', NOW - 3_000);
+
+      const result = await withoutCloud.service.start(
+        FLEET,
+        'd1',
+        { question: 'q', targetId: 'cloud', tier: 'fast', skipInterview: true },
+        NOW,
+      );
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.refusal.kind).toBe('cloud-unavailable');
+      expect(result.refusal.message).toContain('subscription');
+      expect(result.refusal.charged).toBe(false);
+    });
+
+    it('opens the interview unless it was skipped', async () => {
+      const interviewed = await harness.service.start(
+        FLEET,
+        'd1',
+        { question: 'q', targetId: 'd1', tier: 'fast', skipInterview: false },
+        NOW,
+      );
+      expect(interviewed.ok && interviewed.run.state).toBe('awaitingAnswer');
+    });
+  });
+
+  describe('state is re-derived on read, never trusted from storage', () => {
+    it('reports a run whose executor stopped writing as stalled', async () => {
+      // The defect this feature prevents, at the API surface: a stored `running`
+      // would stay `running` for ever once the executor died.
+      const started = await harness.service.start(
+        FLEET,
+        'd1',
+        { question: 'q', targetId: 'd1', tier: 'fast', skipInterview: true },
+        NOW,
+      );
+      expect(started.ok).toBe(true);
+      if (!started.ok) return;
+
+      const later = NOW + 16 * 60_000;
+      const run = await harness.service.find(FLEET, started.run.id, later);
+      expect(run?.state).toBe('stalled');
+      expect(run?.reason).toContain('never reported');
+    });
+
+    it('does not re-label a settled run as stalled once it ages', async () => {
+      // A finished run is history. Recomputing its state would eventually turn
+      // every completed run into a stalled one.
+      const started = await harness.service.start(
+        FLEET,
+        'd1',
+        { question: 'q', targetId: 'd1', tier: 'fast', skipInterview: true },
+        NOW,
+      );
+      if (!started.ok) return;
+      await harness.service.cancel(FLEET, started.run.id, NOW + 1_000);
+
+      const muchLater = NOW + 30 * 86_400_000;
+      const run = await harness.service.find(FLEET, started.run.id, muchLater);
+      expect(run?.state).toBe('cancelled');
+    });
+  });
+
+  describe('clarifying questions', () => {
+    it('routes the question to whoever started the run, and to the reachable phone', async () => {
+      await pairPhone(harness.devices, 'p1', 'iPhone (Luke)', NOW - 2_000);
+      await pairMac(harness.devices, 'd9', 'Mac mini (office)', NOW - 600_000);
+
+      const started = await harness.service.start(
+        FLEET,
+        'd1',
+        { question: 'q', targetId: 'd1', tier: 'fast', skipInterview: false },
+        NOW,
+      );
+      if (!started.ok) return;
+
+      const question = await harness.service.askQuestion(
+        FLEET,
+        started.run.id,
+        {
+          questionId: 'q1',
+          prompt: 'What decision does this inform, and for whom?',
+          ordinal: 2,
+          total: 4,
+          field: 'decisionContext',
+        },
+        NOW,
+      );
+
+      expect(question).not.toBeNull();
+      if (question === null) return;
+      // The origin leads.
+      expect(question.deliveredTo[0]).toMatchObject({ deviceId: 'd1', isOrigin: true });
+      // The reachable phone is also asked; the asleep Mac is not pushed to.
+      expect(question.deliveredTo.map((d) => d.deviceId)).toEqual(['d1', 'p1']);
+      expect(harness.service.alsoSentTo(question)).toBe(
+        'Also sent to · iPhone (Luke) · answered there, it continues here',
+      );
+
+      // And the notice went out, with the mock's own copy.
+      expect(harness.notifier.sent).toHaveLength(1);
+      expect(harness.notifier.sent[0]?.title).toBe('One question before I spend');
+      expect(harness.notifier.sent[0]?.deviceIds).toEqual(['d1', 'p1']);
+    });
+
+    it('lets the phone answer a question the Mac was asked, and the run continues', async () => {
+      await pairPhone(harness.devices, 'p1', 'iPhone (Luke)', NOW - 2_000);
+      const started = await harness.service.start(
+        FLEET,
+        'd1',
+        { question: 'q', targetId: 'd1', tier: 'fast', skipInterview: false },
+        NOW,
+      );
+      if (!started.ok) return;
+
+      await harness.service.askQuestion(
+        FLEET,
+        started.run.id,
+        { questionId: 'q1', prompt: 'Which decision?', ordinal: 1, total: 4 },
+        NOW,
+      );
+
+      const answered = await harness.service.answerQuestion(
+        FLEET,
+        'p1',
+        { questionId: 'q1', answer: 'Choosing a vector store.' },
+        NOW + 60_000,
+      );
+
+      expect(answered?.answeredByDeviceId).toBe('p1');
+      const run = await harness.service.find(FLEET, started.run.id, NOW + 60_000);
+      expect(run?.state).not.toBe('awaitingAnswer');
+    });
+
+    it('does not let a second reply overwrite the first', async () => {
+      const started = await harness.service.start(
+        FLEET,
+        'd1',
+        { question: 'q', targetId: 'd1', tier: 'fast', skipInterview: false },
+        NOW,
+      );
+      if (!started.ok) return;
+      await harness.service.askQuestion(
+        FLEET,
+        started.run.id,
+        { questionId: 'q1', prompt: 'Which decision?', ordinal: 1, total: 4 },
+        NOW,
+      );
+
+      await harness.service.answerQuestion(FLEET, 'd1', { questionId: 'q1', answer: 'first' }, NOW + 1);
+      const second = await harness.service.answerQuestion(
+        FLEET,
+        'p1',
+        { questionId: 'q1', answer: 'second' },
+        NOW + 2,
+      );
+      expect(second?.answer).toBe('first');
+      expect(second?.answeredByDeviceId).toBe('d1');
+    });
+
+    it('a failed notice never fails the question', async () => {
+      // Losing a report because a push did not go out would invert what matters.
+      const exploding = await build();
+      await pairMac(exploding.devices, 'd1', 'Studio Mac', NOW - 3_000);
+      // Replace the notifier with one that rejects.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (exploding.service as any).notifier = {
+        notify: () => Promise.reject(new Error('push gateway down')),
+      };
+
+      const started = await exploding.service.start(
+        FLEET,
+        'd1',
+        { question: 'q', targetId: 'd1', tier: 'fast', skipInterview: false },
+        NOW,
+      );
+      if (!started.ok) return;
+
+      await expect(
+        exploding.service.askQuestion(
+          FLEET,
+          started.run.id,
+          { questionId: 'q1', prompt: 'Which decision?', ordinal: 1, total: 4 },
+          NOW,
+        ),
+      ).resolves.not.toBeNull();
+    });
+  });
+
+  describe('fleet scoping', () => {
+    it('never returns another fleet’s run', async () => {
+      const started = await harness.service.start(
+        FLEET,
+        'd1',
+        { question: 'q', targetId: 'd1', tier: 'fast', skipInterview: true },
+        NOW,
+      );
+      if (!started.ok) return;
+
+      expect(await harness.service.find('another-fleet', started.run.id, NOW)).toBeNull();
+      expect((await harness.service.listFor('another-fleet', NOW)).runs).toEqual([]);
+      expect(await harness.service.cancel('another-fleet', started.run.id, NOW)).toBeNull();
+    });
+  });
+
+  describe('stopping', () => {
+    it('settles a run cancelled even with a member still running', async () => {
+      const started = await harness.service.start(
+        FLEET,
+        'd1',
+        { question: 'q', targetId: 'd1', tier: 'fast', skipInterview: true },
+        NOW,
+      );
+      if (!started.ok) return;
+
+      const stopped = await harness.service.cancel(FLEET, started.run.id, NOW + 1_000);
+      expect(stopped?.state).toBe('cancelled');
+      expect(stopped?.finishedAt).toBe(NOW + 1_000);
+    });
+
+    it('stopping a settled run is a no-op rather than a second settlement', async () => {
+      const started = await harness.service.start(
+        FLEET,
+        'd1',
+        { question: 'q', targetId: 'd1', tier: 'fast', skipInterview: true },
+        NOW,
+      );
+      if (!started.ok) return;
+      const first = await harness.service.cancel(FLEET, started.run.id, NOW + 1_000);
+      const second = await harness.service.cancel(FLEET, started.run.id, NOW + 9_000);
+      expect(second?.finishedAt).toBe(first?.finishedAt);
+    });
+  });
+});
