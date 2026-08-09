@@ -47,7 +47,7 @@ public final class AppMCPHostController: @unchecked Sendable {
 
     private let supervisor: AppMCPHostSupervisor
     private let settings: ShellSettings
-    private let makeSettings: @Sendable () -> AppMCPHostSettings?
+    private let makeSettings: @Sendable () -> Result<AppMCPHostSettings, AppMCPHostRefusal>
     private let locator: BinaryLocating
     private let existence: PathExistenceChecking
     private let lock = NSLock()
@@ -70,7 +70,11 @@ public final class AppMCPHostController: @unchecked Sendable {
         // A closure rather than a value: the credential and the endpoint can
         // change while the app is running, and re-reading at start time means a
         // Mac paired after launch does not have to be relaunched.
-        hostSettings: @escaping @Sendable () -> AppMCPHostSettings?,
+        //
+        // It answers with a REFUSAL rather than nil, because "this Mac has never
+        // paired" and "the fleet turned this Mac down" are different sentences
+        // and only one of them is fixed by pairing.
+        hostSettings: @escaping @Sendable () -> Result<AppMCPHostSettings, AppMCPHostRefusal>,
         locator: BinaryLocating = SystemBinaryLocator(),
         existence: PathExistenceChecking = SystemPathExistence()
     ) {
@@ -123,14 +127,51 @@ public final class AppMCPHostController: @unchecked Sendable {
         publish(.off)
     }
 
+    /// What the local server needs, or why it cannot have it.
+    ///
+    /// Here rather than in `ShellStore` because `AppMain` is outside SPM and
+    /// `swift test` cannot reach it — the same reason every other state decision
+    /// in this app lives in a library target. `ShellStore` supplies the endpoint
+    /// and keeps the pasteboard.
+    ///
+    /// The access token is minted on first use and stored beside the credential
+    /// (`DeviceCredential.accessToken`). It is generated locally because nothing
+    /// outside this Mac issues or verifies one: it is the bearer an agent on this
+    /// machine presents to a loopback server. `AppMCPHostPlan` refuses on the
+    /// credential first, which is why `DOS-macos-settings-wires` §8 sequenced the
+    /// token to land with the credential rather than before it.
+    public static func hostSettings(
+        credential: DeviceCredential,
+        endpoint: @Sendable () -> String
+    ) -> Result<AppMCPHostSettings, AppMCPHostRefusal> {
+        switch credential.state {
+        case .absent:
+            return .failure(.credentialMissing)
+        case .rejected:
+            return .failure(.credentialRejected)
+        case let .present(bearer):
+            return .success(
+                AppMCPHostSettings(
+                    cloudURL: endpoint(),
+                    deviceCredential: bearer,
+                    accessToken: credential.accessToken()
+                )
+            )
+        }
+    }
+
     // MARK: - Internals
 
     private func startHost() {
-        guard let hostSettings = makeSettings() else {
-            // The planner's own sentence for the same situation, so the row says
-            // one thing about a missing credential rather than two.
-            publish(.unavailable(reason: AppMCPHostRefusal.credentialMissing.message))
+        let hostSettings: AppMCPHostSettings
+        switch makeSettings() {
+        case let .failure(refusal):
+            // The planner's own sentences, so the row says one thing about a
+            // credential rather than two.
+            publish(.unavailable(reason: refusal.message))
             return
+        case let .success(resolved):
+            hostSettings = resolved
         }
 
         switch AppMCPHostPlan.plan(settings: hostSettings, locator: locator, exists: existence) {

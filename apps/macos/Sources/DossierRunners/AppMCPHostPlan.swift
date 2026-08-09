@@ -88,6 +88,7 @@ public enum AppMCPHostRefusal: Error, Equatable, Sendable {
     case entryPointMissing(URL)
     case portOutOfRange(Int)
     case credentialMissing
+    case credentialRejected
     case tokenMissing
 
     public var message: String {
@@ -102,6 +103,11 @@ public enum AppMCPHostRefusal: Error, Equatable, Sendable {
             return "Port \(port) is outside the range this can use (1024-65535). Ports below 1024 need privileges this app does not have and should not want."
         case .credentialMissing:
             return "This Mac has no device credential yet. Pair it first; the server speaks to the deployment as this device."
+        // Distinct from `credentialMissing` on purpose: "there isn't one" and
+        // "the fleet turned this one down" are different facts, and only one of
+        // them is fixed by pairing a Mac that thinks it is already paired.
+        case .credentialRejected:
+            return "The fleet rejected this Mac's credential. Pair it again; the server cannot speak to the deployment until it is accepted."
         case .tokenMissing:
             return "No access token. An agent has to present one, and a server with no token would let anything on this machine spend money."
         }
@@ -225,6 +231,22 @@ public struct AppMCPHostPlan: Equatable, Sendable {
     /// takes it, and it also looks broken to the person pasting it into a config
     /// file, which is the only audience this string has.
     public func clientConfigJSON(token: String, serverName: String = "dossier-app") -> String {
+        Self.clientConfigJSON(endpoint: endpoint, token: token, serverName: serverName)
+    }
+
+    /// The same snippet, for a caller that has the endpoint the server published
+    /// rather than the plan that produced it — `ShellStore` copies it from
+    /// `AppMCPHostController.Presentation.listening`, which is the only state
+    /// where an endpoint is worth handing anybody.
+    ///
+    /// Static rather than duplicated: a second builder is a second chance to
+    /// forget the `Authorization` header, which is what the interpolated snippet
+    /// this replaces actually did.
+    public static func clientConfigJSON(
+        endpoint: String,
+        token: String,
+        serverName: String = "dossier-app"
+    ) -> String {
         let entry: [String: Any] = [
             "type": "http",
             "url": endpoint,

@@ -182,8 +182,24 @@ final class AppMCPHostPlanTests: XCTestCase {
         XCTAssertEqual(headers["Authorization"], "Bearer tok\"with\\quotes")
     }
 
-    func testTheSourceLabelSaysWhatIsActuallyRunning() throws {
-        XCTAssertEqual(
+    /// `ShellStore` copies the snippet from the endpoint the server published,
+    /// not from a plan it kept. The two builders must produce the same thing —
+    /// the interpolated snippet this replaced had no `Authorization` header at
+    /// all, so pasting it produced a client the server refuses.
+    func testTheStaticBuilderMatchesThePlansAndStillCarriesTheHeader() throws {
+        let planned = try plan(settings()).get()
+
+        let fromPlan = planned.clientConfigJSON(token: TOKEN)
+        let fromEndpoint = AppMCPHostPlan.clientConfigJSON(
+            endpoint: planned.endpoint, token: TOKEN
+        )
+
+        XCTAssertEqual(fromEndpoint, fromPlan)
+        XCTAssertTrue(fromEndpoint.contains("Bearer \(TOKEN)"))
+        XCTAssertFalse(fromEndpoint.contains(CREDENTIAL))
+    }
+
+    func testTheSourceLabelSaysWhatIsActuallyRunning() throws {        XCTAssertEqual(
             try plan(settings(entryPoint: entry)).get().source.label,
             entry.path
         )

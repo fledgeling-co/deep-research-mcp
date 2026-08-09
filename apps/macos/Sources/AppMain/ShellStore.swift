@@ -3,6 +3,7 @@ import Combine
 import Foundation
 import AppCore
 import DossierRunLifecycle
+import DossierRunners
 import DossierUI
 
 /// The app's single source of truth about what is happening, and the only thing in
@@ -29,6 +30,10 @@ final class ShellStore: ObservableObject {
     /// Backed by `UserDefaults` like `settings`. The toggle's OFF default lives in
     /// `CloudSyncSettings`, so an unwritten preference reads as off here too.
     let cloudSync: CloudSyncSettings
+    /// This Mac's device credential — read, never fetched. The one reader the
+    /// progress host, the local MCP host and the vault row all take, so there is
+    /// one answer about whether this Mac is paired rather than three.
+    let credential: DeviceCredential
 
     private let reader: StatusReader
     private let writer: IntentWriter
@@ -79,6 +84,7 @@ final class ShellStore: ObservableObject {
         library: ReportLibrary = ReportLibrary(),
         settings: ShellSettings = ShellSettings(store: UserDefaultsKeyValueStore()),
         cloudSync: CloudSyncSettings = CloudSyncSettings(store: UserDefaultsKeyValueStore()),
+        credential: DeviceCredential = .shared,
         host: RunHost = RunHost(dispatcher: RunDispatcher(engine: RunEngine())),
         agentHost: AppMCPHostController? = nil,
         now: @escaping () -> Date = { Date() }
@@ -88,23 +94,26 @@ final class ShellStore: ObservableObject {
         self.library = library
         self.settings = settings
         self.cloudSync = cloudSync
+        self.credential = credential
         self.now = now
         self.ticker = HostTicker(host: host)
         self.agentHost = agentHost ?? AppMCPHostController(
             supervisor: AppMCPHostSupervisor(spawner: SystemProcessSpawner()),
             settings: settings,
-            // **This Mac has no device credential store yet.** `DOS-pairing`
-            // owns where one would live and has not landed a Mac-side reader, so
-            // this returns nil and the row shows the planner's own sentence:
-            // "This Mac has no device credential yet. Pair it first; the server
-            // speaks to the deployment as this device."
+            // Read at start time, not captured: a Mac paired after launch does
+            // not have to be relaunched, and neither does one whose credential
+            // the fleet has just turned down.
             //
-            // A seam rather than a stub. Everything on this side of it is real —
-            // the toggle, the reconcile, the plan, the spawn, the stop at quit —
-            // and the day pairing writes a credential, this closure returns one
-            // and nothing else changes. Inventing a credential here would have
-            // meant inventing the storage contract pairing is going to define.
-            hostSettings: { nil }
+            // The endpoint closure reads `UserDefaults` rather than `settings`,
+            // which is not `Sendable` — the trade `RunProgressReporter.cloud()`
+            // already makes, over the same key and the same default, so a change
+            // to the endpoint field reaches here too.
+            hostSettings: {
+                AppMCPHostController.hostSettings(credential: credential) {
+                    UserDefaults.standard.string(forKey: ShellSettings.Key.endpoint)
+                        ?? ShellSettings.endpointDefault
+                }
+            }
         )
         let load = reader.load()
         popover = PopoverModel.make(from: load, now: now())
@@ -168,20 +177,20 @@ final class ShellStore: ObservableObject {
     /// The MCP client entry for this machine's server, on the pasteboard.
     ///
     /// Offered only while listening, because a snippet naming an endpoint that
-    /// is not answering is a support ticket. Never carries the device
-    /// credential — that is the deployment secret and an agent has no use for
-    /// one.
+    /// is not answering is a support ticket. Built by `AppMCPHostPlan`, which
+    /// carries the access token — the server requires one
+    /// (`DOSSIER_APP_MCP_HTTP_TOKENS`), and the snippet this replaced had no
+    /// `Authorization` header at all, so pasting it produced a client the server
+    /// refuses.
+    ///
+    /// It never carries the device credential; that is the deployment secret and
+    /// an agent has no use for one. Now structurally rather than by care at this
+    /// call site: the builder has no parameter it could occupy.
     func copyAgentConfig() {
         guard case let .listening(endpoint) = agentMode else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(
-            """
-            {
-              "mcpServers": {
-                "dossier-app": { "type": "http", "url": "\(endpoint)" }
-              }
-            }
-            """,
+            AppMCPHostPlan.clientConfigJSON(endpoint: endpoint, token: credential.accessToken()),
             forType: .string
         )
     }
