@@ -3,10 +3,12 @@ import { createHmac } from 'node:crypto';
 import {
   adminAuditEntrySchema,
   adminSubjectViewSchema,
+  deliveryHealthSchema,
   suspensionRecordSchema,
   type AdminAuditEntry,
   type AdminSubject,
   type AdminSubjectView,
+  type DeliveryHealth,
   type SuspensionRecord,
 } from '@dossier/contract';
 import { z } from 'zod';
@@ -199,5 +201,24 @@ export function fetchAuditFeed(input: { actor: string; limit?: number }): Promis
     header: 'x-dossier-admin-signature',
     body: input.limit === undefined ? { actor: input.actor } : { actor: input.actor, limit: input.limit },
     schema: auditFeedSchema,
+  });
+}
+
+/**
+ * The push outbox's health.
+ *
+ * Parsed against the contract's `.strict()` schema like every other response
+ * here, and that strictness is doing real work on this one: the API is supposed
+ * to send no fleet id, run id or address (`spec-DOS-delivery-observability` §6),
+ * and a version skew that started sending one would be rejected by this client
+ * rather than rendered into a support console.
+ */
+export function fetchDeliveryHealth(input: { actor: string }): Promise<DeliveryHealth> {
+  return signedPost({
+    url: `${apiBase()}/v1/admin/deliveries`,
+    secret: requireEnv('ADMIN_API_SECRET'),
+    header: 'x-dossier-admin-signature',
+    body: { actor: input.actor },
+    schema: deliveryHealthSchema.strict(),
   });
 }

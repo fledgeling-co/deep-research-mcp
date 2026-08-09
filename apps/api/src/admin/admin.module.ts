@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { BillingModule } from '../billing/billing.module';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
+import { DeliveryHealthController, DeliveryHealthService } from './delivery-health.controller';
 import { SuspensionModule } from './suspension.module';
 
 /**
@@ -14,11 +15,16 @@ import { SuspensionModule } from './suspension.module';
  *
  * The dependency points one way: admin knows about billing, billing does not
  * know about admin, so there is no `forwardRef` (CP §2).
+ *
+ * `DeliveryHealthController` is a second controller rather than three more
+ * routes on the first: it shares the guard and the module and reads only
+ * `RUN_NOTICE_STORE`, and a separate file is what keeps two concurrent items off
+ * one merge surface (`DOS-delivery-observability`).
  */
 @Module({
   imports: [BillingModule, SuspensionModule],
-  controllers: [AdminController],
-  providers: [AdminService],
+  controllers: [AdminController, DeliveryHealthController],
+  providers: [AdminService, DeliveryHealthService],
   exports: [AdminService],
 })
 export class AdminModule {}
