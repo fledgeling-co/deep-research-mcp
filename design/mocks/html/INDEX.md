@@ -77,7 +77,8 @@ and the inspector's absent state on list surfaces.
 
 ### Web
 
-Dashboard · OTP sign-in · new research (cloud) · run in flight · reports ·
+**Landing page (`/`)** · dashboard · OTP sign-in · new research (cloud) · run in flight ·
+reports ·
 **published report page** (the public URL, with MD/distilled downloads) ·
 **published report unavailable** (never published / withdrawn / expired /
 temporarily unfetchable, each named rather than collapsed to a generic 404) ·
@@ -147,6 +148,40 @@ which is the count below and which rose from five to six because the first frame
 draws one more wordmark. The a11y probe returns 67 named elements, 0 unnamed, 0
 undersized targets and 0 animations running under Reduce Motion, with all three
 of its controls caught.
+
+The **landing page** was added to the web mock on 9 August 2026 by `DOS-web-landing`,
+first in the file because it is first in the visitor's order. It was the last web route
+with no frame: `/devices`, `/budgets`, `/runs`, `/claim`, `/pricing`, `/login` and the
+public `/r/<slug>` were all drawn, and `/` — the one surface a stranger meets before any
+of them — was not. Three frames: signed out, signed in, and narrow.
+
+**The page spends its single proof-red fill on the free path**, in the hero. That is the
+one decision the frame exists to record. Pairing to your own Mac is free for ever, and a
+landing page whose only red moment sold the subscription would misstate the product to
+the reader least equipped to notice. The two-path band consequently carries **no red at
+all** — free is the featured card by ink border and ink fill, cloud is a hairline card and
+a ghost button — because the accent was already spent on that same path further up.
+
+The dark terminal block appears **once**, depicting a run actually executing, which is the
+only thing DESIGN.md §1 licenses it for. It is drawn as the run surface rather than as a
+dark band with marketing copy in it, which is the failure §1's own self-critique names.
+The red fill in that band is the pulsing dot — the *active state* — so no button competes
+with it there, and the elapsed counter carries a cost band and no percentage.
+
+No proof-red text rule was drawn anywhere on the page. Small proof-red text on dark paper
+measures 3.80 and DESIGN.md §2 states it cannot be fixed by moving the token, so a step
+numeral or an eyebrow in the accent would have been a dark failure the moment it existed.
+Those use `.lab`, which is `--ink-faint` and passes in both schemes.
+
+Re-measured after the three frames were added: **451 text nodes examined (up from 342),
+0 real failures in light**; in dark, ten — six pre-existing and four new, and every one of
+the ten is the wordmark's trailing full stop, the WCAG 2.2 SC 1.4.3 logotype exemption
+DESIGN.md §2 documents. The four new ones are the four wordmarks the three frames draw
+(landing nav, footer, signed-in nav, narrow nav); no other text node moved. The a11y probe
+returns 0 unnamed, 0 undersized targets and 0 animations under Reduce Motion, with all
+three controls caught. Footer links carry an explicit 24px floor for the same reason the
+nav was corrected to one: a footer link is not "in a sentence", so SC 2.5.8's inline
+exception does not reach it.
 
 ### A note on the two probes that measure these
 
