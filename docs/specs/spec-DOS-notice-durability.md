@@ -179,24 +179,75 @@ defect it caught, and this is the same shape one round later.
 
 Five slices, each committed as it went green, on `feature/DOS-notice-durability`.
 
-See §11 for gate evidence.
+| Slice | What landed |
+|---|---|
+| 1 | `@dossier/contract`: `ALERT_EXPIRY_SECONDS` moved in, the policy constants, `decideNoticeOutcome` + 8 cases |
+| 2-3 | `RUN_NOTICE_STORE` and its port; the outbox schema's new fields and the drain index; `MemoryRunNoticeStore`, `MongoRunNoticeStore`, `MongoRunNotifier` deleted; one contract suite, both legs |
+| 4 | `DurableRunNotifier` — record, send, mark — and `RunNoticeSender`, the wider transport method an outbox needs |
+| — | `append` made a claim rather than an idle row (see below) |
+| 5 | `NoticeDrain`; `RUN_NOTICE_MODEL` registered; both modules rewired; the restart, revoke and attempt-bound suites |
+
+### What the build found that the spec did not predict
+
+**An append had to BE a claim.** The obvious shape — record unsent, unattempted
+and due immediately, then send — races its own caller. The only thing that
+appends a notice is the notifier about to send it, so a drain sweeping in that
+window finds a due row and delivers the same banner twice. A notice is therefore
+born leased with its first attempt already counted, which also made the inline
+path and the drained path symmetric: both hand `settle` a claimed row, so
+`decideNoticeOutcome` never has to guess whose turn it is, and a process that
+dies mid-send is recovered by the lease lapsing rather than by anything
+releasing it. Found by writing the drain, not by reading the store.
+
+**`test/app.module.spec.ts` asserted the binding this feature changes.** It
+pinned `RUN_NOTIFIER` to `ApnsRunNotifier` — correct when written, and exactly
+the guard `DOS-push-transport` added so a restored placeholder binding would be
+caught. It is updated rather than deleted, and strengthened: the new cases assert
+**object identity** across `RUN_NOTICE_SENDER`, `RUN_ACTIVITY_NOTIFIER` and the
+class token, because "one instance, one APNs session" is an identity claim and a
+`toBeInstanceOf` would pass with two.
+
+**The three cases that drove `MongoRunNotifier` had to go somewhere.** They
+asserted real properties (appended unsent, one row per notice, fleet-scoped), and
+their subject no longer exists. Folded into the shared contract, so they now run
+against both adapters rather than only the durable one.
 
 ## 11. Verified, and how
 
-- `pnpm exec turbo run lint typecheck build test --force` — uncached, `Cached: 0
-  cached` asserted rather than the task count.
-- `apps/api` jest with a real `mongod` on `127.0.0.1:27017`, so the Mongo leg of
-  the store contract and the restart suite executed rather than skipping.
-- `pnpm mcp:gate` untouched; 0 diff lines under `packages/mcp`.
-- `external-model-clis: off` for this repo — the triage, plan and completeness
-  reviews ran in-family. codex: opted out.
+- `pnpm exec turbo run lint typecheck build test --force` — **`Tasks: 24
+  successful, 24 total`, `Cached: 0 cached, 24 total`**, exit 0. The cache line
+  rather than the task count, per CLAUDE.md.
+- `apps/api` — **48 suites, 812 tests, 0 failures**, with a real `mongod`:
+  `[mongo] reachable at mongodb://127.0.0.1:27017 — the Mongo store and restart
+  suites will run`. Both legs of the outbox contract executed; the Mongo leg is
+  not a skip.
+- `@dossier/contract` — 16 files, **594 tests**, 0 failures.
+- `packages/mcp` — **0 changed lines** (`git diff --numstat -- packages/mcp` is
+  empty), so `mcp:gate` is not implicated.
+- No Swift file, `apps/macos`, `apps/ios` or `packages/dossier-kit` path is
+  touched — 0 files — so `swift:gate` and `ios:gate` are not implicated. No
+  fixture changed, so nothing the Swift decode pins can have moved.
+- `pnpm-lock.yaml` untouched: no dependency added. `@nestjs/schedule` and
+  `ScheduleModule.forRoot()` were already there.
+- `external-model-clis: off` for this repo — every review ran in-family.
+  **codex: opted out.**
 
 ## 12. Not verified, and stated
 
-- **No real APNs delivery.** Everything here is proved against a stub transport
-  and a real MongoDB. `DOS-push-transport` §8 still holds: the App Group is
+- **No real APNs delivery.** Everything is proved against a stub `ApnsClient` and
+  a real MongoDB. `DOS-push-transport` §8 still holds: the App Group is
   unprovisioned and there is no Team ID, so "a phone received it" is not
   assertable in this repo by any means.
-- **Concurrency is proved against one `mongod`, not two API processes.** A7 is
-  asserted by interleaving two `claimDue` calls against one database, which is
-  where the atomicity lives; it is not a two-process test.
+- **Concurrency is proved against one `mongod`, not two API processes.** The
+  claim's atomicity is asserted by interleaving two `claimDue` calls against one
+  database, which is where the atomicity lives; it is not a two-process test.
+- **No Playwright suite.** This feature adds no route, no page and no pixel — the
+  user-visible behaviour is that a banner which was owed arrives, and there is no
+  browser surface to drive. The acceptance oracle is the drain suite, which runs
+  the production `PushService` and `ApnsRunNotifier` over a real device registry
+  rather than a stubbed notifier, because A5's cause — the registry no longer
+  holds a token — is a fact only the real fan-out can discover.
+- **The `@Interval` timer is never allowed to fire in a test.** `drainOnce` is
+  driven directly; what is asserted about the timer is only that `sweep()` cannot
+  reject. A suite that waited fifteen seconds for a sweep would be a slow test of
+  `@nestjs/schedule`.
