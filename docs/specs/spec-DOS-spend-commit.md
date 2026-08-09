@@ -1,6 +1,6 @@
 # spec-DOS-spend-commit — charge for what we dispatch
 
-**Status:** In progress · **Brief:** `docs/features-to-triage/DOS-spend-commit.md`
+**Status:** In review · **Brief:** `docs/features-to-triage/DOS-spend-commit.md`
 **Surface:** macOS · native, no new screen · **Priority:** P0
 **Branch:** `feature/DOS-spend-commit` · **Base:** `ai/monorepo-and-design-contract`
 **Deferred by:** `DOS-run-host` §9.6 · named again by `DOS-keys-budgets` §12.4
@@ -232,3 +232,80 @@ real journal in a temp directory and a fake spawner.
 `SpendLedgerTests.swift` — the projection, committed vs settled, the window.
 Existing suites must stay green unchanged; a change in `RunStoreTests` or
 `RunDispatcherTests` would mean this feature altered recovery behaviour.
+
+---
+
+## 7. Progress
+
+**Status: In review.** Eight commits on `feature/DOS-spend-commit`, based on
+`ai/monorepo-and-design-contract` at `5db9d9e`. Not merged.
+
+| AC | Where it is proved |
+|---|---|
+| A1 commit before dispatch | `SpendCommitTests.testTheReservationIsJournalledBeforeTheDispatch`, `SpendDispatchTests.testEveryDispatchCommitsSpendBeforeItSpawns`, and end to end through a real child in `RunHostAcceptanceTests.testTheCardsBandIsTheFigureThatReachesTheJournal` |
+| A2 the composer's own band | same acceptance test — the card's `estimate` and the journal's `cents` asserted equal across a real spawn |
+| A3 `$0` takes the path | `testASubscriptionRunnerCommitsZeroRatherThanSkippingTheCall`, `testAFreeReservationDoesNotDisarmRecovery` |
+| A4 refusal as a value | `testABudgetRefusalStopsTheSpawnAndStatesItsOwnSentence`, `testARefusedRunIsPermanentRatherThanRetried` |
+| A5 release what never ran | `testAFailedSpawnReleasesTheReservationItTook`, `testSettlingReleasesAReservationThatNeverDispatched` |
+| A6 keep what did | `testARunThatExecutedKeepsItsReservationWhenCancelled`, `…WhenItFails`, `testAChildThatRanAndThenDiedKeepsItsReservation` |
+| A7 no double reserve | `testASecondCommitDoesNotReserveTwice`, `testTheReservationIsStillHeldAfterARestart`, `testAFreeMemberRedispatchedDoesNotReserveAgain` |
+| A8 the no-op release | `testReleasingWithNoOpenCommitmentDoesNothingAndSaysSo` |
+| A9 committed counts against the remainder | `SpendLedgerTests.testAnUnsettledReservationAlreadyCountsAgainstTheRemainder` — `DOS-keys-budgets` A6, which had no producer until this |
+
+### Gate evidence
+
+| Surface | Result |
+|---|---|
+| `apps/macos` | **665** tests, 0 failures — run twice, identical (baseline 624) |
+| `packages/dossier-kit` | **285** tests, 0 failures |
+| `pnpm macos:gate` | exit **0**, `BUILD SUCCEEDED`, `==> macOS gate green` |
+| JS workspace, forced | **24/24**, `Cached: 0 cached, 24 total`, exit 0 |
+| `packages/mcp` | **0 diff lines** |
+| `pnpm-lock.yaml`, `design/`, `ORCHESTRATOR.md`, `LEDGER.md` | untouched |
+
+`codex: opted out` at all three out-of-family gates (`ORCHESTRATOR.md`
+`external-model-clis: off`).
+
+### What was found on the way
+
+1. **`RecoveryGuard`'s money rule would have been disarmed by success.** Its input
+   is a bare `spendCommitted` flag, and calling `commitSpend` at `$0` for a
+   subscription CLI would have set it — making the next transient crash of a
+   *free* runner hard-fail with *"the estimate committed to the ledger stands"*
+   instead of retrying. Every runner this Mac can spawn today is such a CLI, so
+   shipping the brief's literal instruction without this would have deleted the
+   30-attempt recovery budget for every run in the product. The flag now latches
+   on a non-zero reservation.
+
+2. **A recovered run refused itself.** A member's own open reservation is in the
+   standings the authority reads, so a run that reserved its ceiling and crashed
+   before spawning was, on recovery, refused *against its own reservation* — and
+   the refusal settled the run, which released the money. Found by auditing the
+   delivered code against A7, not by a failing test; the regression test was then
+   confirmed failing against the pre-fix source before the fix went back in.
+
+3. **`ComposerModel` could not find the only metered runner's budget.** It matched
+   a runner to a budget by substring in both directions, and `"vercel ai sdk"`
+   and `"vercel ai gateway"` contain each other in neither. Every fixture said
+   `"Vercel"`, which the substring test *does* match, so the suite agreed with
+   the bug. Replaced with `RunnerFunding`, a total switch.
+
+4. **A defaulted non-optional in `Codable` throws.** `RunMeta.tier` had to be
+   Optional: Swift's synthesised decoder calls `decode` rather than
+   `decodeIfPresent` for a non-optional even when it carries a default, so the
+   obvious spelling would have made every journal written before this feature
+   unreadable. Verified rather than assumed.
+
+5. **"Free today" is narrower than the brief states.** `codex` and `eve` are
+   `.unconfirmed`, and `ResearchEstimate` gives an unconfirmed runner the tier
+   band rather than `$0`. A `codex` run reserves 300 cents the day this ships, so
+   the metered path is exercised now, not at some future date.
+
+## 8. Deferred children
+
+| # | Item | Why not here |
+|---|---|---|
+| 1 | **Where budget limits come from on the Mac** | `RunHost.budgetLimits` is supplied and defaults to empty, so nothing can be refused until something produces a ceiling. `DOS-keys-budgets` shipped the screen and the Keychain store; the intent route that persists a limit is `DOS-macos-settings-wires`' surface. This feature deliberately reports spend against ceilings rather than inventing them. |
+| 2 | **A dedicated surface for a refused run** | The refusal is journalled and reaches the run's terminal block and settle summary. The mock's `#blocked` card — chip, wash, and the three ways out — has no view, and `RunHost.TickReport.refusals` still carries sentences nothing renders. `DOS-run-host` §9.7 already owns this and this feature adds a second producer to it. |
+| 3 | **A settled figure that is a measurement** | A CLI reports no token cost, so a settled charge is the estimate. The web mock's own disclaimer covers it (*"Your provider's console is the billing record and may differ"*), but a runner that reported real usage would let the ledger settle against an actual. |
+| 4 | **`heldInCloud` / cloud-executed spend** | Out of scope by the brief: `apps/api` has its own commit path and adding one here would charge every Mac run twice. |
