@@ -679,12 +679,12 @@ export function noticeCopy(input: {
 /**
  * Where the key material for a provider actually is.
  *
- * `held-in-cloud` is declared with no producer in this item: the web mock
- * discloses server-side storage and the cloud path genuinely needs it, but a
- * server-side key vault is a KEK, a rotation story and a compromise-recovery
- * story, and it belongs with the cloud execution path rather than bolted onto
- * budgets (spec §4). Declaring it now means adding it later is not a breaking
- * wire change.
+ * `held-in-cloud` was declared with **no producer** by `DOS-keys-budgets` and
+ * kept that way by `DOS-cloud-sync`. `DOS-key-vault` is its producer: the vault
+ * store in `apps/api/src/vault`, reached by one explicit deposit per key. The
+ * state is DERIVED at read time from that store rather than written into a
+ * budget row, so there is one fact in one place — see `vault.ts` and
+ * `strongestKeyState`.
  *
  * `synced` was added by `DOS-cloud-sync` and is **not** that case, which is why
  * it is a fourth value rather than a reuse of the third.
@@ -705,7 +705,16 @@ export function noticeCopy(input: {
 export const keyStorageStateSchema = z.enum(['absent', 'held-locally', 'held-in-cloud', 'synced']);
 export type KeyStorageState = z.infer<typeof keyStorageStateSchema>;
 
-/** Where a key of this state actually sits, in the words every surface uses. */
+/**
+ * Where a key of this state actually sits, in the words every surface uses.
+ *
+ * `held-in-cloud` used to read "in the cloud", and that string was the defect.
+ * A user who had read the sync disclosure — "we store the sealed box and cannot
+ * open it" — would read "in the cloud" as the same posture. They are opposite
+ * postures, so the label now carries the fact that separates them. Every state
+ * says where the key is AND who can read it, because those are the two things a
+ * person is deciding about.
+ */
 export function keyLocationLabel(state: KeyStorageState): string {
   switch (state) {
     case 'absent':
@@ -713,9 +722,34 @@ export function keyLocationLabel(state: KeyStorageState): string {
     case 'held-locally':
       return 'on this device';
     case 'held-in-cloud':
-      return 'in the cloud';
+      return 'held for cloud runs — we can read it';
     case 'synced':
-      return 'sealed in your account';
+      return 'sealed in your account — we cannot read it';
+    default: {
+      const exhaustive: never = state;
+      return exhaustive;
+    }
+  }
+}
+
+/**
+ * The row's second line: what this state means for a run, in one sentence.
+ *
+ * Separate from the label because a chip and a detail line have different
+ * budgets. The label answers "where"; this answers "so what", which is the
+ * question a person actually has when they are deciding whether to deposit a
+ * key.
+ */
+export function keyStateDetail(state: KeyStorageState): string {
+  switch (state) {
+    case 'absent':
+      return 'Cloud runs for this provider draw on credits, or are refused.';
+    case 'held-locally':
+      return 'A cloud run cannot reach it. Runs on the Mac that holds it spend it as normal.';
+    case 'held-in-cloud':
+      return 'A cloud run spends this key, under the budget you set for it.';
+    case 'synced':
+      return 'Your other devices can obtain it with your passphrase. A cloud run cannot — we cannot open it either.';
     default: {
       const exhaustive: never = state;
       return exhaustive;
