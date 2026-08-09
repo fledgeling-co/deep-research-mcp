@@ -136,11 +136,16 @@ are sealed under it with AES-256-GCM. The data key is itself wrapped under a
 
 ```ts
 export interface VaultKeyringPort {
-  activeKekId(): string;
-  wrap(dek: Buffer): Promise<{ kekId: string; wrapped: string }>;
-  unwrap(kekId: string, wrapped: string): Promise<Buffer>;
+  readonly available: boolean;
+  wrap(dataKey: Buffer): WrappedDataKey;          // { kekId, wrapped }
+  unwrap(key: WrappedDataKey): Buffer | null;
 }
 ```
+
+The id comes back **with** the wrap rather than from a separate `activeKekId()`
+accessor, which an earlier draft had. Two calls would let a caller wrap under
+one key and record another — the shape of bug that survives every test and
+surfaces the day somebody rotates.
 
 The default implementation reads `DOSSIER_VAULT_KEK` (32 bytes, base64url). A
 real KMS drops in behind the same port without the vault changing.
