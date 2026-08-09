@@ -134,3 +134,57 @@ final class DeviceCredentialTests: XCTestCase {
         }
     }
 }
+
+/// Seam 3: the vault row states the position instead of offering a deposit
+/// nothing can make.
+///
+/// The Mac records a deposit as an intent and the cloud half performs it **as
+/// this device**, so a Mac that cannot authenticate cannot deposit. Offering a
+/// control whose only outcome is a refusal is worse than not offering it — the
+/// same judgement `AccountRow` makes about `ownedElsewhere`.
+final class VaultDepositRefusalTests: XCTestCase {
+
+    func testAPairedMacIsNotRefused() {
+        XCTAssertNil(VaultDisclosure.depositRefusal(credential: .present("dev_abc")))
+    }
+
+    func testAnUnpairedMacIsRefusedAndToldWhatToDo() {
+        let refusal = VaultDisclosure.depositRefusal(credential: .absent)
+        XCTAssertEqual(refusal, VaultDisclosure.unpairedReason)
+        XCTAssertTrue(refusal?.contains("Pair it first") ?? false)
+    }
+
+    func testARejectedCredentialGetsItsOwnSentence() {
+        let refusal = VaultDisclosure.depositRefusal(credential: .rejected)
+        XCTAssertEqual(refusal, VaultDisclosure.rejectedCredentialReason)
+        XCTAssertNotEqual(refusal, VaultDisclosure.unpairedReason)
+    }
+
+    /// The deployment's refusal wins: pairing this Mac would not give a
+    /// deployment a vault key, so leading with the pairing sentence would send
+    /// somebody to fix the one thing that changes nothing.
+    func testTheDeploymentsRefusalWinsWhenBothApply() {
+        XCTAssertEqual(
+            VaultDisclosure.depositRefusal(
+                deployment: VaultDisclosure.unconfiguredReason,
+                credential: VaultDisclosure.unpairedReason
+            ),
+            VaultDisclosure.unconfiguredReason
+        )
+        XCTAssertEqual(
+            VaultDisclosure.depositRefusal(deployment: nil, credential: VaultDisclosure.unpairedReason),
+            VaultDisclosure.unpairedReason
+        )
+        XCTAssertNil(VaultDisclosure.depositRefusal(deployment: nil, credential: nil))
+    }
+
+    /// These two sentences are this Mac's, not the server's. The four pinned
+    /// disclosure claims are the server's and `VaultDisclosureTests` holds them to
+    /// the contract fixture; adding a local sentence must not join that pin.
+    func testTheLocalSentencesAreNotPartOfTheServerEnforcedDisclosure() {
+        for entry in VaultDisclosure.all {
+            XCTAssertNotEqual(entry.detail, VaultDisclosure.unpairedReason)
+            XCTAssertNotEqual(entry.detail, VaultDisclosure.rejectedCredentialReason)
+        }
+    }
+}

@@ -75,6 +75,49 @@ public enum VaultDisclosure {
     /// What this Mac says when the deployment holds no vault key at all.
     public static let unconfiguredReason =
         "This deployment has no vault key configured, so it cannot hold provider keys. Cloud runs can use credits, or run on one of your Macs."
+
+    /// What this Mac says when it has no device credential of its own.
+    ///
+    /// A deposit is an intent the cloud half performs as **this device**, so a Mac
+    /// that cannot authenticate cannot deposit — and offering a control whose only
+    /// outcome is a refusal is worse than not offering it. Rendered through the
+    /// row's existing refusal path, in the row's existing tone, so this is a
+    /// sentence rather than a new state.
+    ///
+    /// Not in `packages/contract`, unlike the four disclosure claims: those are
+    /// enforced by the server and must be pinned to it, and this is a fact about
+    /// this machine that no server has an opinion about.
+    public static let unpairedReason =
+        "This Mac is not paired with a fleet, so it cannot deposit a key for cloud runs. Pair it first; the deposit is made as this device."
+
+    /// And when the fleet has turned this Mac's credential down. Distinct from
+    /// `unpairedReason` for `AppMCPHostRefusal`'s reason: only one of the two is
+    /// fixed by pairing a Mac that believes it is already paired.
+    public static let rejectedCredentialReason =
+        "The fleet rejected this Mac's credential, so it cannot deposit a key for cloud runs. Pair it again."
+
+    /// Why this Mac cannot deposit, from the credential alone. Nil when it can.
+    ///
+    /// A decision rather than a branch in a view, so `swift test` asserts it —
+    /// the reason every state decision in this app lives in `AppCore`. It answers
+    /// a **sentence**, never the credential, which is what keeps the credential
+    /// out of every SwiftUI diff and every crash report that captures view state.
+    public static func depositRefusal(credential: DeviceCredentialState) -> String? {
+        switch credential {
+        case .present: return nil
+        case .absent: return unpairedReason
+        case .rejected: return rejectedCredentialReason
+        }
+    }
+
+    /// Which refusal the row shows when both could apply.
+    ///
+    /// The deployment's wins: pairing this Mac would not give a deployment a
+    /// vault key, so leading with the pairing sentence would send somebody to fix
+    /// the one thing that changes nothing.
+    public static func depositRefusal(deployment: String?, credential: String?) -> String? {
+        deployment ?? credential
+    }
 }
 
 public extension StatusSnapshot.VaultEntryState {

@@ -70,6 +70,9 @@ struct DossierApp: App {
                     sync: store.cloudSync,
                     account: store.snapshot.account,
                     vault: store.snapshot.vault,
+                    vaultRefusal: VaultDisclosure.depositRefusal(
+                        credential: store.credential.state
+                    ),
                     agentMode: AgentModeStatus.resolve(store.agentMode),
                     agentSourceLabel: nil,
                     agentDiagnostic: store.agentDiagnostic,

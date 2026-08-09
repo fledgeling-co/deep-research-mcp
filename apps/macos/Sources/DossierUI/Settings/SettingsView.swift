@@ -31,6 +31,10 @@ public struct SettingsView: View {
     private let installer: SkillInstaller
     private let account: FleetLinkState?
     private let vault: StatusSnapshot.VaultStatus
+    /// Why this Mac cannot deposit a key, or nil when it can. Resolved by
+    /// `VaultDisclosure.depositRefusal` from the device credential — the view
+    /// carries the sentence, never the credential.
+    private let vaultRefusal: String?
     private let agentMode: AgentModeRow.Status
     private let agentSourceLabel: String?
     private let agentDiagnostic: String?
@@ -44,6 +48,7 @@ public struct SettingsView: View {
         installer: SkillInstaller = SkillInstaller(),
         account: FleetLinkState? = nil,
         vault: StatusSnapshot.VaultStatus = .unreported,
+        vaultRefusal: String? = nil,
         agentMode: AgentModeRow.Status = .off,
         agentSourceLabel: String? = nil,
         agentDiagnostic: String? = nil,
@@ -56,6 +61,7 @@ public struct SettingsView: View {
         self.installer = installer
         self.account = account
         self.vault = vault
+        self.vaultRefusal = vaultRefusal
         self.agentMode = agentMode
         self.agentSourceLabel = agentSourceLabel
         self.agentDiagnostic = agentDiagnostic
@@ -97,6 +103,7 @@ public struct SettingsView: View {
 
                 VaultRow(
                     status: vault,
+                    refusal: vaultRefusal,
                     onDeposit: { provider in
                         onIntent(.depositKey, [
                             IntentPayload.provider: provider,
