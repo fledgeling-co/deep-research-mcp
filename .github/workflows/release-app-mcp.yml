@@ -1,0 +1,97 @@
+name: Release dossier-app-mcp
+
+# Tag-triggered, never push-triggered, and on a tag prefix of its own.
+#
+# This repo now publishes TWO packages. `release.yml` owns `dossier-research-mcp`
+# and fires on `v*.*.*`; this one owns `dossier-app-mcp` and fires on
+# `app-mcp-v*.*.*`. A shared prefix would publish both from one tag, which is how
+# an unrelated engine release ships an app-server version nobody meant to cut.
+on:
+  push:
+    tags: ['app-mcp-v*.*.*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run the gate and pack, but do not publish'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub release
+      id-token: write # npm provenance attestation
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+
+      # The whole workspace, because this package is IN it — `@dossier/contract`
+      # is a build-time input that the bundler inlines, so a package-only install
+      # would produce a tarball with nothing in it.
+      - run: pnpm install --frozen-lockfile
+
+      # The package's own gate. `--force` because turbo reports every task
+      # successful while replaying a cached run, and a replayed gate across a
+      # release proves nothing (CLAUDE.md, "Gates, and the two that lie").
+      - name: Quality gate
+        run: pnpm exec turbo run lint typecheck build test --filter dossier-app-mcp... --force
+
+      - name: Check the tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          TAG="${GITHUB_REF_NAME#app-mcp-v}"
+          PKG=$(node -p "require('./packages/app-mcp/package.json').version")
+          if [ "$TAG" != "$PKG" ]; then
+            echo "::error::Tag app-mcp-v$TAG does not match package.json version $PKG"
+            exit 1
+          fi
+          echo "Publishing version $PKG"
+
+      # `SERVER_VERSION` is what the MCP handshake advertises. `server.test.ts`
+      # asserts it equals `package.json`'s on every run of the suite, so by the
+      # time this job reaches here the gate above has already proved it. Repeated
+      # against the BUILT bundle rather than the source, because that is the
+      # artifact about to be published.
+      - name: Check the advertised version matches the built bundle
+        run: |
+          PKG=$(node -p "require('./packages/app-mcp/package.json').version")
+          SRC=$(node -e "import('./packages/app-mcp/dist/server.js').then(m => process.stdout.write(m.SERVER_VERSION))")
+          if [ "$SRC" != "$PKG" ]; then
+            echo "::error::dist/server.js advertises $SRC but package.json says $PKG"
+            exit 1
+          fi
+
+      # The bundle must carry no workspace dependency and no unresolved import of
+      # `@dossier/contract`. `pack.test.ts` asserts this against a real tarball;
+      # this repeats the two cheapest checks here so a publish cannot proceed on a
+      # gate that was somehow skipped.
+      - name: Pack and show contents
+        working-directory: packages/app-mcp
+        run: |
+          pnpm pack --pack-destination /tmp/pack
+          tar -tzf /tmp/pack/*.tgz
+          tar -xzf /tmp/pack/*.tgz -C /tmp/pack
+          if grep -q '"workspace:' /tmp/pack/package/package.json; then
+            echo "::error::the tarball carries a workspace: specifier"; exit 1
+          fi
+          if grep -q '@dossier/contract' /tmp/pack/package/dist/index.js; then
+            echo "::error::the bundle still imports @dossier/contract"; exit 1
+          fi
+
+      - name: Publish to npm
+        if: startsWith(github.ref, 'refs/tags/') && inputs.dry_run != true
+        working-directory: packages/app-mcp
+        run: pnpm publish --provenance --access public --no-git-checks
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

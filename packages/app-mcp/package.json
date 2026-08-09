@@ -1,10 +1,28 @@
 {
   "name": "dossier-app-mcp",
-  "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "The Dossier app MCP server — create runs, read reports, budgets and fleet. App actions, not research primitives.",
+  "description": "The Dossier app MCP server — start research runs, read reports, budgets and fleet. App actions, not research primitives.",
   "license": "MIT",
+  "author": "Fledgeling",
+  "homepage": "https://github.com/lprhodes/deep-research-mcp/tree/main/packages/app-mcp#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lprhodes/deep-research-mcp.git",
+    "directory": "packages/app-mcp"
+  },
+  "bugs": "https://github.com/lprhodes/deep-research-mcp/issues",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "dossier",
+    "deep-research",
+    "research",
+    "agent"
+  ],
+  "engines": {
+    "node": ">=20.9.0"
+  },
   "bin": {
     "dossier-app-mcp": "dist/index.js"
   },
@@ -24,21 +42,27 @@
     "dist",
     "README.md"
   ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/build.mjs",
     "lint": "echo 'app-mcp: typecheck is the lint gate'",
     "typecheck": "tsgo --noEmit",
     "test": "vitest run",
     "dev": "node --experimental-strip-types src/index.ts"
   },
   "dependencies": {
-    "@dossier/contract": "workspace:*",
     "fastmcp": "^4.9.0",
-    "zod": "catalog:"
+    "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@dossier/contract": "workspace:*",
     "@types/node": "catalog:",
     "@typescript/native-preview": "catalog:",
+    "esbuild": "^0.28.1",
     "typescript": "catalog:",
     "vitest": "latest"
   }

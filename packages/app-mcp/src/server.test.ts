@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { CLOUD_URL_VAR, CREDENTIAL_VAR, loadConfig } from './config.js';
 import { DossierClient, type FetchLike } from './client.js';
-import { INSTRUCTIONS, SERVER_NAME, createServer } from './server.js';
+import { INSTRUCTIONS, SERVER_NAME, SERVER_VERSION, createServer } from './server.js';
 import { DEFAULT_HTTP_PORT, httpTokensFrom, parseArgs } from './index.js';
 import { buildTools } from './tools.js';
 
@@ -102,5 +105,22 @@ describe('httpTokensFrom', () => {
     expect(httpTokensFrom({})).toEqual([]);
     expect(httpTokensFrom({ DOSSIER_APP_MCP_HTTP_TOKENS: '' })).toEqual([]);
     expect(httpTokensFrom({ DOSSIER_APP_MCP_HTTP_TOKENS: '   ' })).toEqual([]);
+  });
+});
+
+describe('the advertised version', () => {
+  it('is the version the package publishes', () => {
+    // What the MCP handshake tells a client it is talking to. A drift between
+    // this and `package.json` makes a client report a version that was never
+    // released, and the engine's release workflow checks the same thing for the
+    // same reason — but a check that only runs on a tag is a check nobody sees
+    // fail until they are publishing.
+    const manifest = JSON.parse(
+      readFileSync(
+        join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'package.json'),
+        'utf8',
+      ),
+    ) as { version: string };
+    expect(SERVER_VERSION).toBe(manifest.version);
   });
 });
