@@ -61,6 +61,18 @@ export class MemoryAuditLogStore implements AuditLogStore {
       this.failNext = false;
       return Promise.reject(new Error('audit store unavailable'));
     }
+    // Idempotent on the id, matching `MongoAuditLogStore`, which upserts with
+    // `$setOnInsert` against a unique index rather than inserting.
+    //
+    // The direction of this correction is worth recording. Everywhere else in
+    // `DOS-e2e-hardening` the memory store was right and the Mongo one had
+    // drifted; here it is the reverse. The guarantee is stated in the Mongo
+    // adapter and is a real one — an audit write is void-fired by the service,
+    // so nothing is waiting to catch a duplicate-key error, and a retry must
+    // add a line to the log rather than an unhandled rejection to the process.
+    // The memory twin appended a second copy, so a test written against it
+    // would have encoded double-logging as correct.
+    if (this.rows.some((row) => row.id === entry.id)) return Promise.resolve();
     this.rows.push({ ...entry });
     return Promise.resolve();
   }
