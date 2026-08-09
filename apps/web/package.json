@@ -23,6 +23,7 @@
     "@vercel/blob": "latest",
     "ai": "catalog:",
     "date-fns": "catalog:",
+    "dossier-app-mcp": "workspace:*",
     "ioredis": "catalog:",
     "jose": "catalog:",
     "markdown-it": "^15.0.0",

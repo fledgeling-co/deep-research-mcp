@@ -1,38 +1,50 @@
 /**
  * The run seam.
  *
- * **`DOS-run-lifecycle` owns the server side of everything in this file.** It
- * was in flight in a sibling worktree while this was written and no run
- * endpoint existed in merged code, so the shapes below are this client's
- * declaration of what it speaks — named in one place precisely so that
- * reconciling them is a single file's work rather than a search (spec D6, DC-2).
+ * **This file used to declare its own run vocabulary.** `DOS-app-mcp` shipped
+ * while `DOS-run-lifecycle` was still building the server side, so it named a
+ * shape, put it in one file, and said reconciling it would be that file's work
+ * (spec D6, DC-2). `DOS-run-lifecycle` has merged and the shape it landed is not
+ * the one that was guessed: `id` not `runId`, eight states not seven, `reason`
+ * not `detail`, a bare `Run` on the item path rather than a `{ run }` wrapper,
+ * `targetId` required rather than optional, and a refusal nested under
+ * `refusal` rather than spread across the response.
  *
- * Two properties make that survivable rather than reckless:
+ * So the reconciliation is not a rename. Every run tool was broken against the
+ * merged API, and one was broken in a way that lied — see `getRun` below.
  *
- * 1. **Parsing requires only what the tools read** and ignores everything else,
- *    so a server that answers with more fields than this knows about still
- *    works. The mechanism is Zod's default object behaviour, which STRIPS
- *    unknown keys rather than rejecting or forwarding them — so forward
- *    compatibility costs nothing and no unvalidated value survives into a tool
- *    result. `.passthrough()` would have bought the first at the price of the
- *    second, which CP §1 rightly calls "never validation".
+ * What replaces it is the rule the rest of this package already follows.
+ * `control.ts` says it plainly: *"there is no local type for a device, a budget
+ * row or a spend decision, and that is the point of this package living inside
+ * the workspace: the compiler refuses a second definition rather than a reviewer
+ * noticing one."* The run seam was the one place that rule was suspended, for a
+ * reason that has expired.
  *
- * 2. **An absent endpoint is a stated condition.** A 404 here means this
- *    deployment does not serve runs yet, and every other tool in the server —
- *    fleet, budgets, reports, the MD files, all of them against merged and
- *    working endpoints — is unaffected.
+ * ### What is deliberately given up
  *
- * The refusal shapes deliberately reuse `@dossier/contract`. A budget refusal
- * IS `spendRefusalSchema`; there is no second budget model here and no way to
- * write one without the compiler noticing.
+ * The old schema required only `{ runId, state }` and made everything else
+ * optional, so a deployment answering with less still worked. That tolerance was
+ * compensation for not knowing the shape. The contract's `runSchema` is the
+ * shape `apps/api` produces, field for field, and this client now holds
+ * deployments to it — reporting the field paths at fault when one does not.
+ * Unknown fields are still stripped rather than rejected (Zod's default), so a
+ * *richer* server still parses; a *poorer* one is now a stated mismatch instead
+ * of a half-rendered run.
  */
 
 import { z } from 'zod';
 import {
   CLOUD_TARGET_ID,
-  costBandSchema,
-  spendRefusalSchema,
-  type DispatchAlternative,
+  runListResponseSchema,
+  runSchema,
+  runTierSchema,
+  startRunRequestSchema,
+  startRunResponseSchema,
+  type Run,
+  type RunListResponse,
+  type RunState,
+  type RunTier,
+  type StartRunResponse,
 } from '@dossier/contract';
 import type { CallResult, DossierClient } from './client.js';
 import { safeSegment } from './client.js';
@@ -40,147 +52,80 @@ import { safeSegment } from './client.js';
 export const RUNS_PATH = '/v1/runs';
 export const runPath = (runId: string): string => `${RUNS_PATH}/${safeSegment(runId)}`;
 
+export type { Run, RunListResponse, RunState, RunTier, StartRunResponse };
+
 /**
- * Taken from `design/mocks/html/dossier-macos-mock.html`, not invented.
+ * What a state means for someone deciding whether to wait.
  *
- * The mock draws `running` (§ Run in flight), `stalled` and `cancelled`
- * (§ Run failed, § Reports), `paused` (§ Offline — "Paused, not failed …
- * nothing is re-charged"), `failed`, and completed runs in the reports list.
+ * Three answers rather than the two a `isTerminal` boolean gave, because the
+ * contract's eight states genuinely divide three ways and collapsing them loses
+ * the one that matters most: `awaitingAnswer` and `stalled` are not finished and
+ * will not move on their own either. Telling an agent that a run awaiting a
+ * clarifying answer is "still running" is how a run waits forever.
  *
- * `queued` is the one state with no mock of its own, and it is required rather
- * than speculative: the brief's first acceptance criterion is that
- * `create_research` "returns a handle immediately and never blocks for the run",
- * which means a handle exists before any runner has picked the work up.
+ * `isLiveRunState` in the contract answers the first of these; the other two
+ * have no counterpart there because no other surface needed the distinction in
+ * words. The switch is exhaustive, so a ninth state cannot be added to the
+ * contract without this failing to compile.
  */
-export const RUN_STATES = [
-  'queued',
-  'running',
-  'stalled',
-  'paused',
-  'completed',
-  'failed',
-  'cancelled',
-] as const;
-export const runStateSchema = z.enum(RUN_STATES);
-export type RunState = z.infer<typeof runStateSchema>;
+export type RunDisposition = 'live' | 'waitingOnYou' | 'settled';
 
-/** States in which nothing more will happen without someone starting a new run. */
-const TERMINAL: ReadonlySet<RunState> = new Set<RunState>([
-  'completed',
-  'failed',
-  'cancelled',
-]);
-
-export function isTerminal(state: RunState): boolean {
-  return TERMINAL.has(state);
+export function dispositionOf(state: RunState): RunDisposition {
+  switch (state) {
+    case 'running':
+    case 'retrying':
+    case 'paused':
+      return 'live';
+    case 'awaitingAnswer':
+    case 'stalled':
+      return 'waitingOnYou';
+    case 'done':
+    case 'failed':
+    case 'cancelled':
+      return 'settled';
+    default: {
+      const exhaustive: never = state;
+      return exhaustive;
+    }
+  }
 }
 
+export function isSettled(state: RunState): boolean {
+  return dispositionOf(state) === 'settled';
+}
+
+// ── the responses, as `apps/api` actually answers them ───────────────────────
+
 /**
- * One run, as this client reads it.
+ * `GET /v1/runs/:id` answers a bare `Run`.
  *
- * Every field but `runId` and `state` is optional. That is the tolerance
- * described above: a deployment that carries a title, a target and an estimate
- * gets richer output, and one that carries only the two required fields still
- * answers every tool.
- *
- * Note what is NOT here: a report URL. A completed run carries a report *slug*,
- * and this server builds the URL from its own configured origin (spec D8). A
- * URL taken from a response body would be a URL this process could be made to
- * fetch by whoever wrote that row.
+ * Not `{ run }`. That wrapper was this client's guess and it is why
+ * `get_research_status` reported "the deployment answered with a run this
+ * server could not read" for every live run.
  */
-export const runSchema = z
-  .object({
-    runId: z.string().min(1).max(64),
-    state: runStateSchema,
-    /** The AI-generated title, once there is one (APPS-00 § The ledger is legible). */
-    title: z.string().max(300).nullish(),
-    question: z.string().max(20_000).nullish(),
-    /** Device id or the literal `cloud`. */
-    targetId: z.string().max(64).nullish(),
-    targetName: z.string().max(120).nullish(),
-    startedAt: z.number().int().nullish(),
-    finishedAt: z.number().int().nullish(),
-    /** Never hardened into a quote (DESIGN.md §7). */
-    estimate: costBandSchema.nullish(),
-    /** Present once a report has been published for this run. */
-    reportSlug: z.string().max(64).nullish(),
-    /** The stated sentence for a stalled, failed, paused or cancelled run. */
-    detail: z.string().max(600).nullish(),
-  });
-export type Run = z.infer<typeof runSchema>;
+export const runResponseSchema = runSchema;
+
+export type RunsUnavailable = { ok: false; kind: 'runs-unavailable'; message: string };
+export type RunNotFound = { ok: false; kind: 'run-not-found'; message: string };
+export type RunsFailure = RunsUnavailable | RunNotFound | { ok: false; kind: 'failed'; message: string };
 
 /**
- * The alternatives a dispatch refusal offers.
+ * The sentence an agent gets when the deployment has no run endpoints at all.
  *
- * `packages/contract` owns this vocabulary as a TYPE (`DispatchAlternative`)
- * and does not export a Zod schema for it, because `apps/api` produces it and
- * never parses it. A client validating an untrusted response needs a runtime
- * schema, so this is one — and `alternativesMatchTheContract` below is a
- * compile-time assertion that it did not drift from the type it mirrors. That
- * is CP §6.10's remedy applied where a shared package cannot reach.
- */
-const dispatchAlternativeSchema = z.object({
-  kind: z.enum(['device', 'cloud']),
-  id: z.string().max(64),
-  name: z.string().max(120),
-  available: z.boolean(),
-  detail: z.string().max(300),
-});
-
-type MirroredAlternative = z.infer<typeof dispatchAlternativeSchema>;
-/** Fails to compile if `DispatchAlternative` gains, loses or renames a field. */
-export const alternativesMatchTheContract = (a: DispatchAlternative): MirroredAlternative => a;
-
-export const CREATE_REFUSAL_REASONS = ['budget', 'dispatch', 'no-runner', 'other'] as const;
-export type CreateRefusalReason = (typeof CREATE_REFUSAL_REASONS)[number];
-
-/**
- * A refusal is a successful call carrying a decision, exactly as
- * `POST /v1/budgets/commit` and `POST /v1/dispatch/preflight` already answer
- * (spec D10). `charged` is a literal false: the whole point of refusing before
- * spend is that there is nothing to refund.
- */
-export const createRefusalSchema = z
-  .object({
-    ok: z.literal(false),
-    reason: z.enum(CREATE_REFUSAL_REASONS),
-    message: z.string().max(300),
-    charged: z.literal(false),
-    /** Every offending provider, never only the first (contract `decideSpend`). */
-    refusals: z.array(spendRefusalSchema).max(16).nullish(),
-    alternatives: z.array(dispatchAlternativeSchema).max(64).nullish(),
-  });
-export type CreateRefusal = z.infer<typeof createRefusalSchema>;
-
-export const createSuccessSchema = z.object({ ok: z.literal(true), run: runSchema });
-
-export const createResponseSchema = z.union([createSuccessSchema, createRefusalSchema]);
-export type CreateResponse = z.infer<typeof createResponseSchema>;
-
-export const runResponseSchema = z.object({ run: runSchema });
-export const runListResponseSchema = z.object({ runs: z.array(runSchema).max(200) });
-
-// ── the calls ────────────────────────────────────────────────────────────────
-
-export type RunsUnavailable = {
-  ok: false;
-  kind: 'runs-unavailable';
-  message: string;
-};
-
-export type RunsFailure = RunsUnavailable | { ok: false; kind: 'failed'; message: string };
-
-/**
- * The sentence an agent gets when the deployment has no run endpoint.
- *
- * It names the item that builds it, because an agent driving this product
- * against a half-built deployment needs to know the difference between "you did
- * it wrong" and "this is not here yet". A generic 404 conveys neither.
+ * Kept, rather than deleted now that the endpoints exist, because a self-hosted
+ * deployment pinned to an older `apps/api` is a first-class case in this product
+ * (APPS-00 § Commercial model). It names the item that builds them, because an
+ * agent needs the difference between "you did it wrong" and "this is not here".
  */
 export const RUNS_UNAVAILABLE_MESSAGE =
-  'This Dossier deployment does not expose research runs yet — the run endpoints are built by ' +
+  'This Dossier deployment does not expose research runs — the run endpoints are built by ' +
   'DOS-run-lifecycle and are not present at the configured API URL. Everything else this server ' +
   'offers (reports, the report files, budgets and the fleet) works against this deployment now.';
+
+export const runNotFoundMessage = (runId: string): string =>
+  `No run with the id \`${runId}\` on this fleet. Run ids are scoped to the devices your ` +
+  'credential is paired with, and a run started elsewhere is not visible here. ' +
+  '`list_research_runs` shows the ones that are.';
 
 function toFailure(result: Extract<CallResult<unknown>, { ok: false }>): RunsFailure {
   if (result.kind === 'absent') {
@@ -207,12 +152,54 @@ function parsed<T>(
   };
 }
 
+// ── create ───────────────────────────────────────────────────────────────────
+
 export type CreateRunInput = {
   question: string;
-  /** A device id, or `cloud`. Omitted lets the deployment choose. */
-  targetId?: string;
-  tier?: 'fast' | 'max';
+  /** A device id, or the literal `cloud`. Required — see `badRequestMessage`. */
+  targetId: string;
+  tier?: RunTier;
+  skipInterview?: boolean;
 };
+
+/**
+ * The outbound body is validated against the contract's own request schema.
+ *
+ * `StartRunDto` in `apps/api` mirrors `startRunRequestSchema`, and Nest's global
+ * `ValidationPipe` runs with `forbidNonWhitelisted`. So a body this schema
+ * rejects is a body the server would answer 400 to — and a 400 arrives here as
+ * `rejected`, which an agent reads as "something is wrong with the deployment"
+ * rather than "you left out the field named in this sentence".
+ *
+ * Validating outbound is unusual and it is deliberate: this is the one request
+ * in the package composed from model-generated arguments.
+ */
+export function composeStartRequest(
+  input: CreateRunInput,
+): { ok: true; body: Record<string, unknown> } | { ok: false; message: string } {
+  const targetId =
+    input.targetId === CLOUD_TARGET_ID ? CLOUD_TARGET_ID : safeSegment(input.targetId);
+
+  const candidate = {
+    question: input.question,
+    targetId,
+    ...(input.tier === undefined ? {} : { tier: input.tier }),
+    ...(input.skipInterview === undefined ? {} : { skipInterview: input.skipInterview }),
+  };
+
+  const result = startRunRequestSchema.safeParse(candidate);
+  if (!result.success) {
+    return {
+      ok: false,
+      message:
+        'That run cannot be started as described. ' +
+        result.error.issues
+          .map((issue) => `${issue.path.join('.') || '(root)'} — ${issue.message}`)
+          .join('; '),
+    };
+  }
+  return { ok: true, body: result.data };
+}
 
 /**
  * Create a run and return whatever the deployment answered, immediately.
@@ -224,41 +211,88 @@ export type CreateRunInput = {
 export async function createRun(
   client: DossierClient,
   input: CreateRunInput,
-): Promise<CreateResponse | RunsFailure> {
-  const body: Record<string, unknown> = { question: input.question };
-  if (input.targetId !== undefined) {
-    // `cloud` is a literal target id in the contract; anything else is a device
-    // id and is narrowed before it goes anywhere near a URL or a query.
-    body.targetId = input.targetId === CLOUD_TARGET_ID ? CLOUD_TARGET_ID : safeSegment(input.targetId);
-  }
-  if (input.tier !== undefined) body.tier = input.tier;
+): Promise<StartRunResponse | RunsFailure> {
+  const composed = composeStartRequest(input);
+  if (!composed.ok) return { ok: false, kind: 'failed', message: composed.message };
 
-  const result = await client.json<unknown>(RUNS_PATH, { method: 'POST', body });
+  const result = await client.json<unknown>(RUNS_PATH, { method: 'POST', body: composed.body });
   if (!result.ok) return toFailure(result);
-  const read = parsed(createResponseSchema, result.value, 'run-creation response');
+  const read = parsed(startRunResponseSchema, result.value, 'run-creation response');
   return read.ok ? read.value : read;
 }
 
+// ── read ─────────────────────────────────────────────────────────────────────
+
+/**
+ * One run, or the reason there is not one.
+ *
+ * ### The 404 that meant two things
+ *
+ * `GET /v1/runs/:id` answers 404 for an unknown run id — `NotFoundException('No
+ * such run')` — and a deployment with no run endpoints answers 404 for the same
+ * path. This client used to map both to `RUNS_UNAVAILABLE_MESSAGE`, so a typo'd
+ * run id told the caller *"this Dossier deployment does not expose research runs
+ * yet"*: the graceful-degradation sentence, delivered as a falsehood about a
+ * working deployment, on the one path an agent hits most.
+ *
+ * Rather than guess from a body it does not control, this asks the collection.
+ * `GET /v1/runs` exists exactly when the feature exists, so one extra request —
+ * only ever on the error path — turns an inference into a measurement.
+ */
 export async function getRun(client: DossierClient, runId: string): Promise<Run | RunsFailure> {
   const result = await client.json<unknown>(runPath(runId));
-  if (!result.ok) return toFailure(result);
-  const read = parsed(runResponseSchema, result.value, 'run');
-  return read.ok ? read.value.run : read;
+  if (result.ok) {
+    const read = parsed(runResponseSchema, result.value, 'run');
+    return read.ok ? read.value : read;
+  }
+  if (result.kind !== 'absent') return toFailure(result);
+
+  const probe = await client.json<unknown>(RUNS_PATH);
+  if (!probe.ok) {
+    // Only an ABSENT collection is evidence that this deployment serves no runs.
+    // A collection that answered 500 says the deployment is broken, which is a
+    // third condition and gets its own sentence rather than being folded into
+    // either of the other two — reporting a broken deployment as "no such run"
+    // sends someone to check an id that was never the problem.
+    return toFailure(probe);
+  }
+  return { ok: false, kind: 'run-not-found', message: runNotFoundMessage(runId) };
 }
 
-export async function listRuns(client: DossierClient, limit: number): Promise<Run[] | RunsFailure> {
-  const result = await client.json<unknown>(`${RUNS_PATH}?limit=${Math.min(Math.max(limit, 1), 200)}`);
+/**
+ * Recent runs, newest first, and the server's own clock.
+ *
+ * The clock matters: `RunListResponse` carries `now` precisely so a client
+ * computes elapsed against the server rather than against its own machine, and
+ * a stdio MCP server can be running on a laptop whose clock is minutes out.
+ *
+ * **`limit` is applied here, not sent.** `GET /v1/runs` takes no query
+ * parameters — it is bounded server-side at `MAX_RUNS_RETURNED` — so a `?limit=`
+ * would be a number this client tells the caller about and the server ignores.
+ */
+export async function listRuns(
+  client: DossierClient,
+  limit: number,
+): Promise<RunListResponse | RunsFailure> {
+  const result = await client.json<unknown>(RUNS_PATH);
   if (!result.ok) return toFailure(result);
   const read = parsed(runListResponseSchema, result.value, 'run list');
-  return read.ok ? read.value.runs : read;
+  if (!read.ok) return read;
+  const bounded = Math.min(Math.max(Math.trunc(limit), 1), 200);
+  return { runs: read.value.runs.slice(0, bounded), now: read.value.now };
 }
+
+const FAILURE_KINDS = new Set(['runs-unavailable', 'run-not-found', 'failed']);
 
 export function isRunsFailure(value: unknown): value is RunsFailure {
   return (
     typeof value === 'object' &&
     value !== null &&
     'kind' in value &&
-    ((value as { kind: unknown }).kind === 'runs-unavailable' ||
-      (value as { kind: unknown }).kind === 'failed')
+    typeof (value as { kind: unknown }).kind === 'string' &&
+    FAILURE_KINDS.has((value as { kind: string }).kind)
   );
 }
+
+/** Re-exported so `tools.ts` can describe the two tiers without re-typing them. */
+export const TIER_VALUES = runTierSchema.options;

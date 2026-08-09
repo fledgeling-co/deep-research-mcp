@@ -31,7 +31,7 @@ import {
   readReportFile,
 } from './reports.js';
 import { getBudgets, getFleet, isControlFailure, preflightBudget } from './control.js';
-import { createRun, getRun, isRunsFailure, listRuns } from './runs.js';
+import { createRun, getRun, isRunsFailure, listRuns, TIER_VALUES } from './runs.js';
 import {
   renderBudgets,
   renderCreateRefusal,
@@ -89,16 +89,25 @@ const createParams = z.object({
     .describe('The research question, or an already-engineered research brief.'),
   targetId: z
     .string()
+    .min(1)
     .max(64)
-    .optional()
     .describe(
       'Which machine runs it: a device id from `list_devices`, or the literal `cloud`. ' +
-        'Omit to let the deployment choose.',
+        'Required — the deployment does not pick for you, because the choice decides whose ' +
+        'provider keys and whose budgets pay.',
     ),
   tier: z
-    .enum(['fast', 'max'])
+    .enum(TIER_VALUES)
     .optional()
     .describe('fast ≈ $1-3 and 4-20 minutes; max ≈ $3-7 and 10-60 minutes, roughly double the searches.'),
+  skipInterview: z
+    .boolean()
+    .optional()
+    .describe(
+      'Skip the clarifying-question interview and run with the question exactly as written. ' +
+        'Default false: the interview happens BEFORE anything spends, and its answers are the ' +
+        'single biggest lever on what comes back.',
+    ),
 });
 
 const checkBudgetParams = z.object({
@@ -163,11 +172,12 @@ export function buildTools(deps: ToolDeps): ToolDefinition[] {
         const args = createParams.parse(raw);
         const result = await createRun(client, {
           question: args.question,
-          ...(args.targetId === undefined ? {} : { targetId: args.targetId }),
+          targetId: args.targetId,
           ...(args.tier === undefined ? {} : { tier: args.tier }),
+          ...(args.skipInterview === undefined ? {} : { skipInterview: args.skipInterview }),
         });
         if (isRunsFailure(result)) return result.message;
-        if (!result.ok) return renderCreateRefusal(result);
+        if (!result.ok) return renderCreateRefusal(result.refusal);
         return [
           '**Run accepted.** Nothing is waiting on this call; the run continues on its own.',
           '',
@@ -198,12 +208,13 @@ export function buildTools(deps: ToolDeps): ToolDefinition[] {
     {
       name: 'get_research_status',
       description:
-        'Where a run has got to. Returns its state — queued, running, stalled, paused, completed, ' +
-        'failed or cancelled — how long it has been going, its cost band, and, once it has landed, ' +
-        'the published report and each of its files. There is deliberately NO progress percentage: a ' +
-        '4-60 minute run cannot honestly compute one, so this reports a state and an elapsed time. ' +
-        '`paused` and `stalled` are not endings — a paused run resumes on its own and is not ' +
-        're-charged.',
+        'Where a run has got to. Returns its state — running, retrying, awaitingAnswer, paused, ' +
+        'stalled, done, failed or cancelled — how long it has been going, its cost band, its panel ' +
+        'members and, once it has landed, the published report and each of its files. There is ' +
+        'deliberately NO progress percentage: a 4-60 minute run cannot honestly compute one, so ' +
+        'this reports a state, an elapsed time and counts of what each member is doing. `paused` ' +
+        'and `retrying` are not endings — they resume on their own and are not re-charged. ' +
+        '`awaitingAnswer` and `stalled` will NOT move on their own.',
       annotations: { title: 'Check a run', readOnlyHint: true, openWorldHint: false },
       parameters: runIdParams,
       execute: async (raw): Promise<string> => {
@@ -218,14 +229,15 @@ export function buildTools(deps: ToolDeps): ToolDefinition[] {
       description:
         'Recent research runs on this fleet, newest first, with the state and elapsed time of each. ' +
         'Use it to find a run handle you have lost, or to see what is already in flight before ' +
-        'starting another one.',
+        'starting another one. Elapsed times are computed against the server clock this call ' +
+        'returns, not against your own.',
       annotations: { title: 'List runs', readOnlyHint: true, openWorldHint: false },
       parameters: listRunsParams,
       execute: async (raw): Promise<string> => {
-        const runs = await listRuns(client, listRunsParams.parse(raw).limit);
-        if (isRunsFailure(runs)) return runs.message;
-        if (runs.length === 0) return 'No research runs on this fleet yet.';
-        return runs.map((run) => renderRun(run, now(), client)).join('\n\n---\n\n');
+        const result = await listRuns(client, listRunsParams.parse(raw).limit);
+        if (isRunsFailure(result)) return result.message;
+        if (result.runs.length === 0) return 'No research runs on this fleet yet.';
+        return result.runs.map((run) => renderRun(run, result.now, client)).join('\n\n---\n\n');
       },
     },
 

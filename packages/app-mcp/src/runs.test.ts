@@ -1,18 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { CLOUD_TARGET_ID } from '@dossier/contract';
+import {
+  CLOUD_TARGET_ID,
+  RUN_STATES,
+  runSchema,
+  type Run,
+  type RunState,
+} from '@dossier/contract';
 import { CLOUD_URL_VAR, CREDENTIAL_VAR, loadConfig } from './config.js';
 import { DossierClient, UnsafeSegmentError, type FetchLike } from './client.js';
 import {
   RUNS_PATH,
   RUNS_UNAVAILABLE_MESSAGE,
-  RUN_STATES,
+  composeStartRequest,
   createRun,
+  dispositionOf,
   getRun,
   isRunsFailure,
-  isTerminal,
+  isSettled,
   listRuns,
   runPath,
-  runSchema,
 } from './runs.js';
 
 function client(handler: (url: string, init: RequestInit) => Response): {
@@ -34,50 +40,101 @@ function client(handler: (url: string, init: RequestInit) => Response): {
 const ok = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-const A_RUN = { runId: 'dr_8fe3a686', state: 'queued' as const };
+export const NOW = 1_756_000_000_000;
 
-describe('run states come from the mock', () => {
-  it('carries exactly the states the macOS mock draws, plus queued', () => {
-    expect([...RUN_STATES]).toEqual([
-      'queued',
-      'running',
-      'stalled',
-      'paused',
-      'completed',
-      'failed',
-      'cancelled',
-    ]);
+/**
+ * A run exactly as `apps/api` answers one.
+ *
+ * **Validated by the contract's own `runSchema` at the bottom of this file**, so
+ * this fixture cannot drift into a shape the wire does not carry — which is the
+ * whole failure this item exists to fix. A hand-written fixture that only this
+ * package believes in is how the previous client came to think a run had a
+ * `runId`.
+ */
+export function aRun(over: Partial<Run> = {}): Run {
+  return {
+    id: 'run_8fe3a686',
+    title: 'Do vector DBs hold 10M vectors in memory?',
+    summary: null,
+    question: 'Do vector DBs hold 10M vectors in memory?',
+    state: 'running',
+    tier: 'max',
+    targetId: 'dev_studio',
+    targetName: 'Studio Mac',
+    originDeviceId: 'dev_loft',
+    startedAt: NOW - 724_000,
+    finishedAt: null,
+    lastProgressAt: NOW - 30_000,
+    members: [
+      { id: 'gemini', label: 'gemini', state: 'running', failure: null, attempt: 0, resumeAt: null, detail: 'searching' },
+      { id: 'openai', label: 'openai', state: 'done', failure: null, attempt: 0, resumeAt: null, detail: '18 findings · 14 domains' },
+    ],
+    estimate: { lowUsd: 3, highUsd: 7 },
+    reason: null,
+    reportSlug: null,
+    ...over,
+  };
+}
+
+describe('the fixture is the wire, not this package’s idea of it', () => {
+  it('parses against the contract’s own runSchema', () => {
+    expect(runSchema.parse(aRun())).toEqual(aRun());
   });
 
-  it('treats only completed, failed and cancelled as terminal', () => {
-    // `paused` and `stalled` are explicitly NOT terminal. The mock's offline
-    // card says two paused runs "resume on their own when the connection
-    // returns", and treating that as an end state is the exact defect
-    // DOS-run-lifecycle exists to prevent: a run reported finished that is not.
-    expect(RUN_STATES.filter(isTerminal)).toEqual(['completed', 'failed', 'cancelled']);
+  it('rejects the shape this client used to believe in', () => {
+    // `runId` and `completed` were `DOS-app-mcp`'s assumption A1. Both are gone,
+    // and this asserts the contract does not quietly tolerate either.
+    expect(runSchema.safeParse({ runId: 'run_1', state: 'completed' }).success).toBe(false);
+    expect(runSchema.safeParse(aRun({ state: 'completed' as RunState })).success).toBe(false);
   });
 });
 
-describe('runSchema', () => {
-  it('needs only a run id and a state', () => {
-    expect(runSchema.parse(A_RUN)).toMatchObject(A_RUN);
+describe('disposition', () => {
+  it('divides the contract’s eight states three ways, with nothing left over', () => {
+    const grouped: Record<string, RunState[]> = { live: [], waitingOnYou: [], settled: [] };
+    for (const state of RUN_STATES) grouped[dispositionOf(state)]?.push(state);
+
+    expect(grouped.live).toEqual(['running', 'retrying', 'paused']);
+    expect(grouped.waitingOnYou).toEqual(['awaitingAnswer', 'stalled']);
+    expect(grouped.settled).toEqual(['done', 'failed', 'cancelled']);
+    expect(RUN_STATES.length).toBe(8);
   });
 
-  // Forward compatibility: DOS-run-lifecycle will answer with more than this
-  // client reads, and a schema that rejected the extra fields would break on
-  // the first server that had them.
-  it('strips fields it does not read rather than rejecting them', () => {
-    const parsed = runSchema.parse({
-      ...A_RUN,
-      retryCount: 3,
-      members: [{ id: 'gemini', state: 'running' }],
+  it('does not call a stalled or awaiting run settled', () => {
+    // The distinction the old boolean lost. A run waiting on a clarifying answer
+    // is not running and is not finished, and reporting it as either is how a
+    // run waits forever or is started a second time.
+    expect(RUN_STATES.filter(isSettled)).toEqual(['done', 'failed', 'cancelled']);
+  });
+});
+
+describe('composeStartRequest', () => {
+  it('sends the contract’s own request shape, defaults filled', () => {
+    const composed = composeStartRequest({ question: '  What changed?  ', targetId: 'dev_loft' });
+    if (!composed.ok) throw new Error(composed.message);
+    // `startRunRequestSchema` trims and defaults; sending the parsed value means
+    // the body is the one `StartRunDto` validates rather than a near-miss.
+    expect(composed.body).toEqual({
+      question: 'What changed?',
+      targetId: 'dev_loft',
+      tier: 'fast',
+      skipInterview: false,
     });
-    expect(parsed).toEqual(A_RUN);
-    expect('retryCount' in parsed).toBe(false);
   });
 
-  it('rejects a state it does not know', () => {
-    expect(runSchema.safeParse({ runId: 'dr_1', state: 'vibing' }).success).toBe(false);
+  it('passes cloud through as a literal target and narrows any other id', () => {
+    expect(composeStartRequest({ question: 'q', targetId: CLOUD_TARGET_ID }).ok).toBe(true);
+    expect(() => composeStartRequest({ question: 'q', targetId: '../../admin' })).toThrow(
+      UnsafeSegmentError,
+    );
+  });
+
+  it('refuses a blank question here, naming the field, rather than earning a 400', () => {
+    const composed = composeStartRequest({ question: '   ', targetId: 'dev_loft' });
+    expect(composed.ok).toBe(false);
+    if (composed.ok) return;
+    expect(composed.message).toMatch(/question/);
+    expect(composed.message).toMatch(/A run needs a question/);
   });
 });
 
@@ -85,109 +142,82 @@ describe('createRun', () => {
   // AC1. The proof that it never blocks is that the whole call is one request
   // and one parse; there is nothing here that could wait for a state change.
   it('POSTs once and returns whatever came back', async () => {
-    const { client: c, calls } = client(() => ok({ ok: true, run: A_RUN }));
-    const result = await createRun(c, { question: 'Do vector DBs hold 10M vectors in memory?' });
+    const run = aRun({ state: 'awaitingAnswer' });
+    const { client: c, calls } = client(() => ok({ ok: true, run }));
+    const result = await createRun(c, { question: run.question, targetId: 'dev_studio' });
 
     expect(calls).toHaveLength(1);
     expect(calls[0]?.url).toBe(`http://localhost:3100${RUNS_PATH}`);
     expect(calls[0]?.init.method).toBe('POST');
     expect(isRunsFailure(result)).toBe(false);
-    expect(result).toMatchObject({ ok: true, run: { runId: 'dr_8fe3a686', state: 'queued' } });
+    if (isRunsFailure(result) || !result.ok) throw new Error('expected an accepted run');
+    expect(result.run.id).toBe('run_8fe3a686');
+    expect(result.run.state).toBe('awaitingAnswer');
   });
 
-  it('passes cloud through as a literal target and narrows any other id', async () => {
-    const { client: c, calls } = client(() => ok({ ok: true, run: A_RUN }));
-    await createRun(c, { question: 'q', targetId: CLOUD_TARGET_ID });
-    expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({ targetId: 'cloud' });
-
-    await expect(createRun(c, { question: 'q', targetId: '../../admin' })).rejects.toThrow(
-      UnsafeSegmentError,
-    );
-    expect(calls).toHaveLength(1); // nothing was sent for the bad id
+  it('never sends a request the server would reject, and never reaches the network for one', async () => {
+    const { client: c, calls } = client(() => ok({ ok: true, run: aRun() }));
+    const result = await createRun(c, { question: '  ', targetId: 'dev_loft' });
+    expect(calls).toHaveLength(0);
+    expect(isRunsFailure(result)).toBe(true);
   });
 
   // AC3, and the rule from the contract's `decideSpend`: every offending
-  // provider, never only the first. A user who raises one limit and is refused
-  // again by another reads it as the product being broken.
+  // provider, never only the first. The server composes that sentence from the
+  // shared rules and joins all of them into `detail`.
   it('surfaces a budget refusal with every offending provider and nothing charged', async () => {
     const refusal = {
       ok: false,
-      reason: 'budget',
-      charged: false,
-      message: 'This run would exceed the OpenAI and xAI budgets',
-      refusals: [
-        {
-          provider: 'openai',
-          providerLabel: 'OpenAI',
-          estimateLowCents: 300,
-          estimateHighCents: 700,
-          remainingCents: 0,
-          limitCents: 2500,
-          periodEnd: 1_756_684_800_000,
-          periodResetLabel: '1 Sep',
-          message: 'Estimated $3–7; $0.00 of $25.00 remains this period. Nothing has been charged.',
-        },
-        {
-          provider: 'xai',
-          providerLabel: 'xAI',
-          estimateLowCents: 300,
-          estimateHighCents: 700,
-          remainingCents: 120,
-          limitCents: 1000,
-          periodEnd: 1_756_684_800_000,
-          periodResetLabel: '1 Sep',
-          message: 'Estimated $3–7; $1.20 of $10.00 remains this period. Nothing has been charged.',
-        },
-      ],
+      refusal: {
+        kind: 'budget',
+        message: 'This run would exceed the OpenAI and xAI budgets',
+        detail:
+          'OpenAI — estimated $3–7; $0.00 of $25.00 remains this period. Nothing has been charged. ' +
+          'xAI — estimated $3–7; $1.20 of $10.00 remains this period. Nothing has been charged.',
+        charged: false,
+      },
     };
     const { client: c } = client(() => ok(refusal));
-    const result = await createRun(c, { question: 'q' });
+    const result = await createRun(c, { question: 'q', targetId: 'dev_loft' });
 
     expect(isRunsFailure(result)).toBe(false);
     if (isRunsFailure(result) || result.ok) throw new Error('expected a refusal');
-    expect(result.reason).toBe('budget');
-    expect(result.charged).toBe(false);
-    expect(result.refusals).toHaveLength(2);
-    expect(result.refusals?.map((r) => r.provider)).toEqual(['openai', 'xai']);
+    expect(result.refusal.kind).toBe('budget');
+    expect(result.refusal.charged).toBe(false);
+    expect(result.refusal.detail).toContain('OpenAI');
+    expect(result.refusal.detail).toContain('xAI');
   });
 
   it('surfaces a dispatch refusal with its alternatives, unreachable ones included', async () => {
     const { client: c } = client(() =>
       ok({
         ok: false,
-        reason: 'dispatch',
-        charged: false,
-        message: 'Studio stopped answering before the job was accepted.',
-        alternatives: [
-          { kind: 'device', id: 'dev_loft', name: 'Loft', available: true, detail: '4 keys · idle' },
-          { kind: 'cloud', id: 'cloud', name: 'Cloud', available: false, detail: 'no subscription' },
-          {
-            kind: 'device',
-            id: 'dev_mini',
-            name: 'Mac mini',
-            available: false,
-            detail: 'unreachable · last seen 3 days ago',
-          },
-        ],
+        refusal: {
+          kind: 'dispatch',
+          message: 'Studio stopped answering before the job was accepted.',
+          detail: 'Loft — 4 keys · idle · Mac mini — unreachable · last seen 3 days ago',
+          charged: false,
+        },
       }),
     );
     const result = await createRun(c, { question: 'q', targetId: 'dev_studio' });
     if (isRunsFailure(result) || result.ok) throw new Error('expected a refusal');
-    expect(result.alternatives).toHaveLength(3);
     // The unreachable machine is present and marked, never dropped (DESIGN.md §7).
-    expect(result.alternatives?.at(-1)).toMatchObject({ available: false, name: 'Mac mini' });
+    expect(result.refusal.detail).toContain('Mac mini');
+    expect(result.refusal.detail).toContain('unreachable');
   });
 });
 
-// AC7, and the reason this item could ship while DOS-run-lifecycle was still
-// building the endpoint.
+// The reason this item could ship while DOS-run-lifecycle was still building
+// the endpoint, kept because a self-hosted deployment can be pinned to an older
+// `apps/api` for as long as its owner likes.
 describe('when the deployment has no run endpoints', () => {
   it.each([404, 501])('reads %i as a stated condition naming the item that builds them', async (status) => {
     const { client: c } = client(() => new Response('Cannot POST /v1/runs', { status }));
 
     for (const result of [
-      await createRun(c, { question: 'q' }),
-      await getRun(c, 'dr_1'),
+      await createRun(c, { question: 'q', targetId: 'dev_loft' }),
+      await getRun(c, 'run_1'),
       await listRuns(c, 10),
     ]) {
       expect(isRunsFailure(result)).toBe(true);
@@ -203,43 +233,111 @@ describe('when the deployment has no run endpoints', () => {
 
   it('does not read a 500 as "not built yet" — that is a broken deployment', async () => {
     const { client: c } = client(() => new Response('bang', { status: 500 }));
-    const result = await getRun(c, 'dr_1');
+    const result = await getRun(c, 'run_1');
     expect(isRunsFailure(result) && result.kind).toBe('failed');
+  });
+});
+
+/**
+ * The 404 that meant two things.
+ *
+ * `NotFoundException('No such run')` and "this deployment has no run endpoints"
+ * are the same status on the same path, and the old client answered the second
+ * sentence to both — telling an agent with a typo that the deployment does not
+ * do research runs.
+ */
+describe('a 404 on the item path is disambiguated by asking the collection', () => {
+  it('says the run does not exist when the collection answers', async () => {
+    const { client: c, calls } = client((url) =>
+      url.endsWith(RUNS_PATH) ? ok({ runs: [], now: NOW }) : new Response('No such run', { status: 404 }),
+    );
+    const result = await getRun(c, 'run_typo');
+
+    expect(isRunsFailure(result)).toBe(true);
+    if (!isRunsFailure(result)) return;
+    expect(result.kind).toBe('run-not-found');
+    expect(result.message).toMatch(/No run with the id `run_typo`/);
+    expect(result.message).toMatch(/list_research_runs/);
+    expect(result.message).not.toBe(RUNS_UNAVAILABLE_MESSAGE);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('probes exactly once, and only on the error path', async () => {
+    const { client: c, calls } = client(() => ok(aRun()));
+    await getRun(c, 'run_8fe3a686');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('does not read a BROKEN collection as either answer', async () => {
+    // Only an absent collection is evidence that this deployment serves no runs.
+    // A 500 says the deployment is broken, which is a third condition — calling
+    // it "no such run" sends someone to check an id that was never the problem.
+    const { client: c } = client((url) =>
+      url.endsWith(RUNS_PATH)
+        ? new Response('bang', { status: 500 })
+        : new Response('No such run', { status: 404 }),
+    );
+    const result = await getRun(c, 'run_1');
+    expect(isRunsFailure(result)).toBe(true);
+    if (!isRunsFailure(result)) return;
+    expect(result.kind).toBe('failed');
+    expect(result.message).not.toBe(RUNS_UNAVAILABLE_MESSAGE);
+    expect(result.message).not.toMatch(/No run with the id/);
   });
 });
 
 describe('getRun and listRuns', () => {
   it('narrows the run id before it reaches a URL', () => {
-    expect(runPath('dr_8fe3a686')).toBe('/v1/runs/dr_8fe3a686');
+    expect(runPath('run_8fe3a686')).toBe('/v1/runs/run_8fe3a686');
     expect(() => runPath('../../v1/budgets')).toThrow(UnsafeSegmentError);
   });
 
-  it('reads a run', async () => {
-    const { client: c } = client(() =>
-      ok({ run: { ...A_RUN, state: 'completed', reportSlug: 'aBcD1234eFgH5678iJkL90' } }),
-    );
-    const run = await getRun(c, 'dr_8fe3a686');
+  // The bug this whole slice exists for: the item path answers a BARE run, and
+  // the old client parsed `{ run }`, so every live run reported as unreadable.
+  it('reads a bare run, which is what the endpoint answers', async () => {
+    const { client: c } = client(() => ok(aRun({ state: 'done', reportSlug: 'aBcD1234eFgH5678iJkL90' })));
+    const run = await getRun(c, 'run_8fe3a686');
     if (isRunsFailure(run)) throw new Error(run.message);
-    expect(run.state).toBe('completed');
+    expect(run.state).toBe('done');
     expect(run.reportSlug).toBe('aBcD1234eFgH5678iJkL90');
   });
 
-  it('clamps the list limit rather than passing a caller number through', async () => {
-    const { client: c, calls } = client(() => ok({ runs: [A_RUN] }));
-    await listRuns(c, 100_000);
-    expect(calls[0]?.url).toContain('limit=200');
-    await listRuns(c, -4);
-    expect(calls[1]?.url).toContain('limit=1');
+  it('would have failed against the wrapper this client used to expect', async () => {
+    const { client: c } = client(() => ok({ run: aRun() }));
+    const run = await getRun(c, 'run_1');
+    expect(isRunsFailure(run)).toBe(true);
+  });
+
+  it('reads the list envelope including the server clock', async () => {
+    const { client: c } = client(() => ok({ runs: [aRun(), aRun({ id: 'run_2' })], now: NOW }));
+    const result = await listRuns(c, 20);
+    if (isRunsFailure(result)) throw new Error(result.message);
+    expect(result.runs).toHaveLength(2);
+    expect(result.now).toBe(NOW);
+  });
+
+  it('applies the limit here rather than sending one the endpoint ignores', async () => {
+    const { client: c, calls } = client(() =>
+      ok({ runs: [aRun(), aRun({ id: 'run_2' }), aRun({ id: 'run_3' })], now: NOW }),
+    );
+    const result = await listRuns(c, 2);
+    if (isRunsFailure(result)) throw new Error(result.message);
+    expect(result.runs.map((r) => r.id)).toEqual(['run_8fe3a686', 'run_2']);
+    // `GET /v1/runs` takes no query parameters. Sending `?limit=` would be a
+    // number this client reports to the caller and the server discards.
+    expect(calls[0]?.url).toBe(`http://localhost:3100${RUNS_PATH}`);
+
+    const clamped = await listRuns(c, -4);
+    if (isRunsFailure(clamped)) throw new Error(clamped.message);
+    expect(clamped.runs).toHaveLength(1);
   });
 
   it('reports an unreadable body by field path and never by value (CP §1)', async () => {
-    const { client: c } = client(() =>
-      ok({ run: { runId: 'dr_1', state: 'running', question: 12345, title: 99 } }),
-    );
-    const run = await getRun(c, 'dr_1');
+    const { client: c } = client(() => ok({ ...aRun(), question: 12345, title: 99 }));
+    const run = await getRun(c, 'run_1');
     expect(isRunsFailure(run)).toBe(true);
     if (!isRunsFailure(run)) return;
-    expect(run.message).toMatch(/run\.question/);
+    expect(run.message).toMatch(/question/);
     expect(run.message).not.toMatch(/12345/);
   });
 });

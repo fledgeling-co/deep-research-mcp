@@ -1,10 +1,20 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    // Declarations ONLY. `scripts/build.mjs` emits the JavaScript with esbuild,
+    // because the published tarball has to carry `@dossier/contract` inlined
+    // rather than as a `workspace:*` dependency that installs from nowhere.
+    // Letting `tsc` also emit JS here would leave a per-module `dist/runs.js`
+    // beside a bundle that no longer imports it — dead weight in the tarball and
+    // two answers to "what does dist/index.js load".
     "noEmit": false,
+    "emitDeclarationOnly": true,
     "declaration": true,
-    "declarationMap": true,
-    "sourceMap": true,
+    // No declaration map and no source map: both point into `src/`, which the
+    // `files` array does not ship, so they would resolve to nothing on a
+    // consumer's machine.
+    "declarationMap": false,
+    "sourceMap": false,
     "outDir": "dist",
     "rootDir": "src"
   },

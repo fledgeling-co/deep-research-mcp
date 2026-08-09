@@ -277,6 +277,9 @@ importers:
       date-fns:
         specifier: 'catalog:'
         version: 4.4.0
+      dossier-app-mcp:
+        specifier: workspace:*
+        version: link:../../packages/app-mcp
       ioredis:
         specifier: 'catalog:'
         version: 6.0.0
@@ -347,22 +350,25 @@ importers:
 
   packages/app-mcp:
     dependencies:
-      '@dossier/contract':
-        specifier: workspace:*
-        version: link:../contract
       fastmcp:
         specifier: ^4.9.0
         version: 4.13.0(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(jose@6.2.8)
       zod:
-        specifier: 'catalog:'
+        specifier: ^4.4.3
         version: 4.4.3
     devDependencies:
+      '@dossier/contract':
+        specifier: workspace:*
+        version: link:../contract
       '@types/node':
         specifier: 'catalog:'
         version: 26.2.0
       '@typescript/native-preview':
         specifier: 'catalog:'
         version: 7.0.0-dev.20260707.2
+      esbuild:
+        specifier: ^0.28.1
+        version: 0.28.1
       typescript:
         specifier: 'catalog:'
         version: 6.0.3

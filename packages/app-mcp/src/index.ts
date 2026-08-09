@@ -18,9 +18,21 @@ export const HTTP_TOKENS_VAR = 'DOSSIER_APP_MCP_HTTP_TOKENS';
 /** Deliberate opt-out, for a port already protected by something else. */
 export const HTTP_ANONYMOUS_VAR = 'DOSSIER_APP_MCP_HTTP_ALLOW_ANONYMOUS';
 export const HTTP_PORT_VAR = 'DOSSIER_APP_MCP_HTTP_PORT';
+/**
+ * Which interface the HTTP transport binds.
+ *
+ * `apps/macos` sets this to `127.0.0.1`: the Mac hosts the server for agents on
+ * that machine, and a port bound to every interface would put a tool that spends
+ * money on the LAN. Left unset the transport binds whatever fastmcp defaults to,
+ * which is the right answer for a container that IS the network boundary.
+ */
+export const HTTP_HOST_VAR = 'DOSSIER_APP_MCP_HTTP_HOST';
 export const DEFAULT_HTTP_PORT = 8788;
 
-type Args = { transport: 'stdio' | 'http'; port?: number };
+/** `--host` accepts a hostname or an IP literal, and nothing that needs quoting. */
+const HOST_PATTERN = /^[A-Za-z0-9.:_-]{1,255}$/;
+
+type Args = { transport: 'stdio' | 'http'; port?: number; host?: string };
 
 const USAGE = `dossier-app-mcp ${SERVER_VERSION}
 
@@ -28,11 +40,12 @@ The Dossier app MCP server: start research runs, read reports, budgets and fleet
 App actions, not research primitives — for those, install dossier-research-mcp.
 
 Usage:
-  dossier-app-mcp [--transport stdio|http] [--port <n>]
+  dossier-app-mcp [--transport stdio|http] [--port <n>] [--host <addr>]
 
 Options:
   --transport   stdio (default) or http (streamable HTTP)
   --port        HTTP port (default $${HTTP_PORT_VAR} or ${DEFAULT_HTTP_PORT})
+  --host        Interface to bind, e.g. 127.0.0.1 (default $${HTTP_HOST_VAR})
   -v, --version
   -h, --help
 
@@ -49,6 +62,7 @@ Optional:
 export function parseArgs(argv: readonly string[]): Args {
   let transport: 'stdio' | 'http' = 'stdio';
   let port: number | undefined;
+  let host: string | undefined;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -66,6 +80,13 @@ export function parseArgs(argv: readonly string[]): Args {
       }
       port = value;
       i += 1;
+    } else if (arg === '--host') {
+      const value = argv[i + 1] ?? '';
+      if (!HOST_PATTERN.test(value)) {
+        throw new Error(`--host must be a hostname or IP literal (got "${value}")`);
+      }
+      host = value;
+      i += 1;
     } else if (arg === '--version' || arg === '-v') {
       process.stderr.write(`dossier-app-mcp ${SERVER_VERSION}\n`);
       process.exit(0);
@@ -79,7 +100,11 @@ export function parseArgs(argv: readonly string[]): Args {
       throw new Error(`Unknown argument "${arg ?? ''}". Run with --help for usage.`);
     }
   }
-  return { transport, ...(port === undefined ? {} : { port }) };
+  return {
+    transport,
+    ...(port === undefined ? {} : { port }),
+    ...(host === undefined ? {} : { host }),
+  };
 }
 
 export function httpTokensFrom(env: NodeJS.ProcessEnv): string[] {
@@ -126,11 +151,17 @@ async function main(): Promise<void> {
       );
     }
 
-    await server.start({ transportType: 'httpStream', httpStream: { port } });
+    const host = args.host ?? (process.env[HTTP_HOST_VAR] || '').trim();
+    await server.start({
+      transportType: 'httpStream',
+      httpStream: { port, ...(host.length === 0 ? {} : { host }) },
+    });
     // `localhost`, not `127.0.0.1`. fastmcp binds the hostname, which resolves
     // to ::1 first on macOS — printing the v4 literal advertises an address
     // that refuses the connection, which a smoke test caught by trying it.
-    process.stderr.write(`Listening on http://localhost:${String(port)}/mcp\n`);
+    process.stderr.write(
+      `Listening on http://${host.length === 0 ? 'localhost' : host}:${String(port)}/mcp\n`,
+    );
     return;
   }
 

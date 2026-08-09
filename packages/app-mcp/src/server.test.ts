@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { CLOUD_URL_VAR, CREDENTIAL_VAR, loadConfig } from './config.js';
 import { DossierClient, type FetchLike } from './client.js';
-import { INSTRUCTIONS, SERVER_NAME, createServer } from './server.js';
+import { INSTRUCTIONS, SERVER_NAME, SERVER_VERSION, createServer } from './server.js';
 import { DEFAULT_HTTP_PORT, httpTokensFrom, parseArgs } from './index.js';
 import { buildTools } from './tools.js';
 
@@ -71,6 +74,13 @@ describe('parseArgs', () => {
   });
 
   it('takes a transport and a port', () => {
+    // `--host` is what lets apps/macos bind loopback: a Mac hosting this for
+    // agents on that machine must not put a money-spending tool on the LAN.
+    expect(parseArgs(['--transport', 'http', '--port', '9000', '--host', '127.0.0.1'])).toEqual({
+      transport: 'http',
+      port: 9000,
+      host: '127.0.0.1',
+    });
     expect(parseArgs(['--transport', 'http', '--port', '9000'])).toEqual({
       transport: 'http',
       port: 9000,
@@ -84,6 +94,8 @@ describe('parseArgs', () => {
     expect(() => parseArgs(['--transport', 'grpc'])).toThrow(/must be "stdio" or "http"/);
     expect(() => parseArgs(['--port', '0'])).toThrow(/valid port/);
     expect(() => parseArgs(['--port', '99999'])).toThrow(/valid port/);
+    expect(() => parseArgs(['--host', 'evil host; rm -rf /'])).toThrow(/hostname or IP literal/);
+    expect(() => parseArgs(['--host'])).toThrow(/hostname or IP literal/);
   });
 
   it("has a default HTTP port that is not the engine's", () => {
@@ -102,5 +114,22 @@ describe('httpTokensFrom', () => {
     expect(httpTokensFrom({})).toEqual([]);
     expect(httpTokensFrom({ DOSSIER_APP_MCP_HTTP_TOKENS: '' })).toEqual([]);
     expect(httpTokensFrom({ DOSSIER_APP_MCP_HTTP_TOKENS: '   ' })).toEqual([]);
+  });
+});
+
+describe('the advertised version', () => {
+  it('is the version the package publishes', () => {
+    // What the MCP handshake tells a client it is talking to. A drift between
+    // this and `package.json` makes a client report a version that was never
+    // released, and the engine's release workflow checks the same thing for the
+    // same reason — but a check that only runs on a tag is a check nobody sees
+    // fail until they are publishing.
+    const manifest = JSON.parse(
+      readFileSync(
+        join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'package.json'),
+        'utf8',
+      ),
+    ) as { version: string };
+    expect(SERVER_VERSION).toBe(manifest.version);
   });
 });
