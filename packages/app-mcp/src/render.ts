@@ -198,6 +198,8 @@ export function renderCreateRefusal(refusal: StartRefusal): string {
     runner: 'Ways out: sign in to that runner on the machine, install it, or pick a machine that has one.',
     'no-keys':
       'Ways out: add a provider key on the machine that would run it, or run in the cloud if you are subscribed.',
+    'key-unreachable':
+      'Ways out: run this on the Mac that holds the key, or deposit the key into the cloud vault so the executor can reach it. Credits do not cover this on purpose — you have a key, and it should be the thing that pays.',
     'cloud-unavailable':
       'Ways out: run on one of your own Macs, or subscribe for cloud execution.',
   };
