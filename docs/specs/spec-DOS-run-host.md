@@ -360,6 +360,64 @@ land here at once.
   chrome — it is a form field, not a report — and every number and model id is
   mono.
 
+## 8a. What was found while building this
+
+Recorded because each one passed review before something disagreed.
+
+**Mine, and fixed.**
+
+1. **The composer priced a runner it did not show as chosen.** The picker's
+   selection was bound to the raw `@State`, which is nil until somebody touches
+   it, while the model falls back to the first usable row — so on first paint no
+   row was marked and the card beneath it was quoting *that unmarked runner's*
+   billing. A screen that estimates for an engine it is not showing as selected
+   is worse than one that estimates for none. The binding now reads
+   `resolvedRunnerId`, so what is marked is what would run.
+
+2. **A test that would have reported a working backoff as a broken one.** The
+   T+30s case advanced the clock by a hardcoded 31 seconds. The backoff ceiling
+   doubles, so the first wait past thirty seconds is thirty-**two**: the tick
+   landed inside the window, no dispatch happened, and the assertion read that as
+   the host failing to fire. It now advances against the deadline the engine
+   actually scheduled.
+
+3. **`jitter: { _ in 0 }` schedules a retry with no delay.** Every existing suite
+   passes that, correctly, because they are asserting decisions rather than
+   waits — but `Backoff.delay` is *full* jitter, a uniform draw in `[0, ceiling]`,
+   so a zero draw is a zero delay and the first version of the retry test was
+   asserting a backoff that did not exist. It draws the full ceiling instead.
+
+**Not mine, and left alone (CP §5, diff-scope discipline).**
+
+4. **`RunSpawnAcceptanceTests.testStoppingARunKillsALiveChildAndDoesNotBlameTheJob`
+   asserts a race it does not control, and fails deterministically on this
+   machine.** It caps the transcript at 4,096 bytes, spawns `yes`, waits only
+   until the first `-p\n-p\n` appears, cancels immediately, and then asserts the
+   transcript says `transcript truncated`. Whether 4 KiB was written before the
+   cancel depends on how quickly the 20 ms poll catches the first bytes — here it
+   catches them well short of the cap, in 0.15 s. The other four assertions in
+   that test — the group is killed, the run is `cancelled` and not `failed`, the
+   argv came back out, the transcript survived the cancel — all pass, so the
+   product behaviour it guards is intact and only the ceiling line is unsound.
+   It belongs to `DOS-cli-spawn`; the fix is to keep reading until the transcript
+   passes the cap before cancelling, rather than cancelling on first sight of
+   output.
+
+5. **Nothing calls `RunEngine.commitSpend`.** Its own doc comment says *"call
+   this BEFORE the dispatch it authorises"*, and no caller exists — so
+   `Member.spendCommitted` is always false and the money rule's refusal to
+   re-dispatch a committed member can never fire. It costs nothing today: the
+   only runners this host can start are subprocess CLIs, and the two that are
+   `.subscription` commit `$0`. It would cost real money the first time a metered
+   runner is spawned. It belongs with whoever owns money (`DOS-keys-budgets`),
+   and deciding it here would be forming the second opinion about spend that
+   `RunDispatcher` deliberately refuses to form.
+
+6. **`RunRecord.replay` still sets `Member.failure` on `memberFailed` but not on
+   `memberRetrying`**, so a retrying member reports a nil failure class.
+   Already recorded by `spec-DOS-cli-spawn` §8a and still true; re-recorded
+   because it is now reachable from a real UI path rather than only from a test.
+
 ## 9. Deferred children
 
 | # | Item | Why not here |
@@ -370,3 +428,6 @@ land here at once.
 | 4 | **A launchd agent** | §3.1. `RunHost` is written so this is a nine-line change plus a plist, and the trade is recorded rather than assumed. |
 | 5 | **Remote and cloud dispatch from the composer** | §3.7. `DOS-push-transport` and `DOS-run-persistence` own it. |
 | 6 | **Budget enforcement before the spawn** | `BudgetGuard` is `DOS-keys-budgets`'. The card shows what is left; nothing here blocks. |
+| 7 | **A surface for a refused intent** | `RunHost.TickReport.refusals` carries the sentence and nothing renders it. The composer validates before writing, so a refusal means a stale or hand-written intent — but "the host declined to start something" currently has no home in `status.json`, and an `Attention` row is the obvious one. |
+| 8 | **A run's Stop button, and the run-in-flight surface it sits on** | `RunInFlightView` and `RunStoppedView` are built and drawn by nobody. The composer starts runs; the screen that watches one is a separate frame in the same mock, and wiring it needs the section to switch on live-run state rather than only on runner availability. |
+| 9 | **The panel line the mock's card carries** | The mock writes `Panel · 1 paid + 4 free`. This Mac starts **one** CLI, and the multi-backend panel is the engine's own composition — printing a five-member panel above a one-member run would put a fiction in the one card whose whole job is honesty about what is about to be spent. The row is omitted rather than invented. |

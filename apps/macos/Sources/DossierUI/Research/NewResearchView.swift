@@ -49,6 +49,20 @@ public struct NewResearchView: View {
         )
     }
 
+    /// What the picker marks, which is what would actually run.
+    ///
+    /// Bound to `resolvedRunnerId` rather than to the raw `@State`, because
+    /// before anybody touches the picker the state is nil and the model falls
+    /// back to the first usable row. Binding the raw value would leave that row
+    /// unmarked while the card beneath it priced *that runner's* billing — a
+    /// screen quietly estimating for an engine it is not showing as chosen.
+    private var pickerSelection: Binding<String?> {
+        Binding(
+            get: { model.resolvedRunnerId },
+            set: { runnerId = $0 }
+        )
+    }
+
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.md) {
@@ -57,7 +71,7 @@ public struct NewResearchView: View {
                 // The mock's two-column block: the picker on the left, the two
                 // selects and the estimate card on the right.
                 HStack(alignment: .top, spacing: Spacing.md) {
-                    RunnerPicker(options: model.runners, selection: $runnerId)
+                    RunnerPicker(options: model.runners, selection: pickerSelection)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                     VStack(alignment: .leading, spacing: Spacing.sm) {
