@@ -66,14 +66,29 @@ public final class RunHost: @unchecked Sendable {
     private let budgets: @Sendable () -> [StatusSnapshot.Budget]
     private let fleet: @Sendable () -> StatusSnapshot.Fleet
     private let spendThisMonth: @Sendable () -> StatusSnapshot.Spend?
+    private let budgetLimits: @Sendable () -> [BudgetLimit]
+    private let timeZone: TimeZone
 
     /// Budgets, the fleet and the month's spend are **supplied**, not computed.
     ///
     /// `StatusWriter` already passes them straight through so that this half of
     /// the system cannot form a second opinion about money, and the same rule
-    /// applies to whoever fills them. Nothing produces budgets on this Mac yet, so
-    /// the default is empty — which publishes a file that carries none. That is
-    /// true, where publishing a remembered number would be stale.
+    /// applies to whoever fills them.
+    ///
+    /// `budgetLimits` is the one addition, and it keeps that rule rather than
+    /// bending it: a **ceiling** is still supplied by whoever owns it, and this
+    /// host only says what has been **spent** against one. The spend is derived
+    /// from the run journals by `SpendLedger` — the engine already owns them, so
+    /// there is no second store of money to keep in step.
+    ///
+    /// With no limits supplied — the state today, since nothing on this Mac
+    /// produces one yet — nothing can be refused, and every dispatch still
+    /// commits its band. That is the honest arrangement: the ledger is truthful
+    /// before the ceilings exist, rather than the ceilings being invented so the
+    /// ledger has something to refuse against.
+    ///
+    /// `budgets` remains for a caller that composes its own rows; when it returns
+    /// nothing, the rows come from the ledger.
     public init(
         dispatcher: RunDispatcher,
         inbox: IntentInbox = IntentInbox(),
@@ -82,7 +97,9 @@ public final class RunHost: @unchecked Sendable {
         machine: @escaping @Sendable () -> StatusSnapshot.Machine = { .thisMac },
         budgets: @escaping @Sendable () -> [StatusSnapshot.Budget] = { [] },
         fleet: @escaping @Sendable () -> StatusSnapshot.Fleet = { .empty },
-        spendThisMonth: @escaping @Sendable () -> StatusSnapshot.Spend? = { nil }
+        spendThisMonth: @escaping @Sendable () -> StatusSnapshot.Spend? = { nil },
+        budgetLimits: @escaping @Sendable () -> [BudgetLimit] = { [] },
+        timeZone: TimeZone = .current
     ) {
         self.dispatcher = dispatcher
         self.inbox = inbox
@@ -92,7 +109,27 @@ public final class RunHost: @unchecked Sendable {
         self.budgets = budgets
         self.fleet = fleet
         self.spendThisMonth = spendThisMonth
+        self.budgetLimits = budgetLimits
+        self.timeZone = timeZone
         self.router = IntentRouter(dispatcher: dispatcher, machine: machine)
+    }
+
+    /// The standings this Mac would decide a spend against, right now.
+    ///
+    /// Exposed so the caller that builds the dispatcher can hand
+    /// `BudgetSpendAuthority` a closure over it — the authority is constructed
+    /// before the host, so it reads through this rather than holding a reference
+    /// to one.
+    public func standings(now: Date? = nil) -> [ProviderStanding] {
+        let at = now ?? clock()
+        return dispatcher.withEngine { engine in
+            SpendLedger.standings(
+                records: engine.allRecords,
+                limits: budgetLimits(),
+                now: at,
+                timeZone: timeZone
+            )
+        }
     }
 
     // MARK: - Starting
@@ -143,9 +180,25 @@ public final class RunHost: @unchecked Sendable {
         let at = now ?? clock()
         do {
             try dispatcher.withEngine { engine in
+                // Supplied rows win. Where none are supplied, the rows are the
+                // ledger's — spend derived from the journals against whatever
+                // ceilings were handed in — so the budget a person reads is
+                // debited by the runs this Mac actually dispatched. Before this
+                // feature the figure had no producer at all, and a budget that is
+                // never debited refuses nothing.
+                let supplied = budgets()
+                let rows = supplied.isEmpty
+                    ? SpendLedger.budgets(
+                        records: engine.allRecords,
+                        limits: budgetLimits(),
+                        now: at,
+                        timeZone: timeZone
+                    )
+                    : supplied
+
                 try engine.publish(
                     machine: machine(),
-                    budgets: budgets(),
+                    budgets: rows,
                     fleet: fleet(),
                     spendThisMonth: spendThisMonth(),
                     runners: availability.options(now: at)

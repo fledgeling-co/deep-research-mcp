@@ -136,23 +136,30 @@ public struct ComposerModel: Equatable, Sendable {
 
     /// The remaining budget for the key this run would actually spend.
     ///
-    /// Shown only for a **metered** run, and only when a budget names that
-    /// provider. A subscription CLI spends no key, so a budget line beside it
-    /// would be a number about a different pocket; and guessing which budget a
-    /// metered runner draws on — rather than matching it — would put somebody
-    /// else's remaining balance under somebody else's estimate.
+    /// Shown only for a run that draws on a **provider key**, and only when a
+    /// budget names that provider. A subscription CLI spends no key, so a budget
+    /// line beside it would be a number about a different pocket.
     ///
-    /// The match is on the runner's own label rather than a hardcoded provider
-    /// string, so a new metered runner needs no edit here. Where nothing matches,
-    /// the row is omitted rather than filled with the nearest number.
+    /// The provider comes from `RunnerFunding`, not from matching the runner's
+    /// label against the budget's name. That match was a substring test in both
+    /// directions and it **failed for the only metered runner in the catalogue**:
+    /// `"vercel ai sdk"` and `"vercel ai gateway"` contain each other in neither
+    /// direction, so this row — the one number a person checks before spending —
+    /// was silently absent exactly where it mattered. A guess that is wrong for
+    /// its only real case is not a fallback, so it is gone rather than kept
+    /// behind the mapping.
+    ///
+    /// Where nothing matches, the row is omitted rather than filled with the
+    /// nearest number.
     public var budgetRemaining: StatusSnapshot.Budget? {
-        guard let descriptor = resolvedDescriptor, descriptor.billing != .subscription else {
+        guard let runner = resolvedRunnerId.flatMap(RunnerID.init(rawValue:)),
+              let provider = RunnerFunding.provider(for: runner) else {
             return nil
         }
-        let label = descriptor.label.lowercased()
+        let descriptor = Providers.descriptor(provider)
         return budgets.first { budget in
-            let provider = budget.provider.lowercased()
-            return provider.contains(label) || label.contains(provider)
+            let named = budget.provider.lowercased()
+            return named == provider.rawValue || named == descriptor.label.lowercased()
         }
     }
 

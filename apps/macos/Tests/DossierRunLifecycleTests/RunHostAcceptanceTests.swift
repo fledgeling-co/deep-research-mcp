@@ -185,6 +185,95 @@ final class RunHostAcceptanceTests: XCTestCase {
         }
     }
 
+    /// The whole of `DOS-spend-commit`, end to end, through a real process.
+    ///
+    /// The brief's requirement is that the estimate committed is *"the one the
+    /// composer's 'Before you spend' card showed"*. This asserts exactly that
+    /// identity across the entire path — the card is computed from a status file,
+    /// the press writes a JSON intent, the host reads it, and a real child is
+    /// spawned — and then reads the committed figure back out of the journal.
+    ///
+    /// `codex` rather than Claude because it is `.unconfirmed`, and
+    /// `ResearchEstimate` gives an unconfirmed runner the tier band rather than
+    /// `$0`. So the number under test is a real one. (The binary is `/bin/echo`;
+    /// nothing invokes anything.)
+    func testTheCardsBandIsTheFigureThatReachesTheJournal() throws {
+        let probed = RunnerStatus(
+            descriptor: RunnerCatalogue.codex,
+            state: .ready,
+            resolvedPath: URL(fileURLWithPath: "/bin/echo"),
+            version: "codex-cli 0.4.0",
+            identifiedBy: .versionString
+        )
+        let composer = ComposerModel(
+            snapshot: StatusSnapshot(
+                machine: .init(id: "m1", name: "Studio Mac", keyed: true),
+                runners: [RunnerProjection.option(for: probed)]
+            ),
+            question: "What do vector database vendors claim about memory?",
+            runnerId: RunnerID.codex.rawValue,
+            tier: .max
+        )
+
+        // What the person is shown before they press anything.
+        guard case let .range(_, cardHigh) = try XCTUnwrap(composer.estimate) else {
+            return XCTFail("an unconfirmed runner must show a band, not $0")
+        }
+        let cardHighCents = Money.centsFromUsd((cardHigh as NSDecimalNumber).doubleValue)
+        XCTAssertGreaterThan(cardHighCents, 0)
+
+        try IntentWriter(paths: paths).record(
+            .startResearch, payload: try XCTUnwrap(composer.payload)
+        )
+
+        let engine = RunEngine(
+            journal: RunJournal(paths: storePaths),
+            writer: StatusWriter(paths: paths),
+            inbox: IntentInbox(paths: paths),
+            jitter: { _ in 0 },
+            zoneOffset: 0
+        )
+        let host = RunHost(
+            dispatcher: RunDispatcher(
+                engine: engine,
+                spawner: SystemProcessSpawner(),
+                transcript: RunTranscript(paths: storePaths),
+                planner: CataloguePlanner(),
+                probe: { [probed] },
+                ambientEnvironment: ["PATH": "/usr/bin:/bin"],
+                progressInterval: 0,
+                terminateGrace: 0
+            ),
+            inbox: IntentInbox(paths: paths),
+            availability: RunnerAvailabilityCache(probe: { [] }),
+            machine: { StatusSnapshot.Machine(id: "m1", name: "Studio Mac", keyed: true) }
+        )
+
+        host.start()
+        let first = host.tick()
+        XCTAssertTrue(first.refusals.isEmpty, "\(first.refusals)")
+        let runId = try XCTUnwrap(first.outcomes.compactMap {
+            if case let .startedRun(id) = $0 { return id }
+            return nil
+        }.first)
+
+        // The identity the brief asks for, at the far end of a real spawn.
+        let record = try XCTUnwrap(engine.record(runId))
+        XCTAssertEqual(
+            record.committedCents, cardHighCents,
+            "the ledger and the card disagree about the same run"
+        )
+        XCTAssertEqual(record.members[0].committedCents, cardHighCents)
+
+        // And it was durable BEFORE the child existed, which is the property the
+        // whole ordering argument rests on.
+        let events = RunJournal(paths: storePaths).load(runId: runId).events
+        let committed = try XCTUnwrap(events.firstIndex { $0.kind == .spendCommitted })
+        let dispatched = try XCTUnwrap(events.firstIndex { $0.kind == .memberDispatched })
+        XCTAssertLessThan(committed, dispatched)
+        XCTAssertEqual(events[committed].cents, cardHighCents)
+    }
+
     private func readStatus() throws -> StatusSnapshot {
         guard FileManager.default.fileExists(atPath: paths.statusFile.path) else { return .empty }
         return try JSONDecoder().decode(StatusSnapshot.self, from: Data(contentsOf: paths.statusFile))

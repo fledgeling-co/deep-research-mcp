@@ -154,6 +154,9 @@ public final class RunEngine: @unchecked Sendable {
         public let originDeviceId: String
         public let estimateLowCents: Int
         public let estimateHighCents: Int
+        /// The depth, carried so the band can be recomputed per member at
+        /// dispatch time rather than inferred from the run-level estimate.
+        public let tier: RunTier
         /// One entry per panel member: a stable id and the mono label.
         public let members: [(id: String, label: String)]
 
@@ -161,6 +164,7 @@ public final class RunEngine: @unchecked Sendable {
             intentId: String, title: String, question: String, runnerLine: String,
             targetName: String, originDeviceId: String,
             estimateLowCents: Int, estimateHighCents: Int,
+            tier: RunTier = .fast,
             members: [(id: String, label: String)]
         ) {
             self.intentId = intentId
@@ -171,6 +175,7 @@ public final class RunEngine: @unchecked Sendable {
             self.originDeviceId = originDeviceId
             self.estimateLowCents = estimateLowCents
             self.estimateHighCents = estimateHighCents
+            self.tier = tier
             self.members = members
         }
     }
@@ -200,7 +205,8 @@ public final class RunEngine: @unchecked Sendable {
                     targetName: request.targetName,
                     originDeviceId: request.originDeviceId,
                     estimateLowCents: request.estimateLowCents,
-                    estimateHighCents: request.estimateHighCents
+                    estimateHighCents: request.estimateHighCents,
+                    tier: request.tier.rawValue
                 )
             )
         }
@@ -223,7 +229,33 @@ public final class RunEngine: @unchecked Sendable {
     /// re-dispatch and buy a second report. Written before, the worst a crash
     /// leaves is a committed estimate against a run that did nothing, which is a
     /// reconcilable bookkeeping entry rather than an unreconcilable charge.
-    public func commitSpend(runId: String, memberId: String, cents: Int) {
+    ///
+    /// **Idempotent while a reservation is open.** A member reached by a second
+    /// dispatch — a retry, a tick after a recovery, an intent replayed across a
+    /// restart — must not reserve twice against the same budget. Returns the
+    /// member's open reservation *after* the call, so a caller or a test reads
+    /// what is actually held rather than inferring it from whether an event was
+    /// written.
+    ///
+    /// A `$0` reservation is a real call with a real event, not a skipped one:
+    /// the free path and the metered path are the same path, so the metered case
+    /// is never a branch that first runs in production.
+    @discardableResult
+    public func commitSpend(runId: String, memberId: String, cents: Int) -> Cents {
+        guard let record = records[runId],
+              let member = record.members.first(where: { $0.id == memberId }) else { return 0 }
+
+        // Already holding one. Reserving again would debit a budget twice for a
+        // single dispatch, which is how a ceiling refuses a run it should allow.
+        //
+        // The test is `committedAt`, NOT `committedCents > 0`: a subscription
+        // runner reserves `$0`, so a cents-based guard reads "nothing reserved"
+        // on every retry and appends another "reserved $0.00" line — an event
+        // claiming a reservation it did not make, printed into the run's own
+        // terminal block. `committedAt` is set by the commitment and cleared by
+        // the release, so it answers "is one open" for free and paid alike.
+        guard member.committedAt == nil else { return member.committedCents }
+
         commit(runId) { seq, at in
             RunEvent(
                 seq: seq, at: at, kind: .spendCommitted, memberId: memberId,
@@ -231,6 +263,43 @@ public final class RunEngine: @unchecked Sendable {
                 cents: cents
             )
         }
+        return records[runId]?.members.first(where: { $0.id == memberId })?.committedCents ?? 0
+    }
+
+    /// Gives a reservation back, because the dispatch it authorised never
+    /// happened.
+    ///
+    /// The counterpart to `commitSpend`'s deliberate asymmetry: committing first
+    /// means a crash can leave money reserved against a run that did nothing, and
+    /// this is what makes that entry reconcilable rather than merely
+    /// theoretically so.
+    ///
+    /// **It is not a refund.** A member that reached `running` keeps its estimate
+    /// even when the run fails or is cancelled — the macOS mock says so twice
+    /// ("the estimate already committed is not refunded") and
+    /// `spec-DOS-keys-budgets` §6 makes it a rule. This is only ever called where
+    /// no child existed.
+    ///
+    /// Releasing a reservation that was never made would subtract money the
+    /// ledger never added, which is how a balance goes negative. The cloud's
+    /// counterpart logs that case and releases nothing; here it appends nothing
+    /// and returns `0` — returned rather than void so the no-op is assertable
+    /// instead of assumed.
+    @discardableResult
+    public func releaseSpend(runId: String, memberId: String, reason: String) -> Cents {
+        guard let record = records[runId],
+              let member = record.members.first(where: { $0.id == memberId }),
+              member.committedCents > 0 else { return 0 }
+
+        let held = member.committedCents
+        commit(runId) { seq, at in
+            RunEvent(
+                seq: seq, at: at, kind: .spendReleased, memberId: memberId,
+                detail: "released \(Money.format(held, .exact)) — \(reason)",
+                cents: held
+            )
+        }
+        return held
     }
 
     public func dispatched(runId: String, memberId: String, detail: String) {
@@ -519,12 +588,32 @@ public final class RunEngine: @unchecked Sendable {
         let terminal: Set<DossierKit.RunState> = [.done, .failed, .cancelled, .stalled]
         guard force || terminal.contains(decision.state) else { return [] }
 
+        // Reconcile before settling, so the settlement is the last event on the
+        // run and a reader that stops there sees the final position.
+        //
+        // Only members that never reached `running`. A member that got a child
+        // keeps its estimate however the run ended — the mock states it for both
+        // the cancelled and the failed card — because we cannot prove nothing was
+        // spent, and erring against the wallet is the direction taken everywhere
+        // else here. A member that never got one spent nothing, and leaving its
+        // reservation open would strand money against a budget for ever: the run
+        // is terminal, so nothing will ever release it later.
+        for member in record.members where !member.everDispatched && member.committedCents > 0 {
+            releaseSpend(
+                runId: runId, memberId: member.id,
+                reason: "never dispatched, so nothing was spent"
+            )
+        }
+
         commit(runId) { seq, at in
             RunEvent(
                 seq: seq, at: at, kind: .settled,
                 detail: decision.reason ?? "complete"
             )
         }
+
+        // Re-read: the releases above rebuilt the record.
+        guard let settled = records[runId] else { return [] }
 
         let kind: RunNoticeKind
         switch decision.state {
@@ -539,8 +628,8 @@ public final class RunEngine: @unchecked Sendable {
                 runId: runId,
                 notice: RunNotices.notice(
                     kind: kind,
-                    runTitle: record.title,
-                    summary: record.summary,
+                    runTitle: settled.title,
+                    summary: settled.summary,
                     reason: decision.reason
                 )
             ),

@@ -75,10 +75,25 @@ public struct RunEvent: Codable, Equatable, Sendable {
         /// Costs are bands. Both ends are stored; nothing collapses them.
         public var estimateLowCents: Int
         public var estimateHighCents: Int
+        /// The depth this run was started at — `fast` or `max`.
+        ///
+        /// Recorded so the band can be **recomputed** per member at dispatch time
+        /// through the same `ResearchEstimate` call the composer's card made,
+        /// rather than parsed back out of `runnerLine` (`"claude-cli · fast"`) or
+        /// taken from the run-level estimate, which is the whole run's worst case
+        /// and only accidentally equals one member's while there is one member.
+        ///
+        /// **Optional so older journals still replay.** Swift's synthesised
+        /// decoder uses `decodeIfPresent` for an Optional and `decode` for
+        /// everything else, so a non-optional here — even with a default — would
+        /// throw on every run journalled before this field existed, and a run
+        /// whose history cannot be read is a run that has to be abandoned.
+        public var tier: String?
 
         public init(
             title: String, question: String, runnerLine: String, targetName: String,
-            originDeviceId: String, estimateLowCents: Int, estimateHighCents: Int
+            originDeviceId: String, estimateLowCents: Int, estimateHighCents: Int,
+            tier: String? = nil
         ) {
             self.title = title
             self.question = question
@@ -87,6 +102,7 @@ public struct RunEvent: Codable, Equatable, Sendable {
             self.originDeviceId = originDeviceId
             self.estimateLowCents = estimateLowCents
             self.estimateHighCents = estimateHighCents
+            self.tier = tier
         }
     }
 
@@ -114,6 +130,11 @@ public struct RunEvent: Codable, Equatable, Sendable {
         /// is the event that makes a re-dispatch cost money, so it is recorded
         /// BEFORE the dispatch it describes rather than after — see `RunJournal`.
         case spendCommitted
+        /// A reservation was given back, because the dispatch it authorised never
+        /// happened. Only ever written for a member that never reached `running`:
+        /// a run that executed and then failed keeps its estimate, which the
+        /// macOS mock states twice.
+        case spendReleased
         case memberDispatched
         case memberProgress
         case memberDone

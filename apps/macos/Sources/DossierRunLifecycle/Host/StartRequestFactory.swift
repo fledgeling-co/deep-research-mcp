@@ -102,6 +102,11 @@ public enum StartRequestFactory {
             originDeviceId: machine.id,
             estimateLowCents: cents.low,
             estimateHighCents: cents.high,
+            // Carried rather than left to be re-derived: `RunDispatcher`
+            // recomputes this member's band from the same `ResearchEstimate`
+            // call at dispatch time, and the alternative is parsing the tier
+            // back out of `runnerLine`.
+            tier: tier,
             // One member. The engine's multi-backend panel is the engine's own
             // composition and this Mac starts one CLI; inventing four more
             // members here would put a panel in the ledger that never ran.

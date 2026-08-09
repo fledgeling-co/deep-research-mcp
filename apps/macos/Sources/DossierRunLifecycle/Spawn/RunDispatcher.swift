@@ -69,8 +69,10 @@ public struct CataloguePlanner: RunPlanning {
 /// same vocabulary. `RecoveryGuard` decides in both cases.
 ///
 /// **It forms no opinion about money.** `BudgetGuard` belongs to
-/// `DOS-keys-budgets`, and the only guard run here is the runner guard the brief
-/// names.
+/// `DOS-keys-budgets`. It *asks* a `SpendAuthorising` before every spawn and acts
+/// on the answer, which is the same arrangement it has with `RunnerGuard`: the
+/// decision is somebody else's and this file cannot reach around it, because the
+/// only thing here that knows a number is the one the authority returned.
 ///
 /// ## Threading
 ///
@@ -98,6 +100,7 @@ public final class RunDispatcher: @unchecked Sendable {
     private let spawner: ProcessSpawning
     private let transcript: RunTranscript
     private let planner: RunPlanning
+    private let authority: SpendAuthorising
     private let probe: @Sendable () -> [RunnerStatus]
     private let ambientEnvironment: [String: String]
     private let sleepDetector: SleepDetector
@@ -125,6 +128,10 @@ public final class RunDispatcher: @unchecked Sendable {
         spawner: ProcessSpawning = SystemProcessSpawner(),
         transcript: RunTranscript = RunTranscript(),
         planner: RunPlanning = CataloguePlanner(),
+        // Defaults to the unbudgeted authority: a Mac with no ceilings set still
+        // records what it spent, and every existing suite keeps running with no
+        // money in it.
+        authority: SpendAuthorising = UnbudgetedSpendAuthority(),
         probe: @escaping @Sendable () -> [RunnerStatus] = { RunnerProbe().probeAll() },
         ambientEnvironment: [String: String] = ProcessInfo.processInfo.environment,
         sleepDetector: SleepDetector = SleepDetector(),
@@ -137,6 +144,7 @@ public final class RunDispatcher: @unchecked Sendable {
         self.spawner = spawner
         self.transcript = transcript
         self.planner = planner
+        self.authority = authority
         self.probe = probe
         self.ambientEnvironment = ambientEnvironment
         self.sleepDetector = sleepDetector
@@ -281,7 +289,58 @@ public final class RunDispatcher: @unchecked Sendable {
         case let .accepted(_, execution):
             switch execution {
             case let .subprocess(invocation):
-                return spawn(invocation, runId: runId, memberId: memberId, plan: plan)
+                // A reservation this member already holds is one that was
+                // already authorised, so asking again would be asking a second
+                // time about the same money.
+                //
+                // It would also refuse runs it should allow. A member's own open
+                // reservation is in the standings the authority reads, so a run
+                // that reserved its ceiling and then crashed before spawning
+                // would, on recovery, be refused **against its own
+                // reservation** — the budget would look spent by the very run
+                // asking to use it, and a recoverable run would die of its own
+                // bookkeeping.
+                guard member.committedAt == nil else {
+                    return spawn(invocation, runId: runId, memberId: memberId, plan: plan)
+                }
+
+                // The pre-spend decision, AFTER the runner guard and BEFORE the
+                // spawn. After, because the runner that will actually execute is
+                // the one to charge for — the guard is the only producer of an
+                // execution, so this is the first point the answer is known.
+                // Before, because CP §6.14 applied to money: no child may exist
+                // without a durable record of what it is allowed to cost.
+                switch authority.authorise(SpendRequest(
+                    runId: runId, memberId: memberId,
+                    runner: plan.runner,
+                    // The tier the run was started at. A journal written before
+                    // the field existed has none, and `fast` is the same default
+                    // `StartRequestFactory` applies to an absent or unreadable
+                    // tier — a typo must not buy the bigger run.
+                    tier: record.tier ?? .fast
+                )) {
+                case let .refused(refusal):
+                    // A value, rendered. `refusal.message` is the sentence the
+                    // mock's card carries — "Estimated $3–7; $0.00 of $25.00
+                    // remains this period. Nothing has been charged." — and it
+                    // travels verbatim rather than being rebuilt from a code.
+                    //
+                    // `.permanent` because retrying refuses again: the ceiling
+                    // does not move on a backoff, and burning 30 attempts
+                    // against a budget is how a refusal reads as a hang.
+                    return refuse(
+                        runId: runId, memberId: memberId,
+                        stating: refusal.message,
+                        as: .permanent
+                    )
+
+                case let .allowed(cents):
+                    // Zero is a normal answer and takes the same path. The free
+                    // case and the metered case are one code path, so the
+                    // metered one is not a branch that first runs in production.
+                    engine.commitSpend(runId: runId, memberId: memberId, cents: cents)
+                    return spawn(invocation, runId: runId, memberId: memberId, plan: plan)
+                }
 
             case .hostedSDK:
                 // Stated rather than failed opaquely. The Vercel AI SDK is a
@@ -349,6 +408,16 @@ public final class RunDispatcher: @unchecked Sendable {
             return []
         } catch {
             live.removeValue(forKey: key)
+            // The dispatch this reservation authorised did not happen. No child
+            // exists, no tokens were spent, and leaving the estimate held would
+            // debit a budget for work that provably never started — the one shape
+            // committing-before-spawning creates, and the reason `releaseSpend`
+            // exists. Not a refund: a member that RAN keeps its estimate however
+            // it ended.
+            engine.releaseSpend(
+                runId: runId, memberId: memberId,
+                reason: "the runner never started, so nothing was spent"
+            )
             // Real evidence of a real attempt, handed to the existing classifier.
             // Nothing here decides what a failed `posix_spawn` means: it returns
             // transient by default, which is the answer lifeline's numbers support.
