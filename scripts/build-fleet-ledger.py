@@ -70,9 +70,10 @@ SHIPPED = [
     ("R3", "DOS-run-persistence", "Cloud runs that survive a restart", "api"),
     ("R3", "DOS-key-vault", "The producer held-in-cloud never had", "api · contract"),
     ("R3", "DOS-app-mcp-publish", "Ship the app server, close its wire", "app-mcp · web"),
+    ("R3", "DOS-push-transport", "The wire under every notification", "api · ios · web"),
 ]
 
-REMAINING = [
+IN_FLIGHT = [
     (
         "DOS-fleet-account-link",
         "The screen that calls the endpoint",
@@ -106,14 +107,14 @@ REMAINING = [
 GATES = [
     ("JS workspace", "turbo lint typecheck build test --force", "24 / 24 tasks", "0 cached", True),
     ("@dossier/contract", "vitest", "539 tests", "", True),
-    ("apps/api", "jest", "331 tests", "", True),
+    ("apps/api", "jest", "352 tests", "", True),
     ("apps/web", "vitest", "247 tests", "", True),
     ("packages/app-mcp", "vitest", "241 tests", "1 skipped", True),
     ("apps/admin", "vitest", "51 tests", "", True),
-    ("packages/dossier-kit", "swift test", "263 tests", "0 failures", True),
+    ("packages/dossier-kit", "swift test", "275 tests", "0 failures", True),
     ("packages/typefaces", "swift test", "21 tests", "0 failures", True),
     ("apps/macos", "pnpm macos:gate", "624 tests", "BUILD SUCCEEDED", True),
-    ("apps/ios", "pnpm ios:gate", "50 tests", "iPhone + iPad", True),
+    ("apps/ios", "pnpm ios:gate", "60 tests", "iPhone + iPad", True),
     ("packages/mcp (engine)", "npm run gate", "2,684 tests", "untouched, 0 diff", True),
 ]
 
@@ -203,14 +204,14 @@ rows_shipped = "\n".join(
     for w, i, t, s in SHIPPED
 )
 
-rows_remaining = "\n".join(
+rows_inflight = "\n".join(
     f"""      <tr>
         <td class="pri">{p}</td>
         <td class="id">{i}</td>
         <td class="what">{t}<span class="note">{n}</span></td>
         <td class="surface">{s}</td>
       </tr>"""
-    for i, t, s, p, n in REMAINING
+    for i, t, s, p, n in IN_FLIGHT
 )
 
 rows_gates = "\n".join(
@@ -392,7 +393,13 @@ HTML = f"""<title>Dossier — fleet ledger</title>
   }}
 
   .scroller {{ overflow-x: auto; }}
-  table {{ width: 100%; border-collapse: collapse; font-size: 13.5px; }}
+  /* `color: inherit` is load-bearing, not tidiness. This page carries no
+     doctype of its own — the artifact wrapper supplies one — so opened
+     standalone it renders in QUIRKS MODE, where a table does not inherit
+     colour from its ancestors and resets to initial black. In dark mode that
+     put light-theme ink on the dark ground at about 1.06:1: every row of every
+     table invisible, while the headings around them were correct. */
+  table {{ width: 100%; border-collapse: collapse; font-size: 13.5px; color: inherit; }}
   thead th {{
     text-align: left; font-family: var(--numbers); font-weight: 400;
     font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase;
@@ -526,10 +533,10 @@ HTML = f"""<title>Dossier — fleet ledger</title>
   </header>
 
   <div class="standings">
-    <div class="stat"><span class="n">26</span><span class="k">items merged</span></div>
-    <div class="stat live"><span class="n">1</span><span class="k">in flight</span></div>
-    <div class="stat"><span class="n">4</span><span class="k">remaining</span></div>
-    <div class="stat"><span class="n">2,367</span><span class="k">app tests</span></div>
+    <div class="stat"><span class="n">27</span><span class="k">items merged</span></div>
+    <div class="stat live"><span class="n">4</span><span class="k">in flight</span></div>
+    <div class="stat"><span class="n">0</span><span class="k">not started</span></div>
+    <div class="stat"><span class="n">2,409</span><span class="k">app tests</span></div>
     <div class="stat"><span class="n">2,684</span><span class="k">engine tests</span></div>
   </div>
 
@@ -557,41 +564,38 @@ HTML = f"""<title>Dossier — fleet ledger</title>
   <section>
     <h2>Executing now</h2>
     <p class="lede">
-      One run is genuinely in flight, so one dark block appears. Its first agent died
-      mid-run on a server error; five of its eight slices were already committed, and a
-      fresh runner picked up from slice six rather than restarting. Slice counts, not a
-      percentage — the product does not draw progress it cannot measure.
+      Four runs are genuinely in flight, so one dark block appears &mdash; the design
+      contract reserves it for where a run actually executes, and this is the only
+      place on the page that qualifies. They are the last four items: mutually
+      independent, nothing waiting on any of them.
     </p>
     <div class="terminal">
       <div class="head">
-        <span class="name">DOS-push-transport</span>
+        <span class="name">final wave</span>
         <span class="live">running</span>
-        <span class="count">5 of 8 slices committed · typecheck 9/9</span>
+        <span class="count">4 runners &middot; Opus, high &middot; isolated worktrees</span>
       </div>
       <ol>
-        <li class="done"><span class="mark">✓</span><span>@dossier/contract — the push vocabulary and the fixture</span></li>
-        <li class="done"><span class="mark">✓</span><span>dossier-kit — the decode pin, and the asymmetry it found on run one</span></li>
-        <li class="done"><span class="mark">✓</span><span>apps/api — the APNs client, driven against a real HTTP/2 server</span></li>
-        <li class="done"><span class="mark">✓</span><span>apps/api — the device-keyed token registry and two self-only routes</span></li>
-        <li class="done"><span class="mark">✓</span><span>apps/api — the fan-out, both notifier ports on a real wire</span></li>
-        <li class="todo"><span class="mark">6</span><span>apps/api — the progress trigger</span></li>
-        <li class="todo"><span class="mark">7</span><span>apps/web — retire the duplicate</span></li>
-        <li class="todo"><span class="mark">8</span><span>apps/ios — registration and push-driven Live Activities</span></li>
+        <li class="todo"><span class="mark">&rarr;</span><span>DOS-fleet-account-link &mdash; the screen that calls the endpoint</span></li>
+        <li class="todo"><span class="mark">&rarr;</span><span>DOS-web-landing &mdash; the one unclaimed surface</span></li>
+        <li class="todo"><span class="mark">&rarr;</span><span>DOS-e2e-hardening &mdash; paths typechecked but never run</span></li>
+        <li class="todo"><span class="mark">&rarr;</span><span>DOS-env-hygiene &mdash; small, real, each found in passing</span></li>
       </ol>
       <p class="foot">
-        Nothing was lost when its agent died: every slice was committed as it went green,
-        which is the rule this fleet adopted after an outage cost it 43 minutes. Only the
-        conversation is gone.
+        The item merged just before these shows why the fleet commits every slice as it
+        goes green: DOS-push-transport&rsquo;s first agent died mid-run on a server error, and
+        five of its eight slices were already committed. A fresh runner resumed at slice
+        six instead of restarting. Only the conversation was lost.
       </p>
     </div>
   </section>
 
   <section>
-    <h2>What is left</h2>
+    <h2>The last four</h2>
     <p class="lede">
-      Four items, all P2, none blocking another. Each was named as deferred by something
-      that shipped — they were living in workflow output, which is why they were written
-      down as briefs.
+      All P2, none blocking another, all four dispatched. Each was named as deferred by
+      something that shipped — they were living only in workflow output, which is why
+      they were written down as briefs first.
     </p>
     <div class="scroller">
       <table>
@@ -599,7 +603,7 @@ HTML = f"""<title>Dossier — fleet ledger</title>
           <tr><th>Pri</th><th>Item</th><th>What it is</th><th>Surface</th></tr>
         </thead>
         <tbody>
-{rows_remaining}
+{rows_inflight}
         </tbody>
       </table>
     </div>

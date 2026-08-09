@@ -152,7 +152,13 @@
   }
 
   .scroller { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  /* `color: inherit` is load-bearing, not tidiness. This page carries no
+     doctype of its own &#8212; the artifact wrapper supplies one &#8212; so opened
+     standalone it renders in QUIRKS MODE, where a table does not inherit
+     colour from its ancestors and resets to initial black. In dark mode that
+     put light-theme ink on the dark ground at about 1.06:1: every row of every
+     table invisible, while the headings around them were correct. */
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; color: inherit; }
   thead th {
     text-align: left; font-family: var(--numbers); font-weight: 400;
     font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase;
@@ -280,16 +286,16 @@
     <h1 class="wordmark">dossier<span class="stop">.</span></h1>
     <span class="role">fleet ledger &#8212; client apps</span>
     <span class="meta">
-      <b>ai/monorepo-and-design-contract</b> @ 22cd5c9<br>
-      324 commits since main &#183; 9 August 2026
+      <b>ai/monorepo-and-design-contract</b> @ 348c382<br>
+      337 commits since main &#183; 9 August 2026
     </span>
   </header>
 
   <div class="standings">
-    <div class="stat"><span class="n">26</span><span class="k">items merged</span></div>
-    <div class="stat live"><span class="n">1</span><span class="k">in flight</span></div>
-    <div class="stat"><span class="n">4</span><span class="k">remaining</span></div>
-    <div class="stat"><span class="n">2,367</span><span class="k">app tests</span></div>
+    <div class="stat"><span class="n">27</span><span class="k">items merged</span></div>
+    <div class="stat live"><span class="n">4</span><span class="k">in flight</span></div>
+    <div class="stat"><span class="n">0</span><span class="k">not started</span></div>
+    <div class="stat"><span class="n">2,409</span><span class="k">app tests</span></div>
     <div class="stat"><span class="n">2,684</span><span class="k">engine tests</span></div>
   </div>
 
@@ -490,6 +496,13 @@
         <td class="surface">app-mcp &#183; web</td>
         <td class="state"><span class="dot done" aria-hidden="true"></span>merged</td>
       </tr>
+      <tr>
+        <td class="wave"><span class="wave-chip">R3</span></td>
+        <td class="id">DOS-push-transport</td>
+        <td class="what">The wire under every notification</td>
+        <td class="surface">api &#183; ios &#183; web</td>
+        <td class="state"><span class="dot done" aria-hidden="true"></span>merged</td>
+      </tr>
         </tbody>
       </table>
     </div>
@@ -498,41 +511,38 @@
   <section>
     <h2>Executing now</h2>
     <p class="lede">
-      One run is genuinely in flight, so one dark block appears. Its first agent died
-      mid-run on a server error; five of its eight slices were already committed, and a
-      fresh runner picked up from slice six rather than restarting. Slice counts, not a
-      percentage &#8212; the product does not draw progress it cannot measure.
+      Four runs are genuinely in flight, so one dark block appears &mdash; the design
+      contract reserves it for where a run actually executes, and this is the only
+      place on the page that qualifies. They are the last four items: mutually
+      independent, nothing waiting on any of them.
     </p>
     <div class="terminal">
       <div class="head">
-        <span class="name">DOS-push-transport</span>
+        <span class="name">final wave</span>
         <span class="live">running</span>
-        <span class="count">5 of 8 slices committed &#183; typecheck 9/9</span>
+        <span class="count">4 runners &middot; Opus, high &middot; isolated worktrees</span>
       </div>
       <ol>
-        <li class="done"><span class="mark">&#10003;</span><span>@dossier/contract &#8212; the push vocabulary and the fixture</span></li>
-        <li class="done"><span class="mark">&#10003;</span><span>dossier-kit &#8212; the decode pin, and the asymmetry it found on run one</span></li>
-        <li class="done"><span class="mark">&#10003;</span><span>apps/api &#8212; the APNs client, driven against a real HTTP/2 server</span></li>
-        <li class="done"><span class="mark">&#10003;</span><span>apps/api &#8212; the device-keyed token registry and two self-only routes</span></li>
-        <li class="done"><span class="mark">&#10003;</span><span>apps/api &#8212; the fan-out, both notifier ports on a real wire</span></li>
-        <li class="todo"><span class="mark">6</span><span>apps/api &#8212; the progress trigger</span></li>
-        <li class="todo"><span class="mark">7</span><span>apps/web &#8212; retire the duplicate</span></li>
-        <li class="todo"><span class="mark">8</span><span>apps/ios &#8212; registration and push-driven Live Activities</span></li>
+        <li class="todo"><span class="mark">&rarr;</span><span>DOS-fleet-account-link &mdash; the screen that calls the endpoint</span></li>
+        <li class="todo"><span class="mark">&rarr;</span><span>DOS-web-landing &mdash; the one unclaimed surface</span></li>
+        <li class="todo"><span class="mark">&rarr;</span><span>DOS-e2e-hardening &mdash; paths typechecked but never run</span></li>
+        <li class="todo"><span class="mark">&rarr;</span><span>DOS-env-hygiene &mdash; small, real, each found in passing</span></li>
       </ol>
       <p class="foot">
-        Nothing was lost when its agent died: every slice was committed as it went green,
-        which is the rule this fleet adopted after an outage cost it 43 minutes. Only the
-        conversation is gone.
+        The item merged just before these shows why the fleet commits every slice as it
+        goes green: DOS-push-transport&rsquo;s first agent died mid-run on a server error, and
+        five of its eight slices were already committed. A fresh runner resumed at slice
+        six instead of restarting. Only the conversation was lost.
       </p>
     </div>
   </section>
 
   <section>
-    <h2>What is left</h2>
+    <h2>The last four</h2>
     <p class="lede">
-      Four items, all P2, none blocking another. Each was named as deferred by something
-      that shipped &#8212; they were living in workflow output, which is why they were written
-      down as briefs.
+      All P2, none blocking another, all four dispatched. Each was named as deferred by
+      something that shipped &#8212; they were living only in workflow output, which is why
+      they were written down as briefs first.
     </p>
     <div class="scroller">
       <table>
@@ -599,7 +609,7 @@
       <tr>
         <td class="what">apps/api</td>
         <td class="cmd">jest</td>
-        <td class="num">331 tests</td>
+        <td class="num">352 tests</td>
         <td class="qual"></td>
       </tr>
       <tr>
@@ -623,7 +633,7 @@
       <tr>
         <td class="what">packages/dossier-kit</td>
         <td class="cmd">swift test</td>
-        <td class="num">263 tests</td>
+        <td class="num">275 tests</td>
         <td class="qual">0 failures</td>
       </tr>
       <tr>
@@ -641,7 +651,7 @@
       <tr>
         <td class="what">apps/ios</td>
         <td class="cmd">pnpm ios:gate</td>
-        <td class="num">50 tests</td>
+        <td class="num">60 tests</td>
         <td class="qual">iPhone + iPad</td>
       </tr>
       <tr>
@@ -718,7 +728,7 @@
       <li><strong>No rendered-UI review of the Mac's new screens</strong><span>There is no SwiftUI snapshot harness in this repo, and design-review's probes target the HTML mocks. A WCAG sweep over the painted text pairs was substituted, with negative controls &#8212; stronger than nothing, weaker than a screenshot.</span></li>
       <li><strong>npm publish was never run</strong><span>dossier-app-mcp ships its artifact, its release workflow and a pack test that installs the tarball outside the workspace. That npx works from a genuinely clean machine cannot be proved until a human cuts the tag.</span></li>
       <li><strong>The App Group is unprovisioned</strong><span>It needs a Team ID, so the iOS push and Live Activity paths cannot be verified on device from here.</span></li>
-      <li><strong>Nothing is pushed</strong><span>All 324 commits sit on ai/monorepo-and-design-contract, unmerged to main.</span></li>
+      <li><strong>Nothing is pushed</strong><span>All 337 commits sit on ai/monorepo-and-design-contract, unmerged to main.</span></li>
     </ul>
   </section>
 

@@ -58,3 +58,6 @@ DerivedData/
 # every branch that adds a target.
 apps/*/*.xcodeproj/
 apps/*/*.xcworkspace/
+
+# playwright-cli scratch from design verification
+.playwright-cli/
