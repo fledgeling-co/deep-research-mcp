@@ -25,6 +25,13 @@ import {
   tallyDelivery,
   terminalNoteFor,
   toAppleReferenceSeconds,
+  ALERT_EXPIRY_SECONDS,
+  NOTICE_CLAIM_LEASE_MS,
+  NOTICE_MAX_AGE_MS,
+  NOTICE_MAX_ATTEMPTS,
+  NOTICE_RETRY_BASE_MS,
+  decideNoticeOutcome,
+  type PushDelivery,
   type PushTokenKind,
 } from './push';
 import type { Run, RunState } from './lifecycle';
@@ -440,5 +447,105 @@ describe('a run, as a Live Activity', () => {
       NOW + fixtures.activity.settledLingerSeconds * 1000,
     );
     expect(activityDismissAtMillis('stalled', NOW)).toBeGreaterThan(NOW);
+  });
+});
+
+/**
+ * The store-and-forward policy (DOS-notice-durability).
+ *
+ * Every case here is a row of the spec's table, because the table is the
+ * feature: "record, then send, then mark" is easy, and the thing that makes it
+ * correct rather than a queue that grows forever is knowing which failures can
+ * improve with time and which cannot.
+ */
+describe('the notice outbox policy', () => {
+  const CREATED = 1_700_000_000_000;
+
+  function delivery(overrides: Partial<PushDelivery> = {}): PushDelivery {
+    return { sent: 0, dead: 0, failed: 0, unconfigured: 0, unaddressable: false, ...overrides };
+  }
+
+  function decide(
+    d: Partial<PushDelivery>,
+    attempts = 1,
+    nowMillis = CREATED + 1_000,
+  ): ReturnType<typeof decideNoticeOutcome> {
+    return decideNoticeOutcome({
+      delivery: delivery(d),
+      attempts,
+      createdAt: CREATED,
+      nowMillis,
+    });
+  }
+
+  // One arrival is a delivery. The fan-out is per token; the notice is addressed
+  // to people, and a fleet where one of two phones was unreachable has still
+  // been told.
+  it('is sent when anything at all arrived, whatever else failed', () => {
+    expect(decide({ sent: 1, failed: 3, dead: 2 })).toEqual({ outcome: 'sent' });
+  });
+
+  /**
+   * The revocation rule, and the reason it is a rule rather than a retry: after
+   * `DELETE /v1/devices/me/push-token` nothing about waiting brings the token
+   * back, and a device that registers a NEW token is a device that will get new
+   * notices rather than an hour of stale ones.
+   */
+  it('buries a notice nobody can be addressed for, rather than retrying it', () => {
+    expect(decide({ unaddressable: true })).toEqual({
+      outcome: 'dead',
+      reason: 'unaddressable',
+    });
+  });
+
+  it('buries a notice with no transport rather than retrying against one', () => {
+    expect(decide({ unconfigured: 2 })).toEqual({ outcome: 'dead', reason: 'unconfigured' });
+  });
+
+  /**
+   * The horizon is the alert's own `apns-expiration`. A notice older than that
+   * would be discarded by APNs on arrival, so retrying it is retrying something
+   * that cannot land — which is exactly the "retried forever" bug wearing a
+   * plausible face.
+   */
+  it('buries a notice older than the hour its own push expires in', () => {
+    expect(decide({ failed: 1 }, 1, CREATED + NOTICE_MAX_AGE_MS)).toEqual({
+      outcome: 'dead',
+      reason: 'expired',
+    });
+    expect(decide({ failed: 1 }, 1, CREATED + NOTICE_MAX_AGE_MS - 1).outcome).toBe('retry');
+  });
+
+  it('buries a notice at the attempt bound, and retries the one before it', () => {
+    expect(decide({ failed: 1 }, NOTICE_MAX_ATTEMPTS)).toEqual({
+      outcome: 'dead',
+      reason: 'attempts',
+    });
+    expect(decide({ failed: 1 }, NOTICE_MAX_ATTEMPTS - 1).outcome).toBe('retry');
+  });
+
+  it('backs off by doubling, and every retry lands inside the age horizon', () => {
+    const now = CREATED + 1_000;
+    for (const attempts of [1, 2, 3, 4]) {
+      const verdict = decide({ failed: 1 }, attempts, now);
+      expect(verdict).toEqual({
+        outcome: 'retry',
+        nextAttemptAt: now + NOTICE_RETRY_BASE_MS * 2 ** (attempts - 1),
+      });
+      // The two bounds must not disagree about which one ends a notice: a gap
+      // that overshot the horizon would turn every 'attempts' death into an
+      // 'expired' one and make the attempt bound unreachable.
+      expect(verdict.outcome === 'retry' && verdict.nextAttemptAt).toBeLessThan(
+        CREATED + NOTICE_MAX_AGE_MS,
+      );
+    }
+  });
+
+  // A claim is one retry interval spent optimistically — see the constant's own
+  // comment. A lease shorter than the backoff would let a second sweeper take a
+  // notice the first one is still waiting to retry.
+  it('leases a claim for exactly one retry interval', () => {
+    expect(NOTICE_CLAIM_LEASE_MS).toBe(NOTICE_RETRY_BASE_MS);
+    expect(NOTICE_MAX_AGE_MS).toBe(ALERT_EXPIRY_SECONDS * 1000);
   });
 });

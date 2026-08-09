@@ -416,3 +416,120 @@ export function mergeDelivery(a: PushDelivery, b: PushDelivery): PushDelivery {
     unaddressable: a.unaddressable && b.unaddressable,
   };
 }
+
+// ── the notice outbox policy (DOS-notice-durability) ─────────────────────────
+
+/**
+ * How long APNs should keep trying to deliver an alert.
+ *
+ * Here rather than in `PushService`, which is where it was, because a second
+ * reader appeared: the outbox's age horizon below is this same hour, and
+ * `DOS-push-transport` recorded "two numbers were about to become four" as the
+ * defect it caught one round earlier. One number, one behaviour.
+ */
+export const ALERT_EXPIRY_SECONDS = 60 * 60;
+
+/**
+ * The store-and-forward policy for a run notice.
+ *
+ * `DOS-run-persistence` recorded a notice durably and could not send it;
+ * `DOS-push-transport` sent one and did not record it. Composing them needs a
+ * stated answer to "what is retried, how often, and what makes a notice dead",
+ * because — the brief's own words — *a notice retried forever is a different
+ * bug*.
+ *
+ * The decision is a pure function of a `PushDelivery` rather than a method on
+ * the notifier, and it lives here beside `tallyDelivery` for the same reason
+ * that does: a rule asserted through a service is a rule tested at one remove
+ * from itself.
+ */
+
+/** Five attempts, then buried. The bound that holds independently of the clock. */
+export const NOTICE_MAX_ATTEMPTS = 5;
+
+/**
+ * The first retry gap. Doubles per attempt: 1m, 2m, 4m, 8m — four retries, all
+ * of them inside the hour below, so the attempt bound and the age bound do not
+ * fight over which one ends a notice.
+ */
+export const NOTICE_RETRY_BASE_MS = 60_000;
+
+/**
+ * How long a claimed notice is held before another sweeper may take it.
+ *
+ * Equal to the first retry gap on purpose: a claim IS a retry interval spent
+ * optimistically. If the process holding it dies mid-send, the lease lapses and
+ * the next sweep picks the notice up — which is the whole property this feature
+ * exists to provide, applied to the drain itself.
+ */
+export const NOTICE_CLAIM_LEASE_MS = NOTICE_RETRY_BASE_MS;
+
+/**
+ * The age at which a notice is dead however many attempts are left.
+ *
+ * Derived, not chosen: it is the same hour the alert's own `apns-expiration`
+ * header carries. Past it APNs discards the push rather than delivering it, so a
+ * retry after that point is retrying something that cannot arrive.
+ */
+export const NOTICE_MAX_AGE_MS = ALERT_EXPIRY_SECONDS * 1000;
+
+/**
+ * Why a notice will never be sent. All four are recorded; none is a silent drop.
+ *
+ * - `unaddressable` — nobody in the fleet holds a matching token. **This is the
+ *   revocation case:** `DELETE /v1/devices/me/push-token` removes the token, the
+ *   next attempt finds no registration, and waiting changes nothing, because the
+ *   only thing that would is a fresh registration — and a device that
+ *   re-registers gets fresh notices rather than an hour of stale ones.
+ * - `unconfigured` — there is no transport at all. Not transient: a deployment
+ *   fact that cannot change while the process lives. Retrying against it is a
+ *   slower way of pretending it might work, which is what A7 of
+ *   `DOS-push-transport` refuses.
+ * - `expired` — older than `NOTICE_MAX_AGE_MS`.
+ * - `attempts` — `NOTICE_MAX_ATTEMPTS` reached.
+ */
+export const NOTICE_DEATH_REASONS = [
+  'unaddressable',
+  'unconfigured',
+  'expired',
+  'attempts',
+] as const;
+export type NoticeDeathReason = (typeof NOTICE_DEATH_REASONS)[number];
+
+export type NoticeVerdict =
+  | { outcome: 'sent' }
+  | { outcome: 'retry'; nextAttemptAt: number }
+  | { outcome: 'dead'; reason: NoticeDeathReason };
+
+/**
+ * What to do with a notice whose send has just returned.
+ *
+ * `attempts` counts the attempt that produced `delivery` — a caller increments
+ * before sending, so the first call arrives with `attempts: 1`.
+ *
+ * The order matters and is the order of the table in the spec. `sent` first,
+ * because one arrival is a delivery: the fan-out is per token and a notice is
+ * addressed to people, not to tokens. Then the two that can never improve, then
+ * the two bounds, then the only genuinely transient case.
+ */
+export function decideNoticeOutcome(input: {
+  delivery: PushDelivery;
+  attempts: number;
+  createdAt: number;
+  nowMillis: number;
+}): NoticeVerdict {
+  const { delivery, attempts, createdAt, nowMillis } = input;
+
+  if (delivery.sent > 0) return { outcome: 'sent' };
+  if (delivery.unaddressable) return { outcome: 'dead', reason: 'unaddressable' };
+  if (delivery.unconfigured > 0) return { outcome: 'dead', reason: 'unconfigured' };
+  if (nowMillis - createdAt >= NOTICE_MAX_AGE_MS) return { outcome: 'dead', reason: 'expired' };
+  if (attempts >= NOTICE_MAX_ATTEMPTS) return { outcome: 'dead', reason: 'attempts' };
+
+  return {
+    outcome: 'retry',
+    // `Math.max(attempts, 1)` so a caller that has not yet incremented cannot
+    // produce a gap of half the base through a negative exponent.
+    nextAttemptAt: nowMillis + NOTICE_RETRY_BASE_MS * 2 ** (Math.max(attempts, 1) - 1),
+  };
+}

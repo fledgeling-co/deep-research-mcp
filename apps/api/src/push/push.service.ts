@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  ALERT_EXPIRY_SECONDS,
   EMPTY_DELIVERY,
   alertPayload,
   liveActivityPayload,
@@ -28,12 +29,17 @@ import { ApnsClient } from './apns.client';
  * of those three is reported as another.
  */
 
-/** How long APNs should keep trying. */
-const ALERT_EXPIRY_SECONDS = 60 * 60;
 /**
+ * How long a progress update is worth trying to deliver.
+ *
  * A progress update is worthless once it is superseded, so it expires quickly
  * and collapses on the run — otherwise a phone that was in a tunnel receives an
  * hour of stale run states in a burst.
+ *
+ * Its sibling, `ALERT_EXPIRY_SECONDS`, moved into `@dossier/contract` when
+ * `DOS-notice-durability` gave the outbox an age horizon derived from it: two
+ * readers of one number is exactly the drift `DOS-push-transport` recorded
+ * catching one round earlier. This one still has a single reader and stays here.
  */
 const ACTIVITY_UPDATE_EXPIRY_SECONDS = 5 * 60;
 
