@@ -309,7 +309,36 @@ Status values: `To triage` → `Triaged` → `Planned` → `In progress` → `In
 
 ---
 
-## THE BACKLOG IS EMPTY
+## ROUND 2 — the deferred children
+
+The first fleet's fifteen items are all merged. Sweeping their reports produced
+**eleven more**, each named as deferred by something that shipped and each living
+only in workflow output until now. They are in
+`docs/features-to-triage/LEDGER.md` with briefs.
+
+Two are P0 and the rest wait on nothing:
+
+- **`DOS-cli-spawn`** — the product cannot run research. `DOS-runners` built the
+  execution seam and `DOS-run-lifecycle` built the recovery engine, and both
+  stopped at the same line: the engine returns *actions* rather than spawning.
+  That is why the recovery loop is asserted with no subprocess, no network and no
+  clock, and it leaves one adapter between this product and its purpose.
+- **`DOS-ios-shell`** — `apps/ios` is one `App.swift`. Six shipped items deferred
+  their iOS surface to it.
+
+Also unfixed and now filed: run persistence is in-memory, `held-in-cloud` has no
+producer, there is no push transport, the Mac's Reports section renders an empty
+state, `dossier-app-mcp` is unpublished with a stale run wire, no screen calls
+the fleet-account link, `/` does not exist, every Mongo adapter is typechecked
+and never executed, and `.env.example` declares `JWT_SECRET` twice.
+
+**The ledger drifted and was rebuilt.** Through the first fleet, conflict
+resolutions kept taking whichever side of a row a branch carried, so merged items
+still read "To triage" and the file disagreed with `git log --merges`. It is now
+derived from merge commits. If it drifts again, rebuild it the same way rather
+than patching rows.
+
+## ROUND 1 COMPLETE — the original backlog
 
 All fifteen items merged across five waves, 20 merges, 248 commits on
 `ai/monorepo-and-design-contract`. Verified at the final head with every gate

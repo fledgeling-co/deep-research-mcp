@@ -3,51 +3,85 @@
 One row per feature brief for the **Dossier client apps**. Ids are allocated here
 and nowhere else.
 
-`APPS-00-product-brief.md` is the master product brief, not a feature — it is the
-record of what was asked for and the thing to re-read when a decision below looks
-arbitrary. The `DOS-*` rows are its decomposition.
+`APPS-00-product-brief.md` is the master product brief, not a feature — the
+record of what was asked for, and the thing to re-read when a decision below
+looks arbitrary.
 
-The engine's own fleet is separate and lives at
-`packages/mcp/docs/features-to-triage/` with its own `LEDGER.md`. Do not mix
-them.
+The engine's own fleet is separate: `packages/mcp/docs/features-to-triage/` with
+its own `LEDGER.md`. Do not mix them.
 
-| ID | Feature | Brief | Surface | Pri | Status |
-|---|---|---|---|---|---|
-| DOS-pairing | Device pairing and the fleet | [brief](DOS-pairing.md) | macos · ios · web · api | P0 | To triage |
-| DOS-macos-shell | Menu bar and window, co-equal | [brief](DOS-macos-shell.md) | macos | P0 | To triage |
-| DOS-keys-budgets | Provider keys and per-key budgets | [brief](DOS-keys-budgets.md) | macos · ios · web · api | P0 | To triage |
-| DOS-runners | Runner abstraction and skill install | [brief](DOS-runners.md) | macos | P0 | To triage |
-| DOS-run-lifecycle | Dispatch, progress, recovery | [brief](DOS-run-lifecycle.md) | all | P0 | To triage |
-| DOS-reports | Storage, published URLs, downloads | [brief](DOS-reports.md) | web · api | P0 | To triage |
-| DOS-app-mcp | The `dossier-app-mcp` package | [brief](DOS-app-mcp.md) · [spec](../specs/spec-DOS-app-mcp.md) · [plan](../plans/plan-DOS-app-mcp.md) | api · macos · web | P1 | In review |
-| DOS-ledger | Balances, usage, legible transactions | [brief](DOS-ledger.md) · [spec](../specs/spec-DOS-ledger.md) · [plan](../plans/plan-DOS-ledger.md) | macos · web · api · contract (ios deferred) | P1 | In review |
-| DOS-cloud-sync | Settings sync and account claiming | [brief](DOS-cloud-sync.md) · [spec](../specs/spec-DOS-cloud-sync.md) · [plan](../plans/plan-DOS-cloud-sync.md) | macos · web · api · contract | P1 | In progress |
-| DOS-auth-billing | OTP, Stripe, StoreKit, one entitlement | [brief](DOS-auth-billing.md) · [spec](../specs/spec-DOS-auth-billing.md) · [plan](../plans/plan-DOS-auth-billing.md) | web · api · contract · dossier-kit (ios view deferred) | P1 | In review |
-| DOS-widgets | Live Activities and widgets | [brief](DOS-widgets.md) | ios · macos | P1 | To triage |
-| DOS-a11y-verification | The checks a machine could not make | [brief](DOS-a11y-verification.md) · [spec](../specs/spec-DOS-a11y-verification.md) · [plan](../plans/plan-DOS-a11y-verification.md) | all | P1 | In review |
-| DOS-typefaces | The three faces are specified and absent | [brief](DOS-typefaces.md) · [spec](../specs/spec-DOS-typefaces.md) · [plan](../plans/plan-DOS-typefaces.md) | typefaces · macos · ios · web | P1 | In review |
-| DOS-credits | Prepaid AI credits | [brief](DOS-credits.md) · [spec](../specs/spec-DOS-credits.md) · [plan](../plans/plan-DOS-credits.md) | contract · dossier-kit · api · web · macos (ios deferred) | P2 | In review |
-| DOS-exports | Files, downloads, zip by email | [brief](DOS-exports.md) | ios · macos · web · api | P2 | To triage |
-| DOS-admin | Support and abuse console | [brief](DOS-admin.md) · [spec](../specs/spec-DOS-admin.md) · [plan](../plans/plan-DOS-admin.md) | admin · api · web · contract | P2 | In review |
-| DOS-icon-fidelity | Material pass on the corroboration mark | [brief](DOS-icon-fidelity.md) · [spec](../specs/spec-DOS-icon-fidelity.md) · [plan](../plans/plan-DOS-icon-fidelity.md) | design | P2 | In review |
-| DOS-brand-assets | Retire the wax seal everywhere | [brief](DOS-brand-assets.md) · [spec](../specs/spec-DOS-brand-assets.md) · [plan](../plans/plan-DOS-brand-assets.md) | design · package | P2 | In review |
-| DOS-launch-prep | Fill the scaffolded launch docs | [brief](DOS-launch-prep.md) · [spec](../specs/spec-DOS-launch-prep.md) · [plan](../plans/plan-DOS-launch-prep.md) | docs | P2 | In review |
-| DOS-ios-shell | The iOS app: tabs, tokens, networking | [brief](DOS-ios-shell.md) | ios | P1 | To triage |
+**Status here is derived from merge commits, never from a runner's report.** This
+file drifted through the first fleet — conflict resolutions kept taking whichever
+side of a row a branch happened to carry, so merged items still read "To triage"
+and half the rows disagreed with `git log --merges`. Rewritten against the merge
+history on 9 August 2026. If it drifts again, rebuild it the same way rather than
+patching rows.
 
-## Rough dependency order
+## Shipped — waves 1 to 5, all merged into `ai/monorepo-and-design-contract`
 
-`DOS-pairing` and `DOS-macos-shell` come first: nothing else is reachable
-without a paired device and a shell to run in. `DOS-runners` and
-`DOS-keys-budgets` gate `DOS-run-lifecycle`, which gates everything that
-displays a run. `DOS-reports` can proceed in parallel because the published page
-is independent of how the run was executed. `DOS-auth-billing` gates
-`DOS-credits`. `DOS-admin` is last and needs paying users to be worth building.
+| ID | Feature | Brief | Merge |
+|---|---|---|---|
+| DOS-macos-shell | Menu bar and window, co-equal | [brief](DOS-macos-shell.md) | `880bb3c` |
+| DOS-pairing | Device pairing and the fleet | [brief](DOS-pairing.md) | `d66163d` |
+| DOS-reports | Storage, published URLs, downloads | [brief](DOS-reports.md) | `c91016b` |
+| DOS-keys-budgets | Provider keys and per-key budgets | [brief](DOS-keys-budgets.md) | `a4f5527` |
+| DOS-runners | Runner abstraction and skill install | [brief](DOS-runners.md) | `33c9ae4` |
+| DOS-run-lifecycle | Dispatch, progress, recovery | [brief](DOS-run-lifecycle.md) | `21c63ca` |
+| DOS-app-mcp | The `dossier-app-mcp` package | [brief](DOS-app-mcp.md) | `69c785b` |
+| DOS-ledger | Balances, usage, legible transactions | [brief](DOS-ledger.md) | wave 3 |
+| DOS-widgets | Live Activities and widgets | [brief](DOS-widgets.md) | wave 3 |
+| DOS-auth-billing | OTP, Stripe, StoreKit, one entitlement | [brief](DOS-auth-billing.md) | wave 4 |
+| DOS-cloud-sync | Settings sync and account claiming | [brief](DOS-cloud-sync.md) | wave 4 |
+| DOS-credits | Prepaid AI credits | [brief](DOS-credits.md) | wave 4 |
+| DOS-exports | Files, downloads, zip by email | [brief](DOS-exports.md) | wave 4 |
+| DOS-admin | Support and abuse console | [brief](DOS-admin.md) | wave 5 |
+| DOS-a11y-verification | The checks a machine could not make | [brief](DOS-a11y-verification.md) | `8b3641d` |
+| DOS-icon-fidelity | Material pass on the mark | [brief](DOS-icon-fidelity.md) | wave 5 |
+| DOS-brand-assets | Retire the wax seal everywhere | [brief](DOS-brand-assets.md) | wave 5 |
+| DOS-launch-prep | Fill the scaffolded launch docs | [brief](DOS-launch-prep.md) | wave 5 |
+| DOS-typefaces | The three faces, bundled and self-hosted | [brief](DOS-typefaces.md) | wave 5 |
 
-## Status
+Specs and plans for these are in `../specs/` and `../plans/` (19 each).
 
-**Nothing is implemented.** The design contract is complete — `design/DESIGN.md`,
-the five mocks in `design/mocks/html/` (gated by design-review, 153 contrast
-failures to 0), and the icon in `design/icon/` — and the app shells exist but
-hold no product code. Every row above is at triage.
+## Remaining — the deferred children, swept out of runner reports
+
+Every row below was named as deferred by an item that shipped. They were living
+only in workflow output, which is the reason they are here.
+
+| ID | Feature | Brief | Surface | Pri | Status | Deferred by |
+|---|---|---|---|---|---|---|
+| DOS-cli-spawn | Actually run the CLI | [brief](DOS-cli-spawn.md) | macos | **P0** | To triage | DOS-runners, DOS-run-lifecycle |
+| DOS-ios-shell | The iOS app: tabs, tokens, networking | [brief](DOS-ios-shell.md) | ios | **P0** | To triage | six items deferred their iOS surface to it |
+| DOS-push-transport | The wire under every notification | [brief](DOS-push-transport.md) | api · ios · macos | P1 | To triage | DOS-widgets, DOS-run-lifecycle, DOS-keys-budgets |
+| DOS-run-persistence | Cloud runs that survive a restart | [brief](DOS-run-persistence.md) | api | P1 | To triage | DOS-run-lifecycle |
+| DOS-key-vault | The producer `held-in-cloud` never had | [brief](DOS-key-vault.md) | api | P1 | To triage | DOS-cloud-sync, DOS-keys-budgets |
+| DOS-macos-reports | The Mac's Reports section | [brief](DOS-macos-reports.md) | macos | P1 | To triage | DOS-exports |
+| DOS-app-mcp-publish | Ship the app server, close its wire | [brief](DOS-app-mcp-publish.md) | api | P1 | To triage | DOS-app-mcp |
+| DOS-fleet-account-link | The screen that calls the endpoint | [brief](DOS-fleet-account-link.md) | web · macos | P2 | To triage | DOS-auth-billing |
+| DOS-web-landing | The one unclaimed surface | [brief](DOS-web-landing.md) | web | P2 | To triage | DOS-launch-prep |
+| DOS-e2e-hardening | Paths typechecked but never run | [brief](DOS-e2e-hardening.md) | api · web · admin | P2 | To triage | DOS-admin, DOS-reports, DOS-cloud-sync |
+| DOS-env-hygiene | Small, real, each found in passing | [brief](DOS-env-hygiene.md) | web · api | P2 | To triage | DOS-reports, DOS-auth-billing |
+
+## The two that matter most
+
+**`DOS-cli-spawn` — the product cannot currently run research.** The execution
+seam and the recovery engine both stop at the same line: the engine *returns
+actions* rather than spawning. That was a deliberate testability decision — it is
+why the whole recovery loop is asserted with no subprocess, no network and no
+clock — and it leaves exactly one adapter between this product and its purpose.
+
+**`DOS-ios-shell` — `apps/ios` is one `App.swift`.** Six shipped items deferred
+their iOS surface to a host that does not exist: the Spend tab, the Credits
+screen, the paywall, the reports list and reader, synced settings, and the app
+that would own the Live Activity. The rules and types they need are built and
+tested in `DossierKit`; what is missing is the app around them.
+
+## Dependency order
+
+`DOS-cli-spawn` first — nothing else changes whether the product works at all.
+`DOS-ios-shell` next, because it unblocks six deferred surfaces at once, with
+`DOS-push-transport` alongside it. `DOS-run-persistence`, `DOS-key-vault`,
+`DOS-macos-reports` and `DOS-app-mcp-publish` are mutually independent.
+`DOS-fleet-account-link` unblocks budget-notice delivery. The rest is cleanup.
 
 The fleet plan and its ledger of record are `../../ORCHESTRATOR.md`.
