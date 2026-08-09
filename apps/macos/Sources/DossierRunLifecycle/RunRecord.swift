@@ -25,6 +25,9 @@ public struct RunRecord: Equatable, Sendable {
     public var members: [Member]
     public var estimateLowCents: Int
     public var estimateHighCents: Int
+    /// The depth this run was started at, when its journal recorded one. Nil for
+    /// a run journalled before the field existed.
+    public var tier: RunTier?
     /// Cents actually committed to the ledger. Charged at the band's HIGH end.
     public var committedCents: Int
     public var openQuestion: StatusSnapshot.RunQuestion?
@@ -39,14 +42,41 @@ public struct RunRecord: Equatable, Sendable {
         /// Transient attempts consumed. Renders as `attempt 2 of 30`.
         public var attempt: Int
         public var resumeAt: Int?
-        /// True once this member's provider accepted the job.
+        /// True once a **non-zero** estimate is reserved against this member.
+        ///
+        /// It feeds exactly one decision — `RecoveryGuard`'s money rule — and that
+        /// rule's question is *"would recovery hand this job over a second time
+        /// at a cost"*. A `$0` reservation answers no, so it must not latch this.
+        ///
+        /// The distinction is load-bearing rather than pedantic. Every runner
+        /// this Mac can currently spawn is a CLI, and a subscription CLI commits
+        /// zero. Latching on any commitment at all would make the next transient
+        /// crash of a **free** runner hard-fail with *"the estimate committed to
+        /// the ledger stands"* — deleting the 30-attempt recovery budget for runs
+        /// where nothing was ever at stake, which is the exact failure class this
+        /// whole feature area exists to prevent.
         public var spendCommitted: Bool
+        /// This member's **open** reservation: what has been committed and not
+        /// released. Zero for a free runner, and zero again after a release.
+        public var committedCents: Int
+        /// When the open reservation was taken. The period a commitment belongs
+        /// to is decided by when the money moved, not by when the run started —
+        /// a run begun at 23:59 on the last of the month commits into the next.
+        public var committedAt: Int?
+        /// True once this member reached `running`, and never false again.
+        ///
+        /// The settlement discriminator. A member that never got a child never
+        /// spent anything, so its reservation is released; one that did keeps it,
+        /// because we cannot prove nothing was spent and the mock is explicit
+        /// that a failed or cancelled run keeps its committed cost.
+        public var everDispatched: Bool
         public var detail: String
 
         public init(
             id: String, label: String, state: MemberState = .pending,
             failure: FailureClass? = nil, attempt: Int = 0, resumeAt: Int? = nil,
-            spendCommitted: Bool = false, detail: String = ""
+            spendCommitted: Bool = false, committedCents: Int = 0,
+            committedAt: Int? = nil, everDispatched: Bool = false, detail: String = ""
         ) {
             self.id = id
             self.label = label
@@ -55,6 +85,9 @@ public struct RunRecord: Equatable, Sendable {
             self.attempt = attempt
             self.resumeAt = resumeAt
             self.spendCommitted = spendCommitted
+            self.committedCents = committedCents
+            self.committedAt = committedAt
+            self.everDispatched = everDispatched
             self.detail = detail
         }
 
@@ -69,6 +102,7 @@ public struct RunRecord: Equatable, Sendable {
         originDeviceId: String = "", startedAt: Int = 0, finishedAt: Int? = nil,
         lastProgressAt: Int = 0, cancelledAt: Int? = nil, offline: Bool = false,
         members: [Member] = [], estimateLowCents: Int = 0, estimateHighCents: Int = 0,
+        tier: RunTier? = nil,
         committedCents: Int = 0, openQuestion: StatusSnapshot.RunQuestion? = nil,
         lines: [StatusSnapshot.RunLine] = [], lastSeq: Int = 0
     ) {
@@ -87,6 +121,7 @@ public struct RunRecord: Equatable, Sendable {
         self.members = members
         self.estimateLowCents = estimateLowCents
         self.estimateHighCents = estimateHighCents
+        self.tier = tier
         self.committedCents = committedCents
         self.openQuestion = openQuestion
         self.lines = lines
@@ -170,6 +205,7 @@ public extension RunRecord {
                     record.originDeviceId = meta.originDeviceId
                     record.estimateLowCents = meta.estimateLowCents
                     record.estimateHighCents = meta.estimateHighCents
+                    record.tier = meta.tier.flatMap(RunTier.init(rawValue:))
                 }
                 line(event, tone: .warn)
 
@@ -182,9 +218,33 @@ public extension RunRecord {
                 touch(event.at)
 
             case .spendCommitted:
-                record.committedCents += event.cents ?? 0
+                let cents = event.cents ?? 0
+                record.committedCents += cents
                 if let memberId = event.memberId, let i = indexOf[memberId] {
-                    record.members[i].spendCommitted = true
+                    record.members[i].committedCents += cents
+                    record.members[i].committedAt = event.at
+                    // A latch, and only on money that actually exists. See the
+                    // field's own doc: a $0 reservation must not disarm the
+                    // 30-attempt recovery budget for a free runner.
+                    record.members[i].spendCommitted =
+                        record.members[i].spendCommitted || cents > 0
+                }
+                touch(event.at)
+                line(event, tone: .warn)
+
+            case .spendReleased:
+                let cents = event.cents ?? 0
+                record.committedCents -= cents
+                if let memberId = event.memberId, let i = indexOf[memberId] {
+                    record.members[i].committedCents -= cents
+                    // `spendCommitted` is deliberately NOT cleared. It records
+                    // that money was once at stake for this member, and a
+                    // release only ever happens where no child existed — at
+                    // which point the member is failing anyway and the money
+                    // rule has nothing left to decide. Clearing it would let a
+                    // re-dispatch path treat a released member as never-charged,
+                    // which is the direction that buys a second report.
+                    record.members[i].committedAt = nil
                 }
                 touch(event.at)
                 line(event, tone: .warn)
@@ -194,6 +254,7 @@ public extension RunRecord {
                     record.members[i].state = .running
                     record.members[i].resumeAt = nil
                     record.members[i].detail = event.detail
+                    record.members[i].everDispatched = true
                 }
                 touch(event.at)
                 line(event, tone: .good)
