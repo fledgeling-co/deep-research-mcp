@@ -239,7 +239,8 @@ struct DossierAPI: Sendable {
         // as `a%252Fb`, which a server reads as the literal five characters.
         // Narrowing the character set without changing the assembly would have
         // swapped one wrong route for another. The Mac's
-        // `CloudProgressTransport.request` builds the same way for the reason.
+        // `CloudProgressTransport.request` builds the same way for the same
+        // reason.
         //
         // Appended to whatever path the endpoint already carries rather than
         // replacing it — bring-your-own endpoint is a first-class free path
