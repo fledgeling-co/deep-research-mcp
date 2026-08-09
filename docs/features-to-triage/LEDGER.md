@@ -40,6 +40,8 @@ patching rows.
 | DOS-brand-assets | Retire the wax seal everywhere | [brief](DOS-brand-assets.md) | wave 5 |
 | DOS-launch-prep | Fill the scaffolded launch docs | [brief](DOS-launch-prep.md) | wave 5 |
 | DOS-typefaces | The three faces, bundled and self-hosted | [brief](DOS-typefaces.md) | wave 5 |
+| DOS-cli-spawn | Actually run the CLI | [brief](DOS-cli-spawn.md) | round 2 |
+| DOS-ios-shell | The iOS app: tabs, tokens, networking | [brief](DOS-ios-shell.md) | round 2 |
 
 Specs and plans for these are in `../specs/` and `../plans/` (19 each).
 
@@ -50,8 +52,7 @@ only in workflow output, which is the reason they are here.
 
 | ID | Feature | Brief | Surface | Pri | Status | Deferred by |
 |---|---|---|---|---|---|---|
-| DOS-cli-spawn | Actually run the CLI | [brief](DOS-cli-spawn.md) | macos | **P0** | In review | DOS-runners, DOS-run-lifecycle |
-| DOS-ios-shell | The iOS app: tabs, tokens, networking | [brief](DOS-ios-shell.md) | ios | **P0** | To triage | six items deferred their iOS surface to it |
+| DOS-run-host | The last thing between the UI and a run | [brief](DOS-run-host.md) | macos | **P0** | To triage | DOS-cli-spawn |
 | DOS-push-transport | The wire under every notification | [brief](DOS-push-transport.md) | api · ios · macos | P1 | To triage | DOS-widgets, DOS-run-lifecycle, DOS-keys-budgets |
 | DOS-run-persistence | Cloud runs that survive a restart | [brief](DOS-run-persistence.md) | api | P1 | To triage | DOS-run-lifecycle |
 | DOS-key-vault | The producer `held-in-cloud` never had | [brief](DOS-key-vault.md) | api | P1 | To triage | DOS-cloud-sync, DOS-keys-budgets |
@@ -70,24 +71,23 @@ actions* rather than spawning. That was a deliberate testability decision — it
 why the whole recovery loop is asserted with no subprocess, no network and no
 clock — and it leaves exactly one adapter between this product and its purpose.
 
-*Adapter built and in review* (`docs/specs/spec-DOS-cli-spawn.md`,
+*Adapter merged in round 2* (`docs/specs/spec-DOS-cli-spawn.md`,
 `docs/plans/plan-DOS-cli-spawn.md`). A dispatched run now spawns a real child in
 its own process group and its output reaches the terminal block. What still
 stands between the UI and a research run is a **host process** — something that
 calls `tick()` on a timer and turns a `startResearch` intent into a
 `StartRequest`. Filed by that item as `DOS-run-host`.
 
-**`DOS-ios-shell` — `apps/ios` is one `App.swift`.** Six shipped items deferred
-their iOS surface to a host that does not exist: the Spend tab, the Credits
-screen, the paywall, the reports list and reader, synced settings, and the app
-that would own the Live Activity. The rules and types they need are built and
-tested in `DossierKit`; what is missing is the app around them.
+**`DOS-ios-shell` — merged in round 2.** Nine screens, iPadOS as its own surface,
+50 tests. It also found a shipped defect: `DossierKit.KeyStorageState` had three
+cases where the schema has had four since `DOS-cloud-sync`, and a missing case in
+a `Decodable` enum throws — so one synced key emptied the whole Spend tab, for
+exactly the users who had turned sync on.
 
 ## Dependency order
 
-`DOS-cli-spawn` first — nothing else changes whether the product works at all.
-`DOS-ios-shell` next, because it unblocks six deferred surfaces at once, with
-`DOS-push-transport` alongside it. `DOS-run-persistence`, `DOS-key-vault`,
+`DOS-run-host` first — it is now the only thing between a user and a run.
+`DOS-push-transport` next, since three shipped items wait on it. `DOS-run-persistence`, `DOS-key-vault`,
 `DOS-macos-reports` and `DOS-app-mcp-publish` are mutually independent.
 `DOS-fleet-account-link` unblocks budget-notice delivery. The rest is cleanup.
 
