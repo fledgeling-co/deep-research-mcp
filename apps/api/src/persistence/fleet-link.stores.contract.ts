@@ -98,5 +98,85 @@ export function describeFleetLinkStoreContract(label: string, harness: LinkHarne
       // And the winner is the one the calls agreed on, not merely someone.
       expect(claims[accounts.indexOf(holder as string)]).toBe('linked');
     });
+
+    /**
+     * `DOS-fleet-unlink` — the way back out, and the asymmetry that makes it
+     * safe.
+     *
+     * The claimant's refusal is the load-bearing half. An adapter that deleted
+     * the row without putting the caller's account id in the FILTER passes every
+     * case above and fails this one: releasing somebody else's fleet and then
+     * linking it is the take-anybody's-fleet behaviour reached in two steps, and
+     * `recordsForFleet` reads `accountFor`, so the payer would keep paying and
+     * lose cloud exactly as before.
+     */
+    it('lets the holder release, and refuses the claimant', async () => {
+      await links.link(FLEET, ALICE);
+
+      expect(await links.release(FLEET, BOB)).toBe('owned-elsewhere');
+      expect(await links.accountFor(FLEET)).toBe(ALICE);
+      expect(await links.fleetsForAccount(BOB)).toEqual([]);
+
+      expect(await links.release(FLEET, ALICE)).toBe('released');
+      expect(await links.accountFor(FLEET)).toBeNull();
+      expect(await links.fleetsForAccount(ALICE)).toEqual([]);
+    });
+
+    /** A second press is 'there is nothing to detach', which is not an error. */
+    it('reports not-linked rather than failing on a fleet nobody holds', async () => {
+      expect(await links.release(FLEET, ALICE)).toBe('not-linked');
+
+      await links.link(FLEET, ALICE);
+      expect(await links.release(FLEET, ALICE)).toBe('released');
+      expect(await links.release(FLEET, ALICE)).toBe('not-linked');
+    });
+
+    /**
+     * The row is DELETED, not emptied, and this is the case that proves it.
+     *
+     * `link` claims with `$setOnInsert`, which writes only on insert — so an
+     * adapter that kept the row and nulled its `accountId` would leave the fleet
+     * permanently unclaimable, and the `{fleetId}` unique index would keep a
+     * second row out. A relink returning `linked` rather than `already-linked`,
+     * by a DIFFERENT account, is what a surviving row could never produce. It is
+     * also `linkedAt`'s stated meaning: a new attachment, not a restored one.
+     */
+    it('makes a relink a new attachment, claimable by anyone', async () => {
+      await links.link(FLEET, ALICE);
+      await links.release(FLEET, ALICE);
+
+      expect(await links.link(FLEET, BOB)).toBe('linked');
+      expect(await links.accountFor(FLEET)).toBe(BOB);
+      // And the account that let it go is now the one refused.
+      expect(await links.link(FLEET, ALICE)).toBe('owned-elsewhere');
+    });
+
+    it('releases only the fleet it was asked about', async () => {
+      await links.link('flt_loft', ALICE);
+      await links.link('flt_studio', ALICE);
+
+      expect(await links.release('flt_loft', ALICE)).toBe('released');
+
+      expect(await links.accountFor('flt_loft')).toBeNull();
+      expect(await links.fleetsForAccount(ALICE)).toEqual(['flt_studio']);
+    });
+
+    /**
+     * Concurrency on the release side: ten simultaneous detaches by the holder
+     * must produce exactly one `released`, for the same reason ten simultaneous
+     * claims produce exactly one `linked`. An adapter that read-then-deleted
+     * would report several.
+     */
+    it('releases exactly once when the holder presses several times at once', async () => {
+      await links.link(FLEET, ALICE);
+
+      const results = await Promise.all(
+        Array.from({ length: 10 }, () => links.release(FLEET, ALICE)),
+      );
+
+      expect(results.filter((result) => result === 'released')).toHaveLength(1);
+      expect(results.filter((result) => result === 'not-linked')).toHaveLength(9);
+      expect(await links.accountFor(FLEET)).toBeNull();
+    });
   });
 }

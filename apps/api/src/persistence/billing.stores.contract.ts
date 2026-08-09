@@ -240,52 +240,5 @@ export function describeBillingStoreContract(label: string, harness: BillingHarn
       expect(await store.fleetsForAccount(OTHER_ACCOUNT)).toEqual([]);
     });
 
-    /**
-     * The asymmetry, asserted as one case because it is one property: the
-     * incumbent may release, the claimant may not take.
-     *
-     * The claimant's refusal is the load-bearing half. A release that deleted
-     * the row without checking who asked would be the takeover `link` refuses,
-     * reached in two steps — release, then link — and `recordsForFleet` reads
-     * `accountFor`, so the payer would keep paying and lose cloud exactly as
-     * before `DOS-fleet-account-link`.
-     */
-    it('lets the holder release and refuses the claimant', async () => {
-      await store.link(FLEET, ACCOUNT);
-
-      expect(await store.release(FLEET, OTHER_ACCOUNT)).toBe('owned-elsewhere');
-      expect(await store.accountFor(FLEET)).toBe(ACCOUNT);
-
-      expect(await store.release(FLEET, ACCOUNT)).toBe('released');
-      expect(await store.accountFor(FLEET)).toBeNull();
-      expect(await store.fleetsForAccount(ACCOUNT)).toEqual([]);
-    });
-
-    /** A second press is 'there is nothing to detach', which is not an error. */
-    it('reports not-linked rather than failing on a fleet nobody holds', async () => {
-      expect(await store.release(FLEET, ACCOUNT)).toBe('not-linked');
-      await store.link(FLEET, ACCOUNT);
-      expect(await store.release(FLEET, ACCOUNT)).toBe('released');
-      expect(await store.release(FLEET, ACCOUNT)).toBe('not-linked');
-    });
-
-    /**
-     * `linkedAt` records when a fleet was FIRST attached, so a release-then-
-     * relink has to read as a NEW attachment rather than a restored one. The row
-     * is deleted for this reason and one other: `link` writes with
-     * `$setOnInsert`, so an emptied row could never be re-claimed and the fleet
-     * would be wedged unlinkable.
-     */
-    it('makes a relink a new attachment, and lets a different account take it', async () => {
-      expect(await store.link(FLEET, ACCOUNT)).toBe('linked');
-      await store.release(FLEET, ACCOUNT);
-
-      // Not 'already-linked': there is nothing left to be already linked to.
-      expect(await store.link(FLEET, OTHER_ACCOUNT)).toBe('linked');
-      expect(await store.accountFor(FLEET)).toBe(OTHER_ACCOUNT);
-
-      // And the original holder is now the one refused.
-      expect(await store.link(FLEET, ACCOUNT)).toBe('owned-elsewhere');
-    });
   });
 }
