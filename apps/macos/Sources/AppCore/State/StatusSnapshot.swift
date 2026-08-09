@@ -26,6 +26,17 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
     public var fleet: Fleet
     public var spendThisMonth: Spend?
     public var attention: [Attention]
+    /// Which engines this Mac can actually start, as the host last measured them.
+    ///
+    /// It is here rather than probed by the shell because probing means running
+    /// `claude --version`, and `ShellStore`'s rule is that it reads the status
+    /// file and writes intents and can do nothing else. A UI that spawns probes
+    /// is a UI that can hang on a wedged binary.
+    ///
+    /// At most one tick stale, and `RunnerGuard` re-probes immediately before
+    /// every spawn regardless (CP §6.14) — so a runner that dies between the
+    /// picture and the press is refused with a stated reason rather than spawned.
+    public var runners: [RunnerOption]
 
     public init(
         version: Int = StatusSnapshot.currentVersion,
@@ -36,7 +47,8 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
         budgets: [Budget] = [],
         fleet: Fleet = .empty,
         spendThisMonth: Spend? = nil,
-        attention: [Attention] = []
+        attention: [Attention] = [],
+        runners: [RunnerOption] = []
     ) {
         self.version = version
         self.updatedAt = updatedAt
@@ -47,6 +59,33 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
         self.fleet = fleet
         self.spendThisMonth = spendThisMonth
         self.attention = attention
+        self.runners = runners
+    }
+
+    /// Decoded field by field, for the reason `Run` already is.
+    ///
+    /// The synthesised decoder throws on the first missing key, and
+    /// `StatusReader` degrades any throw to `.empty` — so a status file written
+    /// before a field existed would not merely lack that field, it would blank
+    /// the budgets, the fleet and the spend along with it. `DOS-ios-shell` found
+    /// the shipped version of exactly this shape: one enum case missing from
+    /// `KeyStorageState` emptied the whole Spend tab for the users who had turned
+    /// sync on.
+    ///
+    /// Only `version` is required, because a document that does not say what it
+    /// is cannot be read at all.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decode(Int.self, forKey: .version)
+        updatedAt = try c.decodeIfPresent(Int.self, forKey: .updatedAt) ?? 0
+        online = try c.decodeIfPresent(Bool.self, forKey: .online) ?? true
+        machine = try c.decodeIfPresent(Machine.self, forKey: .machine) ?? .unknown
+        runs = try c.decodeIfPresent([Run].self, forKey: .runs) ?? []
+        budgets = try c.decodeIfPresent([Budget].self, forKey: .budgets) ?? []
+        fleet = try c.decodeIfPresent(Fleet.self, forKey: .fleet) ?? .empty
+        spendThisMonth = try c.decodeIfPresent(Spend.self, forKey: .spendThisMonth)
+        attention = try c.decodeIfPresent([Attention].self, forKey: .attention) ?? []
+        runners = try c.decodeIfPresent([RunnerOption].self, forKey: .runners) ?? []
     }
 
     // MARK: - Nested shapes
@@ -324,6 +363,78 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
 
         /// Dimmed, never hidden.
         public var presentation: DevicePresentation { DevicePresentation.resolve(reachability) }
+    }
+
+    /// One row of the composer's runner picker, as the host last measured it.
+    ///
+    /// **A read model, not a second catalogue.** `RunnerStatus` lives in
+    /// `DossierRunners`, which sits above this target and cannot be imported
+    /// here — the same arrangement as `Device`, which is a read model over the
+    /// pairing contract. `RunnerProjection` maps one to the other and restates
+    /// none of the strings: `chipTitle`, `detail` and `selectable` are read off
+    /// the status rather than rebuilt from it, so there is one place that decides
+    /// what "not signed in" says.
+    ///
+    /// `detail` is non-optional and the projection refuses to leave it empty for
+    /// an unselectable row, because DESIGN.md §7's rule is that *the reason is
+    /// the actionable part* — a disabled row with no reason is the failure that
+    /// rule exists to prevent.
+    public struct RunnerOption: Codable, Equatable, Sendable, Identifiable {
+        /// `RunnerID`'s raw value. A string here rather than the enum for the
+        /// same reason as above: the enum is one target up.
+        public var id: String
+        /// `"Claude"`, `"eve harness"` — the mock's row title.
+        public var label: String
+        /// `"claude-opus-5 · effort high"` — the mono line beneath it.
+        public var modelLine: String
+        /// Whether this row can be chosen. False never means hidden.
+        public var selectable: Bool
+        /// `"Signed in"`, `"Not installed"` — the chip on the right.
+        public var chipTitle: String
+        /// Why it cannot be used, stated. Empty only for a selectable row.
+        public var detail: String
+        public var tone: Tone
+
+        public init(
+            id: String, label: String, modelLine: String,
+            selectable: Bool, chipTitle: String, detail: String, tone: Tone
+        ) {
+            self.id = id
+            self.label = label
+            self.modelLine = modelLine
+            self.selectable = selectable
+            self.chipTitle = chipTitle
+            self.detail = detail
+            self.tone = tone
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
+            modelLine = try c.decodeIfPresent(String.self, forKey: .modelLine) ?? ""
+            selectable = try c.decodeIfPresent(Bool.self, forKey: .selectable) ?? false
+            chipTitle = try c.decodeIfPresent(String.self, forKey: .chipTitle) ?? ""
+            detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""
+            tone = try c.decodeIfPresent(Tone.self, forKey: .tone) ?? .neutral
+        }
+
+        /// The chip's tone. Three cases and no red: a runner that cannot run is
+        /// not an error, it is a fact about this Mac, and `--error` beside
+        /// `--proof` would read as a second red moment on the one screen that
+        /// spends its red on `Start research`.
+        public enum Tone: String, Codable, Equatable, Sendable, CaseIterable {
+            case ok
+            case warning
+            case neutral
+
+            /// Lenient for the reason `RunState` is: an unrecognised tone must
+            /// not blank the whole snapshot.
+            public init(from decoder: Decoder) throws {
+                let raw = try decoder.singleValueContainer().decode(String.self)
+                self = Tone(rawValue: raw) ?? .neutral
+            }
+        }
     }
 
     public struct Spend: Codable, Equatable, Sendable {
