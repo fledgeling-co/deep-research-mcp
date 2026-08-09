@@ -145,6 +145,40 @@ input,textarea,select{font-family:var(--sans);font-size:13.5px;padding:9px 12px;
 .otp span{width:42px;height:52px;border:1px solid var(--rule-strong);border-radius:8px;background:#fff;
   display:grid;place-items:center;font-family:var(--mono);font-size:22px}
 [data-theme="dark"] .otp span{background:#0E0F11}
+/* Landing page — the marketing root, and the one surface a stranger meets
+   first. Nothing here introduces a token or a colour: the page is built from
+   the same paper, ink, hairline and pill vocabulary as the application chrome,
+   which is the point. The only deltas are layout.
+
+   Note what is NOT here: no proof-red text rule of any kind. Small proof-red
+   text on dark paper measures 3.80 and DESIGN.md section 2 says plainly it
+   cannot be fixed by moving the token, so a step numeral or an eyebrow in the
+   accent would be a dark failure the moment it was drawn. Those use .lab, which
+   is --ink-faint and passes in both schemes. */
+.land h2{font-size:44px;line-height:1.08;margin:0 0 14px}
+.land h3{font-size:17px;margin:0 0 5px}
+.lede{font-size:17px;color:var(--ink-secondary);margin:0 0 22px;max-width:54ch}
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:start;padding:44px 0 38px}
+.sec{padding:34px 0;border-top:1px solid var(--rule)}
+.sec>.lab{margin-bottom:18px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:26px}
+.feats{display:grid;grid-template-columns:repeat(3,1fr);gap:22px 28px}
+.feats h3{font-size:15px}
+.paths{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch}
+.paths .card{display:flex;flex-direction:column}
+.paths .card .sp{flex:1}
+.price{font-family:var(--mono);font-size:32px;line-height:1.1}
+.foot{border-top:1px solid var(--rule);padding:20px 0 2px;display:flex;gap:20px;
+  align-items:center;flex-wrap:wrap}
+/* WCAG 2.2 SC 2.5.8, the same floor the nav was corrected to. A footer link is
+   not "in a sentence", so the inline exception does not reach it either. */
+.foot a{display:inline-flex;align-items:center;min-height:24px;font-size:13.5px;
+  color:var(--ink-secondary);text-decoration:none}
+/* The narrow frame. The landing page is the surface most likely to be opened on
+   a phone, so the collapse is drawn rather than assumed. */
+.narrow .hero,.narrow .steps,.narrow .feats,.narrow .paths{grid-template-columns:1fr;gap:22px}
+.narrow .land h2{font-size:32px}
+
 /* published report page — documents may be hard-edged, like the marketing site */
 .doc{border-radius:0}
 .doc .card{border-radius:0}
@@ -163,6 +197,248 @@ input,textarea,select{font-family:var(--sans);font-size:13.5px;padding:9px 12px;
 </div>
 
 <div class="wrapfig">
+
+<!-- LANDING — the marketing root. First in the file because it is first in the
+     visitor's order: every other frame here assumes somebody already arrived. -->
+<figure class="land">
+<div class="bw">
+  <div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+    <div class="url">dossier.fledgeling.app</div></div>
+
+  <div class="appnav"><span class="wm">dossier<span style="color:var(--proof)">.</span></span>
+    <a href="#">How it works</a><a href="#">Pricing</a>
+    <span class="sp"></span>
+    <a href="#">Sign in</a></div>
+
+  <div style="padding:0 30px 24px">
+
+    <!-- HERO. One red fill on this entire page and it is here, on the free
+         path. That is the argument the page makes, spent as colour. -->
+    <div class="hero">
+      <div>
+        <h2>Deep research that keeps running after you walk away.</h2>
+        <p class="lede">A control plane for deep research across macOS, iPhone, iPad and
+          the web. Your provider keys and a separate budget per key in one place, your own
+          Macs doing the work, and a report at a shareable URL when it lands.</p>
+        <div class="wrapx">
+          <button class="btn btn-red">Pair a Mac — free</button>
+          <button class="btn btn-ghost">Cloud runs — $12.00/mo</button>
+        </div>
+        <p class="sm muted" style="margin:14px 0 0;max-width:52ch">Running on your own Mac
+          is free, for ever — as is pointing the apps at your own deployment. A
+          subscription buys cloud execution and nothing else.</p>
+      </div>
+
+      <!-- The cost card leads with the band, because the band is the honest
+           unit and the product refuses rather than overspends. -->
+      <div class="card" style="background:var(--paper-shade)">
+        <div class="lab" style="margin-bottom:12px">Before anything spends</div>
+        <div class="row"><span class="grow sm">fast — 4–20 min</span>
+          <span class="mono sm">≈ $1–3</span></div>
+        <div class="row"><span class="grow sm">max — 10–60 min</span>
+          <span class="mono sm">≈ $3–7</span></div>
+        <p class="xs faint" style="margin:12px 0 0;line-height:1.6">An estimate band, never
+          a quote. A run that would exceed the budget on that key is refused before any
+          money moves, and tells you what it would have cost.</p>
+      </div>
+    </div>
+
+    <!-- HOW IT WORKS -->
+    <div class="sec">
+      <div class="lab">How it works</div>
+      <div class="steps">
+        <div>
+          <div class="lab" style="margin-bottom:6px">01</div>
+          <h3>Your Mac holds the keys</h3>
+          <p class="sm muted" style="margin:0">Provider keys, a separate budget per key,
+            and the choice of runner live on a machine you own. Four keys means four
+            independent caps rather than one you have to reason about.</p>
+        </div>
+        <div>
+          <div class="lab" style="margin-bottom:6px">02</div>
+          <h3>Walk away</h3>
+          <p class="sm muted" style="margin:0">The run keeps going on the Mac. Its
+            clarifying questions arrive on your phone as a notification, and a temporary
+            failure retries rather than ending the run.</p>
+        </div>
+        <div>
+          <div class="lab" style="margin-bottom:6px">03</div>
+          <h3>The report is at a URL</h3>
+          <p class="sm muted" style="margin:0">Send someone the research instead of a
+            file. The source and distilled markdown download from the same page.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- THE RUN SURFACE. The one dark object on the page, and it is here
+         because it depicts a run actually executing — the only thing DESIGN.md
+         section 1 licenses it for. The red fill in this band is the pulsing dot,
+         i.e. the active state, so there is no red button beside it. -->
+    <div class="sec">
+      <div class="between" style="margin-bottom:14px">
+        <span class="lab" style="margin:0">A run in flight</span>
+        <span class="wrapx"><span class="dot dot-live"></span>
+          <span class="mono xs muted">running · 14:19 elapsed · ≈ $3–7</span></span>
+      </div>
+      <div class="term">
+        <div class="d">research_status · dr_8fe3a686 · studio mac</div>
+        <div><span class="d">14:09</span> gemini      <span class="g">running</span>   41 searches issued</div>
+        <div><span class="d">14:14</span> codex-cli   <span class="g">done</span>      18 findings · 14 domains</div>
+        <div><span class="d">14:19</span> grok-cli    <span class="r">retrying</span>  rate limited, attempt 2 of 30</div>
+        <div><span class="w">▋</span></div>
+      </div>
+      <p class="sm muted" style="margin:14px 0 0;max-width:76ch">Elapsed time and a cost
+        band, not a percentage. A 4–60 minute job cannot honestly compute one, so the
+        product does not draw one.</p>
+    </div>
+
+    <!-- WHAT YOU GET -->
+    <div class="sec">
+      <div class="lab">What you get</div>
+      <div class="feats">
+        <div><h3>A budget per key</h3><p class="sm muted" style="margin:0">Each key carries
+          its own limit, period and spend. A run is charged at the high end of its band, so
+          a cap cannot be walked past by rounding.</p></div>
+        <div><h3>Refused before spend, not after</h3><p class="sm muted" style="margin:0">A
+          run that would breach its budget is blocked at dispatch, and the reason reaches
+          an agent driving the product as well as the screen.</p></div>
+        <div><h3>A ledger you can read a month later</h3><p class="sm muted" style="margin:0">Every
+          transaction carries the run's generated title and one-line summary, so a spend
+          list reads as what you bought.</p></div>
+        <div><h3>A fleet you can read</h3><p class="sm muted" style="margin:0">Which machine
+          is reachable and keyed, before you send it work. An unreachable Mac is dimmed,
+          never hidden.</p></div>
+        <div><h3>Pair a phone to your Macs</h3><p class="sm muted" style="margin:0">A QR
+          code, or a short code read aloud across a room, with an explicit countdown.
+          Pairing over the LAN needs no account.</p></div>
+        <div><h3>Drive it from an agent</h3><p class="sm muted" style="margin:0">A second
+          MCP server exposes the app itself — create a run, get back the report URL and
+          each markdown file, plus any budget issue.</p></div>
+      </div>
+    </div>
+
+    <!-- TWO PATHS. Equal columns, and the free one is the featured card: an ink
+         border and an ink fill against a hairline and a ghost. No red on this
+         band at all — the page has already spent it, on this same path. -->
+    <div class="sec">
+      <div class="lab">Two ways to run it</div>
+      <div class="paths">
+        <div class="card" style="border-color:var(--ink)">
+          <div class="between"><b>Your own Macs</b><span class="chip">Free</span></div>
+          <div class="price" style="margin:10px 0 2px">Free</div>
+          <p class="mono xs faint" style="margin:0 0 12px">for ever</p>
+          <p class="sm muted" style="margin:0 0 12px">Your keys, your hardware. Pair as many
+            Macs and phones as you like. Or point the apps at a Dossier you host
+            yourself — also free.</p>
+          <span class="sp"></span>
+          <button class="btn btn-primary" style="width:100%">Pair a Mac</button>
+        </div>
+        <div class="card">
+          <div class="between"><b>Cloud runs</b><span class="chip">Subscription</span></div>
+          <div class="price" style="margin:10px 0 2px">$12.00</div>
+          <p class="mono xs faint" style="margin:0 0 12px">per month · $13.80 on the App Store</p>
+          <p class="sm muted" style="margin:0 0 12px">We run the job when you would rather
+            not own or wake a Mac. Quarterly and annual cost less per month; one
+            subscription covers iPhone, iPad, Mac and the web.</p>
+          <span class="sp"></span>
+          <button class="btn btn-ghost" style="width:100%">See pricing</button>
+        </div>
+      </div>
+      <p class="xs faint" style="margin:14px 0 0;line-height:1.6;max-width:80ch">Priced to
+        cover sandbox cost, not to profit. Running on your own Mac stays free, for ever — as
+        does pointing the apps at your own deployment.</p>
+    </div>
+
+    <div class="foot">
+      <span class="wm" style="font-weight:600">dossier<span style="color:var(--proof)">.</span></span>
+      <a href="#">Pricing</a><a href="#">Privacy</a><a href="#">Terms</a>
+      <span class="sp" style="flex:1"></span>
+      <span class="mono xs faint">Research your AI can be held to.</span>
+    </div>
+  </div>
+</div>
+<figcaption><b>Landing page — <code>/</code>, signed out</b><span>The one surface a stranger
+  meets first, and the only web route that had never been drawn. <b>The page spends its
+  single proof-red fill on the free path</b>, in the hero: pairing your own Mac is free for
+  ever, and a page whose only red moment sold the subscription would misstate the product.
+  The two-path band therefore carries no red at all — free is the featured card by ink
+  border and ink fill, cloud is a hairline and a ghost button. The dark terminal block
+  appears once, depicting a run actually executing, which is the only thing it is licensed
+  for; the red fill in that band is the pulsing dot, so no button competes with it. Costs
+  are bands in both places they appear, and the elapsed counter has no percentage beside
+  it. Every price is drawn from the shipped catalogue rather than written here.</span></figcaption>
+</figure>
+
+<!-- LANDING — signed in, and narrow -->
+<figure class="land">
+<div class="g2" style="grid-template-columns:1fr 380px;align-items:start">
+  <div class="bw">
+    <div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+      <div class="url">dossier.fledgeling.app</div></div>
+    <div class="appnav"><span class="wm">dossier<span style="color:var(--proof)">.</span></span>
+      <a href="#">How it works</a><a href="#">Pricing</a>
+      <span class="sp"></span>
+      <a href="#" class="on">Open the app</a></div>
+    <div style="padding:0 30px 26px">
+      <div class="hero" style="padding:38px 0 8px">
+        <div>
+          <h2 style="font-size:32px">Deep research that keeps running after you walk away.</h2>
+          <p class="lede" style="font-size:15px">A control plane for deep research across
+            macOS, iPhone, iPad and the web.</p>
+          <div class="wrapx">
+            <button class="btn btn-red">Open the app</button>
+            <button class="btn btn-ghost">Pair another Mac</button>
+          </div>
+        </div>
+        <div class="card" style="background:var(--paper-shade)">
+          <div class="lab" style="margin-bottom:10px">Signed in</div>
+          <div class="row" style="padding:7px 0"><span class="dot dot-ok"></span>
+            <span class="grow sm trunc">Studio Mac</span><span class="chip chip-ok">Ready</span></div>
+          <div class="row" style="padding:7px 0"><span class="dot dot-off"></span>
+            <span class="grow sm trunc">Mac mini (office)</span><span class="chip">Asleep</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bw narrow">
+    <div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+      <div class="url">dossier.fledgeling.app</div></div>
+    <div class="appnav" style="padding:11px 18px">
+      <span class="wm">dossier<span style="color:var(--proof)">.</span></span>
+      <span class="sp"></span><a href="#">Sign in</a></div>
+    <div style="padding:0 18px 20px">
+      <div class="hero" style="padding:26px 0 20px">
+        <div>
+          <h2>Deep research that keeps running after you walk away.</h2>
+          <p class="lede" style="font-size:15px">Your keys and a budget per key in one
+            place, your own Macs doing the work, and a report at a URL when it lands.</p>
+          <div class="stack">
+            <button class="btn btn-red">Pair a Mac — free</button>
+            <button class="btn btn-ghost">Cloud runs — $12.00/mo</button>
+          </div>
+        </div>
+      </div>
+      <div class="sec" style="padding:20px 0 0">
+        <div class="paths">
+          <div class="card" style="border-color:var(--ink)">
+            <div class="between"><b class="sm">Your own Macs</b><span class="mono sm">Free</span></div>
+            <p class="xs faint" style="margin:5px 0 0">for ever</p></div>
+          <div class="card">
+            <div class="between"><b class="sm">Cloud runs</b><span class="mono sm">$12.00</span></div>
+            <p class="xs faint" style="margin:5px 0 0">per month · $13.80 on the App Store</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<figcaption><b>Landing — signed in · and narrow</b><span>A visitor who already has an
+  account is not asked to sign in again: the nav's last item and the primary action both
+  become the way into the app, and the fleet card replaces the cost card because somebody
+  with a paired Mac has already had that question answered. Narrow collapses every grid to
+  one column and drops the hero's second column rather than shrinking it; the two paths
+  stay side by side, because the whole point is that they are compared.</span></figcaption>
+</figure>
 
 <!-- OTP SIGN IN -->
 <figure>
