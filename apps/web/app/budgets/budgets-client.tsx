@@ -2,9 +2,11 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import type { BudgetRow, BudgetsResponse } from '@dossier/contract';
+import type { BudgetRow, BudgetsResponse, VaultStatusResponse } from '@dossier/contract';
 import { MIN_WARN_THRESHOLD, formatMoney } from '@dossier/contract';
 import { toCard, warnFootnote, type BudgetCard } from './budget-cards';
+import { toKeyStorageCard } from './key-storage';
+import { KeyStorageSection } from './key-storage-section';
 import styles from './budgets.module.css';
 
 /**
@@ -18,14 +20,31 @@ import styles from './budgets.module.css';
  * carries a breach never has to argue with the accent budget about which red
  * the reader should look at.
  */
-export function BudgetsClient({ initial }: { initial: BudgetsResponse }): React.ReactElement {
+export function BudgetsClient({
+  initial,
+  vault,
+  zone,
+}: {
+  initial: BudgetsResponse;
+  /** Null when the status could not be read — not the same as "cannot hold keys". */
+  vault: VaultStatusResponse | null;
+  zone: string;
+}): React.ReactElement {
   const [response, setResponse] = useState(initial);
+  const [vaultStatus, setVaultStatus] = useState(vault);
   const cards = response.rows.map(toCard);
 
   return (
     <div className={styles.cards}>
       {cards.map((card) => (
-        <BudgetCardView key={card.row.provider} card={card} onSaved={setResponse} />
+        <BudgetCardView
+          key={card.row.provider}
+          card={card}
+          vault={vaultStatus}
+          zone={zone}
+          onSaved={setResponse}
+          onVaultChanged={setVaultStatus}
+        />
       ))}
     </div>
   );
@@ -33,10 +52,16 @@ export function BudgetsClient({ initial }: { initial: BudgetsResponse }): React.
 
 function BudgetCardView({
   card,
+  vault,
+  zone,
   onSaved,
+  onVaultChanged,
 }: {
   card: BudgetCard;
+  vault: VaultStatusResponse | null;
+  zone: string;
   onSaved: (next: BudgetsResponse) => void;
+  onVaultChanged: (next: VaultStatusResponse) => void;
 }): React.ReactElement {
   const [editing, setEditing] = useState(false);
   const { row } = card;
@@ -117,6 +142,13 @@ function BudgetCardView({
           }}
         />
       ) : null}
+
+      <KeyStorageSection
+        provider={row.provider}
+        providerLabel={row.providerLabel}
+        card={toKeyStorageCard({ provider: row.provider, state: row.keyState, vault, zone })}
+        onChanged={onVaultChanged}
+      />
     </section>
   );
 }
