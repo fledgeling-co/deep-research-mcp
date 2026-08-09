@@ -195,8 +195,11 @@ function Offer({
  * `url: null` with an `error` covers both a transport failure and the API's own
  * `{ ok: false, reason }`, which is a refusal the user should read verbatim —
  * "you are already subscribed", "yours is an App Store subscription".
+ *
+ * Exported so that ordering can be pinned by a test rather than by a reviewer
+ * reading the diff: it is the seam both money paths on this page go through.
  */
-async function postForUrl(
+export async function postForUrl(
   path: string,
   copy: { unauthorized: string; failed: string },
   body?: unknown,

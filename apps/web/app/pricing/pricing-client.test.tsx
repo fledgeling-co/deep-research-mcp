@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Entitlement, PurchaseOffer } from '@dossier/contract';
-import { PricingClient } from './pricing-client';
+import { PricingClient, postForUrl } from './pricing-client';
 
 /**
  * The pricing surface's three states, asserted against the markup a reader
@@ -90,5 +90,77 @@ describe('the offer state', () => {
     const html = render(offering);
     expect(html).toContain('btnRed');
     expect(html).not.toContain('Manage subscription');
+  });
+});
+
+/**
+ * The seam both money paths on this page go through, and the ordering rule it
+ * carries: read the body, branch on `res.ok`, never parse before checking the
+ * status. A failing serverless endpoint answers with a non-JSON error page, and
+ * parsing first throws an opaque error that discards the status (BP §9).
+ */
+describe('postForUrl', () => {
+  const copy = { unauthorized: 'Sign in first.', failed: 'It did not work.' };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('returns the URL the route answered with', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, url: 'https://stripe.test/s' })),
+    );
+    await expect(postForUrl('/api/billing/portal', copy)).resolves.toEqual({
+      url: 'https://stripe.test/s',
+      error: '',
+    });
+  });
+
+  it('reads the API’s own refusal reason verbatim rather than replacing it', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ ok: false, reason: 'Subscribed on the App Store.' })),
+    );
+    await expect(postForUrl('/api/billing/portal', copy)).resolves.toEqual({
+      url: null,
+      error: 'Subscribed on the App Store.',
+    });
+  });
+
+  it('distinguishes a 401 from every other failure', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('nope', { status: 401 }));
+    await expect(postForUrl('/api/billing/portal', copy)).resolves.toEqual({
+      url: null,
+      error: 'Sign in first.',
+    });
+  });
+
+  it('survives a non-JSON error page instead of throwing on the parse', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('<html>502 Bad Gateway</html>', { status: 502 }),
+    );
+    await expect(postForUrl('/api/billing/portal', copy)).resolves.toEqual({
+      url: null,
+      error: 'It did not work.',
+    });
+  });
+
+  it('reports an unreachable server as one', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
+    await expect(postForUrl('/api/billing/portal', copy)).resolves.toEqual({
+      url: null,
+      error: 'Could not reach the server. Try again.',
+    });
+  });
+
+  it('sends the body it was given, and an empty object when given none', async () => {
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify({ ok: true, url: 'https://stripe.test/s' })));
+
+    await postForUrl('/api/billing/checkout', copy, { planId: 'monthly' });
+    expect(String((spy.mock.calls[0]?.[1] as RequestInit).body)).toBe('{"planId":"monthly"}');
+
+    await postForUrl('/api/billing/portal', copy);
+    expect(String((spy.mock.calls[1]?.[1] as RequestInit).body)).toBe('{}');
   });
 });
