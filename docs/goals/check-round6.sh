@@ -52,11 +52,32 @@ case "${1:-queue}" in
       ahead=$(git rev-list --count "$INTEGRATION..$br" 2>/dev/null || echo '?')
       if [ "$ahead" = "0" ]; then
         printf '%-28s merged\n' "$id"
-      else
-        wt=$(git worktree list | grep -c "$id" || true)
-        printf '%-28s ahead=%-4s worktree=%s  -> READY TO GATE AND MERGE\n' \
-          "$id" "$ahead" "$wt"
+        continue
       fi
+
+      # Ahead is NOT ready. This gate previously reported every branch with
+      # commits as READY TO GATE AND MERGE, and a heartbeat acting on that would
+      # have merged two runners mid-slice — one of them with a file that did not
+      # compile. "Has commits" and "is finished" are different claims, and the
+      # dangerous direction to conflate them in is this one.
+      #
+      # A runner is done when its branch is ahead, its worktree is clean, and
+      # nothing has been written there recently. Uncommitted files mean it is
+      # between slices; recent writes mean it is inside one.
+      wt=".worktrees/$id"
+      if [ -d "$wt" ]; then
+        dirty=$(git -C "$wt" status --porcelain --untracked-files=all 2>/dev/null | wc -l | tr -d ' ')
+        fresh=$(find "$wt" -newermt '-6 minutes' -type f \
+                  \( -name '*.swift' -o -name '*.ts' -o -name '*.tsx' -o -name '*.md' \) \
+                  -not -path '*/.build/*' -not -path '*/node_modules/*' \
+                  -not -path '*/.next/*' 2>/dev/null | head -1)
+        if [ "$dirty" != "0" ] || [ -n "$fresh" ]; then
+          printf '%-28s ahead=%-4s IN PROGRESS (uncommitted=%s%s) -> leave it alone\n' \
+            "$id" "$ahead" "$dirty" "$([ -n "$fresh" ] && echo ', writing now')"
+          continue
+        fi
+      fi
+      printf '%-28s ahead=%-4s clean, quiet  -> READY TO GATE AND MERGE\n' "$id" "$ahead"
     done
     ;;
 
