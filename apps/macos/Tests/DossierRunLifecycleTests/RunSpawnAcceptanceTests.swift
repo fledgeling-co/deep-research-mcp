@@ -175,16 +175,29 @@ final class RunSpawnAcceptanceTests: XCTestCase {
         // land between `posix_spawn` and the child's first write, and the test
         // would be asserting against a process that never ran — which is exactly
         // how the previous version of it passed while proving nothing.
+        //
+        // And wait for the CEILING, not merely for the first bytes. The final
+        // assertion is that the truncation notice survived the cancel, and
+        // cancelling after `-p\n-p\n` raced the child against the scheduler for
+        // the remaining 4 KiB: on a lightly loaded process the cancel won and the
+        // notice was never written. That reproduced roughly one run in four once
+        // an unrelated suite changed this process's timing, which is the tell
+        // that it was a race rather than a regression — the assertion had a
+        // precondition it never waited for.
         var streamed = false
+        var truncated = false
         let alive = Date().addingTimeInterval(10)
         while Date() < alive {
-            if transcript.read(runId: started.runId, memberId: "eve")?.hasPrefix("-p\n-p\n") == true {
-                streamed = true
+            let text = transcript.read(runId: started.runId, memberId: "eve")
+            if text?.hasPrefix("-p\n-p\n") == true { streamed = true }
+            if text?.contains("transcript truncated") == true {
+                truncated = true
                 break
             }
             usleep(20_000)
         }
         XCTAssertTrue(streamed, "the child never streamed anything to the run store")
+        XCTAssertTrue(truncated, "a firehose child should reach the ceiling")
         XCTAssertTrue(dispatcher.isExecuting(runId: started.runId, memberId: "eve"))
 
         dispatcher.cancel(runId: started.runId)
@@ -209,6 +222,6 @@ final class RunSpawnAcceptanceTests: XCTestCase {
             RunTranscript(paths: storePaths).read(runId: started.runId, memberId: "eve")
         )
         XCTAssertTrue(kept.hasPrefix("-p\n-p\n"), "the streamed argv is not in the transcript")
-        XCTAssertTrue(kept.contains("transcript truncated"), "a firehose child should reach the ceiling")
+        XCTAssertTrue(kept.contains("transcript truncated"), "the ceiling notice did not survive the cancel")
     }
 }

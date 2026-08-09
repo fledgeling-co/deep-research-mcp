@@ -65,8 +65,17 @@ final class SectionCatalogTests: XCTestCase {
     }
 
     func testEverySectionWithoutContentNamesTheFeatureThatOwnsIt() {
-        for section in SectionCatalog.all where section != .settings {
+        // Settings always rendered for real. Reports does since
+        // `DOS-macos-reports`: it draws its own list, reader and four states, so
+        // the "this section is the shell" line under it would be false. It keeps
+        // its `emptyState` because that IS its empty state now, rather than a
+        // placeholder standing in for a screen somebody else owes.
+        let renderedForReal: Set<ShellSection> = [.settings, .reports]
+        for section in SectionCatalog.all where !renderedForReal.contains(section) {
             XCTAssertNotNil(section.ownedBy, "\(section.title) does not say who fills it in")
+        }
+        for section in renderedForReal {
+            XCTAssertNil(section.ownedBy, "\(section.title) renders for real and owes nobody")
         }
     }
 

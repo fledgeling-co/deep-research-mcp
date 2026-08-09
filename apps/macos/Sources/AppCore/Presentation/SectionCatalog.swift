@@ -58,10 +58,15 @@ public enum ShellSection: String, CaseIterable, Identifiable, Sendable {
 
     /// Which sibling feature fills this section in. Recorded so a reader of the
     /// shell knows an empty section is a scope boundary, not an unfinished screen.
+    ///
+    /// Nil where the section renders for real: Settings always did, and Reports
+    /// does since `DOS-macos-reports`. A section that draws its own list, reader
+    /// and states is not waiting on anybody, and the "this section is the shell"
+    /// line under it would be false.
     public var ownedBy: String? {
         switch self {
         case .research: return "DOS-run-lifecycle"
-        case .reports: return "DOS-reports"
+        case .reports: return nil
         case .fleet: return "DOS-pairing"
         case .keys: return "DOS-keys-budgets"
         case .ledger: return "DOS-ledger"

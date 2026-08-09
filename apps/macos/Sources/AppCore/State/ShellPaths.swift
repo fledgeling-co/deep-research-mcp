@@ -23,6 +23,16 @@ public struct ShellPaths: Sendable, Equatable {
     /// The run store proper: journals, ledgers, in-flight state. Named here **only**
     /// so `RunStoreBoundary` can assert nothing in the shell ever resolves into it.
     public var runStoreDirectory: URL { root.appendingPathComponent("runs", isDirectory: true) }
+
+    /// Reports already on this device: one `dossier-<slug>/` bundle per report,
+    /// exactly as `ReportExport.write` produces it, plus a metadata sidecar
+    /// beside each.
+    ///
+    /// A **sibling** of the run store, never inside it. The shell reads this
+    /// directory and `ReportLibrary` has no write API at all, so the arrangement
+    /// is the same one `statusFile` has: the working part publishes, the shell
+    /// reads, and a wedged UI can do nothing to either.
+    public var reportsDirectory: URL { root.appendingPathComponent("reports", isDirectory: true) }
 }
 
 /// The invariant the whole feature turns on.

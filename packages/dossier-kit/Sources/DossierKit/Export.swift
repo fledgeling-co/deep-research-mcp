@@ -177,7 +177,13 @@ public enum ReportExport {
 
     // MARK: - The source registry
 
-    public struct RegistrySource: Sendable, Equatable, Decodable {
+    /// `Codable` rather than `Decodable`: `DOS-macos-reports` persists a
+    /// report's metadata beside its bundle so the Mac can list and re-export it
+    /// offline, and that sidecar has to be written as well as read. Declaring a
+    /// second source type on the macOS side to gain an encoder would be a second
+    /// vocabulary for one thing, which is the cost the device-model arbitration
+    /// in `ORCHESTRATOR.md` records.
+    public struct RegistrySource: Sendable, Equatable, Codable {
         public let n: Int
         public let label: String
         public let kind: String

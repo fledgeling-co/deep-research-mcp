@@ -1,0 +1,185 @@
+import Foundation
+import DossierKit
+
+/// The Reports section, decided.
+///
+/// Every choice the view makes is taken here so `swift test` can assert it
+/// directly — the same split `LedgerModel`, `KeysBudgetsModel` and
+/// `PopoverModel` use.
+///
+/// **What this type deliberately does NOT have** is load-bearing. There is no
+/// terminal-block flag, no pulsing dot and no progress figure. A report is a
+/// finished thing; the dark block and the breathing dot depict a run
+/// *executing*, and DESIGN.md's own self-critique names that block as the most
+/// likely thing to metastasise. The view cannot draw one because the model
+/// cannot describe one.
+public struct ReportsModel: Equatable, Sendable {
+
+    /// `unloaded` is not `empty`, and the distinction is the whole point.
+    ///
+    /// "No reports yet" is a claim about this Mac. Rendering it before the
+    /// library has been read tells somebody their research is gone — the same
+    /// mistake `LedgerModel.hasLoaded` exists to prevent for a month's spending.
+    public enum State: Equatable, Sendable {
+        case unloaded
+        case empty
+        case loaded([Row])
+        /// The library was read and something in it could not be. Stated, with
+        /// what could not be read, rather than shown as a shorter list.
+        case unreadable(String)
+    }
+
+    public let state: State
+    /// Additive, never a state: a report on this device is readable either way,
+    /// so offline heads the list with a notice instead of replacing it.
+    public let isOffline: Bool
+
+    public struct Row: Equatable, Sendable, Identifiable {
+        public let slug: String
+        /// Never blank. A row that is a bare filename is the thing this section
+        /// exists to abolish.
+        public let title: String
+        /// Never blank, and never dropped for width — it truncates to one line.
+        public let summary: String
+        /// `23 domains`. Domains rather than sources, and singular at one:
+        /// DESIGN.md §9 counts support in independent registrable domains, and
+        /// leading with the raw source count invites the reading that rule
+        /// exists to prevent.
+        public let domains: String
+        /// `8 Aug`, from the engine's own table-driven formatter rather than a
+        /// `DateFormatter` whose locale data moves under an OS update.
+        public let date: String
+        /// False when the stored URL failed the scheme guard. The control stays
+        /// visible and disabled with the reason stated (DESIGN.md §7).
+        public let canCopyURL: Bool
+        /// Whether the four bundle entries are actually here. A report that is
+        /// listed but not on device opens to a stated notice, never a blank
+        /// column.
+        public let isOnDevice: Bool
+
+        public var id: String { slug }
+
+        public init(
+            slug: String, title: String, summary: String, domains: String,
+            date: String, canCopyURL: Bool, isOnDevice: Bool
+        ) {
+            self.slug = slug
+            self.title = title
+            self.summary = summary
+            self.domains = domains
+            self.date = date
+            self.canCopyURL = canCopyURL
+            self.isOnDevice = isOnDevice
+        }
+    }
+
+    public init(state: State, isOffline: Bool = false) {
+        self.state = state
+        self.isOffline = isOffline
+    }
+
+    /// The section before the library has been read.
+    public static let unloaded = ReportsModel(state: .unloaded)
+
+    // MARK: - Building from the library
+
+    /// Reads the library and decides. `onDevice` is injected so the decision is
+    /// testable without a filesystem, and defaults to the library's own answer.
+    public init(
+        listing: ReportLibrary.Listing,
+        isOffline: Bool = false,
+        onDevice: (String) -> Bool = { _ in true }
+    ) {
+        let rows = listing.reports.map { report in
+            Row(
+                slug: report.slug,
+                title: Self.words(report.title, fallback: Self.untitled),
+                summary: Self.words(report.summary, fallback: Self.noSummary),
+                domains: Self.domains(report.domainCount),
+                date: ReportExport.shortDateUTC(report.publishedAt),
+                canCopyURL: report.url != nil,
+                isOnDevice: onDevice(report.slug)
+            )
+        }
+
+        if !rows.isEmpty {
+            self.state = .loaded(rows)
+        } else if listing.skipped > 0 {
+            // Nothing readable and something skipped is not an empty library.
+            // Saying "no reports yet" here would be a claim contradicted by the
+            // files sitting on disk.
+            self.state = .unreadable(Self.skippedNotice(listing.skipped))
+        } else {
+            self.state = .empty
+        }
+        self.isOffline = isOffline
+    }
+
+    // MARK: - Copy
+
+    /// Stated rather than blank. A title is generated by a model and generation
+    /// can fail; the ledger already draws that row (`#ledger`'s fourth state) and
+    /// says so in words, so this says so too.
+    public static let untitled = "Untitled report"
+    public static let noSummary = "No summary was generated for this report."
+
+    public static func skippedNotice(_ count: Int) -> String {
+        count == 1
+            ? "1 report on this Mac could not be read."
+            : "\(count) reports on this Mac could not be read."
+    }
+
+    /// Additive to whatever the list is showing.
+    public static let offlineNotice =
+        "Offline. Reports already on this Mac stay readable; new ones arrive when the connection returns."
+
+    public static func domains(_ count: Int) -> String {
+        count == 1 ? "1 domain" : "\(count) domains"
+    }
+
+    /// Internal rather than private: the reader states the same fallback for the
+    /// same reason, and two spellings of "never blank" is how one of them drifts.
+    static func words(_ value: String, fallback: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? fallback : trimmed
+    }
+
+    // MARK: - Derived
+
+    public var rows: [Row] {
+        if case let .loaded(rows) = state { return rows }
+        return []
+    }
+
+    public var hasLoaded: Bool {
+        if case .unloaded = state { return false }
+        return true
+    }
+
+    /// Whether any row would render without words.
+    ///
+    /// The acceptance criterion is a claim about every row on every render path,
+    /// and a claim about every path is only checkable if there is one function
+    /// that can be asked. This is that function, and a test drives it over
+    /// stored reports whose title and summary are empty on disk.
+    public var hasBareRow: Bool {
+        rows.contains { row in
+            row.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || row.summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    /// The filled proof-red this viewport spends.
+    ///
+    /// One when the list is empty — the mock's own `btn-red` on the `.empty`
+    /// block. **Zero when it is populated**: the domain chips are `--info`
+    /// washes, which the accent budget exempts, and a list of finished work has
+    /// neither a primary action nor an active state to spend it on.
+    public var accentBudget: AccentBudget {
+        var budget = AccentBudget()
+        if case .empty = state { budget.declareFilledRed(Self.emptyAction) }
+        return budget
+    }
+
+    public static let emptyAction = "Start research"
+}
