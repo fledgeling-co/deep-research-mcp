@@ -1,0 +1,170 @@
+import type { EntitlementSource, PlanId } from '@dossier/contract';
+import type { EntitlementDoc, EntitlementStore, FleetLinkStore } from '../billing/ports';
+
+/**
+ * One suite, two adapters — entitlements and the fleet→account link.
+ *
+ * The case that carries the risk is `adoptFleetRecords`. Both stores put
+ * `accountId: null` in the FILTER rather than checking it after a fetch,
+ * because a post-fetch check is one refactor away from letting an account adopt
+ * a subscription already bound to somebody else — broken access control with a
+ * payment attached to it (CP §4 A01). A contract that only adopted the
+ * unclaimed row would pass against either implementation; the case below plants
+ * a record already owned by another account and asserts it is left alone.
+ */
+
+export type BillingHarness = {
+  fresh: () => Promise<{ entitlements: EntitlementStore; links: FleetLinkStore }>;
+};
+
+const FLEET = 'fleet-a';
+const OTHER_FLEET = 'fleet-b';
+const ACCOUNT = 'acct_1';
+const OTHER_ACCOUNT = 'acct_2';
+const NOW = 1_700_000_000_000;
+
+export function makeEntitlement(overrides: Partial<EntitlementDoc> = {}): EntitlementDoc {
+  return {
+    source: 'stripe' as EntitlementSource,
+    sourceKey: 'sub_1',
+    accountId: ACCOUNT,
+    fleetId: null,
+    planId: 'cloud-monthly' as PlanId,
+    currentPeriodEnd: NOW + 2_592_000_000,
+    graceUntil: null,
+    revokedAt: null,
+    cancelAtPeriodEnd: false,
+    sequence: 1,
+    updatedAt: NOW,
+    ...overrides,
+  };
+}
+
+export function describeBillingStoreContract(label: string, harness: BillingHarness): void {
+  describe(`EntitlementStore contract — ${label}`, () => {
+    let store: EntitlementStore;
+
+    beforeEach(async () => {
+      store = (await harness.fresh()).entitlements;
+    });
+
+    it('returns null for a subscription that was never written', async () => {
+      expect(await store.find('stripe' as EntitlementSource, 'sub_1')).toBeNull();
+    });
+
+    it('round-trips an entitlement', async () => {
+      await store.upsert(makeEntitlement());
+      const found = await store.find('stripe' as EntitlementSource, 'sub_1');
+      expect(found?.planId).toBe('cloud-monthly');
+      expect(found?.accountId).toBe(ACCOUNT);
+      expect(found?.cancelAtPeriodEnd).toBe(false);
+    });
+
+    it('returns the row and nothing of the database it came from', async () => {
+      await store.upsert(makeEntitlement());
+      const found = await store.find('stripe' as EntitlementSource, 'sub_1');
+      expect(Object.keys(found ?? {})).not.toContain('_id');
+      expect(Object.keys(found ?? {})).not.toContain('__v');
+    });
+
+    it('returns the same shape from upsert as from a read', async () => {
+      const written = await store.upsert(makeEntitlement());
+      const read = await store.find('stripe' as EntitlementSource, 'sub_1');
+      expect(Object.keys(written).sort()).toEqual(Object.keys(read ?? {}).sort());
+    });
+
+    /** Both tills retry on every non-2xx and every timeout. */
+    it('is idempotent on the source and its key together', async () => {
+      await store.upsert(makeEntitlement());
+      await store.upsert(makeEntitlement({ sequence: 2, cancelAtPeriodEnd: true }));
+      expect(await store.listForAccount(ACCOUNT)).toHaveLength(1);
+      expect((await store.find('stripe' as EntitlementSource, 'sub_1'))?.sequence).toBe(2);
+    });
+
+    it('keys on the source as well as the key', async () => {
+      await store.upsert(makeEntitlement());
+      await store.upsert(makeEntitlement({ source: 'apple' as EntitlementSource }));
+      expect(await store.listForAccount(ACCOUNT)).toHaveLength(2);
+    });
+
+    it('lists an account’s records', async () => {
+      await store.upsert(makeEntitlement());
+      await store.upsert(makeEntitlement({ sourceKey: 'sub_2', accountId: OTHER_ACCOUNT }));
+      const rows = await store.listForAccount(ACCOUNT);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.sourceKey).toBe('sub_1');
+    });
+
+    /**
+     * A StoreKit purchase made before sign-in is bound to the FLEET. Once
+     * adopted the record is the account's, so it must leave this list.
+     */
+    it('lists only unadopted fleet records', async () => {
+      await store.upsert(makeEntitlement({ sourceKey: 'sub_f', accountId: null, fleetId: FLEET }));
+      await store.upsert(makeEntitlement({ sourceKey: 'sub_g', accountId: ACCOUNT, fleetId: FLEET }));
+      const rows = await store.listForFleet(FLEET);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.sourceKey).toBe('sub_f');
+    });
+
+    it('adopts a fleet’s unclaimed records and reports how many', async () => {
+      await store.upsert(makeEntitlement({ sourceKey: 'sub_f', accountId: null, fleetId: FLEET }));
+      expect(await store.adoptFleetRecords(FLEET, ACCOUNT)).toBe(1);
+      expect((await store.find('stripe' as EntitlementSource, 'sub_f'))?.accountId).toBe(ACCOUNT);
+      expect(await store.listForFleet(FLEET)).toEqual([]);
+    });
+
+    /**
+     * The case with a payment attached to it. A record already bound to another
+     * account is another account's subscription; re-binding it is the IDOR this
+     * flow is shaped to avoid.
+     */
+    it('never adopts a record already bound to another account', async () => {
+      await store.upsert(
+        makeEntitlement({ sourceKey: 'sub_owned', accountId: OTHER_ACCOUNT, fleetId: FLEET }),
+      );
+      expect(await store.adoptFleetRecords(FLEET, ACCOUNT)).toBe(0);
+      expect((await store.find('stripe' as EntitlementSource, 'sub_owned'))?.accountId).toBe(
+        OTHER_ACCOUNT,
+      );
+    });
+
+    it('adopts nothing for a fleet with no records', async () => {
+      expect(await store.adoptFleetRecords(OTHER_FLEET, ACCOUNT)).toBe(0);
+    });
+  });
+
+  describe(`FleetLinkStore contract — ${label}`, () => {
+    let store: FleetLinkStore;
+
+    beforeEach(async () => {
+      store = (await harness.fresh()).links;
+    });
+
+    it('returns null for an unlinked fleet', async () => {
+      expect(await store.accountFor(FLEET)).toBeNull();
+    });
+
+    it('links a fleet to an account', async () => {
+      await store.link(FLEET, ACCOUNT);
+      expect(await store.accountFor(FLEET)).toBe(ACCOUNT);
+    });
+
+    it('is idempotent on the fleet, and a relink moves it', async () => {
+      await store.link(FLEET, ACCOUNT);
+      await store.link(FLEET, OTHER_ACCOUNT);
+      expect(await store.accountFor(FLEET)).toBe(OTHER_ACCOUNT);
+      expect(await store.fleetsForAccount(ACCOUNT)).toEqual([]);
+    });
+
+    it('lists every fleet on an account', async () => {
+      await store.link(FLEET, ACCOUNT);
+      await store.link(OTHER_FLEET, ACCOUNT);
+      expect((await store.fleetsForAccount(ACCOUNT)).sort()).toEqual([FLEET, OTHER_FLEET].sort());
+    });
+
+    it('returns no fleets for an account with none', async () => {
+      expect(await store.fleetsForAccount(OTHER_ACCOUNT)).toEqual([]);
+    });
+  });
+}
