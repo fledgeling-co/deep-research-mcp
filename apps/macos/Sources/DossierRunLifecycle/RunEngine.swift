@@ -247,7 +247,14 @@ public final class RunEngine: @unchecked Sendable {
 
         // Already holding one. Reserving again would debit a budget twice for a
         // single dispatch, which is how a ceiling refuses a run it should allow.
-        guard member.committedCents == 0 else { return member.committedCents }
+        //
+        // The test is `committedAt`, NOT `committedCents > 0`: a subscription
+        // runner reserves `$0`, so a cents-based guard reads "nothing reserved"
+        // on every retry and appends another "reserved $0.00" line — an event
+        // claiming a reservation it did not make, printed into the run's own
+        // terminal block. `committedAt` is set by the commitment and cleared by
+        // the release, so it answers "is one open" for free and paid alike.
+        guard member.committedAt == nil else { return member.committedCents }
 
         commit(runId) { seq, at in
             RunEvent(

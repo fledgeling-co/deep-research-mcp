@@ -289,6 +289,21 @@ public final class RunDispatcher: @unchecked Sendable {
         case let .accepted(_, execution):
             switch execution {
             case let .subprocess(invocation):
+                // A reservation this member already holds is one that was
+                // already authorised, so asking again would be asking a second
+                // time about the same money.
+                //
+                // It would also refuse runs it should allow. A member's own open
+                // reservation is in the standings the authority reads, so a run
+                // that reserved its ceiling and then crashed before spawning
+                // would, on recovery, be refused **against its own
+                // reservation** — the budget would look spent by the very run
+                // asking to use it, and a recoverable run would die of its own
+                // bookkeeping.
+                guard member.committedAt == nil else {
+                    return spawn(invocation, runId: runId, memberId: memberId, plan: plan)
+                }
+
                 // The pre-spend decision, AFTER the runner guard and BEFORE the
                 // spawn. After, because the runner that will actually execute is
                 // the one to charge for — the guard is the only producer of an

@@ -172,6 +172,57 @@ final class SpendDispatchTests: XCTestCase {
         XCTAssertEqual(request.memberId, "claudeOpus")
     }
 
+    /// A run that reserved and then crashed before spawning must not be refused
+    /// against **its own** reservation when it recovers.
+    ///
+    /// The member's open reservation is in the standings the authority reads, so
+    /// re-asking would see the ceiling spent by the very run asking to use it —
+    /// and a recoverable run would die of its own bookkeeping. A reservation
+    /// already held is already authorised; it is not asked about twice.
+    func testARecoveredDispatchIsNotReAuthorisedAgainstItsOwnReservation() throws {
+        let engine = makeEngine()
+        let (runId, _) = start(engine, memberId: "codex")
+
+        // The state a crash between the commit and the spawn leaves.
+        engine.commitSpend(runId: runId, memberId: "codex", cents: 300)
+
+        let refusing = StubAuthority(.refused(try realRefusal()))
+        let dispatcher = makeDispatcher(
+            engine, authority: refusing,
+            runner: RunnerCatalogue.codex, path: "/usr/local/bin/codex"
+        )
+        dispatcher.perform([.dispatch(runId: runId, memberId: "codex")])
+
+        XCTAssertTrue(refusing.requests.isEmpty, "the spend was already authorised")
+        XCTAssertEqual(spawner.invocations.count, 1, "and the run recovers rather than dying")
+        XCTAssertEqual(engine.record(runId)?.committedCents, 300, "still one reservation")
+    }
+
+    /// A free member retried does not re-reserve either.
+    ///
+    /// `$0` leaves `committedCents` at zero, so a cents-based idempotence guard
+    /// reads "nothing reserved" every time and writes another `reserved $0.00`
+    /// line into the run's own terminal block — an event claiming a reservation
+    /// it did not make.
+    func testAFreeMemberRedispatchedDoesNotReserveAgain() throws {
+        let engine = makeEngine()
+        let (runId, actions) = start(engine)
+        let dispatcher = makeDispatcher(engine)
+        dispatcher.perform(actions)
+
+        // The child dies transiently; a free member retries.
+        spawner.finish(ProcessExit(code: nil, signalName: "SIGKILL"))
+        XCTAssertEqual(engine.record(runId)?.members[0].state, .retrying)
+
+        now = now.addingTimeInterval(600)
+        dispatcher.tick(now: now)
+
+        XCTAssertEqual(
+            kinds(runId).filter { $0 == .spendCommitted }.count, 1,
+            "one member, one reservation, however many attempts"
+        )
+    }
+
     // MARK: - A3: the $0 path is the same path
 
     func testASubscriptionRunnerCommitsZeroRatherThanSkippingTheCall() throws {
