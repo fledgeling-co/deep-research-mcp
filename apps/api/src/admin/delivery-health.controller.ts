@@ -1,4 +1,4 @@
-import { Body, Controller, Inject, Injectable, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Inject, Injectable, Logger, Post, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { IsEmail, Length } from 'class-validator';
 import {
@@ -85,10 +85,20 @@ export class DeliveryHealthQueryDto {
 @UseGuards(AdminSignatureGuard)
 @Throttle({ default: { limit: 120, ttl: 60_000 } })
 export class DeliveryHealthController {
+  private readonly logger = new Logger(DeliveryHealthController.name);
+
   constructor(private readonly deliveries: DeliveryHealthService) {}
 
   @Post('deliveries')
-  async view(@Body() _query: DeliveryHealthQueryDto): Promise<DeliveryHealth> {
+  async view(@Body() query: DeliveryHealthQueryDto): Promise<DeliveryHealth> {
+    // Named in the process log rather than in an audit row.
+    //
+    // `DOS-admin` audits its reads because they expose a subject; this one
+    // exposes none, so an audit entry would need an `AdminSubject` that does not
+    // exist and an action nobody can act on. But "no audit row" should not mean
+    // "anonymous" — at `debug`, so an operator read is attributable when someone
+    // goes looking and costs nothing when they do not.
+    this.logger.debug(`${query.actor} read the delivery health view`);
     return this.deliveries.view(Date.now());
   }
 }

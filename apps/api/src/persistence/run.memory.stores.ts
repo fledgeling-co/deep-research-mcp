@@ -3,7 +3,6 @@ import {
   NOTICE_CLAIM_LEASE_MS,
   capNoticeError,
   noticeDeathSeverity,
-  type DeadNoticeTally,
   type DeliveryHealth,
   type LiveActivityContentState,
   type NoticeDeathReason,
