@@ -251,3 +251,98 @@ breach.
 - **Cancelling the subscription.** Detaching machines and cancelling a subscription are
   different decisions and the confirm copy says so. The billing portal is still
   `DOS-auth-billing`'s open deferral.
+
+---
+
+## 11. What was verified, and what was not
+
+**Verified, forced, at this branch's head.**
+
+| Surface | Result |
+|---|---|
+| JS workspace (`turbo lint typecheck build test --force`) | **24/24 successful, 0 cached** |
+| `@dossier/contract` | 596 tests |
+| `apps/api` | **788 tests, 45 suites** — including the Mongo leg |
+| `apps/web` (vitest) | 324 passed, 7 skipped (Blob and Resend integration, pre-existing) |
+| `apps/admin` | 51 tests |
+| `dossier-app-mcp` | 241 passed, 1 skipped |
+| `apps/web` (Playwright, `fleet-link.spec.ts`) | **22/22**, green **three** times |
+| `packages/dossier-kit` | `Executed 285 tests, with 0 failures` |
+| `packages/mcp` | **0 diff lines** — not run, and not reachable from this branch |
+| `pnpm-lock.yaml` | **0 diff lines**. Nothing here added a dependency. |
+| `apps/macos` `apps/ios` `packages/dossier-kit` `packages/typefaces` | **0 diff lines** |
+| `docs/features-to-triage/LEDGER.md` | **0 diff lines** |
+
+The release path was verified against a real `mongod`, not only in memory. The two
+properties the whole feature rests on are the account id in the delete filter and the
+row being deleted rather than emptied, and neither is a property a `Map` can stand in
+for. `packages/dossier-kit` was run although its diff is zero, because
+`fleet-link.fixtures.json` changed and `FleetLinkParityTests` reads that file — a zero
+Swift diff does not mean the Swift suite was unaffected.
+
+**Not verified, and why.**
+
+1. **A genuine multi-process race on the release.** The concurrency case poses ten
+   simultaneous detaches in one process and asserts exactly one `released`, which
+   exercises the adapter's shape. Two API instances racing across a network needs a
+   harness this repo does not have. `findOneAndDelete` is what actually decides it.
+2. **The budget notice actually stopping.** The confirm states that budget warnings stop
+   reaching the account, and the mechanism is verified by construction rather than by a
+   test: `budget.push-notifier.ts:71` resolves `accountFor(fleetId)` **at send time**,
+   so a released fleet resolves to `null` and the audience falls back to the accounts
+   that claimed reports. That fall-back is `DOS-fleet-account-link`'s own union rule and
+   is unchanged here; the send itself needs Resend.
+3. **The admin forced detach.** Deferred by decision (§6), not by omission.
+4. **A pre-existing adopted record migrating.** Rows written before this item have no
+   `adoptedAt`, so release leaves them with the account. That is the deliberate
+   fail-closed choice of §4 and there is no backfill — a fleet that adopted a
+   subscription before this shipped, then detaches, does not get it back. Stated rather
+   than fixed: guessing which historical rows were adopted is exactly the inference the
+   stamp exists to avoid.
+
+## 12. Findings for the orchestrator
+
+1. **Two runners shared one checkout, and one of them was me.** The harness put this
+   item in the repo root, where `DOS-notice-durability` was already working: it had
+   checked out its branch there, I ran `git checkout -b` over it, it then committed
+   `d9eb5ab` onto **my** branch, and my `--amend` orphaned that commit. Recovered —
+   `feature/DOS-notice-durability` was fast-forwarded back to `d9eb5ab`, the root
+   checkout was returned to that branch with its uncommitted slice-2 edits intact, and I
+   moved to `.worktrees/DOS-fleet-unlink`. **Its branch still carries my first mock
+   commit `bf30db3` as an ancestor**, which is why this branch keeps `bf30db3` unamended
+   and corrects it in a second commit: a divergent amended twin of the same mock would
+   have been a guaranteed conflict at merge. Nothing was lost, but the collision window
+   was about twenty minutes and only the reflog proved what happened.
+
+2. **The Mongo probe fails open, and a skip reads as green.** On this machine
+   `127.0.0.1:27017` timed out mid-session while the container was still up, and the
+   store contracts reported `34 passed` with `36 SKIPPED` and exit 0. The skip notice is
+   printed, but the summary line a runner greps says nothing. Re-run with
+   `MONGODB_TEST_URI` at a live server it is 70/70. A gate whose durable half can vanish
+   without changing the exit code is the third member of "the gates that lie".
+
+3. **The e2e harness cannot run from a fresh worktree.** `apps/web/.env.local` is
+   gitignored, and `MONGODB_URI` is absent from it while `JWT_SECRET` is present but
+   **empty**, so `POST /api/auth/dev-login` 500s and 17 of 22 cases fail on a message
+   that says `DEV_LOGIN_ENABLED`. The suite needs `MONGODB_URI`, `JWT_SECRET` and the
+   `dossier-e2e-mongo` container, none of which the Playwright config supplies although
+   it supplies `PAIRING_HMAC_SECRET` and `INTERNAL_BILLING_SECRET` for the same reason.
+   Worth adding to the `webServer` env block: the next runner will lose the same hour.
+
+4. **`next dev` rewrites `next-env.d.ts`** to `./.next/dev/types/…` while `next build`
+   writes `./.next/types/…`, so any item running the Playwright suite finds that file
+   dirty afterwards. The fleet tip already settled on the build form (`2961ee2`); left
+   reverted here.
+
+## 13. Deferred children
+
+- **An admin forced detach, and the audit row for it.** §6. `DOS-admin` already carries
+  `FleetLinkStore` and `fleetsForAccount` and already requires an audit row beside every
+  mutation, so the port it needs is in place. The user-facing half of this is shipped:
+  `FLEET_LINK_SUPPORT_NOTE` promises support can do it.
+- **A tenancy history for released fleets.** §5. Nothing records that a fleet was once
+  held by an account that let it go, which is the first thing a support engineer will
+  want when acting on the child above. The natural companion to the parent's own
+  "`linkedAt` on the surface" child, and probably one item with it.
+- **A backfill decision for pre-`adoptedAt` rows.** §11, not-verified 4.
+
