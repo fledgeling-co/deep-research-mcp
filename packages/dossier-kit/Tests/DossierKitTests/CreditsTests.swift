@@ -32,6 +32,11 @@ final class CreditsParityTests: XCTestCase {
         }
         struct FundingCase: Decodable {
             let name: String
+            /// **This field was not decoded here until `DOS-key-vault`**, which
+            /// is precisely how the mirror drifted: the Swift side could not
+            /// see the column that decides the answer, so every row it checked
+            /// happened to agree by coincidence.
+            let execution: RunExecution
             let requested: [String]
             let entitled: Bool
             let creditAvailableCents: Int
@@ -193,16 +198,69 @@ final class CreditsParityTests: XCTestCase {
 
     // MARK: - Routing
 
-    func testTheRoutingRuleNeedsBothConditions() {
-        XCTAssertEqual(Funding.source(for: .absent, entitled: true), .credits)
-        XCTAssertEqual(Funding.source(for: .heldLocally, entitled: true), .key)
-        XCTAssertEqual(Funding.source(for: .heldInCloud, entitled: true), .key)
+    func testTheRoutingRuleNeedsAllThreeConditions() {
+        XCTAssertEqual(Funding.source(for: .absent, execution: .cloud, entitled: true), .credits)
+        XCTAssertEqual(Funding.source(for: .heldInCloud, execution: .cloud, entitled: true), .key)
 
         // The free user on their own Mac. `keyState` is what the cloud was told,
         // not what exists, and routing them to credits would refuse every
         // free-tier run for lack of a balance they were never eligible for.
-        XCTAssertEqual(Funding.source(for: .absent, entitled: false), .key)
-        XCTAssertEqual(Funding.source(for: .heldLocally, entitled: false), .key)
+        XCTAssertEqual(Funding.source(for: .absent, execution: .cloud, entitled: false), .key)
+        XCTAssertEqual(Funding.source(for: .heldLocally, execution: .local, entitled: false), .key)
+    }
+
+    /// The case that was wrong here and right in TypeScript.
+    func testALocalRunByAnEntitledAccountSpendsTheUsersOwnMoney() {
+        // Before `DOS-key-vault` this mirror took no execution and answered
+        // `.credits` — our money, for a job running on the user's own Mac,
+        // against a key we may never have been told about.
+        XCTAssertEqual(Funding.source(for: .absent, execution: .local, entitled: true), .key)
+    }
+
+    func testOnlyAVaultedKeyIsReachableFromTheCloud() {
+        for state in KeyStorageState.allCases {
+            XCTAssertTrue(Funding.isReachable(state, from: .local), "\(state) locally")
+        }
+        XCTAssertTrue(Funding.isReachable(.heldInCloud, from: .cloud))
+        // A Keychain on a Mac the sandbox is not, and a box sealed with a
+        // passphrase the server does not have.
+        XCTAssertFalse(Funding.isReachable(.heldLocally, from: .cloud))
+        XCTAssertFalse(Funding.isReachable(.synced, from: .cloud))
+        XCTAssertFalse(Funding.isReachable(.absent, from: .cloud))
+    }
+
+    func testStrandedIsAKeyThatExistsAndCannotBeReached() {
+        XCTAssertTrue(Funding.isStranded(.heldLocally, from: .cloud))
+        XCTAssertTrue(Funding.isStranded(.synced, from: .cloud))
+        // `absent` is not stranded — there is nothing to strand, and that case
+        // belongs to credits or to the gate.
+        XCTAssertFalse(Funding.isStranded(.absent, from: .cloud))
+        XCTAssertFalse(Funding.isStranded(.heldInCloud, from: .cloud))
+        for state in KeyStorageState.allCases {
+            XCTAssertFalse(Funding.isStranded(state, from: .local), "\(state) locally")
+        }
+    }
+
+    func testTheLabelsNeverLetSealedAndHeldReadAlike() {
+        XCTAssertNotEqual(
+            KeyStorageState.synced.locationLabel,
+            KeyStorageState.heldInCloud.locationLabel
+        )
+        XCTAssertTrue(KeyStorageState.heldInCloud.locationLabel.contains("we can read it"))
+        XCTAssertTrue(KeyStorageState.synced.locationLabel.contains("cannot read it"))
+    }
+
+    func testStrongestPicksTheMostConsequentialPlaceMoneyCanBeSpentFrom() {
+        XCTAssertEqual(KeyStorageState.strongest(.heldLocally, .heldInCloud), .heldInCloud)
+        XCTAssertEqual(KeyStorageState.strongest(.synced, .heldInCloud), .heldInCloud)
+        XCTAssertEqual(KeyStorageState.strongest(.heldLocally, .synced), .synced)
+        XCTAssertEqual(KeyStorageState.strongest(), .absent)
+        // Order-independent, so two call sites cannot disagree.
+        for a in KeyStorageState.allCases {
+            for b in KeyStorageState.allCases {
+                XCTAssertEqual(KeyStorageState.strongest(a, b), KeyStorageState.strongest(b, a))
+            }
+        }
     }
 
     func testEveryFundingFixtureRoutesAsTheContractDoes() throws {
@@ -214,7 +272,11 @@ final class CreditsParityTests: XCTestCase {
             for standing in row.standings {
                 guard let expected = sources[standing.provider] else { continue }
                 XCTAssertEqual(
-                    Funding.source(for: standing.keyState, entitled: row.entitled).rawValue,
+                    Funding.source(
+                        for: standing.keyState,
+                        execution: row.execution,
+                        entitled: row.entitled
+                    ).rawValue,
                     expected,
                     "\(row.name) · \(standing.provider)"
                 )

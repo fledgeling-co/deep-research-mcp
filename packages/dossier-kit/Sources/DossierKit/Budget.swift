@@ -129,14 +129,14 @@ public enum KeyMask {
 /// Where the key material for a provider actually is — the mirror of
 /// `keyStorageStateSchema`.
 ///
-/// `heldInCloud` has no producer yet: the web mock discloses server-side storage
-/// and the cloud path genuinely needs it, but a server-side key vault is a KEK,
-/// a rotation story and a compromise-recovery story. Declaring it here means
-/// adding it later is not a breaking wire change.
+/// `heldInCloud` has a producer since `DOS-key-vault`: the server-side vault,
+/// reached by one explicit disclosed deposit per key. It is the ONLY state a
+/// cloud run can spend from, because it is the only one the server can open —
+/// see `Funding.isReachable(_:from:)`.
 ///
-/// Read by `Funding.source(for:)`, which is the whole of "credits are spent only
-/// when no key of yours covers the run": a key of **any** kind means the key
-/// pays, and only `absent` reaches the balance.
+/// Read by `Funding.source(for:execution:entitled:)`. That function used to
+/// take no execution and treat every non-`absent` state as paying, which was
+/// wrong in two directions at once and is described on the function itself.
 ///
 /// **`synced` was missing until `DOS-ios-shell` needed to decode a budgets
 /// response.** `keyStorageStateSchema` in `packages/contract` has carried four
@@ -150,11 +150,54 @@ public enum KeyMask {
 public enum KeyStorageState: String, Codable, Sendable, CaseIterable {
     case absent
     case heldLocally = "held-locally"
+    /// Held for cloud execution, in a form **we can open**, because a sandbox
+    /// has to make the paid call with it. The opposite posture to `synced`, and
+    /// the labels below are written so the two can never read alike.
     case heldInCloud = "held-in-cloud"
     /// Sealed in the account with the user's own passphrase. Only a device that
     /// holds the passphrase can open it — which is why a surface that shows this
     /// state says where the key is rather than showing one.
     case synced
+}
+
+extension KeyStorageState {
+    /// Where the key sits AND who can read it, in the contract's own words.
+    ///
+    /// Both halves, always. `heldInCloud` used to read "in the cloud" on every
+    /// surface, and a person who had read the sync disclosure — "we store the
+    /// sealed box and cannot open it" — would take that as the same posture.
+    /// They are opposite postures, and the sentence has to carry the difference
+    /// or the label is doing the misleading.
+    ///
+    /// Pinned to `keyLocationLabel` in `packages/contract/src/budget.ts` by
+    /// `KeyStorageParityTests`.
+    public var locationLabel: String {
+        switch self {
+        case .absent: return "no key set"
+        case .heldLocally: return "on this device"
+        case .heldInCloud: return "held for cloud runs — we can read it"
+        case .synced: return "sealed in your account — we cannot read it"
+        }
+    }
+
+    /// The rank used when a key is in more than one place at once.
+    ///
+    /// One enum, one question, and the question is **the most consequential
+    /// place money can be spent from**. Mirrors `strongestKeyState`.
+    var rank: Int {
+        switch self {
+        case .absent: return 0
+        case .heldLocally: return 1
+        case .synced: return 2
+        case .heldInCloud: return 3
+        }
+    }
+
+    /// The strongest of several states. Order-independent, so two call sites
+    /// cannot disagree.
+    public static func strongest(_ states: KeyStorageState...) -> KeyStorageState {
+        states.max(by: { $0.rank < $1.rank }) ?? .absent
+    }
 }
 
 // MARK: - Position

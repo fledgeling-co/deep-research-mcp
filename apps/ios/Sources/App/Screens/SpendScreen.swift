@@ -165,7 +165,7 @@ struct BudgetRowView: View {
         switch row.keyState {
         case .absent: return "No key"
         case .heldLocally: return "On a Mac"
-        case .heldInCloud: return "In the cloud"
+        case .heldInCloud: return "Held for cloud runs"
         case .synced: return "Sealed in your account"
         }
     }
