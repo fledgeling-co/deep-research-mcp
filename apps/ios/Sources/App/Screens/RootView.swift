@@ -75,9 +75,14 @@ struct RootView: View {
                 LiveStatusRow(run: run, now: store.serverNow) { router.open(DeepLink.run(id: run.id).url) }
             }
         }
-        .navigationDestination(isPresented: router.isShowingRun) {
+        // A sheet rather than a `navigationDestination`: the destination
+        // modifier has to sit INSIDE a `NavigationStack` to do anything, and
+        // there are four of them here — one per tab. A run opened from the
+        // persistent status row is not "deeper into the current tab" anyway; it
+        // is the thing the whole app is currently about.
+        .sheet(isPresented: router.isShowingRun) {
             if let run = router.selectedRun(in: store) {
-                RunScreen(store: store, run: run)
+                NavigationStack { RunScreen(store: store, run: run) }
             }
         }
     }

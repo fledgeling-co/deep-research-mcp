@@ -22,6 +22,12 @@ enum APIError: Error, Equatable {
     /// A 4xx or 5xx that is not an auth failure, with the status kept so a
     /// report can say which.
     case http(Int)
+    /// The run was refused before anything spent, carrying the sentence the
+    /// surface renders. **Not an error status and not a decode failure**: the
+    /// mocks draw refusals as first-class screens with a reason and a route out,
+    /// and folding one into `.malformed` would tell a person their app is broken
+    /// when what happened is that a budget said no.
+    case refused(String)
     /// The body did not decode. Kept separate from `.http` because it means the
     /// wire changed, which is a different investigation from a server error.
     case malformed(String)
@@ -36,6 +42,8 @@ enum APIError: Error, Equatable {
             return "No connection. Saved reports and spend history are still readable."
         case let .http(status):
             return "The server answered \(status). Nothing was charged."
+        case let .refused(reason):
+            return reason
         case let .malformed(what):
             return "The server sent something this version cannot read (\(what))."
         }

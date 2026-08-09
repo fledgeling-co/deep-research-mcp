@@ -1,6 +1,6 @@
 # spec-DOS-ios-shell — the phone, built around rules that already exist
 
-**Status:** In progress
+**Status:** In review
 **Surface:** ios · ipados
 **Brief:** [DOS-ios-shell](../features-to-triage/DOS-ios-shell.md)
 **Plan:** [plan-DOS-ios-shell](../plans/plan-DOS-ios-shell.md)
@@ -229,3 +229,65 @@ dark `--paper-shade` and 3.95 on `--paper-deep`; the repaired value is `#8A8E94`
 own palette is the last copy still holding the failing one. It is a one-value
 change plus whatever `PaletteFidelityTests` asserts about it, on a surface this
 branch does not own. Reported rather than fixed, per the diff-scope rule.
+
+## 9. Found in passing, and fixed because the phone could not work without it
+
+**`DossierKit.KeyStorageState` had three cases; the contract has had four since
+`DOS-cloud-sync`.** `keyStorageStateSchema` in `packages/contract/src/budget.ts`
+carries `absent`, `held-locally`, `held-in-cloud` and `synced`; the Swift mirror
+stopped at three. Nothing failed on the Mac, which never decodes that field from
+the wire. On the phone, **one** synced key failed the whole `GET /v1/budgets`
+response — a missing case in a `Decodable` enum does not degrade to a default, it
+throws — and took every other provider's budget down with it, emptying the Spend
+tab for exactly the users who had turned on the feature that produces the state.
+
+Fixed in the kit (additive; `Funding.source` tests `== .absent` rather than
+switching, so no behaviour moved) and guarded by `KeyStorageParityTests`, which
+reads `budget.ts`, asserts the member count before comparing, checks every
+declared state decodes, and carries a negative control.
+
+**The budget pair was rendering the Mac's string.** `Money.Form`'s own doc
+comment settles it: "the macOS card writes `$41.20 / $60.00`, while the popover,
+the iOS Spend tab and the medium widget all write `$41.20 / $60`". `.exact` is
+the default, so the call site that forgot the argument shipped the wrong one.
+
+## 10. Delivered
+
+| Slice | What landed |
+|---|---|
+| 1 | `WidgetPalette` completed — `on-proof`, the provenance blue with its wash and ink, the highlighter pair, the terminal ramp — plus `DossierPalette`. The oklch tokens are **re-derived from `tokens.mjs` in the test** rather than compared to a literal typed twice, with real gamut mapping: dark `hilite` falls outside sRGB and per-channel clipping shifts its hue. |
+| 2 | `Design/` — `Metrics` (`IOSScreen` declaring each surface's accent budget and inspector), `Theme` (every colour from the kit, the three faces, Reduce Motion), `Primitives` (`Lab`, `Chip`, `PulsingDot`, `ActionButton`, `HairlineRow`, `Card`, `EmptyBlock`, `Notice`, `NavHeader`, `TerminalBlock`, `LiveRunEvidence`). |
+| 3 | `Net/` — `DossierAPI` (bearer at one site, status read before body, explicit timeout), `KeychainCredentialStore`, `AppStore` with a five-case `Loadable`. |
+| 4 | Nine screens: fleet, new research, clarifying question, run in flight, reports, reader, spend + credits, settings, pairing, paywall — plus the empty and offline states each carries. |
+| 5 | `PadRootView` and `PadLayout`; the app becomes family `1,2`, landscape-primary on iPad with portrait supported. |
+| 6 | `QuestionSource` / `PushRegistrar`, with `UnregisteredPush` stating its reason. |
+| 7 | The iOS gate grows an iPad leg. |
+
+**Gates at the branch head, nothing replayed:** JS workspace 24/24 forced with
+0 cached · `packages/dossier-kit` 256 · `packages/typefaces` 21 · `apps/macos`
+391 + BUILD SUCCEEDED · `apps/ios` **50** on iPhone *and* on iPad, appex embedded
+· engine 2,684 with 360 doc links · `packages/mcp` 0 diff lines.
+
+## 11. Deferred children
+
+1. **`runMemberSchema` carries no per-member event timestamp.** The mock's
+   terminal block prints `14:14 codex-cli done 18 findings`; the wire has
+   `state`, `attempt`, `resumeAt` and `detail` and no time, and the run's single
+   `lastProgressAt` is not one. `TerminalLine.time` is optional and the phone
+   passes nil rather than printing its own clock beside each line, which would
+   look exactly like the mock and be a fabrication on the one surface whose whole
+   claim is that it does not guess. A contract change, in `lifecycle.ts`.
+2. **No report-body route on `apps/api`.** §3 D8. The reader renders a cached
+   bundle and states plainly when there is none.
+3. **Push.** `DOS-push-transport`. Until it lands, a clarifying question arrives
+   when somebody next opens the app rather than when the run asks it.
+4. **The Mac's dark `--ink-faint`.** §8.
+5. **StoreKit purchase completion.** The paywall presents the server's offer;
+   `StoreKitSubscriptions` exists in the kit and the button is not yet wired to
+   it, because a purchase that cannot be verified end to end on this branch is a
+   button that takes money and proves nothing.
+6. **The live Keychain round trip is unverified.** An unsigned simulator app has
+   no keychain-access group and `SecItemAdd` answers `-34018` whatever the query
+   contains. The assertion is over the dictionary handed to `SecItemAdd`, with
+   the two accessibility classes it must not be as negative controls; the real
+   `SecItem` call has run on no device.

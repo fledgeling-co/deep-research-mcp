@@ -139,7 +139,9 @@ final class AppStore: ObservableObject {
                 await refreshRuns()
                 return .success(run)
             case let .refused(_, message):
-                return .failure(.malformed(message))
+                // A refusal is not a failure of the app. It is the product
+                // telling somebody a budget said no, before anything spent.
+                return .failure(.refused(message))
             }
         } catch let error as APIError {
             return .failure(error)
@@ -236,7 +238,7 @@ final class AppStore: ObservableObject {
         case .notPaired, .credentialRejected:
             isPaired = false
             return .failed(apiError)
-        case .http, .malformed:
+        case .http, .malformed, .refused:
             return .failed(apiError)
         }
     }

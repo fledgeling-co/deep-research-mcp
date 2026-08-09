@@ -151,6 +151,22 @@ final class NetworkingTests: XCTestCase {
         XCTAssertEqual(message, "The OpenAI budget is spent.")
     }
 
+    /// And the refusal keeps its identity all the way to the screen.
+    ///
+    /// Folding it into `.malformed` would have told a person their app cannot
+    /// read the server when what happened is that a budget said no — a decode
+    /// failure and a refusal need different words and different next steps.
+    func testARefusalReachesTheScreenAsARefusalRatherThanADecodeFailure() async {
+        let transport = RecordingTransport()
+        transport.body = Data(#"{"ok":false,"reason":"budget","message":"The OpenAI budget is spent."}"#.utf8)
+        let store = await AppStore(api: api(transport: transport))
+        let result = await store.startRun(question: "q", targetId: "cloud",
+                                          tier: .fast, skipInterview: false)
+        guard case let .failure(error) = result else { return XCTFail("a refusal started a run") }
+        XCTAssertEqual(error, .refused("The OpenAI budget is spent."))
+        XCTAssertEqual(error.message, "The OpenAI budget is spent.")
+    }
+
     /// The wire carries `synced`, and the phone must be able to read a budgets
     /// response containing one. It could not until `DOS-ios-shell`: a missing
     /// case in a `Decodable` enum fails the whole response, so one synced key
