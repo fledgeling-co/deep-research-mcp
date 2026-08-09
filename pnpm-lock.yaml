@@ -277,6 +277,9 @@ importers:
       date-fns:
         specifier: 'catalog:'
         version: 4.4.0
+      dossier-app-mcp:
+        specifier: workspace:*
+        version: link:../../packages/app-mcp
       ioredis:
         specifier: 'catalog:'
         version: 6.0.0
