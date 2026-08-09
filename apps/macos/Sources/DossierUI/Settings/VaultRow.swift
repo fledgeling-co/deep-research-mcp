@@ -30,17 +30,40 @@ public struct VaultRow: View {
     @State private var revoking: StatusSnapshot.VaultEntry?
 
     private let status: StatusSnapshot.VaultStatus
+    /// Why a deposit cannot be made from this Mac, or nil when it can.
+    ///
+    /// Resolved by `VaultDisclosure.depositRefusal` — a decision in `AppCore`
+    /// rather than a branch here — and rendered through the refusal path this row
+    /// already had, so an unpaired Mac is a sentence in the existing tone rather
+    /// than a new state.
+    private let refusal: String?
     private let onDeposit: (String) -> Void
     private let onRevoke: (String) -> Void
 
     public init(
         status: StatusSnapshot.VaultStatus,
+        refusal: String? = nil,
         onDeposit: @escaping (String) -> Void,
         onRevoke: @escaping (String) -> Void
     ) {
         self.status = status
+        self.refusal = refusal
         self.onDeposit = onDeposit
         self.onRevoke = onRevoke
+    }
+
+    /// The deployment's own refusal, when it has one. Kept separate from
+    /// `refusal` so the two are resolved in one place rather than two.
+    private var deploymentRefusal: String? {
+        status.acceptingDeposits == false
+            ? (status.unavailableReason ?? VaultDisclosure.unconfiguredReason)
+            : nil
+    }
+
+    /// Ordered in `AppCore`, not here: the deployment's refusal wins, because
+    /// pairing this Mac would not give a deployment a vault key.
+    private var blockingReason: String? {
+        VaultDisclosure.depositRefusal(deployment: deploymentRefusal, credential: refusal)
     }
 
     public var body: some View {
@@ -54,14 +77,12 @@ public struct VaultRow: View {
                     .foregroundStyle(theme.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
 
-                if status.acceptingDeposits == false {
+                if let blockingReason {
                     // A statement, not a call to action: nothing the person can
-                    // press changes a deployment's configuration.
-                    ShellNotice(
-                        "✕ " + (status.unavailableReason ?? VaultDisclosure.unconfiguredReason),
-                        wash: .error
-                    )
-                    .padding(.top, 3)
+                    // press here changes a deployment's configuration, and the
+                    // one they can act on names what to do in its own sentence.
+                    ShellNotice("✕ " + blockingReason, wash: .error)
+                        .padding(.top, 3)
                 }
             }
             .padding(.vertical, 11)
@@ -121,9 +142,10 @@ public struct VaultRow: View {
 
             Chip(entry.state.title, tone: tone(for: entry.state))
 
-            // Deposits are refused wholesale by a deployment with no vault key,
-            // so the control goes rather than being offered and then failing.
-            if entry.state.offersDeposit, status.acceptingDeposits != false {
+            // Deposits are refused wholesale by a deployment with no vault key or
+            // by a Mac that cannot authenticate as itself, so the control goes
+            // rather than being offered and then failing.
+            if entry.state.offersDeposit, blockingReason == nil {
                 ShellButton("Deposit…", style: .ghost) { depositing = entry }.fixedSize()
             }
             if entry.state.offersRevoke {

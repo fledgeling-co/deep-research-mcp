@@ -104,7 +104,7 @@ final class AppMCPHostControllerTests: XCTestCase {
         let controller = AppMCPHostController(
             supervisor: AppMCPHostSupervisor(spawner: spawner),
             settings: prefs,
-            hostSettings: { resolved },
+            hostSettings: { .success(resolved) },
             locator: locator,
             existence: AlwaysExists()
         )
@@ -194,7 +194,7 @@ final class AppMCPHostControllerTests: XCTestCase {
         let controller = AppMCPHostController(
             supervisor: AppMCPHostSupervisor(spawner: FakeSpawner()),
             settings: settings(agentMode: true),
-            hostSettings: { nil },
+            hostSettings: { .failure(.credentialMissing) },
             locator: StubLocator(),
             existence: AlwaysExists()
         )
@@ -204,6 +204,99 @@ final class AppMCPHostControllerTests: XCTestCase {
             .unavailable(reason: AppMCPHostRefusal.credentialMissing.message)
         )
         XCTAssertFalse(controller.state.isRunning)
+    }
+
+    // MARK: - DOS-macos-credential — the credential decides, and says which way
+
+    private func endpoint() -> String { "https://app.dossier.fledgeling.app" }
+
+    func testWithNoCredentialTheRowSaysThereIsNoneRatherThanThatItWasRefused() {
+        let credential = DeviceCredential.stub(nil)
+        let resolved = AppMCPHostController.hostSettings(credential: credential, endpoint: endpoint)
+        XCTAssertEqual(resolved, .failure(.credentialMissing))
+    }
+
+    /// "There isn't one" and "the fleet turned this one down" are different facts,
+    /// and only one of them is fixed by pairing a Mac that thinks it is paired.
+    func testARejectedCredentialGetsItsOwnSentence() {
+        let credential = DeviceCredential.stub("dev_abc")
+        credential.reject()
+
+        let resolved = AppMCPHostController.hostSettings(credential: credential, endpoint: endpoint)
+
+        XCTAssertEqual(resolved, .failure(.credentialRejected))
+        XCTAssertNotEqual(
+            AppMCPHostRefusal.credentialRejected.message,
+            AppMCPHostRefusal.credentialMissing.message
+        )
+    }
+
+    func testWithACredentialTheSettingsCarryItAndAMintedToken() throws {
+        let credential = DeviceCredential.stub("dev_abc")
+
+        let resolved = AppMCPHostController.hostSettings(credential: credential, endpoint: endpoint)
+
+        let settings = try resolved.get()
+        XCTAssertEqual(settings.deviceCredential, "dev_abc")
+        XCTAssertEqual(settings.cloudURL, "https://app.dossier.fledgeling.app")
+        XCTAssertFalse(settings.accessToken.isEmpty, "the plan refuses on a missing token next")
+        // Stable, so the snippet somebody pasted a minute ago still works.
+        XCTAssertEqual(
+            try AppMCPHostController.hostSettings(credential: credential, endpoint: endpoint)
+                .get().accessToken,
+            settings.accessToken
+        )
+    }
+
+    /// The whole point of the item: with a credential the server actually starts.
+    func testWithACredentialAgentModeSpawnsAServer() throws {
+        let credential = DeviceCredential.stub("dev_abc")
+        let spawner = FakeSpawner()
+        let controller = AppMCPHostController(
+            supervisor: AppMCPHostSupervisor(spawner: spawner),
+            settings: settings(agentMode: true),
+            hostSettings: {
+                AppMCPHostController.hostSettings(credential: credential, endpoint: self.endpoint)
+            },
+            locator: StubLocator(),
+            existence: AlwaysExists()
+        )
+
+        controller.apply()
+
+        XCTAssertTrue(controller.state.isRunning, "state: \(controller.state)")
+        XCTAssertEqual(spawner.invocations.count, 1)
+        // Never on the command line: argv is readable by any process this user
+        // owns through `ps`.
+        XCTAssertFalse(
+            spawner.invocations.first?.arguments.contains("dev_abc") ?? true
+        )
+        controller.stop()
+    }
+
+    /// Unpairing puts the row back to the sentence it had before anybody paired.
+    func testUnpairingReturnsTheRowToTheNoCredentialSentence() {
+        let credential = DeviceCredential.stub("dev_abc")
+        let controller = AppMCPHostController(
+            supervisor: AppMCPHostSupervisor(spawner: FakeSpawner()),
+            settings: settings(agentMode: true),
+            hostSettings: {
+                AppMCPHostController.hostSettings(credential: credential, endpoint: self.endpoint)
+            },
+            locator: StubLocator(),
+            existence: AlwaysExists()
+        )
+        controller.apply()
+        XCTAssertTrue(controller.state.isRunning)
+
+        controller.stop()
+        credential.clear()
+        controller.apply()
+
+        XCTAssertEqual(
+            controller.state,
+            .unavailable(reason: AppMCPHostRefusal.credentialMissing.message)
+        )
     }
 
     func testNoNodeOnThePathIsRefusedAndSaysWhatToDo() {
