@@ -109,7 +109,7 @@ export class PushAndEmailBudgetNotifier implements BudgetNotifierPort {
           // answer instead of the whole system's, and after
           // `DOS-fleet-account-link` a fleet whose owner signed in is no longer
           // in this branch.
-          return { sent: 0, dead: 0, failed: 0, unconfigured: 0, unaddressable: true };
+          return { sent: 0, dead: 0, rejected: 0, failed: 0, unconfigured: 0, unaddressable: true };
         case 'unconfigured':
           return tallyDelivery(['unconfigured']);
         case 'failed':

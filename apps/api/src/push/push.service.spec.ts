@@ -159,6 +159,7 @@ describe('alerting devices', () => {
     expect(delivery).toEqual({
       sent: 0,
       dead: 0,
+      rejected: 0,
       failed: 0,
       unconfigured: 0,
       unaddressable: true,

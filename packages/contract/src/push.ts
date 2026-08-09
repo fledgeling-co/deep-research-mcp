@@ -362,17 +362,30 @@ export function liveActivityStateForRun(run: Run, nowMillis: number): LiveActivi
 // ── what a delivery attempt actually did ─────────────────────────────────────
 
 /**
- * Four outcomes, and `dead` is the one with a consequence.
+ * Five outcomes, and two of them have a consequence.
  *
- * `dead` means APNs says this token will never work again — prune it. `failed`
- * means this attempt did not land and the token may still be good.
+ * - `dead` — APNs says this TOKEN will never work again. Prune it.
+ * - `rejected` — APNs refused the REQUEST and will refuse an identical one
+ *   identically: a bad topic, an over-long collapse id, a payload too large.
+ *   The token is fine and must not be pruned; the notice cannot be saved and
+ *   must not be retried.
+ * - `failed` — this attempt did not land and another one might. Transient.
+ *
+ * `rejected` was carved out of `failed` by `DOS-apns-resilience`, and the two
+ * are **disjoint**: `sent + dead + rejected + failed + unconfigured` equals how
+ * many tokens were tried. One bucket holding both a 503 and a `PayloadTooLarge`
+ * is what made `decideNoticeOutcome` retry a notice that could never arrive —
+ * the brief's "a `BadDeviceToken` retried with backoff is a bug that looks like
+ * resilience", one layer up.
  */
-export const PUSH_OUTCOMES = ['sent', 'dead', 'failed', 'unconfigured'] as const;
+export const PUSH_OUTCOMES = ['sent', 'dead', 'rejected', 'failed', 'unconfigured'] as const;
 export type PushOutcome = (typeof PUSH_OUTCOMES)[number];
 
 export const pushDeliverySchema = z.object({
   sent: z.number().int().min(0),
   dead: z.number().int().min(0),
+  /** Permanently refused by APNs. Disjoint from `failed`; see `PUSH_OUTCOMES`. */
+  rejected: z.number().int().min(0),
   failed: z.number().int().min(0),
   unconfigured: z.number().int().min(0),
   /**
@@ -390,6 +403,7 @@ export type PushDelivery = z.infer<typeof pushDeliverySchema>;
 export const EMPTY_DELIVERY: PushDelivery = {
   sent: 0,
   dead: 0,
+  rejected: 0,
   failed: 0,
   unconfigured: 0,
   unaddressable: true,
@@ -400,6 +414,7 @@ export function tallyDelivery(outcomes: readonly PushOutcome[]): PushDelivery {
   return {
     sent: outcomes.filter((o) => o === 'sent').length,
     dead: outcomes.filter((o) => o === 'dead').length,
+    rejected: outcomes.filter((o) => o === 'rejected').length,
     failed: outcomes.filter((o) => o === 'failed').length,
     unconfigured: outcomes.filter((o) => o === 'unconfigured').length,
     unaddressable: false,
@@ -411,6 +426,7 @@ export function mergeDelivery(a: PushDelivery, b: PushDelivery): PushDelivery {
   return {
     sent: a.sent + b.sent,
     dead: a.dead + b.dead,
+    rejected: a.rejected + b.rejected,
     failed: a.failed + b.failed,
     unconfigured: a.unconfigured + b.unconfigured,
     unaddressable: a.unaddressable && b.unaddressable,

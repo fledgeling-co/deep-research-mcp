@@ -15,7 +15,7 @@ import type { RunNoticeSend, RunNoticeSender } from './ports';
  */
 
 function delivery(overrides: Partial<PushDelivery> = {}): PushDelivery {
-  return { sent: 0, dead: 0, failed: 0, unconfigured: 0, unaddressable: false, ...overrides };
+  return { sent: 0, dead: 0, rejected: 0, failed: 0, unconfigured: 0, unaddressable: false, ...overrides };
 }
 
 class StubSender implements RunNoticeSender {

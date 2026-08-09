@@ -32,6 +32,7 @@ import {
   NOTICE_RETRY_BASE_MS,
   decideNoticeOutcome,
   type PushDelivery,
+  type PushOutcome,
   type PushTokenKind,
 } from './push';
 import type { Run, RunState } from './lifecycle';
@@ -298,7 +299,14 @@ describe('the alert payload', () => {
 describe('delivery tallies', () => {
   it('an empty attempt is unaddressable, not a failure', () => {
     const tally = tallyDelivery([]);
-    expect(tally).toEqual({ sent: 0, dead: 0, failed: 0, unconfigured: 0, unaddressable: true });
+    expect(tally).toEqual({
+      sent: 0,
+      dead: 0,
+      rejected: 0,
+      failed: 0,
+      unconfigured: 0,
+      unaddressable: true,
+    });
   });
 
   /**
@@ -309,16 +317,40 @@ describe('delivery tallies', () => {
   it('a failed attempt is addressable', () => {
     expect(tallyDelivery(['failed']).unaddressable).toBe(false);
     expect(tallyDelivery(['unconfigured']).unaddressable).toBe(false);
+    expect(tallyDelivery(['rejected']).unaddressable).toBe(false);
   });
 
   it('counts each outcome', () => {
-    expect(tallyDelivery(['sent', 'sent', 'dead', 'failed'])).toEqual({
+    expect(tallyDelivery(['sent', 'sent', 'dead', 'failed', 'rejected'])).toEqual({
       sent: 2,
       dead: 1,
+      rejected: 1,
       failed: 1,
       unconfigured: 0,
       unaddressable: false,
     });
+  });
+
+  /**
+   * `rejected` was carved out of `failed`, and the value of carving it out is
+   * that the two do not overlap: a reader can add the buckets up and get back
+   * the number of tokens tried. A flag beside `failed` would have left two
+   * readings of one number, which is the defect being fixed.
+   */
+  it('partitions the outcomes, so the buckets sum to what was tried', () => {
+    const outcomes: PushOutcome[] = [
+      'sent',
+      'dead',
+      'dead',
+      'rejected',
+      'failed',
+      'failed',
+      'unconfigured',
+    ];
+    const tally = tallyDelivery(outcomes);
+    expect(tally.sent + tally.dead + tally.rejected + tally.failed + tally.unconfigured).toBe(
+      outcomes.length,
+    );
   });
 
   it('two channels are addressable if either one was', () => {
@@ -327,6 +359,9 @@ describe('delivery tallies', () => {
     expect(mergeDelivery(nobody, somebody).unaddressable).toBe(false);
     expect(mergeDelivery(nobody, nobody).unaddressable).toBe(true);
     expect(mergeDelivery(somebody, somebody).sent).toBe(2);
+    expect(mergeDelivery(tallyDelivery(['rejected']), tallyDelivery(['rejected'])).rejected).toBe(
+      2,
+    );
   });
 });
 
@@ -462,7 +497,15 @@ describe('the notice outbox policy', () => {
   const CREATED = 1_700_000_000_000;
 
   function delivery(overrides: Partial<PushDelivery> = {}): PushDelivery {
-    return { sent: 0, dead: 0, failed: 0, unconfigured: 0, unaddressable: false, ...overrides };
+    return {
+      sent: 0,
+      dead: 0,
+      rejected: 0,
+      failed: 0,
+      unconfigured: 0,
+      unaddressable: false,
+      ...overrides,
+    };
   }
 
   function decide(

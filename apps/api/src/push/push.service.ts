@@ -170,6 +170,7 @@ export class PushService {
       return {
         sent: 0,
         dead: 0,
+        rejected: 0,
         failed: 0,
         unconfigured: registrations.length,
         unaddressable: false,
