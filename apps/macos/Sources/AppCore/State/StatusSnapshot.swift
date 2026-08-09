@@ -1,4 +1,5 @@
 import Foundation
+import DossierKit
 
 /// The shell's view of what the working part of the system is doing.
 ///
@@ -37,6 +38,20 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
     /// every spawn regardless (CP §6.14) — so a runner that dies between the
     /// picture and the press is refused with a stated reason rather than spawned.
     public var runners: [RunnerOption]
+    /// Where this fleet stands relative to an account, when the host has said.
+    ///
+    /// **Optional because "we have not been told" is a fourth state**, and it is
+    /// the one every installation is in on its first tick. Defaulting it to
+    /// `.unlinked` would make the Mac assert "these machines are not attached to
+    /// an account" before anything had checked — a claim we have not earned, and
+    /// the same collapse `VaultEntryState` refuses when it keeps `revoked`
+    /// distinct from `absent`.
+    ///
+    /// The Mac cannot link and never sets this (`DOS-fleet-account-link` §8: it
+    /// holds a device credential and has no account session). It renders it.
+    public var account: FleetLinkState?
+    /// Which provider keys this fleet has deposited for cloud runs.
+    public var vault: VaultStatus
 
     public init(
         version: Int = StatusSnapshot.currentVersion,
@@ -48,7 +63,9 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
         fleet: Fleet = .empty,
         spendThisMonth: Spend? = nil,
         attention: [Attention] = [],
-        runners: [RunnerOption] = []
+        runners: [RunnerOption] = [],
+        account: FleetLinkState? = nil,
+        vault: VaultStatus = .unreported
     ) {
         self.version = version
         self.updatedAt = updatedAt
@@ -60,6 +77,8 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
         self.spendThisMonth = spendThisMonth
         self.attention = attention
         self.runners = runners
+        self.account = account
+        self.vault = vault
     }
 
     /// Decoded field by field, for the reason `Run` already is.
@@ -86,6 +105,10 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
         spendThisMonth = try c.decodeIfPresent(Spend.self, forKey: .spendThisMonth)
         attention = try c.decodeIfPresent([Attention].self, forKey: .attention) ?? []
         runners = try c.decodeIfPresent([RunnerOption].self, forKey: .runners) ?? []
+        // Both absent on every status file written before this feature, and both
+        // land on the "not told" reading rather than on a confident default.
+        account = try c.decodeIfPresent(FleetLinkState.self, forKey: .account)
+        vault = try c.decodeIfPresent(VaultStatus.self, forKey: .vault) ?? .unreported
     }
 
     // MARK: - Nested shapes
@@ -363,6 +386,92 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
 
         /// Dimmed, never hidden.
         public var presentation: DevicePresentation { DevicePresentation.resolve(reachability) }
+    }
+
+    /// What this fleet has deposited for cloud runs, as the host last read it.
+    ///
+    /// Mirrors `vaultStatusResponseSchema` in `packages/contract/src/vault.ts`,
+    /// minus the fields no Settings row renders. **There is no field here a
+    /// plaintext could occupy**, which is the property that makes "the Mac never
+    /// holds a released key" checkable rather than promised: the shell reads this
+    /// file and this file has nowhere to put one.
+    public struct VaultStatus: Codable, Equatable, Sendable {
+        public var entries: [VaultEntry]
+        /// Whether this deployment can accept a deposit at all.
+        ///
+        /// Optional for the reason `account` is: nil is "the host has not said",
+        /// which is not the same as "it refuses". A row that showed the refusal
+        /// before anything had asked would tell people their deployment cannot
+        /// hold keys on the strength of never having checked.
+        public var acceptingDeposits: Bool?
+        /// Why not, when it is not. `VAULT_UNCONFIGURED_REASON` is the usual one.
+        public var unavailableReason: String?
+
+        public init(
+            entries: [VaultEntry] = [],
+            acceptingDeposits: Bool? = nil,
+            unavailableReason: String? = nil
+        ) {
+            self.entries = entries
+            self.acceptingDeposits = acceptingDeposits
+            self.unavailableReason = unavailableReason
+        }
+
+        /// Nothing has been said about the vault yet.
+        public static let unreported = VaultStatus()
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            entries = try c.decodeIfPresent([VaultEntry].self, forKey: .entries) ?? []
+            acceptingDeposits = try c.decodeIfPresent(Bool.self, forKey: .acceptingDeposits)
+            unavailableReason = try c.decodeIfPresent(String.self, forKey: .unavailableReason)
+        }
+    }
+
+    /// One provider's position in the vault.
+    public struct VaultEntry: Codable, Equatable, Sendable, Identifiable {
+        /// The provider id — `"gemini"`. What an intent's payload carries.
+        public var id: String
+        /// Display name — `"Gemini"`. What the row shows.
+        public var provider: String
+        public var state: VaultEntryState
+        /// Mono detail composed by the writer, as `Device.detail` is:
+        /// `"Held for cloud runs · last used 2 hours ago"`.
+        public var detail: String
+
+        public init(id: String, provider: String, state: VaultEntryState, detail: String) {
+            self.id = id
+            self.provider = provider
+            self.state = state
+            self.detail = detail
+        }
+    }
+
+    /// Pinned to `VAULT_ENTRY_STATES` by `VaultDisclosureTests`.
+    ///
+    /// `revoked` is a state and not the absence of one. Collapsing it into
+    /// `absent` would return the row to a first-run reading, so a person who
+    /// revoked a key deliberately would be shown "not deposited" and left to
+    /// wonder whether it worked.
+    public enum VaultEntryState: String, Codable, Equatable, Sendable, CaseIterable {
+        case absent
+        case held
+        case revoked
+        /// Written by a newer sibling than this build knows. `RunState`'s case,
+        /// for `RunState`'s reason and one more: a plain `Decodable` enum throws
+        /// on an unknown string, `StatusReader` degrades any throw to `.empty`,
+        /// and so one unrecognised vault state would blank the budgets, the
+        /// fleet and the spend together. That is `DOS-ios-shell`'s shipped bug.
+        case unrecognised
+
+        /// The three the wire has. `unrecognised` is this build's, not the
+        /// contract's, so the fixture pin is taken over these.
+        public static let wireCases: [VaultEntryState] = [.absent, .held, .revoked]
+
+        public init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = VaultEntryState(rawValue: raw) ?? .unrecognised
+        }
     }
 
     /// One row of the composer's runner picker, as the host last measured it.
