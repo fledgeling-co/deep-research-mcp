@@ -211,7 +211,8 @@ describe('required and optional', () => {
   });
 
   it('follows a ?? whose fallback wrapped onto the next line', () => {
-    // apps/api/src/push/apns.client.ts:301. A first pass called this required.
+    // The shape `apns.client.ts` carried until DOS-source-hygiene retired
+    // APNS_HOST. A first pass called this required; the wrap is what fooled it.
     const source = ["      host:", "        process.env.APNS_HOST ??", "        (environment === 'production'", "          ? 'a'", "          : 'b'),"].join('\n');
     expect(classifyRead(source.split('\n'), 1, 'APNS_HOST').classification).toBe('optional');
   });

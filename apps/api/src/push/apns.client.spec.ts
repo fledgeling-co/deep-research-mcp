@@ -30,9 +30,10 @@ import {
  * outcome was right. That is the same reasoning `apps/api/src/pairing/ports.ts`
  * gives for its in-memory stores, applied to a socket.
  *
- * Plaintext HTTP/2 (`h2c`) so the suite needs no certificate; the client reads
- * its host from `APNS_HOST`, which exists for exactly this and is only read when
- * it is set.
+ * Plaintext HTTP/2 (`h2c`) so the suite needs no certificate; the client is
+ * pointed at the stub through `useTestHost`, an in-code seam. It used to be the
+ * `APNS_HOST` environment variable, which meant the suite's convenience was a
+ * deployed redirect switch — see the seam's own docblock.
  */
 
 type Received = {
@@ -267,8 +268,8 @@ describe('ApnsClient', () => {
     process.env.APNS_BUNDLE_ID = 'app.dossier.ios';
     process.env.APNS_PRIVATE_KEY_B64 = key.b64;
     process.env.APNS_ENVIRONMENT = 'sandbox';
-    process.env.APNS_HOST = `http://127.0.0.1:${stub.port}`;
     client = new ApnsClient();
+    client.useTestHost(`http://127.0.0.1:${stub.port}`);
   });
 
   afterEach(async () => {
@@ -292,6 +293,32 @@ describe('ApnsClient', () => {
       });
       expect(result.outcome).toBe('unconfigured');
       expect(stub.received).toHaveLength(0);
+    });
+  });
+
+  describe('the host', () => {
+    it('is derived from the environment choice, and no env var can redirect it', () => {
+      // The whole point of retiring `APNS_HOST`. Setting it is now inert: a
+      // deployment cannot point this client anywhere, sandbox or production.
+      process.env.APNS_HOST = 'http://attacker.example';
+      const fresh = new ApnsClient();
+      expect(fresh.configured).toBe(true);
+      expect(fresh.host).toBe('https://api.sandbox.push.apple.com');
+
+      process.env.APNS_ENVIRONMENT = 'production';
+      const live = new ApnsClient();
+      expect(live.host).toBe('https://api.push.apple.com');
+    });
+
+    it('takes the seam only from code, and refuses it in production', () => {
+      const fresh = new ApnsClient();
+      fresh.useTestHost('http://127.0.0.1:1');
+      expect(fresh.host).toBe('http://127.0.0.1:1');
+
+      process.env.NODE_ENV = 'production';
+      expect(() => new ApnsClient().useTestHost('http://127.0.0.1:1')).toThrow(
+        /refused in production/,
+      );
     });
   });
 

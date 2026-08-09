@@ -147,12 +147,13 @@ function isNonDeployed(file) {
  *   const url = process.env.WEB_INTERNAL_URL;             // assigned, then
  *   if (url === undefined) return { outcome: 'unset' };   // guarded below
  *
- * Plus two shapes that a first pass got wrong, both real code in this repo. A
- * `??` whose fallback wraps onto the next line looked required, and so did a
- * comparison against a literal — `process.env.APNS_ENVIRONMENT === 'production'
- * ? 'production' : 'sandbox'` has an else branch and is plainly optional. Both
- * misreads named a var "required" that has a perfectly good default, which is
- * exactly the sentence §the module docblock says this guard must never produce.
+ * Plus two shapes that a first pass got wrong, both real code in this repo when
+ * it was written. A `??` whose fallback wraps onto the next line looked
+ * required, and so did a comparison against a literal — `process.env.APNS_ENVIRONMENT
+ * === 'production' ? 'production' : 'sandbox'` has an else branch and is plainly
+ * optional. Both misreads named a var "required" that has a perfectly good
+ * default, which is exactly the sentence §the module docblock says this guard
+ * must never produce.
  */
 export function classifyRead(lines, index, key) {
   const line = lines[index];
