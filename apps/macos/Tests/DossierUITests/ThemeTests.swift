@@ -250,7 +250,7 @@ final class ViewConstructionTests: XCTestCase {
 
     func testEverySectionBuildsADetailView() {
         for section in SectionCatalog.all {
-            _ = SectionDetail(section: section, settings: settings, sync: sync, onIntent: { _ in })
+            _ = SectionDetail(section: section, settings: settings, sync: sync, onIntent: { _, _ in })
         }
     }
 
@@ -273,7 +273,7 @@ final class ViewConstructionTests: XCTestCase {
         for section in SectionCatalog.all {
             var selection = section
             let binding = Binding(get: { selection }, set: { selection = $0 })
-            _ = RootWindow(selection: binding, settings: settings, sync: sync, onIntent: { _ in })
+            _ = RootWindow(selection: binding, settings: settings, sync: sync, onIntent: { _, _ in })
         }
     }
 }
