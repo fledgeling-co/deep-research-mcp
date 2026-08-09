@@ -32,6 +32,14 @@ function controllerWith(): { controller: BillingController; billing: BillingServ
     new MemoryFleetLinkStore(),
     new MemoryWebhookEventLog(),
     { create: () => Promise.resolve({ url: 'https://checkout.stripe.com/c/pay/cs_test' }) },
+    // The portal is not part of these cases, which are about the fleet-link
+    // guard. It throws rather than returning a URL, so a case that reaches it
+    // fails loudly instead of quietly asserting against a fake.
+    {
+      create: () => {
+        throw new Error('the billing portal is not part of these cases');
+      },
+    },
   );
   const controller = new BillingController(
     billing,

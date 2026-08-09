@@ -150,11 +150,26 @@ export function describeBillingStoreContract(label: string, harness: BillingHarn
       expect(await store.accountFor(FLEET)).toBe(ACCOUNT);
     });
 
-    it('is idempotent on the fleet, and a relink moves it', async () => {
-      await store.link(FLEET, ACCOUNT);
-      await store.link(FLEET, OTHER_ACCOUNT);
-      expect(await store.accountFor(FLEET)).toBe(OTHER_ACCOUNT);
-      expect(await store.fleetsForAccount(ACCOUNT)).toEqual([]);
+    /**
+     * First writer wins, and this case is the reason to say so twice.
+     *
+     * It previously asserted that a relink MOVED the fleet, which is what the
+     * unconditional `$set` in `MongoFleetLinkStore.link` actually did — two
+     * people paired to one fleet, the ordinary way a fleet grows, and whoever
+     * pressed second took it. `recordsForFleet` reads `accountFor`, so the
+     * payer kept paying and lost cloud access. `DOS-fleet-account-link` made
+     * `link` a claim; this suite runs against memory and a real `mongod`, so it
+     * is the check that would have caught the divergence in the first place.
+     */
+    it('is claimed by the first writer, and a relink does not move it', async () => {
+      expect(await store.link(FLEET, ACCOUNT)).toBe('linked');
+      // Relinking to the same account rewrites nothing and is not an error.
+      expect(await store.link(FLEET, ACCOUNT)).toBe('already-linked');
+      // A different account is refused as a value, and changes nothing at all.
+      expect(await store.link(FLEET, OTHER_ACCOUNT)).toBe('owned-elsewhere');
+      expect(await store.accountFor(FLEET)).toBe(ACCOUNT);
+      expect(await store.fleetsForAccount(ACCOUNT)).toEqual([FLEET]);
+      expect(await store.fleetsForAccount(OTHER_ACCOUNT)).toEqual([]);
     });
 
     it('lists every fleet on an account', async () => {
