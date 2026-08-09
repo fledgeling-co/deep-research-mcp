@@ -261,18 +261,28 @@ existing Welcome block otherwise. Neither is new UI; the switch is one condition
 | File | What |
 |---|---|
 | `AppCore/State/StatusSnapshot.swift` | `+ runners: [RunnerOption]`, and a tolerant `init(from:)` (§3.4). |
-| `AppCore/Presentation/ResearchEstimate.swift` | The band. One function, two callers. |
-| `AppCore/Presentation/ComposerModel.swift` | The composer's decisions as pure values: validity, targets, payload. |
-| `AppCore/State/IntentWriter.swift` | `+ Intent.Kind` payload keys as named constants; no new kind. |
+| `AppCore/State/IntentWriter.swift` | `+ ResearchPayload`, the four keys named once; no new `Kind`. |
+| `DossierRunLifecycle/Host/ResearchEstimate.swift` | The band. One function, two callers. |
+| `DossierRunLifecycle/Host/ComposerModel.swift` | The composer's decisions as pure values: validity, targets, payload. |
+| `DossierRunLifecycle/Host/RunnerProjection.swift` | `RunnerStatus` → `RunnerOption`, restating no string. |
 | `DossierRunLifecycle/Host/RunHost.swift` | Recover, drain, tick, publish. |
 | `DossierRunLifecycle/Host/IntentRouter.swift` | Total over `Intent.Kind` (§3.5). |
 | `DossierRunLifecycle/Host/StartRequestFactory.swift` | Payload → `StartRequest`, or a stated refusal. |
 | `DossierRunLifecycle/Host/RunnerAvailabilityCache.swift` | Probe throttling (§3.4). |
 | `DossierRunLifecycle/Host/HostTicker.swift` | The only piece that knows about wall-clock scheduling. |
 | `DossierRunners/RunnerIdentity.swift` | `+ terminalLabel` on the descriptor — the mono name the block prints. |
+| `DossierUI/Runners/RunnerPicker.swift` | A second initialiser over `RunnerOption`; one row renderer, two entry points. |
 | `DossierUI/Research/NewResearchView.swift` | The mock's composer frame. |
 | `DossierUI/Window/RootWindow.swift` | Renders it; `onIntent` gains a payload. |
 | `AppMain/App.swift`, `AppMain/ShellStore.swift` | Owns the timer; records intents with payloads. |
+
+**Where these live, and why it is not `AppCore`.** `ResearchEstimate` needs
+`BillingModel` (`DossierRunners`) and `Credits.tierEstimates` (`DossierKit`);
+`ComposerModel` needs those plus `RunnerStatus`. `AppCore` sits *below*
+`DossierRunners` and cannot import it. `DossierRunLifecycle` is the one target
+that already depends on all three, and it is where `StartRequest` lives — which
+is what the composer's payload becomes. So no target's dependencies change and
+`Package.swift` is untouched.
 
 ## 6. Security
 
