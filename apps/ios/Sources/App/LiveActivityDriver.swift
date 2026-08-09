@@ -14,23 +14,29 @@ import DossierKit
 /// only when new data arrives. If the writer has died there is no new data — and
 /// that is exactly the case where the Activity must end.
 ///
-/// ## Nothing constructs this yet, and that is recorded rather than hidden
+/// ## Its owner, and the guard that had to come with one
 ///
-/// `reconcile` reads a `WidgetSnapshot`, which is written into an App Group the
-/// Mac fills and this phone's App Group is unprovisioned (spec §8). The loop
-/// that would call this on a timer is the host process `DOS-run-host` owns, and
-/// building half a host loop inside a transport feature is how two items come to
-/// own one thing — so `DOS-push-transport` stopped at the seam and said so
-/// (deferred child §9.1).
+/// `DOS-macos-progress` gave this its caller: `LiveActivityTicker` drives
+/// `reconcile` while the scene is active, which is what the watchdogs need —
+/// if the writer has died there is no new data, and that is exactly the case
+/// where the Activity must end.
 ///
-/// What changed here is the part that was actually blocking: the Activity now
-/// asks for a push token instead of `nil`, and hands every token it is given to
-/// `apps/api`. When an owner arrives it inherits a driver whose Activities can
-/// be written to from the machine doing the work.
+/// Wiring that caller **required** the outcome check below, because a naive
+/// timer here would not be inert, it would be destructive. `reconcile` reads a
+/// `WidgetSnapshot` from an App Group this phone has not provisioned (spec §8),
+/// so the reader answers `.absent` every time and the snapshot is `.never` — and
+/// `ActivityLifecycle.directive`'s first rule is that an active Activity whose
+/// run is not in the snapshot ends as `.stalled`. Every Activity would be ended
+/// on the tick after it started.
+///
+/// So an absent or unreadable source is treated as *no evidence*, which is what
+/// it is, rather than as evidence that the run is gone. Nothing here fakes a
+/// container and nothing synthesises a snapshot: with the group unprovisioned
+/// the loop is a no-op, and it is a no-op that can be proved.
 @available(iOS 16.2, *)
 @MainActor
 public final class LiveActivityDriver {
-    private let reader: WidgetSnapshotReader
+    private let reader: any SnapshotReading
     private let tokens: (any ActivityTokenSink)?
     private var current: Activity<DossierActivityAttributes>?
     /// The observers for the current Activity's token stream, cancelled when it
@@ -41,7 +47,7 @@ public final class LiveActivityDriver {
     /// Internal rather than public: `ActivityTokenSink` is this module's own
     /// type, and there is no outside — this is an app target, not a library.
     init(
-        reader: WidgetSnapshotReader = WidgetSnapshotReader(),
+        reader: any SnapshotReading = WidgetSnapshotReader(),
         tokens: (any ActivityTokenSink)? = nil
     ) {
         self.reader = reader
@@ -52,11 +58,36 @@ public final class LiveActivityDriver {
     public var activeRunId: String? { current?.content.state.runId }
 
     public func reconcile(now: Date = Date()) async {
-        let snapshot = reader.load().snapshot
-        let directive = ActivityLifecycle.directive(
-            for: snapshot, activeActivityRunId: current?.content.state.runId, now: now
+        guard let decided = decide(now: now) else { return }
+        await apply(decided.directive, snapshot: decided.snapshot, now: now)
+    }
+
+    /// What this tick would do, and the whole of the decision.
+    ///
+    /// Separated from `apply` so it is assertable: ActivityKit has no simulator
+    /// seam, so a test that had to go through `apply` could observe nothing.
+    /// `nil` means the source said nothing — see the type's own note on why that
+    /// is not the same as the run having vanished.
+    func decide(
+        now: Date
+    ) -> (directive: ActivityLifecycle.ActivityDirective, snapshot: WidgetSnapshot)? {
+        let load = reader.load()
+        switch load.outcome {
+        case .read:
+            break
+        case .absent, .unreadable:
+            // No writer is not the same fact as no run. The `staleDate` set on
+            // every update remains the belt against an Activity nobody ends:
+            // iOS stops presenting one as current whether or not this process
+            // ever reads another snapshot.
+            return nil
+        }
+        return (
+            ActivityLifecycle.directive(
+                for: load.snapshot, activeActivityRunId: current?.content.state.runId, now: now
+            ),
+            load.snapshot
         )
-        await apply(directive, snapshot: snapshot, now: now)
     }
 
     /// The refusal path, which no snapshot can express: a budget refusal happens

@@ -7,12 +7,17 @@ import DossierTypefaces
 @main
 struct DossierApp: App {
     @UIApplicationDelegateAdaptor(PushDelegate.self) private var pushDelegate
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var router = DeepLinkRouter()
     @StateObject private var store = AppStore(api: DossierAPI(
         baseURL: AppConfiguration.cloudURL,
         transport: URLSessionTransport(),
         credentials: KeychainCredentialStore()
     ))
+    /// `LiveActivityDriver`'s owner. Until this existed the driver was
+    /// constructed by nobody — a watchdog against a frozen Live Activity that
+    /// nothing ever ran (`DOS-push-transport` §9.1).
+    @StateObject private var activities = LiveActivityTicker()
 
     /// The bundled faces go in before any scene is built.
     ///
@@ -33,6 +38,22 @@ struct DossierApp: App {
                 .onReceive(pushDelegate.arrivals) { notification in
                     Task { await store.received(notification) }
                 }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            activities.scenePhaseChanged(to: .init(phase))
+        }
+    }
+}
+
+extension LiveActivityTicker.ScenePhaseState {
+    init(_ phase: ScenePhase) {
+        switch phase {
+        case .active: self = .active
+        case .inactive: self = .inactive
+        case .background: self = .background
+        // A phase this SDK does not know is treated as not-active. Running a
+        // reconcile loop for a scene nobody can name is the wrong side to err on.
+        @unknown default: self = .inactive
         }
     }
 }
