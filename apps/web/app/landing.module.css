@@ -1,0 +1,441 @@
+/* The landing page at `/`, ported from the three landing frames in
+   design/mocks/html/dossier-web-mock.html.
+
+   Every value here is a token from packages/design-tokens (itself generated
+   from DESIGN.md) or a measurement the mock states. The only literal colours
+   are the terminal block's own inks, which `runs/runs.module.css` established
+   as an exception and whose reason is restated at that rule.
+
+   One thing this file deliberately does NOT contain: a proof-red text rule.
+   Small proof-red on dark paper measures 3.80 and DESIGN.md §2 states plainly
+   that it cannot be fixed by moving the token, so a step numeral or an eyebrow
+   in the accent would be a dark contrast failure the moment it was drawn. Those
+   use --ink-faint, which passes in both schemes. The only proof-red text on the
+   page is the wordmark's trailing full stop, which WCAG 2.2 SC 1.4.3 exempts as
+   part of a logotype and which DESIGN.md §6 specifies as part of the mark. */
+
+/* `globals.css` sizes `main` at 42rem for application chrome. A landing page is
+   wider, so the opt-out lives here rather than in the global rule: every other
+   route depends on that measure and this page does not get to change theirs. */
+.page {
+  max-width: 68rem;
+  padding: 0 var(--space-6) var(--space-12);
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.wordmark {
+  font-weight: 600;
+  font-size: var(--text-17);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.stop {
+  color: var(--proof);
+}
+
+/* WCAG 2.2 SC 2.5.8. The web nav shipped 20px targets once already, filed under
+   the inline exception by a review that read "small" as "inline". A nav item is
+   not in a sentence, and neither is a footer link. 24px is the floor exactly. */
+.navLink,
+.footLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  font-size: var(--text-13-5);
+  color: var(--ink-secondary);
+  text-decoration: none;
+}
+
+.navLink:hover,
+.footLink:hover {
+  color: var(--ink);
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* ── hero ────────────────────────────────────────────────────────────────── */
+
+.hero {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: var(--space-12);
+  align-items: start;
+  padding: var(--space-12) 0;
+}
+
+/* The in-product ceiling from DESIGN.md §3, and the tracking that goes with 32+. */
+.headline {
+  font-size: var(--text-44);
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+  font-weight: 600;
+  margin: 0 0 var(--space-3);
+}
+
+.standfirst {
+  font-size: var(--text-17);
+  line-height: 1.5;
+  color: var(--ink-secondary);
+  max-width: 54ch;
+  margin: 0 0 var(--space-6);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.freeLine {
+  font-size: var(--text-13-5);
+  color: var(--ink-muted);
+  max-width: 52ch;
+  margin: var(--space-4) 0 0;
+}
+
+/* ── buttons ─────────────────────────────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--sans);
+  font-size: var(--text-13-5);
+  border-radius: var(--radius-pill);
+  padding: var(--space-2) var(--space-4);
+  min-height: 36px;
+  border: 1px solid transparent;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* THE page's one filled proof-red moment (DESIGN.md §2), and it is the free
+   path. `--on-proof`, not `--paper`: the red fill stays red in dark, so its
+   label must not follow the scheme — putting near-black on it measures 3.8. */
+.btnAccent {
+  background: var(--proof);
+  color: var(--on-proof);
+}
+
+.btnInk {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.btnGhost {
+  background: var(--paper-deep);
+  color: var(--ink);
+  border-color: var(--rule-strong);
+}
+
+.btnFull {
+  width: 100%;
+}
+
+/* ── shared ──────────────────────────────────────────────────────────────── */
+
+.card {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+}
+
+.costCard {
+  background: var(--paper-shade);
+}
+
+/* ALL-CAPS mono label at 11px tracked +0.08em, per DESIGN.md §3. */
+.label {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin: 0 0 var(--space-3);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.row:last-of-type {
+  border-bottom: none;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.mono {
+  font-family: var(--mono);
+}
+
+.small {
+  font-size: var(--text-13-5);
+}
+
+.note {
+  font-size: var(--text-12);
+  line-height: 1.6;
+  color: var(--ink-faint);
+  margin: var(--space-3) 0 0;
+}
+
+.section {
+  padding: var(--space-8) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.body {
+  font-size: var(--text-13-5);
+  line-height: 1.5;
+  color: var(--ink-muted);
+  margin: 0;
+}
+
+/* ── steps and features ──────────────────────────────────────────────────── */
+
+.steps,
+.features {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-6);
+}
+
+.features {
+  gap: var(--space-6) var(--space-8);
+}
+
+.stepTitle {
+  font-size: var(--text-17);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 0 0 var(--space-1);
+}
+
+.featureTitle {
+  font-size: var(--text-15);
+  font-weight: 600;
+  margin: 0 0 var(--space-1);
+}
+
+/* ── the run band ────────────────────────────────────────────────────────── */
+
+.runHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.runState {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  color: var(--ink-muted);
+}
+
+/* The pulsing dot is this band's one filled accent — the ACTIVE STATE arm of
+   DESIGN.md §2, which is why no button competes with it here. */
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--proof);
+  flex: none;
+  animation: pulse 1.8s var(--ease) infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* DESIGN.md §5: under Reduce Motion the pulse becomes a static filled dot. The
+   rule names `animation: none` on the selector that declares one — a wildcard
+   `transition: none` looks like it covers this and does not, which is the exact
+   gap the macOS mock shipped. */
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    animation: none;
+  }
+}
+
+/* The one dark object on the page, and it is here because it depicts a run
+   actually executing — DESIGN.md §1.
+
+   The literal hex below is the one sanctioned exception to this file's
+   no-literal-colour rule, and it is copied from `runs/runs.module.css`, which
+   established it with the reason: these are the BLOCK's own inks, not the
+   paper-ground semantics. `--ok` is `#1F7A4D` in the light scheme and measures
+   3.28:1 on `#17181A`, so a `done` line painted with it would be unreadable in
+   the default scheme while looking correct to anyone checking in dark. The
+   block is dark in both schemes, so its inks do not follow the theme. Kept
+   byte-identical to the runs surface so the two cannot drift. */
+.terminal {
+  background: #17181a;
+  border-radius: var(--radius-card);
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.75;
+  color: #c7c9cb;
+  overflow-x: auto;
+}
+
+.termDim {
+  color: #8b8f95;
+}
+
+.termOk {
+  color: #4fb07e;
+}
+
+.termWarn {
+  color: #d8695f;
+}
+
+.termBright {
+  color: #ecedee;
+}
+
+/* ── the two paths ───────────────────────────────────────────────────────── */
+
+.paths {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+  align-items: stretch;
+}
+
+.pathCard {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Free is the featured card. Ink, not red: the accent was already spent on this
+   same path in the hero, and DESIGN.md §2 allows it once. */
+.pathFeatured {
+  border-color: var(--ink);
+}
+
+.pathHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--rule-strong);
+  color: var(--ink-secondary);
+}
+
+.price {
+  font-family: var(--mono);
+  font-size: var(--text-32);
+  line-height: 1.1;
+  margin: var(--space-2) 0 2px;
+}
+
+.unit {
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  color: var(--ink-faint);
+  margin: 0 0 var(--space-3);
+}
+
+.pathBody {
+  composes: body;
+  margin-bottom: var(--space-3);
+}
+
+.pathSpacer {
+  flex: 1;
+}
+
+.footnote {
+  font-size: var(--text-12);
+  line-height: 1.6;
+  color: var(--ink-faint);
+  max-width: 80ch;
+  margin: var(--space-4) 0 0;
+}
+
+/* ── footer ──────────────────────────────────────────────────────────────── */
+
+.footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  border-top: 1px solid var(--rule);
+  padding: var(--space-6) 0 0;
+}
+
+.footerLine {
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  color: var(--ink-faint);
+}
+
+/* ── narrow ──────────────────────────────────────────────────────────────── */
+
+/* The landing page is the surface most likely to be opened on a phone, so the
+   collapse is drawn in the mock rather than assumed. The two paths stay side by
+   side down to the smallest breakpoint, because the whole point of that band is
+   that they are compared. */
+@media (max-width: 900px) {
+  .hero,
+  .steps,
+  .features {
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+  }
+
+  .headline {
+    font-size: var(--text-32);
+  }
+}
+
+@media (max-width: 560px) {
+  .paths {
+    gap: var(--space-3);
+  }
+
+  .actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

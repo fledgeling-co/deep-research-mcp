@@ -38,7 +38,7 @@ import {
  * needs neither Mongo nor a session, so this suite has no fixtures to drift.
  * The populated states are covered by the suites that own those features.
  */
-const ROUTES = ['/runs', '/budgets', '/devices', '/claim', '/login', '/pricing'] as const;
+const ROUTES = ['/', '/runs', '/budgets', '/devices', '/claim', '/login', '/pricing'] as const;
 
 const isControl = (where: string): boolean => where.includes(CONTROL_PREFIX);
 
