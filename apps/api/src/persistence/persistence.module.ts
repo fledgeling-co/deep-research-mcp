@@ -32,25 +32,20 @@ import {
   entitlementSchema,
   fleetLinkSchema,
 } from './billing.schemas';
-import {
-  ACCOUNT_ZONE,
-  BUDGET_NOTIFIER,
-  BUDGET_STORE,
-  USAGE_STORE,
-} from '../budgets/ports';
-import { QUESTION_STORE, RUN_NOTIFIER, RUN_STORE } from '../runs/ports';
+import { ACCOUNT_ZONE, BUDGET_STORE, USAGE_STORE } from '../budgets/ports';
+import { QUESTION_STORE, RUN_STORE } from '../runs/ports';
 import { LEDGER_STORE } from '../ledger/ports';
 import { SYNC_STORE } from '../sync/ports';
 import { CREDIT_PAYMENTS, CREDIT_STORE } from '../credits/ports';
 import { AUDIT_LOG_STORE, SUSPENSION_STORE } from '../admin/ports';
-import { ConfiguredAccountZone, HttpBudgetNotifier } from '../budgets/budget.notifier';
+import { ConfiguredAccountZone } from '../budgets/budget.notifier';
 import {
   MemoryDeviceStore,
   MemoryPairingCodeStore,
   MemoryRedeemAttemptStore,
 } from './memory.stores';
 import { MemoryBudgetStore, MemoryUsageStore } from './budget.memory.stores';
-import { MemoryQuestionStore, MemoryRunStore, RecordingRunNotifier } from './run.memory.stores';
+import { MemoryQuestionStore, MemoryRunStore } from './run.memory.stores';
 import { MemoryCreditStore, UnconnectedCreditPayments } from './credit.memory.stores';
 import { MongoCreditStore } from './credit.mongo.store';
 import { CREDIT_MODEL, creditSchema } from './credit.schemas';
@@ -119,7 +114,10 @@ export class PersistenceModule {
     const imports: DynamicModule['imports'] = [];
     const providers: Provider[] = [
       { provide: ACCOUNT_ZONE, useClass: ConfiguredAccountZone },
-      { provide: BUDGET_NOTIFIER, useClass: HttpBudgetNotifier },
+      // BUDGET_NOTIFIER and RUN_NOTIFIER moved to `PushModule` when
+      // `DOS-push-transport` gave them a real transport. They were here only
+      // because there was nowhere else to put them; a notifier is not storage,
+      // and leaving a second binding behind would give one token two providers.
       // Runs are in memory in every configuration for now: the persistent store
       // is `DOS-cloud-sync`'s, and the Mac — which is where a run actually
       // executes — keeps its own durable journal in `~/.dossier/runs/` and does
@@ -127,7 +125,6 @@ export class PersistenceModule {
       // because a cloud run's progress does NOT survive an API restart yet.
       { provide: RUN_STORE, useClass: MemoryRunStore },
       { provide: QUESTION_STORE, useClass: MemoryQuestionStore },
-      { provide: RUN_NOTIFIER, useClass: RecordingRunNotifier },
       // The two verifiers and the checkout adapter are stateless and identical
       // in every configuration — they fail closed on missing secrets rather than
       // having a development variant, because a webhook verifier with a
@@ -260,11 +257,9 @@ export class PersistenceModule {
         CHECKOUT,
         BUDGET_STORE,
         USAGE_STORE,
-        BUDGET_NOTIFIER,
         ACCOUNT_ZONE,
         RUN_STORE,
         QUESTION_STORE,
-        RUN_NOTIFIER,
         LEDGER_STORE,
         SYNC_STORE,
         CREDIT_STORE,

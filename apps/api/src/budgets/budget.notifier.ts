@@ -16,11 +16,37 @@ import type { AccountZonePort, BudgetNotification, BudgetNotifierPort } from './
  * a spam relay unless the caller is authenticated, and the notice carries a
  * fleet id it would otherwise let anyone choose.
  */
+/**
+ * What the web hop actually did.
+ *
+ * `send` returns void because the port does, and that was fine while this was
+ * the only channel. It is not fine now that a second channel merges with it:
+ * `DOS-push-transport` combines push and email into one `unaddressable`, and a
+ * channel that cannot say whether it delivered would make that field lie in the
+ * safe-looking direction — reporting a reach where there was none.
+ *
+ * So the work moved into `deliver`, which reports, and `send` is the port's
+ * void-returning face over it.
+ */
+export type EmailDelivery =
+  | { outcome: 'sent'; emailed: number }
+  /** The route answered 202: nobody has claimed a report from this fleet. */
+  | { outcome: 'unaddressable' }
+  | { outcome: 'unconfigured' }
+  | { outcome: 'failed'; reason: string };
+
 @Injectable()
 export class HttpBudgetNotifier implements BudgetNotifierPort {
   private readonly logger = new Logger(HttpBudgetNotifier.name);
 
   async send(notification: BudgetNotification): Promise<void> {
+    const result = await this.deliver(notification);
+    if (result.outcome === 'failed') {
+      throw new Error(result.reason);
+    }
+  }
+
+  async deliver(notification: BudgetNotification): Promise<EmailDelivery> {
     const url = process.env.WEB_INTERNAL_URL;
     const secret = process.env.INTERNAL_NOTIFY_SECRET;
     if (url === undefined || secret === undefined) {
@@ -30,7 +56,7 @@ export class HttpBudgetNotifier implements BudgetNotifierPort {
         `budget ${notification.kind} notice for ${notification.provider} not delivered: ` +
           'WEB_INTERNAL_URL / INTERNAL_NOTIFY_SECRET are unset',
       );
-      return;
+      return { outcome: 'unconfigured' };
     }
 
     const body = JSON.stringify(notification);
@@ -47,9 +73,38 @@ export class HttpBudgetNotifier implements BudgetNotifierPort {
     });
 
     if (!response.ok) {
-      throw new Error(`budget notice rejected with ${response.status}`);
+      return { outcome: 'failed', reason: `budget notice rejected with ${response.status}` };
     }
+
+    // 202 is the route's own "there was nobody to send to" (see
+    // `apps/web/app/api/internal/budget-notice/route.ts`), and reading it is
+    // what keeps the merged `unaddressable` true rather than optimistic.
+    if (response.status === 202) return { outcome: 'unaddressable' };
+
+    const emailed = await readEmailedCount(response);
+    return emailed === 0 ? { outcome: 'unaddressable' } : { outcome: 'sent', emailed };
   }
+}
+
+/**
+ * The count, read defensively.
+ *
+ * A body that cannot be parsed is treated as a delivery rather than as nothing:
+ * the route answered 200, which it only does when it reached somebody, and
+ * inventing an `unaddressable` from an unreadable body would suppress a notice
+ * that went out.
+ */
+async function readEmailedCount(response: Response): Promise<number> {
+  try {
+    const parsed: unknown = await response.json();
+    if (typeof parsed === 'object' && parsed !== null && 'emailed' in parsed) {
+      const emailed = (parsed as { emailed: unknown }).emailed;
+      if (typeof emailed === 'number') return emailed;
+    }
+  } catch {
+    // Fall through.
+  }
+  return 1;
 }
 
 /**
