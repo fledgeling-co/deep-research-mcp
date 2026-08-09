@@ -6,6 +6,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   classifyRead,
+  classifyShellRead,
+  describeUnread,
   declaredKeysByDir,
   describeFinding,
   findEnvReads,
@@ -197,7 +199,6 @@ describe('what is out of the deployment surface', () => {
 
 describe('required and optional', () => {
   const classify = (source: string, key: string) => classifyRead(source.split('\n'), 0, key);
-
   it('calls a read with no fallback required', () => {
     expect(classify('const s = process.env.SECRET;\nuse(s);', 'SECRET').classification).toBe('required');
   });
@@ -211,7 +212,8 @@ describe('required and optional', () => {
   });
 
   it('follows a ?? whose fallback wrapped onto the next line', () => {
-    // apps/api/src/push/apns.client.ts:301. A first pass called this required.
+    // The shape `apns.client.ts` carried until DOS-source-hygiene retired
+    // APNS_HOST. A first pass called this required; the wrap is what fooled it.
     const source = ["      host:", "        process.env.APNS_HOST ??", "        (environment === 'production'", "          ? 'a'", "          : 'b'),"].join('\n');
     expect(classifyRead(source.split('\n'), 1, 'APNS_HOST').classification).toBe('optional');
   });
@@ -278,6 +280,97 @@ describe('required and optional', () => {
   });
 });
 
+describe('the other three languages that read environment', () => {
+  it('sweeps shell, and tells the script’s own locals from the environment', () => {
+    const root = fixture({
+      'apps/macos/.env.example': 'FROM_ENV=\n',
+      'apps/macos/build.sh': [
+        '#!/usr/bin/env bash',
+        'APP="build/Release/App.app"', // a local: assigned here
+        'echo "$APP $FROM_ENV"',
+        'echo "${UNDOCUMENTED_KNOB:-fallback}"',
+      ].join('\n'),
+    });
+    expect(keysOf(root)).toEqual(['UNDOCUMENTED_KNOB']);
+    const shape = lintEnvCompleteness(root).findings[0];
+    expect(shape.classification).toBe('optional');
+    expect(describeFinding(shape)).toContain('fallback');
+  });
+
+  it('does not read a command argument on a continued line as an assignment', () => {
+    // apps/macos/scripts/sign.sh. `DEVELOPMENT_TEAM=` there is an xcodebuild
+    // argument, not a shell assignment, and reading it as one hides the only
+    // genuine environment requirement the file has.
+    const root = fixture({
+      'apps/macos/.env.example': '',
+      'apps/macos/sign.sh': [
+        'xcodebuild -project X.xcodeproj \\',
+        '  DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" build',
+      ].join('\n'),
+    });
+    expect(keysOf(root)).toEqual(['DEVELOPMENT_TEAM']);
+  });
+
+  it('classifies a shell abort-if-unset as required and a default as optional', () => {
+    expect(classifyShellRead(':?export it first').classification).toBe('required');
+    expect(classifyShellRead(':-3101')).toEqual({
+      classification: 'optional',
+      shape: 'defaults to 3101',
+    });
+    expect(classifyShellRead(undefined).classification).toBe('required');
+  });
+
+  it('sweeps Ruby, which is what fastlane is, and separates fetch from ENV[]', () => {
+    const root = fixture({
+      'apps/ios/fastlane/.env.example': '',
+      'apps/ios/fastlane/Fastfile': [
+        'key_id: ENV.fetch("ASC_KEY_ID"),',
+        'setup_ci if ENV["OPTIONAL_FLAG"]',
+      ].join('\n'),
+    });
+    const { findings } = lintEnvCompleteness(root);
+    expect(findings.map((f) => [f.key, f.classification])).toEqual([
+      ['ASC_KEY_ID', 'required'],
+      ['OPTIONAL_FLAG', 'optional'],
+    ]);
+  });
+
+  it('sweeps Swift, and never reads a subscript being ASSIGNED as a read', () => {
+    // apps/macos builds the environment it hands a child process. Those keys
+    // are values this app SUPPLIES; demanding it document them as its own
+    // requirements is backwards.
+    const root = fixture({
+      'apps/macos/.env.example': '',
+      'apps/macos/Sources/A.swift': [
+        'var environment: [String: String] = [:]',
+        'environment["SUPPLIED_TO_CHILD"] = settings.cloudURL',
+        'let path = ProcessInfo.processInfo.environment["NEEDED_HERE"]',
+      ].join('\n'),
+    });
+    expect(keysOf(root)).toEqual(['NEEDED_HERE']);
+  });
+
+  it('treats a capitalised Swift test directory as out of the deployment surface', () => {
+    const root = fixture({
+      'apps/macos/.env.example': '',
+      'apps/macos/Tests/DossierRunnersTests/PlanTests.swift':
+        'let k = ProcessInfo.processInfo.environment["A_KEY_A_TEST_INVENTS"]\n',
+    });
+    const { findings, excluded } = lintEnvCompleteness(root);
+    expect(findings).toEqual([]);
+    expect(excluded['non-deployed']).toBe(1);
+  });
+
+  it('leaves prose and data files alone', () => {
+    const root = fixture({
+      'apps/api/.env.example': '',
+      'apps/api/notes.md': 'set $SOME_VALUE before running\n',
+      'apps/api/data.json': '{"key": "$ALSO_NOT_A_READ"}\n',
+    });
+    expect(findSourceFiles(root)).toEqual([]);
+  });
+});
+
 describe('declarations', () => {
   it('uses the sibling rule: a commented key is documentation, an = in a value is not a key', () => {
     const root = fixture({
@@ -294,6 +387,120 @@ describe('declarations', () => {
   it('maps a root .env.example to the empty-string scope, and owns files beside it', () => {
     const root = fixture({ '.env.example': 'K=\n', 'src/a.ts': 'use(process.env.K);\n' });
     expect(ownerFor('src/a.ts', declaredKeysByDir(root))).toBe('');
+  });
+});
+
+/**
+ * The other direction: declared, and nothing reads it.
+ *
+ * `env-example-lint.mjs` fails on a key declared twice; the sweep above fails on
+ * a key read and never declared. This one fails on the third case — a key
+ * documented for a deployer to set that no code has looked at since it moved.
+ */
+describe('declared and never read', () => {
+  const unreadKeys = (root: string) => lintEnvCompleteness(root).unread.map((f) => f.key);
+
+  it('flags a key nothing in its app refers to', () => {
+    const root = fixture({
+      'apps/web/.env.example': 'LIVE=\nSTRANDED=\n',
+      'apps/web/lib/a.ts': 'use(process.env.LIVE);\n',
+    });
+    expect(unreadKeys(root)).toEqual(['STRANDED']);
+    expect(describeUnread(lintEnvCompleteness(root).unread[0])).toContain('nothing in apps/web');
+  });
+
+  it('accepts any mention, not only a process.env access', () => {
+    // Five idioms in this repo read a key without it appearing beside
+    // `process.env`. A parser that understood four would report the fifth as
+    // dead and invite someone to delete a value a deploy needs.
+    const root = fixture({
+      'apps/web/.env.example': 'VIA_HELPER=\nVIA_CONSTANT=\nVIA_CONFIG=\n',
+      'apps/web/lib/a.ts': [
+        "const secret = requireEnv('VIA_HELPER');",
+        "const NAME = 'VIA_CONSTANT';",
+        "const other = config.get('VIA_CONFIG');",
+      ].join('\n'),
+    });
+    expect(unreadKeys(root)).toEqual([]);
+  });
+
+  it('is scoped to the app — a read in ANOTHER app does not keep it alive', () => {
+    // The real case: DOS-push-transport moved the push client to apps/api and
+    // left five APNs keys in apps/web's file. A repo-wide "is it read anywhere"
+    // check calls all five fine, which is why this direction is app-scoped.
+    const root = fixture({
+      'apps/web/.env.example': 'APNS_KEY_ID=\n',
+      'apps/api/.env.example': 'APNS_KEY_ID=\n',
+      'apps/api/src/push.ts': 'use(process.env.APNS_KEY_ID);\n',
+    });
+    expect(unreadKeys(root)).toEqual(['APNS_KEY_ID']);
+  });
+
+  it('counts a read anywhere in the same app, not only beside the .env.example', () => {
+    // DEVELOPMENT_TEAM is declared in apps/macos/fastlane/.env.example and read
+    // by apps/macos/scripts/sign.sh, two directories away. It is not dead.
+    const root = fixture({
+      'apps/macos/fastlane/.env.example': 'DEVELOPMENT_TEAM=\n',
+      'apps/macos/fastlane/Fastfile': 'lane :beta do\nend\n',
+      'apps/macos/sign.sh': ': "${DEVELOPMENT_TEAM:?export it first}"\n',
+    });
+    expect(unreadKeys(root)).toEqual([]);
+  });
+
+  it('does not treat a test fixture as evidence — the guard blinded itself once', () => {
+    // env-completeness.test.ts names APNS_KEY_ID in a fixture. Counting that
+    // would let this suite certify as live one of the stranded keys it exists
+    // to find.
+    const root = fixture({
+      'apps/web/.env.example': 'STRANDED=\n',
+      'apps/web/lib/a.test.ts': "expect(keysOf(root)).toEqual(['STRANDED']);\n",
+    });
+    expect(unreadKeys(root)).toEqual(['STRANDED']);
+  });
+
+  it('exempts a key whose comment block says what consumes it', () => {
+    const root = fixture({
+      'apps/web/.env.example': [
+        '# consumed-by: @vercel/blob, which reads it from the environment itself',
+        'BLOB_READ_WRITE_TOKEN=',
+        '',
+        'UNEXPLAINED=',
+      ].join('\n'),
+    });
+    expect(unreadKeys(root)).toEqual(['UNEXPLAINED']);
+  });
+
+  it('lets one note cover the run of keys it describes, and no further', () => {
+    // STRIPE_PRICE_MONTHLY / _QUARTERLY / _ANNUAL are three lines under one
+    // explanation. Demanding a comment between each is the lint dictating prose.
+    const root = fixture({
+      'apps/api/.env.example': [
+        '# consumed-by: billing.adapters.ts, which builds the name from the plan id',
+        'STRIPE_PRICE_MONTHLY=',
+        'STRIPE_PRICE_QUARTERLY=',
+        'STRIPE_PRICE_ANNUAL=',
+        '',
+        '# A different thing entirely.',
+        'NOT_COVERED=',
+      ].join('\n'),
+    });
+    expect(unreadKeys(root)).toEqual(['NOT_COVERED']);
+  });
+
+  it('never reaches into packages/mcp, which has its own gate', () => {
+    const root = fixture({
+      'packages/mcp/.env.example': 'ENGINE_ONLY=\n',
+      'apps/web/.env.example': '',
+    });
+    expect(unreadKeys(root)).toEqual([]);
+  });
+
+  it('reads a declaration the sibling rule recognises, and no other line', () => {
+    const root = fixture({
+      'apps/web/.env.example': '# COMMENTED_OUT=\nREAL=x=y\n',
+      'apps/web/lib/a.ts': 'const nothing = 1;\n',
+    });
+    expect(unreadKeys(root)).toEqual(['REAL']);
   });
 });
 
@@ -326,8 +533,20 @@ describe('the CLI', () => {
     });
     const { status, out } = run(root);
     expect(status).toBe(0);
-    expect(out).toContain('No undocumented env vars');
+    expect(out).toContain('No undocumented env vars and none declared unread');
     expect(out).toContain('1 platform-provided and 1 outside the deployment surface');
+  });
+
+  it('prints both directions in one report and fails on either', () => {
+    const root = fixture({
+      'apps/api/.env.example': 'STRANDED=\n',
+      'apps/api/src/a.ts': 'use(process.env.UNDOCUMENTED);\n',
+    });
+    const { status, out } = run(root);
+    expect(status).toBe(1);
+    expect(out).toContain('UNDOCUMENTED');
+    expect(out).toContain('STRANDED');
+    expect(out).toContain('1 undocumented env var(s) and 1 declared but unread');
   });
 });
 
@@ -340,6 +559,11 @@ describe('the repo itself', () => {
 
   it('documents every env var it reads', () => {
     const readable = lintEnvCompleteness(REPO_ROOT).findings.map(describeFinding).join('\n');
+    expect(readable).toBe('');
+  });
+
+  it('reads every env var it documents, or says what else consumes it', () => {
+    const readable = lintEnvCompleteness(REPO_ROOT).unread.map(describeUnread).join('\n');
     expect(readable).toBe('');
   });
 });

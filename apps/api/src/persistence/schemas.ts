@@ -11,6 +11,19 @@ import { Schema } from 'mongoose';
  * - `expiresAt` carries a TTL index, so a spent or stale code removes itself.
  *   A pairing-code collection that only grows is a liability nobody notices
  *   until it is large.
+ *
+ * ## `deviceSchema` and `{ id: false }`
+ *
+ * CP §6.3 names `id` among Mongoose's reserved pathnames, and `deviceSchema`
+ * declares one: `id` is the device id, agreed with the pairing port and with
+ * five clients, and cannot be renamed. `run.schemas.ts` resolved the same
+ * collision with `{ id: false }` and recorded that this schema had not.
+ *
+ * It is settled here. The visible behaviour does not change on Mongoose 9 —
+ * a declared path already wins over the default `id` virtual — which is exactly
+ * why it was worth doing rather than not: the schema was asking for the virtual
+ * and getting away with it because of how one version resolves the collision.
+ * Saying `id: false` makes the intent the schema's own rather than the ODM's.
  */
 
 export const PAIRING_CODE_MODEL = 'PairingCode';
@@ -37,6 +50,8 @@ pairingCodeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 3600 });
 
 export const deviceSchema = new Schema(
   {
+    // `id` is the device id and is a declared path, not Mongoose's `_id`. The
+    // schema opts out of the default `id` virtual below — see the options.
     id: { type: String, required: true, unique: true },
     fleetId: { type: String, required: true, index: true },
     kind: { type: String, required: true, enum: ['mac', 'ios', 'ipados', 'web'] },
@@ -75,7 +90,7 @@ export const deviceSchema = new Schema(
       default: [],
     },
   },
-  { collection: 'devices', versionKey: false },
+  { collection: 'devices', versionKey: false, id: false },
 );
 
 // Every device read is `{ fleetId, id }`; the compound index matches the query

@@ -196,6 +196,7 @@ export class ApnsClient {
   private jwt: { token: string; issuedAt: number } | null = null;
   private session: ClientHttp2Session | null = null;
   private warnedUnconfigured = false;
+  private testHost: string | null = null;
 
   /** Whether a push can be sent at all. Callers report it rather than pretend. */
   get configured(): boolean {
@@ -208,6 +209,11 @@ export class ApnsClient {
 
   get environment(): ApnsEnvironment | null {
     return this.readConfig()?.environment ?? null;
+  }
+
+  /** Where sends go. Derived from `environment`, never from configuration. */
+  get host(): string | null {
+    return this.readConfig()?.host ?? null;
   }
 
   async send(request: ApnsRequest): Promise<ApnsResult> {
@@ -439,17 +445,40 @@ export class ApnsClient {
       teamId,
       bundleId,
       environment,
-      // `APNS_HOST` exists so the suite can point a real client at a real local
-      // HTTP/2 server. It is NOT a production switch and is only read when it is
-      // set, so the default stays Apple's own hosts.
       host:
-        process.env.APNS_HOST ??
+        this.testHost ??
         (environment === 'production'
           ? 'https://api.push.apple.com'
           : 'https://api.sandbox.push.apple.com'),
       privateKeyPem: Buffer.from(encodedKey, 'base64').toString('utf8'),
     };
     return this.config;
+  }
+
+  /**
+   * Test seam: send to a local HTTP/2 server instead of Apple.
+   *
+   * This used to be `APNS_HOST`, an environment variable read right here, with a
+   * comment saying it was not a production switch. A comment is not a control:
+   * the variable shipped in deployed source, so anything that could set
+   * environment on this process could silently redirect every device token and
+   * every notification payload to a host of its choosing — a push client's whole
+   * output stream, rerouted by one config line, with no code change and nothing
+   * in a diff to review.
+   *
+   * The override is now unreachable from configuration. Reaching it takes code
+   * running inside this process that names this method, which is the suite and
+   * nothing else, and it refuses outright under `NODE_ENV=production` so the
+   * property holds even if a later caller does name it. `readConfig` reads the
+   * environment for the four credentials and the sandbox/production choice, and
+   * derives the host from that choice alone.
+   */
+  useTestHost(host: string): void {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('ApnsClient.useTestHost is a test seam and is refused in production');
+    }
+    this.testHost = host;
+    this.reset();
   }
 
   /** Test seam: forget the cached config, session and JWT. */
