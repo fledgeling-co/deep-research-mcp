@@ -24,6 +24,7 @@ export const WEBHOOK_EVENT_LOG = Symbol('WebhookEventLog');
 export const STRIPE_WEBHOOKS = Symbol('StripeWebhooks');
 export const APPLE_WEBHOOKS = Symbol('AppleWebhooks');
 export const CHECKOUT = Symbol('Checkout');
+export const PORTAL_SESSIONS = Symbol('PortalSessions');
 
 // ── the stored entitlement ───────────────────────────────────────────────────
 
@@ -194,4 +195,30 @@ export type CheckoutSession = {
  */
 export interface Checkout {
   create(input: { accountId: string; planId: PlanId; returnUrl: string }): Promise<CheckoutSession>;
+}
+
+// ── managing an existing purchase ────────────────────────────────────────────
+
+export type PortalSession = {
+  /** Where the browser is sent. Always the provider's own domain. */
+  url: string;
+};
+
+/**
+ * The web till's "manage what you already bought" call.
+ *
+ * Keyed by the **subscription** id, which is what we store — `EntitlementDoc`'s
+ * `sourceKey` is Stripe's `sub_…`. The portal itself is keyed by the customer,
+ * and resolving one to the other is the adapter's job rather than this
+ * interface's: making the port take a customer id would push a Stripe-shaped
+ * identifier we do not hold into the service, and would mean storing and
+ * back-filling a second key on every entitlement row to satisfy it.
+ *
+ * A port for the same reason `Checkout` is one: the service's refusals — not
+ * entitled, entitled through Apple, entitled with no live Stripe record — are
+ * the part worth testing, and they are only testable without a live Stripe key
+ * if the call out is an interface.
+ */
+export interface PortalSessions {
+  create(input: { subscriptionId: string; returnUrl: string }): Promise<PortalSession>;
 }

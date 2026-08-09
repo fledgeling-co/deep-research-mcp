@@ -1,6 +1,12 @@
 import { CLOUD_UNAVAILABLE_NOTE, decideDispatch, type Device } from '@dossier/contract';
 import { BillingService } from './billing.service';
-import type { BillingEvent, Checkout, CheckoutSession } from './ports';
+import type {
+  BillingEvent,
+  Checkout,
+  CheckoutSession,
+  PortalSession,
+  PortalSessions,
+} from './ports';
 import {
   MemoryEntitlementStore,
   MemoryFleetLinkStore,
@@ -15,6 +21,14 @@ class RecordingCheckout implements Checkout {
   create(input: { accountId: string; planId: string }): Promise<CheckoutSession> {
     this.calls.push({ accountId: input.accountId, planId: input.planId });
     return Promise.resolve({ url: 'https://checkout.stripe.com/c/pay/cs_test' });
+  }
+}
+
+class RecordingPortal implements PortalSessions {
+  readonly calls: { subscriptionId: string; returnUrl: string }[] = [];
+  create(input: { subscriptionId: string; returnUrl: string }): Promise<PortalSession> {
+    this.calls.push(input);
+    return Promise.resolve({ url: 'https://billing.stripe.com/p/session/test' });
   }
 }
 
@@ -41,6 +55,7 @@ function stripeEvent(over: Partial<BillingEvent> = {}): BillingEvent {
 describe('BillingService', () => {
   let billing: BillingService;
   let checkout: RecordingCheckout;
+  let portal: RecordingPortal;
 
   // Constructed directly against the real in-memory stores, as
   // `ledger.service.spec.ts` does. The properties under test — a redelivered
@@ -49,11 +64,13 @@ describe('BillingService', () => {
   // the service, and a mocked store would assert only that a method was called.
   beforeEach(() => {
     checkout = new RecordingCheckout();
+    portal = new RecordingPortal();
     billing = new BillingService(
       new MemoryEntitlementStore(),
       new MemoryFleetLinkStore(),
       new MemoryWebhookEventLog(),
       checkout,
+      portal,
     );
   });
 
@@ -318,6 +335,86 @@ describe('BillingService', () => {
 
       expect(result.ok).toBe(true);
       expect(checkout.calls).toEqual([{ accountId: 'acct_luke', planId: 'monthly' }]);
+    });
+  });
+
+  // ── managing what was already bought ───────────────────────────────────────
+
+  describe('the billing portal', () => {
+    it('opens the portal on the subscription actually stored, not one the caller named', async () => {
+      await billing.apply(stripeEvent());
+      const result = await billing.startPortal({
+        accountId: 'acct_luke',
+        returnUrl: 'https://app.dossier.test/pricing',
+        now: NOW,
+      });
+
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.url).toContain('billing.stripe.com');
+      expect(portal.calls).toEqual([
+        { subscriptionId: 'sub_1', returnUrl: 'https://app.dossier.test/pricing' },
+      ]);
+    });
+
+    it('refuses for an account with nothing to manage, as a refusal rather than an error', async () => {
+      const result = await billing.startPortal({
+        accountId: 'acct_nobody',
+        returnUrl: 'https://app.dossier.test/pricing',
+        now: NOW,
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.reason).toContain('no subscription');
+      expect(portal.calls).toHaveLength(0);
+    });
+
+    it('refuses an App Store subscription and says where it lives instead', async () => {
+      // Stripe's portal cannot cancel an Apple subscription, so opening it would
+      // show the customer a portal with none of their money in it.
+      await billing.apply(appleEvent());
+      const result = await billing.startPortal({
+        accountId: 'acct_luke',
+        returnUrl: 'https://app.dossier.test/pricing',
+        now: NOW,
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.reason).toContain('App Store');
+      expect(portal.calls).toHaveLength(0);
+    });
+
+    it('refuses once the subscription has lapsed, on the same clock the offer uses', async () => {
+      await billing.apply(stripeEvent({ currentPeriodEnd: NOW - MONTH }));
+      const result = await billing.startPortal({
+        accountId: 'acct_luke',
+        returnUrl: 'https://app.dossier.test/pricing',
+        now: NOW,
+      });
+
+      expect(result.ok).toBe(false);
+      expect(portal.calls).toHaveLength(0);
+    });
+
+    it('opens the longest-running subscription when an account holds two', async () => {
+      // The one `reconcile` picked, matched the way it picks: by access-until.
+      await billing.apply(stripeEvent({ eventId: 'evt-old', sourceKey: 'sub_old' }));
+      await billing.apply(
+        stripeEvent({
+          eventId: 'evt-new',
+          sourceKey: 'sub_new',
+          planId: 'annual',
+          currentPeriodEnd: NOW + 12 * MONTH,
+        }),
+      );
+
+      const result = await billing.startPortal({
+        accountId: 'acct_luke',
+        returnUrl: 'https://app.dossier.test/pricing',
+        now: NOW,
+      });
+
+      expect(result.ok).toBe(true);
+      expect(portal.calls[0]?.subscriptionId).toBe('sub_new');
     });
   });
 

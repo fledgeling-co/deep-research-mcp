@@ -29,16 +29,74 @@ export function PricingClient({
           </span>
         </div>
         <p className={styles.footnote}>{offer.note}</p>
-        <p className={styles.footnote}>
-          {offer.manageAt === 'app-store-settings'
-            ? 'Manage it in Settings › Apple Account › Subscriptions on your iPhone or iPad.'
-            : 'Manage it in your Dossier account settings.'}
-        </p>
+        {offer.manageAt === 'app-store-settings' ? (
+          // No button, and that is the decision rather than an omission: the web
+          // cannot deep-link into an App Store subscription, and a control that
+          // cannot do what it says is worse than a sentence saying where to go.
+          <p className={styles.footnote}>
+            Manage it in Settings › Apple Account › Subscriptions on your iPhone or iPad.
+          </p>
+        ) : (
+          <ManageSubscription />
+        )}
       </section>
     );
   }
 
   return <Offer plans={offer.plans} freeTierNote={offer.freeTierNote} signedIn={signedIn} />;
+}
+
+/**
+ * The Stripe billing portal, one press away.
+ *
+ * `btnGhost`, never `btnRed`. DESIGN.md §2 allows one proof-red FILL per
+ * viewport and the pricing surface spends it on Subscribe; managing something
+ * already bought is not an upsell, which is the same argument the mock's credits
+ * gate makes for drawing `See plans` in ink.
+ */
+function ManageSubscription(): React.ReactElement {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function open(): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      const outcome = await postForUrl('/api/billing/portal', {
+        unauthorized: 'Sign in to manage your subscription.',
+        failed: 'Could not open the billing portal.',
+      });
+      if (outcome.url !== null) {
+        window.location.assign(outcome.url);
+        return;
+      }
+      setError(outcome.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className={`${styles.btn} ${styles.btnGhost} ${styles.btnFull}`}
+        onClick={() => void open()}
+        disabled={busy}
+      >
+        {busy ? 'Opening…' : 'Manage subscription'}
+      </button>
+      <p className={styles.footnote}>
+        Cancel, change plan, update the card or download invoices — in Stripe&rsquo;s billing
+        portal, where the subscription actually lives.
+      </p>
+      {error !== null && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
 }
 
 function Offer({
@@ -60,28 +118,16 @@ function Offer({
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch('/api/billing/checkout', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-request-source': 'web' },
-        body: JSON.stringify({ planId: selected }),
-      });
-      // Read the body, branch on `res.ok`, and never parse before checking the
-      // status: a failing serverless endpoint returns a non-JSON error page, and
-      // parsing first throws an opaque error that discards the status (BP §9).
-      const text = await response.text();
-      if (!response.ok) {
-        setError(response.status === 401 ? 'Sign in to subscribe.' : 'Could not start checkout.');
+      const outcome = await postForUrl(
+        '/api/billing/checkout',
+        { unauthorized: 'Sign in to subscribe.', failed: 'Could not start checkout.' },
+        { planId: selected },
+      );
+      if (outcome.url !== null) {
+        window.location.assign(outcome.url);
         return;
       }
-      const body: unknown = JSON.parse(text);
-      const url = readUrl(body);
-      if (url === null) {
-        setError(readReason(body) ?? 'Could not start checkout.');
-        return;
-      }
-      window.location.assign(url);
-    } catch {
-      setError('Could not reach the server. Try again.');
+      setError(outcome.error);
     } finally {
       setBusy(false);
     }
@@ -134,6 +180,44 @@ function Offer({
       )}
     </>
   );
+}
+
+/**
+ * POST to a billing BFF route and read the provider URL out of the answer.
+ *
+ * Shared by the two controls on this page rather than written twice, because
+ * both of them depend on the same easily-lost ordering: **read the body, branch
+ * on `res.ok`, and never parse before checking the status.** A failing
+ * serverless endpoint answers with a non-JSON error page, and parsing first
+ * throws an opaque error that discards the status (BP §9). Written twice, that
+ * ordering gets right once.
+ *
+ * `url: null` with an `error` covers both a transport failure and the API's own
+ * `{ ok: false, reason }`, which is a refusal the user should read verbatim —
+ * "you are already subscribed", "yours is an App Store subscription".
+ */
+async function postForUrl(
+  path: string,
+  copy: { unauthorized: string; failed: string },
+  body?: unknown,
+): Promise<{ url: string | null; error: string }> {
+  try {
+    const response = await fetch(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-request-source': 'web' },
+      body: JSON.stringify(body ?? {}),
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      return { url: null, error: response.status === 401 ? copy.unauthorized : copy.failed };
+    }
+    const parsed: unknown = JSON.parse(text);
+    const url = readUrl(parsed);
+    if (url === null) return { url: null, error: readReason(parsed) ?? copy.failed };
+    return { url, error: '' };
+  } catch {
+    return { url: null, error: 'Could not reach the server. Try again.' };
+  }
 }
 
 function readUrl(body: unknown): string | null {

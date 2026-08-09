@@ -23,7 +23,7 @@ import { InternalSignatureGuard } from '../auth/internal-signature.guard';
 import { BillingService, type EntitlementView } from './billing.service';
 import { WebhookVerificationError } from './billing.webhooks';
 import { APPLE_WEBHOOKS, STRIPE_WEBHOOKS, type AppleWebhooks, type StripeWebhooks } from './ports';
-import { LinkFleetDto, StartCheckoutDto } from './dto/billing.dto';
+import { LinkFleetDto, StartCheckoutDto, StartPortalDto } from './dto/billing.dto';
 
 /**
  * Billing, over the wire. Three callers, three different proofs.
@@ -108,6 +108,27 @@ export class BillingController {
     return this.billing.startCheckout({
       accountId: body.accountId,
       planId: body.planId,
+      returnUrl: body.returnUrl,
+      now: Date.now(),
+    });
+  }
+
+  /**
+   * Open the billing portal for a subscription bought on the web.
+   *
+   * Same guard, same throttle and same refusal shape as `checkout` — and the
+   * same reason for each. A refusal is a 200 with `ok: false` because "you have
+   * nothing to manage" and "yours is an App Store subscription" are both states
+   * the pricing page draws.
+   */
+  @Post('portal')
+  @UseGuards(InternalSignatureGuard)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async portal(
+    @Body() body: StartPortalDto,
+  ): Promise<{ ok: true; url: string } | { ok: false; reason: string }> {
+    return this.billing.startPortal({
+      accountId: body.accountId,
       returnUrl: body.returnUrl,
       now: Date.now(),
     });

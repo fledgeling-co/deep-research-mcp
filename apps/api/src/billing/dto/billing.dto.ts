@@ -44,3 +44,21 @@ export class StartCheckoutDto {
   @Length(1, 500)
   returnUrl!: string;
 }
+
+export class StartPortalDto {
+  @IsString()
+  @Length(1, 128)
+  accountId!: string;
+
+  /**
+   * Where Stripe returns the browser after the portal.
+   *
+   * Same shape and same defence as `StartCheckoutDto.returnUrl` — the allowlist
+   * in `StripeBillingPortal`, not this decorator, is what stops an open redirect
+   * (CP §4 A01). There is no plan field: the portal manages what already exists
+   * and choosing is what it is for.
+   */
+  @IsUrl({ require_tld: false })
+  @Length(1, 500)
+  returnUrl!: string;
+}

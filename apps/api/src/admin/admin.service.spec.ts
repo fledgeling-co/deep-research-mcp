@@ -3,7 +3,13 @@ import { AdminService } from './admin.service';
 import { SuspensionService } from './suspension.service';
 import { BillingService } from '../billing/billing.service';
 import { StoredEntitlements } from '../billing/billing.adapters';
-import type { BillingEvent, Checkout, CheckoutSession } from '../billing/ports';
+import type {
+  BillingEvent,
+  Checkout,
+  CheckoutSession,
+  PortalSession,
+  PortalSessions,
+} from '../billing/ports';
 import {
   MemoryEntitlementStore,
   MemoryFleetLinkStore,
@@ -20,6 +26,12 @@ import { MemoryVaultStore } from '../persistence/vault.memory.store';
 const NOW = 1_786_233_600_000; // 2026-08-09T00:00:00Z
 const MONTH = 30 * 24 * 60 * 60 * 1000;
 const ACTOR = 'ops@example.com';
+
+class NoPortal implements PortalSessions {
+  create(): Promise<PortalSession> {
+    return Promise.reject(new Error('the console never opens a billing portal'));
+  }
+}
 
 class NoCheckout implements Checkout {
   create(): Promise<CheckoutSession> {
@@ -77,7 +89,13 @@ describe('AdminService', () => {
     devices = new MemoryDeviceStore();
     vault = new MemoryVaultStore();
 
-    billing = new BillingService(entitlements, links, new MemoryWebhookEventLog(), new NoCheckout());
+    billing = new BillingService(
+      entitlements,
+      links,
+      new MemoryWebhookEventLog(),
+      new NoCheckout(),
+      new NoPortal(),
+    );
     suspensions = new SuspensionService(suspensionStore, links);
     admin = new AdminService(
       billing,
