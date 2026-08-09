@@ -1,0 +1,130 @@
+{
+  "_comment": [
+    "The Live Activity wire, pinned in one file both languages read.",
+    "",
+    "This is the file that stops a push APNs answers 200 to from being silently",
+    "dropped by the phone. `packages/contract/src/push.test.ts` asserts that the",
+    "encoder PRODUCES these bytes; `packages/dossier-kit`'s LiveActivityWireTests",
+    "asserts that a plain JSONDecoder — the decoder ActivityKit itself uses —",
+    "DECODES them into DossierActivityState. Neither side can move alone.",
+    "",
+    "The instant is 2026-08-09T10:15:00Z, chosen so the two epochs are visibly",
+    "different numbers: startedAt is 807963300 in Apple-reference seconds and",
+    "1786270500 in Unix seconds, and a transposition is a 978307200-second error",
+    "rather than an off-by-one nobody notices.",
+    "",
+    "Same pattern as budget.fixtures.json and entitlement.fixtures.json."
+  ],
+
+  "instant": {
+    "startedAtIso": "2026-08-09T10:15:00.000Z",
+    "startedAtMillis": 1786270500000,
+    "startedAtUnixSeconds": 1786270500,
+    "startedAtAppleReferenceSeconds": 807963300,
+    "nowMillis": 1786271232000,
+    "nowUnixSeconds": 1786271232,
+    "elapsedSeconds": 732,
+    "staleAtMillis": 1786271532000,
+    "dismissAtMillis": 1786272132000
+  },
+
+  "contentState": {
+    "runId": "run_7f3a91c2",
+    "title": "Vector DB memory claims",
+    "machine": "Studio Mac",
+    "elapsed": 732,
+    "startedAt": 807963300,
+    "running": 2,
+    "done": 3,
+    "retrying": 1,
+    "costLine": "~$3–7 estimated · panel of 5",
+    "terminalNote": null,
+    "isLive": true
+  },
+
+  "updatePayload": {
+    "aps": {
+      "timestamp": 1786271232,
+      "event": "update",
+      "content-state": {
+        "runId": "run_7f3a91c2",
+        "title": "Vector DB memory claims",
+        "machine": "Studio Mac",
+        "elapsed": 732,
+        "startedAt": 807963300,
+        "running": 2,
+        "done": 3,
+        "retrying": 1,
+        "costLine": "~$3–7 estimated · panel of 5",
+        "terminalNote": null,
+        "isLive": true
+      },
+      "stale-date": 1786271532
+    }
+  },
+
+  "endContentState": {
+    "runId": "run_7f3a91c2",
+    "title": "Vector DB memory claims",
+    "machine": "Studio Mac",
+    "elapsed": 732,
+    "startedAt": 807963300,
+    "running": 0,
+    "done": 5,
+    "retrying": 0,
+    "costLine": "~$3–7 estimated · panel of 5",
+    "terminalNote": "Report ready",
+    "isLive": false
+  },
+
+  "endPayload": {
+    "aps": {
+      "timestamp": 1786271232,
+      "event": "end",
+      "content-state": {
+        "runId": "run_7f3a91c2",
+        "title": "Vector DB memory claims",
+        "machine": "Studio Mac",
+        "elapsed": 732,
+        "startedAt": 807963300,
+        "running": 0,
+        "done": 5,
+        "retrying": 0,
+        "costLine": "~$3–7 estimated · panel of 5",
+        "terminalNote": "Report ready",
+        "isLive": false
+      },
+      "dismissal-date": 1786272132,
+      "alert": {
+        "title": "Report ready — Vector DB memory claims",
+        "body": "Five vendors publish figures."
+      }
+    }
+  },
+
+  "alertPayload": {
+    "aps": {
+      "alert": {
+        "title": "One question before I spend",
+        "body": "What decision does this inform, and for whom? Tap to answer — the run is waiting."
+      },
+      "sound": "default"
+    },
+    "runId": "run_7f3a91c2",
+    "kind": "question"
+  },
+
+  "topics": [
+    { "bundleId": "app.dossier.ios", "kind": "alert", "topic": "app.dossier.ios" },
+    {
+      "bundleId": "app.dossier.ios",
+      "kind": "liveActivityStart",
+      "topic": "app.dossier.ios.push-type.liveactivity"
+    },
+    {
+      "bundleId": "app.dossier.ios",
+      "kind": "liveActivityUpdate",
+      "topic": "app.dossier.ios.push-type.liveactivity"
+    }
+  ]
+}
