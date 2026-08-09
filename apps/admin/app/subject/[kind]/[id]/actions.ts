@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { MAX_SUSPENSION_REASON, adminSubjectKindSchema } from '@dossier/contract';
 import { requireAdmin } from '@/lib/auth-admin';
 import { actionSameOrigin } from '@/lib/origin';
-import { reinstateSubject, suspendSubject } from '@/lib/api-admin';
+import { detachFleet, reinstateSubject, suspendSubject } from '@/lib/api-admin';
 
 /**
  * The console's two writes.
@@ -32,6 +32,13 @@ const liftSchema = z
   .object({
     kind: adminSubjectKindSchema,
     id: z.string().trim().min(1).max(128),
+  })
+  .strict();
+
+const detachSchema = z
+  .object({
+    fleetId: z.string().trim().min(1).max(128),
+    reason: z.string().trim().min(1).max(MAX_SUSPENSION_REASON),
   })
   .strict();
 
@@ -64,6 +71,72 @@ export async function suspendAction(_prev: HoldState, form: FormData): Promise<H
 
   revalidatePath(`/subject/${parsed.data.kind}/${parsed.data.id}`);
   return { error: null };
+}
+
+/**
+ * The forced detach.
+ *
+ * Same four steps as the two above, and the same rule about the actor: it comes
+ * from the verified session and never from the form. This is the one action in
+ * the console that overrides a holder, so a form-supplied actor would let anyone
+ * who reached this endpoint sign somebody else's name to it.
+ *
+ * The result is carried back rather than only revalidated, because what the
+ * detach RETURNED — how many subscriptions went back to the machines, and how
+ * many rows could not be decided about — is not visible anywhere on the
+ * refreshed page. The stranded count in particular exists to be read once, by
+ * the person who just acted, while the support conversation is still open.
+ */
+export type DetachState = {
+  error: string | null;
+  detached: { formerAccountId: string; restored: number; stranded: number } | null;
+  notLinked: boolean;
+};
+
+export const detachIdle: DetachState = { error: null, detached: null, notLinked: false };
+
+export async function detachAction(_prev: DetachState, form: FormData): Promise<DetachState> {
+  const session = await requireAdmin();
+  if (!(await actionSameOrigin())) {
+    return { ...detachIdle, error: 'Request rejected: unexpected origin.' };
+  }
+
+  const parsed = detachSchema.safeParse({
+    fleetId: form.get('fleetId'),
+    reason: form.get('reason'),
+  });
+  if (!parsed.success) {
+    return {
+      ...detachIdle,
+      error:
+        'A detach needs a reason. It is the only action here that overrides the account holding these machines.',
+    };
+  }
+
+  let outcome;
+  try {
+    outcome = await detachFleet({
+      fleetId: parsed.data.fleetId,
+      reason: parsed.data.reason,
+      actor: session.email,
+    });
+  } catch {
+    // The upstream message is not surfaced: on these endpoints it echoes the
+    // request, which carries the fleet (CP §4 A09).
+    return { ...detachIdle, error: 'The API refused the detach. Nothing was changed.' };
+  }
+
+  revalidatePath(`/subject/fleet/${parsed.data.fleetId}`);
+  if (outcome.kind === 'not-linked') return { ...detachIdle, notLinked: true };
+  return {
+    error: null,
+    notLinked: false,
+    detached: {
+      formerAccountId: outcome.formerAccountId,
+      restored: outcome.restored,
+      stranded: outcome.stranded,
+    },
+  };
 }
 
 export async function reinstateAction(_prev: HoldState, form: FormData): Promise<HoldState> {
