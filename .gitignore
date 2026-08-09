@@ -61,3 +61,6 @@ apps/*/*.xcworkspace/
 
 # playwright-cli scratch from design verification
 .playwright-cli/
+
+# harness-created worktrees — never repo content
+.claude/worktrees/
