@@ -15,14 +15,15 @@ import { resolveBrowserOwner } from '@/lib/devices';
  * differently and a signature over a re-serialisation fails intermittently
  * (CP §4 A08).
  *
- * Returns `null` when the hop is not configured, so the caller decides what an
- * unconfigured billing stack means for its own surface — a 503 on a write, a
- * quiet nothing on a read.
+ * Returns `null` when the hop is not configured or the API refused, so the
+ * caller decides what that means for its own surface — a 503 on a write, a quiet
+ * nothing on a read. Typed `unknown` rather than `unknown | null` because the
+ * union collapses: the null is in the contract above, not in the type.
  */
 export async function signedBillingHop(
   path: 'link' | 'link/status',
   payload: { fleetId: string; accountId: string },
-): Promise<unknown | null> {
+): Promise<unknown> {
   const apiUrl = process.env.API_INTERNAL_URL;
   const secret = process.env.INTERNAL_BILLING_SECRET;
   if (apiUrl === undefined || secret === undefined) return null;
