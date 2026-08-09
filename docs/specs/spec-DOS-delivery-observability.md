@@ -50,7 +50,7 @@ mechanism is lifted out of the run notifier into `NoticeOutbox`:
 | `RUN_NOTIFIER` | `DurableRunNotifier` | `DurableRunNotifier`, now a thin adapter |
 | `RUN_ACTIVITY_NOTIFIER` | `ApnsRunNotifier` directly | `DurableActivityNotifier` → outbox |
 | budget push leg | `PushService.alertDevices` | outbox |
-| the send | `RunNoticeSender.deliver` | `NoticeSender.deliver`, dispatching on channel |
+| the send | `RunNoticeSender.deliver` | the same port plus `deliverBudget` / `deliverActivity`; the channel dispatch lives in `NoticeOutbox`, not in the transport |
 | the drain | unchanged | unchanged — it never held policy and still does not |
 
 **Three adapters, one mechanism.** The alternative — teaching each producer to
@@ -204,7 +204,7 @@ signed out, so what remains in it is worth reading.
    `supersedeActivity` and `health`.
 3. `apps/api/src/persistence` — schema fields, the `deadAt` index, both adapters,
    and the shared store contract extended so every new case runs on both legs.
-4. `apps/api/src/push` — `NoticeOutbox` and `NoticeSender`;
+4. `apps/api/src/push` — `NoticeOutbox`, which owns the channel dispatch;
    `DurableRunNotifier` reduced to the `RUN_NOTIFIER` adapter;
    `DurableActivityNotifier` for `RUN_ACTIVITY_NOTIFIER`; the budget notifier's
    push leg routed through the outbox; the module rewired.
@@ -251,7 +251,7 @@ signed out, so what remains in it is worth reading.
 1. **Contract** — channels, severity, the health view types.
 2. **Port + schema** — the widened row, `supersedeActivity`, `health`, the index.
 3. **Adapters** — memory + Mongo, one shared contract suite, both legs.
-4. **Outbox** — `NoticeOutbox`, `NoticeSender`, the three adapters, the rewiring.
+4. **Outbox** — `NoticeOutbox`, the widened transport port, the three adapters, the rewiring.
 5. **Admin surface** — API route + service, the console page, the nav link.
 
 ## 11. Deferred children
