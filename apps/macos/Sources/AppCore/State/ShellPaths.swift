@@ -24,6 +24,19 @@ public struct ShellPaths: Sendable, Equatable {
     /// so `RunStoreBoundary` can assert nothing in the shell ever resolves into it.
     public var runStoreDirectory: URL { root.appendingPathComponent("runs", isDirectory: true) }
 
+    /// The per-provider spending ceilings this Mac holds.
+    ///
+    /// A **sibling** of the status file, written by the host and read by the
+    /// host. Not `UserDefaults`: the process that owns a ceiling is the one that
+    /// refuses against it, and `RunHost` is explicitly written so that moving it
+    /// into a launchd agent changes nothing — a file survives that move and a
+    /// preference domain does not.
+    ///
+    /// The shell never writes here and needs no new guard to be stopped from
+    /// doing so: `IntentWriter` computes its own destination and `RunStoreBoundary`
+    /// refuses anything outside `intents/`.
+    public var budgetsFile: URL { root.appendingPathComponent("budgets.json", isDirectory: false) }
+
     /// Reports already on this device: one `dossier-<slug>/` bundle per report,
     /// exactly as `ReportExport.write` produces it, plus a metadata sidecar
     /// beside each.

@@ -57,14 +57,19 @@ public final class RunHost: @unchecked Sendable {
         /// `publishError` is: the tick still did its work.
         public var progressReportErrors: [String] = []
 
-        /// The refusals a person would want to see. Nothing surfaces them yet —
-        /// the composer validates before writing, so a refusal here means a stale
-        /// or hand-written intent. Named in the spec's deferred children rather
-        /// than swallowed silently.
+        /// The refusals a person would want to see.
+        ///
+        /// Two producers now: a start whose payload could not become a request,
+        /// and a budget whose payload could not become a ceiling. Both are things
+        /// somebody asked for and did not get, and both were discarded by the
+        /// only caller of this type until `HostNotices` gave them a home.
         public var refusals: [String] {
             outcomes.compactMap {
-                if case let .refusedRun(message) = $0 { return message }
-                return nil
+                switch $0 {
+                case let .refusedRun(message): return message
+                case let .refusedBudget(message): return message
+                default: return nil
+                }
             }
         }
     }
@@ -105,14 +110,15 @@ public final class RunHost: @unchecked Sendable {
     /// from the run journals by `SpendLedger` — the engine already owns them, so
     /// there is no second store of money to keep in step.
     ///
-    /// With no limits supplied — the state today, since nothing on this Mac
-    /// produces one yet — nothing can be refused, and every dispatch still
-    /// commits its band. That is the honest arrangement: the ledger is truthful
-    /// before the ceilings exist, rather than the ceilings being invented so the
-    /// ledger has something to refuse against.
-    ///
     /// `budgets` remains for a caller that composes its own rows; when it returns
     /// nothing, the rows come from the ledger.
+    ///
+    /// **`budgetLimits` now has a producer.** It defaulted to `{ [] }` and
+    /// nothing in the product ever filled it, so no run could be refused for
+    /// money anywhere outside the suite. `RunHost.budgeted` wires
+    /// `BudgetLimitStore` into both this closure and the dispatcher's authority;
+    /// the default here stays empty, because a host built without one is a host
+    /// with no ceilings and that is still the honest arrangement.
     public init(
         dispatcher: RunDispatcher,
         inbox: IntentInbox = IntentInbox(),
@@ -123,6 +129,7 @@ public final class RunHost: @unchecked Sendable {
         fleet: @escaping @Sendable () -> StatusSnapshot.Fleet = { .empty },
         spendThisMonth: @escaping @Sendable () -> StatusSnapshot.Spend? = { nil },
         budgetLimits: @escaping @Sendable () -> [BudgetLimit] = { [] },
+        budgetStore: BudgetLimitStore? = nil,
         timeZone: TimeZone = .current,
         progress: RunProgressReporter? = RunProgressReporter.cloud()
     ) {
@@ -137,7 +144,7 @@ public final class RunHost: @unchecked Sendable {
         self.budgetLimits = budgetLimits
         self.timeZone = timeZone
         self.progress = progress
-        self.router = IntentRouter(dispatcher: dispatcher, machine: machine)
+        self.router = IntentRouter(dispatcher: dispatcher, machine: machine, budgets: budgetStore)
     }
 
     /// The standings this Mac would decide a spend against, right now.

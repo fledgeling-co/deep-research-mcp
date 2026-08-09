@@ -54,6 +54,14 @@ final class VaultDepositTests: XCTestCase {
             IntentPayload.runId,
             IntentPayload.provider,
             IntentPayload.acknowledgedDisclosure,
+            // `DOS-mac-unrendered-states`. A ceiling, a threshold and a period —
+            // money and a fraction. None of the three is a secret, and none of
+            // them can carry one: `BudgetLimitRequest.parse` decodes each to a
+            // number or to an enumerated period and refuses anything else, so a
+            // string smuggled into `limitCents` never becomes a value.
+            IntentPayload.limitCents,
+            IntentPayload.warnThreshold,
+            IntentPayload.period,
         ]
         let forbidden = ["key", "secret", "token", "credential", "apikey", "password", "passphrase"]
         for name in vocabulary {

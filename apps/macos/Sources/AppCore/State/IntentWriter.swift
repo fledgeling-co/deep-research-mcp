@@ -133,10 +133,29 @@ public enum IntentPayload {
     /// Which run to stop. Absent is only unambiguous when exactly one is live.
     public static let runId = "runId"
 
-    // MARK: depositKey / revokeKey
+    // MARK: depositKey / revokeKey / setBudget
 
     /// The provider id — `"gemini"`. `StatusSnapshot.VaultEntry.id`.
     public static let provider = "provider"
+
+    // MARK: setBudget
+
+    /// The ceiling, in whole cents, as a decimal string. **Zero clears it.**
+    ///
+    /// Cents rather than dollars for the reason the whole product uses integer
+    /// cents: `"$25.00"` parsed as a `Double` and multiplied by 100 is 2499 on
+    /// some inputs, and this number is the one a run is refused against.
+    public static let limitCents = "limitCents"
+
+    /// Where the warning fires, as a fraction — `"0.8"`. Absent means `0.8`,
+    /// matching `warnThresholdSchema.default` in `packages/contract`.
+    public static let warnThreshold = "warnThreshold"
+
+    /// The period the ceiling counts over. Absent means `calendar-month`, and
+    /// that is currently the only value a *write* may name — `packages/contract`
+    /// records that accepting the wider decode vocabulary here was a reachable
+    /// 500.
+    public static let period = "period"
 
     /// The disclosure version the person actually read, as an integer string.
     ///
