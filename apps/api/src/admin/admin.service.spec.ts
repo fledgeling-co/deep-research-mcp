@@ -368,6 +368,100 @@ describe('AdminService', () => {
     });
   });
 
+  /**
+   * `DOS-admin-fleet-detach` — the console's one action on somebody else's
+   * machines.
+   *
+   * The mechanism is `BillingService`'s and is proved there; what these cases
+   * are about is the half that belongs to the console — that the row naming who
+   * did it and why is written, and written whichever way the detach went.
+   */
+  describe('the forced detach', () => {
+    it('detaches a fleet held by an account nobody can reach (D1)', async () => {
+      await links.link('flt_1', 'acct_gone');
+
+      expect(
+        await admin.detachFleet({ fleetId: 'flt_1', reason: 'holder account closed', actor: ACTOR, now: NOW }),
+      ).toEqual({ kind: 'detached', formerAccountId: 'acct_gone', restored: 0, stranded: 0 });
+
+      expect(await links.accountFor('flt_1')).toBeNull();
+    });
+
+    /** The audit row IS the feature — it is the only path that overrides a holder. */
+    it('records who did it, to what, and why (D4)', async () => {
+      await links.link('flt_1', 'acct_gone');
+      await admin.detachFleet({
+        fleetId: 'flt_1',
+        reason: 'inherited Mac, ticket 4181',
+        actor: ACTOR,
+        now: NOW,
+      });
+
+      const [entry] = await admin.recentAudit(10);
+      expect(entry).toMatchObject({
+        action: 'fleet.detach',
+        subjectKind: 'fleet',
+        subjectId: 'flt_1',
+        actor: ACTOR,
+        reason: 'inherited Mac, ticket 4181',
+        // A link is a different axis from a hold, so the suspension snapshots
+        // stay null rather than being widened to describe one.
+        before: null,
+        after: null,
+      });
+    });
+
+    /**
+     * Recorded whichever way it went. "An admin tried to detach a fleet nobody
+     * held" is a real thing to have done and a real thing to have looked for,
+     * and a log that recorded only successes would hide the search.
+     */
+    it('records the attempt even when there was nothing to detach', async () => {
+      expect(
+        await admin.detachFleet({ fleetId: 'flt_nobody', reason: 'checking', actor: ACTOR, now: NOW }),
+      ).toEqual({ kind: 'not-linked' });
+
+      const [entry] = await admin.recentAudit(10);
+      expect(entry?.action).toBe('fleet.detach');
+    });
+
+    it('does not fail the detach when the audit store is down', async () => {
+      // CP §6.8: an audit hiccup must not leave a stranded user still stranded.
+      // The tenancy row is written to a different collection by a different
+      // call, so the evidence survives this.
+      audit.failNext = true;
+      await links.link('flt_1', 'acct_gone');
+
+      expect(
+        await admin.detachFleet({ fleetId: 'flt_1', reason: 'holder gone', actor: ACTOR, now: NOW }),
+      ).toMatchObject({ kind: 'detached' });
+    });
+
+    it('shows the tenancy on the fleet it ended, and on the account (D8)', async () => {
+      await links.link('flt_1', 'acct_gone');
+      await admin.detachFleet({ fleetId: 'flt_1', reason: 'holder gone', actor: ACTOR, now: NOW });
+
+      const fleetView = await lookup('fleet', 'flt_1');
+      expect(fleetView.tenancies).toMatchObject([
+        { accountId: 'acct_gone', endedBy: 'admin', actor: ACTOR },
+      ]);
+      // `heldBy` is what the page uses to decide whether to offer a detach at
+      // all, and after one there is nothing left to detach.
+      expect(fleetView.heldBy).toBeNull();
+
+      const accountView = await lookup('account', 'acct_gone');
+      expect(accountView.tenancies.map((row) => row.fleetId)).toEqual(['flt_1']);
+      // An account holds its own fleets; there is no third party holding it.
+      expect(accountView.heldBy).toBeNull();
+    });
+
+    it('names the account holding a fleet, so the console has one to show', async () => {
+      await links.link('flt_1', 'acct_1');
+      expect((await lookup('fleet', 'flt_1')).heldBy).toBe('acct_1');
+      expect((await lookup('fleet', 'flt_unheld')).heldBy).toBeNull();
+    });
+  });
+
   describe('StoredEntitlements — the one enforcement point', () => {
     it('refuses a suspended fleet through the port every consumer reads', async () => {
       // DevicesService, the dispatch guard and CreditsService all read cloud

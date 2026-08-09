@@ -644,5 +644,169 @@ describe('BillingService', () => {
       expect(await billing.linkStateFor('flt_office', 'acct_luke')).toBe('unlinked');
       expect(await billing.linkStateFor('flt_home', 'acct_luke')).toBe('linked');
     });
+
+    /**
+     * Every ended tenancy is recorded, including the ones nobody was forced out
+     * of. A history that held only staff detaches would say a fleet had never
+     * been held before, of a fleet two accounts had attached and let go — a
+     * partial record that looks complete is worse than none.
+     */
+    it('records the tenancy the holder ended, naming no actor (D8)', async () => {
+      await billing.linkFleet('flt_office', 'acct_luke');
+      await billing.releaseFleet('flt_office', 'acct_luke');
+
+      const [row] = await tenancies.forFleet('flt_office', 10);
+      expect(row).toMatchObject({
+        fleetId: 'flt_office',
+        accountId: 'acct_luke',
+        endedBy: 'holder',
+        // The holder is the account this row already names, and one fact
+        // written twice is how two fields end up disagreeing.
+        actor: null,
+      });
+      expect(row?.releasedAt).toBeGreaterThanOrEqual(row?.linkedAt ?? 0);
+    });
+
+    it('writes no tenancy for a release that was refused', async () => {
+      await billing.linkFleet('flt_shared', 'acct_first');
+      await billing.releaseFleet('flt_shared', 'acct_second');
+
+      expect(await tenancies.forFleet('flt_shared', 10)).toEqual([]);
+    });
+  });
+
+  /**
+   * `DOS-admin-fleet-detach` — the detach a user cannot do for themselves.
+   *
+   * Same writer, different authorisation. These cases are the reason the
+   * authorisation is an argument to `release` rather than a second delete
+   * somewhere else: everything below observes the SAME consequences the holder
+   * path produces — the link gone, the adopted records back, a tenancy recorded
+   * — reached by a caller who cannot prove they hold anything.
+   */
+  describe('the forced detach', () => {
+    const ADMIN = 'ops@example.com';
+
+    it('detaches a fleet from an account that is not asking (D1)', async () => {
+      await billing.linkFleet('flt_office', 'acct_gone');
+
+      expect(await billing.detachFleet('flt_office', ADMIN)).toEqual({
+        kind: 'detached',
+        formerAccountId: 'acct_gone',
+        restored: 0,
+        stranded: 0,
+      });
+      expect(await billing.linkStateFor('flt_office', 'acct_gone')).toBe('unlinked');
+    });
+
+    /** The whole point: the stranded user can now attach the machines. */
+    it('frees the fleet for its rightful owner to attach', async () => {
+      await billing.linkFleet('flt_office', 'acct_gone');
+      await billing.detachFleet('flt_office', ADMIN);
+
+      expect(await billing.linkFleet('flt_office', 'acct_new')).toEqual({
+        kind: 'linked',
+        adopted: 0,
+      });
+    });
+
+    it('gives an adopted subscription back to the machines (D6)', async () => {
+      await billing.apply(appleEvent({ accountId: null }));
+      await billing.bindToFleet('apple', '2000000011111111', 'flt_office');
+      await billing.linkFleet('flt_office', 'acct_gone');
+
+      expect(await billing.detachFleet('flt_office', ADMIN)).toEqual({
+        kind: 'detached',
+        formerAccountId: 'acct_gone',
+        restored: 1,
+        stranded: 0,
+      });
+      expect(
+        (await billing.viewForFleet('flt_office', 'app-store', NOW)).reconciliation.entitlement,
+      ).not.toBeNull();
+    });
+
+    /**
+     * The stamp does the same job for staff as for the holder. This record
+     * carries the fleet and the account but was never adopted — it acquired the
+     * account from Apple's own token — and a detach that moved it would hand one
+     * person's subscription to whoever attaches the fleet next.
+     */
+    it('leaves a subscription the account acquired without a link (D7)', async () => {
+      await billing.apply(appleEvent({ accountId: 'acct_gone' }));
+      await billing.linkFleet('flt_office', 'acct_gone');
+
+      expect(await billing.detachFleet('flt_office', ADMIN)).toEqual({
+        kind: 'detached',
+        formerAccountId: 'acct_gone',
+        restored: 0,
+        stranded: 0,
+      });
+      expect(
+        (await billing.viewForAccount('acct_gone', 'web', NOW)).reconciliation.entitlement,
+      ).not.toBeNull();
+    });
+
+    /** A second press is 'there was nothing to detach', not an error (D5). */
+    it('reports not-linked for a fleet nobody holds, and writes nothing', async () => {
+      expect(await billing.detachFleet('flt_nobody', ADMIN)).toEqual({ kind: 'not-linked' });
+      expect(await tenancies.forFleet('flt_nobody', 10)).toEqual([]);
+
+      await billing.linkFleet('flt_office', 'acct_gone');
+      await billing.detachFleet('flt_office', ADMIN);
+      expect(await billing.detachFleet('flt_office', ADMIN)).toEqual({ kind: 'not-linked' });
+    });
+
+    it('records the tenancy, naming the admin who ended it (D8)', async () => {
+      await billing.linkFleet('flt_office', 'acct_gone');
+      await billing.detachFleet('flt_office', ADMIN);
+
+      expect(await tenancies.forFleet('flt_office', 10)).toEqual([
+        {
+          fleetId: 'flt_office',
+          accountId: 'acct_gone',
+          linkedAt: expect.any(Number) as number,
+          releasedAt: expect.any(Number) as number,
+          endedBy: 'admin',
+          actor: ADMIN,
+        },
+      ]);
+    });
+
+    /**
+     * The history reads from the account side too, which is the side a support
+     * email usually arrives on.
+     */
+    it('is readable from the account that lost the fleet', async () => {
+      await billing.linkFleet('flt_office', 'acct_gone');
+      await billing.detachFleet('flt_office', ADMIN);
+
+      const rows = await tenancies.forAccount('acct_gone', 10);
+      expect(rows.map((row) => row.fleetId)).toEqual(['flt_office']);
+    });
+
+    it('detaches only the fleet it was asked about', async () => {
+      await billing.linkFleet('flt_office', 'acct_gone');
+      await billing.linkFleet('flt_home', 'acct_gone');
+
+      await billing.detachFleet('flt_office', ADMIN);
+
+      expect(await billing.linkStateFor('flt_office', 'acct_gone')).toBe('unlinked');
+      expect(await billing.linkStateFor('flt_home', 'acct_gone')).toBe('linked');
+    });
+
+    /**
+     * The user-facing path is untouched by any of this: a claimant still cannot
+     * take a fleet by releasing it first, which is the property the whole
+     * feature is arranged around (D2, D3).
+     */
+    it('does not give a claimant a way in', async () => {
+      await billing.linkFleet('flt_office', 'acct_first');
+
+      expect(await billing.releaseFleet('flt_office', 'acct_second')).toEqual({
+        kind: 'owned-elsewhere',
+      });
+      expect(await billing.linkStateFor('flt_office', 'acct_first')).toBe('linked');
+    });
   });
 });
