@@ -14,6 +14,12 @@ import { MONGO_TEST_URI } from '../persistence/mongo.test-harness';
  * Import order is load-bearing here. Moving this line below the `app.module`
  * import would boot the application against the in-memory stores, and the
  * restart test would then quietly assert nothing.
+ *
+ * It is the only file in this change with an import-time side effect, so it is
+ * worth saying what it does outside a test run: nothing. `MONGO_TEST_URI` is
+ * empty unless Jest's `globalSetup` found a server and published it, so in a
+ * built `dist` — where every `.spec.ts` in this repo also lands — the guard
+ * below is false and `MONGODB_URI` is never touched.
  */
 
 export const RESTART_DB_NAME = `dossier_restart_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
