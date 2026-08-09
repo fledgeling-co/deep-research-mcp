@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import {
   NOTICE_CLAIM_LEASE_MS,
+  capNoticeError,
+  noticeDeathSeverity,
+  type DeliveryHealth,
   type LiveActivityContentState,
   type NoticeDeathReason,
 } from '@dossier/contract';
@@ -15,6 +18,7 @@ import type {
   RunNotifier,
   RunStore,
 } from '../runs/ports';
+import { buildStoredNotice, tallyDeaths, type NoticeDeliveryPatch } from './run-notice.shape';
 
 /**
  * In-memory run and question stores.
@@ -135,22 +139,42 @@ export class MemoryRunNoticeStore implements RunNoticeStore {
   private readonly notices = new Map<string, RunNotice>();
 
   append(notice: NewRunNotice): Promise<RunNotice> {
-    const stored: RunNotice = {
-      ...structuredClone(notice),
+    // Born CLAIMED, not idle. The only caller appends a notice it is about to
+    // send, so the row must be leased on arrival — otherwise a drain sweeping
+    // between the append and the send finds a due notice and delivers it a
+    // second time. An append IS a claim, which is also what keeps the inline
+    // path and the drained path from diverging: both hand `settle` a leased
+    // row whose attempt is already counted.
+    const claim = {
       id: randomUUID(),
-      // Born CLAIMED, not idle. The only caller appends a notice it is about to
-      // send, so the row must be leased on arrival — otherwise a drain sweeping
-      // between the append and the send finds a due notice and delivers it a
-      // second time. An append IS a claim, which is also what keeps the inline
-      // path and the drained path from diverging: both hand `settle` a leased
-      // row whose attempt is already counted.
       attempts: 1,
       nextAttemptAt: notice.createdAt + NOTICE_CLAIM_LEASE_MS,
       sentAt: null,
       deadAt: null,
       deadReason: null,
       lastError: null,
-    };
+    } as const;
+
+    const stored = buildStoredNotice(structuredClone(notice), claim);
+
+    // An Activity supersedes rather than stacks: a stale snapshot delivered
+    // late is worse than none, and this is the key APNs already collapses on.
+    // Discarded rather than buried — it was never delivered and a strictly
+    // better row for the same surface has replaced it (ports.ts `append`).
+    if (stored.channel === 'activity') {
+      for (const [id, existing] of this.notices) {
+        if (
+          existing.channel === 'activity' &&
+          existing.fleetId === stored.fleetId &&
+          existing.runId === stored.runId &&
+          existing.sentAt === null &&
+          existing.deadAt === null
+        ) {
+          this.notices.delete(id);
+        }
+      }
+    }
+
     this.notices.set(stored.id, stored);
     return Promise.resolve(structuredClone(stored));
   }
@@ -167,11 +191,12 @@ export class MemoryRunNoticeStore implements RunNoticeStore {
     // does it in one `findOneAndUpdate` and the two must not differ in whether a
     // claimed notice is immediately claimable again.
     const claimed = due.map((notice) => {
-      const leased: RunNotice = {
-        ...notice,
+      // `Object.assign` onto a clone, not a spread: spreading a discriminated
+      // union widens its channel back to the union. Same reason as `patch`.
+      const leased: RunNotice = Object.assign(structuredClone(notice), {
         attempts: notice.attempts + 1,
         nextAttemptAt: nowMillis + NOTICE_CLAIM_LEASE_MS,
-      };
+      });
       this.notices.set(leased.id, leased);
       return structuredClone(leased);
     });
@@ -203,10 +228,57 @@ export class MemoryRunNoticeStore implements RunNoticeStore {
     return Promise.resolve(out.map((n) => structuredClone(n)));
   }
 
+  health(input: {
+    sinceMillis: number;
+    nowMillis: number;
+    limit: number;
+  }): Promise<DeliveryHealth> {
+    const all = [...this.notices.values()];
+    const pending = all.filter((n) => n.sentAt === null && n.deadAt === null);
+
+    // Narrowed by construction rather than by a filter TypeScript cannot carry
+    // through: a row is only in this list if it has both a `deadAt` in the
+    // window and a reason, so nothing downstream needs a fallback.
+    const buried = all.flatMap((n) =>
+      n.deadAt !== null && n.deadAt >= input.sinceMillis && n.deadReason !== null
+        ? [
+            {
+              channel: n.channel,
+              kind: n.kind,
+              reason: n.deadReason,
+              attempts: n.attempts,
+              deadAt: n.deadAt,
+              lastError: n.lastError,
+            },
+          ]
+        : [],
+    );
+
+    return Promise.resolve({
+      readAt: input.nowMillis,
+      windowMillis: input.nowMillis - input.sinceMillis,
+      pending: pending.length,
+      // The one number about the DRAIN rather than about APNs: unsent, unburied
+      // and already due is a notice the sweeper has not reached.
+      overdue: pending.filter((n) => n.nextAttemptAt <= input.nowMillis).length,
+      sent: all.filter((n) => n.sentAt !== null && n.sentAt >= input.sinceMillis).length,
+      dead: tallyDeaths(buried.map((n) => ({ channel: n.channel, reason: n.reason, count: 1 }))),
+      recent: buried
+        .filter((n) => noticeDeathSeverity(n.reason) === 'actionable')
+        .sort((a, b) => b.deadAt - a.deadAt)
+        .slice(0, input.limit)
+        .map((n) => ({ ...n, lastError: capNoticeError(n.lastError) })),
+    });
+  }
+
   /** A missing id is a no-op rather than a throw: the Mongo leg's update matches nothing. */
-  private patch(id: string, fields: Partial<RunNotice>): Promise<void> {
+  private patch(id: string, fields: NoticeDeliveryPatch): Promise<void> {
     const found = this.notices.get(id);
-    if (found !== undefined) this.notices.set(id, { ...found, ...fields });
+    // `Object.assign` onto a clone rather than a spread, because a spread of a
+    // discriminated union widens the channel back to the union and the result
+    // stops being a `RunNotice`. Only the delivery fields are patchable — the
+    // channel-shaped ones are written once, at append.
+    if (found !== undefined) this.notices.set(id, Object.assign(structuredClone(found), fields));
     return Promise.resolve();
   }
 }

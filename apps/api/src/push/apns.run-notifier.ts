@@ -1,7 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { apnsCollapseId, type LiveActivityContentState, type PushDelivery } from '@dossier/contract';
-import type { RunActivityNotifier, RunNotifier } from '../runs/ports';
-import type { RunNoticeSend, RunNoticeSender } from './ports';
+import { apnsCollapseId, type PushDelivery } from '@dossier/contract';
+import type { RunNotifier } from '../runs/ports';
+import type {
+  ActivityNoticeSend,
+  BudgetNoticeSend,
+  RunNoticeSend,
+  RunNoticeSender,
+} from './ports';
 import { PushService } from './push.service';
 
 /**
@@ -21,7 +26,7 @@ import { PushService } from './push.service';
  * strings or a content state, and sends them.
  */
 @Injectable()
-export class ApnsRunNotifier implements RunNotifier, RunActivityNotifier, RunNoticeSender {
+export class ApnsRunNotifier implements RunNotifier, RunNoticeSender {
   private readonly logger = new Logger(ApnsRunNotifier.name);
 
   constructor(private readonly push: PushService) {}
@@ -91,21 +96,41 @@ export class ApnsRunNotifier implements RunNotifier, RunActivityNotifier, RunNot
   }
 
   /**
+   * The push half of a budget notice.
+   *
+   * Fleet-wide, so `deviceIds` is OMITTED rather than passed as an empty array:
+   * `PushService.alertDevices` treats the two as opposites, and `[]` here would
+   * send every breach to nobody. A budget belongs to the fleet rather than to
+   * the machine that happened to configure it.
+   */
+  async deliverBudget(input: BudgetNoticeSend): Promise<PushDelivery> {
+    return this.push.alertDevices({
+      fleetId: input.fleetId,
+      title: input.title,
+      body: input.body,
+      data: { kind: `budget:${input.kind}`, provider: input.provider },
+      // One live notice per provider per kind: a warn that re-fires as spend
+      // creeps up replaces its banner rather than stacking, and a warn never
+      // replaces a breach. Bounded at the header's 64 bytes by the builder — a
+      // provider name is not length-checked anywhere on the way here.
+      collapseId: apnsCollapseId('budget', input.provider, input.kind),
+    });
+  }
+
+  /**
    * The Live Activity for one run, updated or ended.
    *
    * Addressed by run rather than by device: an Activity's push token belongs to
    * one Activity, which belongs to one run. `unaddressable` here is the ordinary
    * case rather than a problem — most fleets are Macs, and a Mac has no Live
    * Activity — so it is logged at debug, unlike an alert nobody received.
+   *
+   * Returns the delivery rather than voiding it, which is the same split
+   * `notify` and `deliver` already make: `DurableActivityNotifier` holds the
+   * narrow `RunActivityNotifier` port `RunsService` calls, and the outbox needs
+   * to know *how* a send failed before it can decide whether time will help.
    */
-  async update(input: {
-    fleetId: string;
-    runId: string;
-    state: LiveActivityContentState;
-    event: 'update' | 'end';
-    staleAtMillis?: number | null;
-    dismissAtMillis?: number | null;
-  }): Promise<void> {
+  async deliverActivity(input: ActivityNoticeSend): Promise<PushDelivery> {
     const delivery = await this.push.updateLiveActivity({
       fleetId: input.fleetId,
       runId: input.runId,
@@ -126,5 +151,7 @@ export class ApnsRunNotifier implements RunNotifier, RunActivityNotifier, RunNot
           `${delivery.unconfigured} unconfigured`,
       );
     }
+
+    return delivery;
   }
 }

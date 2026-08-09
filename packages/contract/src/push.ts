@@ -655,3 +655,145 @@ export function decideNoticeOutcome(input: {
     nextAttemptAt: nowMillis + NOTICE_RETRY_BASE_MS * 2 ** (Math.max(attempts, 1) - 1),
   };
 }
+
+// ── who a notice is for, and what a dead one is worth (DOS-delivery-observability)
+
+/**
+ * Which producer a stored notice came from.
+ *
+ * The outbox `DOS-notice-durability` built could describe exactly one kind of
+ * send — two strings to a list of devices — so the two producers that also lose
+ * a delivery when the process dies had nothing to be stored as. This is what
+ * lets one outbox hold all three rather than each growing its own, which is the
+ * shape `DOS-apns-resilience` §8.1 filed and this feature's brief forbids in as
+ * many words: *one outbox, not three*.
+ *
+ * - `run` — an alert about a run: it landed, it asked, it failed.
+ * - `budget` — a spend warning or breach. Fleet-wide, and paired with an email
+ *   leg that is deliberately NOT stored (spec §5).
+ * - `activity` — a Live Activity content state. The one channel that supersedes
+ *   rather than stacks, because it is a snapshot and a stale one is worse than
+ *   none (spec §4).
+ */
+export const NOTICE_CHANNELS = ['run', 'budget', 'activity'] as const;
+export type NoticeChannel = (typeof NOTICE_CHANNELS)[number];
+
+/**
+ * Is a burial routine, or is it somebody's problem?
+ *
+ * The brief asks for exactly this distinction: *dead because the device revoked
+ * its token* against *dead because APNs kept failing*. Both were recorded at
+ * `warn`, which is why "recorded" never became "told" — the most common burial
+ * there is shared a log level with a missing deployment credential, and a warn
+ * stream whose routine case is its loudest case is a stream nobody reads.
+ *
+ * Only `unaddressable` is expected, and it is expected because it IS the revoke
+ * rule working: `DELETE /v1/devices/me/push-token` removes the token, the next
+ * attempt finds no registration, and the notice is buried instead of retried for
+ * an hour. Nothing is wrong; a phone signed out.
+ *
+ * The other four are all facts about the DEPLOYMENT rather than about a
+ * particular user — no transport configured, a request APNs will always refuse,
+ * an hour of unreachability, five failed attempts. That is why the operator view
+ * built on this needs no tenant identifier to be actionable (spec §6).
+ */
+export const NOTICE_DEATH_SEVERITIES = ['expected', 'actionable'] as const;
+export type NoticeDeathSeverity = (typeof NOTICE_DEATH_SEVERITIES)[number];
+
+export function noticeDeathSeverity(reason: NoticeDeathReason): NoticeDeathSeverity {
+  return reason === 'unaddressable' ? 'expected' : 'actionable';
+}
+
+/** The window the operator view reports over. A day: long enough to hold an outage. */
+export const DELIVERY_HEALTH_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Bounded, per CP §6.14. The view is a summary; the tail is not the record. */
+export const MAX_DEAD_NOTICES_RETURNED = 20;
+
+/**
+ * How long a `lastError` may be when it leaves the API.
+ *
+ * Capped rather than passed through: it is a transport error message, and an
+ * unbounded string from a dependency is the one field on this view that nothing
+ * else constrains.
+ */
+export const MAX_NOTICE_ERROR_CHARS = 200;
+
+/**
+ * Applied in the STORE rather than at the edge, so both adapters cap identically
+ * — `run-notice.store.contract.ts` compares their output, and a cap applied on
+ * one side of that comparison would read as the two stores disagreeing.
+ */
+export function capNoticeError(error: string | null): string | null {
+  if (error === null) return null;
+  return error.length <= MAX_NOTICE_ERROR_CHARS ? error : `${error.slice(0, MAX_NOTICE_ERROR_CHARS)}…`;
+}
+
+export const deadNoticeTallySchema = z.object({
+  channel: z.enum(NOTICE_CHANNELS),
+  reason: z.enum(NOTICE_DEATH_REASONS),
+  count: z.number().int().min(0),
+});
+export type DeadNoticeTally = z.infer<typeof deadNoticeTallySchema>;
+
+/**
+ * One buried notice, named by what makes it diagnosable and by nothing else.
+ *
+ * No `fleetId`, no `runId`, no address. Every actionable reason is a deployment
+ * fact, so none of them is diagnosed by knowing whose notice died — and the one
+ * reason that is tenant-level is the expected one nobody chases (spec §6).
+ */
+export const deadNoticeSampleSchema = z.object({
+  channel: z.enum(NOTICE_CHANNELS),
+  kind: z.string(),
+  reason: z.enum(NOTICE_DEATH_REASONS),
+  attempts: z.number().int().min(0),
+  deadAt: z.number().int(),
+  lastError: z.string().nullable(),
+});
+export type DeadNoticeSample = z.infer<typeof deadNoticeSampleSchema>;
+
+/**
+ * What the outbox is doing, for somebody who can act on it.
+ *
+ * `overdue` is the one number that is about the DRAIN rather than about APNs: a
+ * notice that is unsent, unburied and already past `nextAttemptAt` is one the
+ * sweeper has not reached. A handful is a sweep in flight; a rising count means
+ * the drain is not running, which is a failure the burial counts cannot show
+ * because a notice that is never attempted is never buried either.
+ */
+export const deliveryHealthSchema = z.object({
+  readAt: z.number().int(),
+  windowMillis: z.number().int().min(0),
+  /** Unsent and unburied, at any age. */
+  pending: z.number().int().min(0),
+  /** Pending AND already due. The drain's own backlog. */
+  overdue: z.number().int().min(0),
+  /** Delivered inside the window. */
+  sent: z.number().int().min(0),
+  /** Buried inside the window, by channel and reason. */
+  dead: z.array(deadNoticeTallySchema),
+  /** The newest actionable burials, newest first. */
+  recent: z.array(deadNoticeSampleSchema),
+});
+export type DeliveryHealth = z.infer<typeof deliveryHealthSchema>;
+
+/**
+ * The two totals, derived rather than carried.
+ *
+ * Not fields on the wire: a count that can disagree with the tallies it came
+ * from is a second opinion, and the console and the API's own tests should be
+ * reading the same arithmetic (CP §6.3).
+ */
+export function tallyDeathSeverity(tallies: readonly DeadNoticeTally[]): {
+  expected: number;
+  actionable: number;
+} {
+  let expected = 0;
+  let actionable = 0;
+  for (const tally of tallies) {
+    if (noticeDeathSeverity(tally.reason) === 'expected') expected += tally.count;
+    else actionable += tally.count;
+  }
+  return { expected, actionable };
+}

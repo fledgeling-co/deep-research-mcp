@@ -4,8 +4,10 @@ import { MemoryRunNoticeStore } from '../persistence/run.memory.stores';
 import type { DeviceStore } from '../pairing/ports';
 import { ApnsClient } from './apns.client';
 import { ApnsRunNotifier } from './apns.run-notifier';
+import { DurableActivityNotifier } from './durable.activity-notifier';
 import { DurableRunNotifier } from './durable.run-notifier';
 import { NoticeDrain } from './notice.drain';
+import { NoticeOutbox } from './notice.outbox';
 import { PushService } from './push.service';
 
 /**
@@ -49,6 +51,8 @@ type Rig = {
   devices: DeviceStore;
   notices: MemoryRunNoticeStore;
   notifier: DurableRunNotifier;
+  activity: DurableActivityNotifier;
+  outbox: NoticeOutbox;
   drain: NoticeDrain;
 };
 
@@ -62,8 +66,18 @@ type Rig = {
 function rig(notices: MemoryRunNoticeStore, devices: DeviceStore, apns: FakeApns): Rig {
   const push = new PushService(apns as unknown as ApnsClient, devices);
   const sender = new ApnsRunNotifier(push);
-  const notifier = new DurableRunNotifier(notices, sender);
-  return { apns, devices, notices, notifier, drain: new NoticeDrain(notices, notifier) };
+  // ONE outbox behind all three producers — the shape the brief asked for, and
+  // the reason a single drain covers every channel below.
+  const outbox = new NoticeOutbox(notices, sender);
+  return {
+    apns,
+    devices,
+    notices,
+    outbox,
+    notifier: new DurableRunNotifier(outbox),
+    activity: new DurableActivityNotifier(outbox),
+    drain: new NoticeDrain(notices, outbox),
+  };
 }
 
 async function pairedDevice(
@@ -93,6 +107,19 @@ async function pairedDevice(
       registeredAt: NOW,
     });
   }
+  return devices;
+}
+
+/** A fleet whose phone also holds a Live Activity token for `run_1`. */
+async function activityDevice(): Promise<DeviceStore> {
+  const devices = await pairedDevice();
+  await devices.registerPushToken(FLEET, DEVICE, {
+    kind: 'liveActivityUpdate',
+    token: 'd'.repeat(64),
+    runId: 'run_1',
+    environment: 'sandbox',
+    registeredAt: NOW,
+  });
   return devices;
 }
 
@@ -246,5 +273,174 @@ describe('the notice drain', () => {
     const stack = rig(notices, await pairedDevice(), new FakeApns());
 
     await expect(stack.drain.sweep()).resolves.toBeUndefined();
+  });
+  // ── the two producers that had no outbox (DOS-delivery-observability) ──────
+
+  const STATE = {
+    runId: 'run_1',
+    title: 'A run',
+    machine: 'studio',
+    elapsed: 12,
+    startedAt: 700_000_000,
+    running: 1,
+    done: 0,
+    retrying: 0,
+    costLine: null,
+    terminalNote: null,
+    isLive: true,
+  };
+
+  /**
+   * A2: the property `DOS-apns-resilience` §8.1 said a budget notice did not
+   * have. Same restart shape as the run case above — the stack that failed the
+   * send is discarded entirely and a new one on the same outbox delivers it.
+   */
+  it('delivers a budget notice a discarded process failed to send', async () => {
+    const notices = new MemoryRunNoticeStore();
+    const devices = await pairedDevice();
+
+    const failing = new FakeApns();
+    failing.outcome = 'failed';
+    await rig(notices, devices, failing).outbox.enqueue({
+      channel: 'budget',
+      fleetId: FLEET,
+      kind: 'breach',
+      title: 'openai budget breached',
+      body: 'Spending has passed the limit you set.',
+      payload: { provider: 'openai' },
+      createdAt: NOW,
+    });
+
+    const [owed] = await notices.listByFleet(FLEET, 10);
+    expect(owed).toMatchObject({ channel: 'budget', sentAt: null, deadAt: null });
+
+    const restarted = rig(notices, devices, new FakeApns());
+    await expect(restarted.drain.drainOnce(owed?.nextAttemptAt ?? NOW)).resolves.toBe(1);
+
+    const [delivered] = await notices.listByFleet(FLEET, 10);
+    expect(delivered?.sentAt).toEqual(expect.any(Number));
+    expect(restarted.apns.sends).toBe(1);
+  });
+
+  /**
+   * A7, at the level it can actually go wrong.
+   *
+   * A budget notice addresses the WHOLE FLEET, and the row stores `null` rather
+   * than `[]` for that reason — `PushService.alertDevices` treats an empty list
+   * as "nobody" and the two must never collapse. The proof is that a device the
+   * notice never named still receives it, which only the real fan-out can show.
+   */
+  it('sends a drained budget notice to every device in the fleet', async () => {
+    const notices = new MemoryRunNoticeStore();
+    const devices = await pairedDevice([
+      { fleetId: FLEET, deviceId: DEVICE, token: TOKEN },
+      { fleetId: FLEET, deviceId: 'device-mac-1', token: 'c'.repeat(64) },
+    ]);
+
+    const failing = new FakeApns();
+    failing.outcome = 'failed';
+    await rig(notices, devices, failing).outbox.enqueue({
+      channel: 'budget',
+      fleetId: FLEET,
+      kind: 'warn',
+      title: 't',
+      body: 'b',
+      payload: { provider: 'openai' },
+      createdAt: NOW,
+    });
+
+    const restarted = rig(notices, devices, new FakeApns());
+    const [owed] = await notices.listByFleet(FLEET, 10);
+    await restarted.drain.drainOnce(owed?.nextAttemptAt ?? NOW);
+
+    // Two tokens in the fleet, two sends — not the one device the row could have
+    // been narrowed to, and not zero.
+    expect(restarted.apns.sends).toBe(2);
+  });
+
+  /**
+   * A3. The `end` is the update that matters: a Live Activity that never
+   * receives one sits on the lock screen until iOS's own stale timer.
+   */
+  it('delivers a Live Activity a discarded process failed to send', async () => {
+    const notices = new MemoryRunNoticeStore();
+    const devices = await activityDevice();
+
+    const failing = new FakeApns();
+    failing.outcome = 'failed';
+    await rig(notices, devices, failing).activity.update({
+      fleetId: FLEET,
+      runId: 'run_1',
+      state: { ...STATE, isLive: false },
+      event: 'end',
+      dismissAtMillis: NOW + 60_000,
+    });
+
+    const [owed] = await notices.listByFleet(FLEET, 10);
+    expect(owed).toMatchObject({ channel: 'activity', sentAt: null, deadAt: null });
+
+    const restarted = rig(notices, devices, new FakeApns());
+    await expect(restarted.drain.drainOnce(owed?.nextAttemptAt ?? NOW)).resolves.toBe(1);
+
+    const [delivered] = await notices.listByFleet(FLEET, 10);
+    expect(delivered?.sentAt).toEqual(expect.any(Number));
+    expect(restarted.apns.sends).toBe(1);
+  });
+
+  /**
+   * The supersede, through the drain rather than through the store alone.
+   *
+   * What a retry must never do is deliver a stale snapshot: two failed updates
+   * for one run leave ONE row, and the sweep that finally lands sends the newest
+   * state exactly once.
+   */
+  it('drains one Live Activity for a run however many updates failed', async () => {
+    const notices = new MemoryRunNoticeStore();
+    const devices = await activityDevice();
+    const failing = new FakeApns();
+    failing.outcome = 'failed';
+    const stack = rig(notices, devices, failing);
+
+    await stack.activity.update({ fleetId: FLEET, runId: 'run_1', state: STATE, event: 'update' });
+    await stack.activity.update({
+      fleetId: FLEET,
+      runId: 'run_1',
+      state: { ...STATE, done: 3, isLive: false },
+      event: 'end',
+    });
+
+    const rows = await notices.listByFleet(FLEET, 10);
+    expect(rows).toHaveLength(1);
+
+    const restarted = rig(notices, devices, new FakeApns());
+    await expect(restarted.drain.drainOnce(rows[0]?.nextAttemptAt ?? NOW)).resolves.toBe(1);
+    expect(restarted.apns.sends).toBe(1);
+  });
+
+  /** One drain, three channels — the brief's "one outbox, not three", swept. */
+  it('drains all three channels in one sweep', async () => {
+    const notices = new MemoryRunNoticeStore();
+    const devices = await activityDevice();
+    const failing = new FakeApns();
+    failing.outcome = 'failed';
+    const stack = rig(notices, devices, failing);
+
+    await stack.notifier.notify(NOTICE);
+    await stack.outbox.enqueue({
+      channel: 'budget',
+      fleetId: FLEET,
+      kind: 'warn',
+      title: 't',
+      body: 'b',
+      payload: { provider: 'openai' },
+      createdAt: NOW,
+    });
+    await stack.activity.update({ fleetId: FLEET, runId: 'run_1', state: STATE, event: 'update' });
+
+    const rows = await notices.listByFleet(FLEET, 10);
+    expect(rows.map((r) => r.channel).sort()).toEqual(['activity', 'budget', 'run']);
+
+    const due = Math.max(...rows.map((r) => r.nextAttemptAt));
+    await expect(rig(notices, devices, new FakeApns()).drain.drainOnce(due)).resolves.toBe(3);
   });
 });

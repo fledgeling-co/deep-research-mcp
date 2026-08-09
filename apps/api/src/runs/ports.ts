@@ -1,5 +1,6 @@
 import type {
   ClarifyingQuestion,
+  DeliveryHealth,
   LiveActivityContentState,
   NoticeDeathReason,
   Run,
@@ -87,20 +88,19 @@ export interface RunNotifier {
  * function decided — so a store cannot quietly hold a second opinion about what
  * makes a notice dead.
  */
-export type RunNotice = {
+/**
+ * What every notice has, whatever it is a notice OF.
+ *
+ * The row is called a *run* notice because when it was written that is the only
+ * thing it could be about. `DOS-delivery-observability` gave it two more
+ * producers and kept the name — a collection rename is a data migration bought
+ * for a cosmetic gain — so "run" here is the outbox's historical name rather
+ * than a claim about every row. `channel` is the claim.
+ */
+type StoredNoticeBase = {
   id: string;
   fleetId: string;
-  runId: string;
   kind: string;
-  title: string;
-  body: string;
-  /**
-   * The port's own array, verbatim. Not expanded into a row per device: fan-out
-   * is `PushService`'s, and a notice is delivered when it reached *somebody* —
-   * which is what a run notice means. `DOS-run-persistence` made this choice
-   * for the schema and it survives contact with the transport.
-   */
-  deviceIds: string[];
   createdAt: number;
   /** How many sends have been attempted, including the inline one. */
   attempts: number;
@@ -113,11 +113,89 @@ export type RunNotice = {
   lastError: string | null;
 };
 
+/**
+ * The Live Activity half of a stored notice: a whole content state, not two
+ * strings. Carried verbatim so a replay sends exactly what was decided.
+ */
+export type StoredActivityPayload = {
+  state: LiveActivityContentState;
+  /** Never `start` — only the phone starts an Activity (`RunActivityNotifier`). */
+  event: 'update' | 'end';
+  staleAtMillis: number | null;
+  dismissAtMillis: number | null;
+};
+
+/**
+ * A notice in the outbox, discriminated by which producer put it there.
+ *
+ * A union rather than a flat row with nullable everything, because the three
+ * shapes differ in ways a sender must not get wrong and a `string | null` on a
+ * run notice would need an assertion at every read. Two of those differences are
+ * load-bearing:
+ *
+ * - **`deviceIds` distinguishes "the whole fleet" from "nobody".**
+ *   `PushService.alertDevices` documents the rule: omitting the list addresses
+ *   the fleet, `[]` addresses nobody, "and the two must never collapse into each
+ *   other". A budget notice is fleet-wide and stores `null`; a run notice always
+ *   stores the real list `routeQuestion` or `notifyFleet` produced.
+ * - **A budget notice has no run.** Inventing one would be a lie the collapse id
+ *   would then have to keep, since a budget collapses per provider and kind.
+ *
+ * The union also makes the sender's dispatch exhaustive, which is the guard this
+ * repo has already been bitten without: the fleet ledger records "an exhaustive
+ * refusal map missing a kind a sibling had added" as a defect that existed on no
+ * branch and passed on every one.
+ */
+export type RunNotice =
+  | (StoredNoticeBase & {
+      channel: 'run';
+      runId: string;
+      title: string;
+      body: string;
+      /**
+       * The port's own array, verbatim. Not expanded into a row per device:
+       * fan-out is `PushService`'s, and a notice is delivered when it reached
+       * *somebody* — which is what a run notice means. `DOS-run-persistence`
+       * made this choice for the schema and it survives contact with the
+       * transport.
+       */
+      deviceIds: string[];
+      payload: null;
+    })
+  | (StoredNoticeBase & {
+      channel: 'budget';
+      runId: null;
+      title: string;
+      body: string;
+      /** Fleet-wide. See the union's comment — this is not `[]`. */
+      deviceIds: null;
+      payload: { provider: string };
+    })
+  | (StoredNoticeBase & {
+      channel: 'activity';
+      runId: string;
+      /** An Activity carries a content state; these are empty and unread. */
+      title: string;
+      body: string;
+      /** Addressed by run, not by device. */
+      deviceIds: null;
+      payload: StoredActivityPayload;
+    });
+
 /** What a caller supplies. Every field of the delivery state is the store's. */
-export type NewRunNotice = Pick<
-  RunNotice,
-  'fleetId' | 'runId' | 'kind' | 'title' | 'body' | 'deviceIds' | 'createdAt'
->;
+export type NewRunNotice =
+  | Pick<
+      Extract<RunNotice, { channel: 'run' }>,
+      'channel' | 'fleetId' | 'runId' | 'kind' | 'title' | 'body' | 'deviceIds' | 'createdAt'
+    >
+  | Pick<
+      Extract<RunNotice, { channel: 'budget' }>,
+      'channel' | 'fleetId' | 'kind' | 'title' | 'body' | 'payload' | 'createdAt'
+    >
+  | Pick<
+      Extract<RunNotice, { channel: 'activity' }>,
+      'channel' | 'fleetId' | 'runId' | 'kind' | 'payload' | 'createdAt'
+    >;
 
 export interface RunNoticeStore {
   /**
@@ -129,6 +207,19 @@ export interface RunNoticeStore {
    * and deliver it twice. An append is a claim, and the symmetry is the point —
    * both the inline path and the drained path hand the sender a leased row
    * whose attempt is already counted, so the two cannot diverge.
+   *
+   * **An `activity` notice supersedes rather than stacks.** Appending one
+   * discards any unsent, unburied activity row for the same run, because a Live
+   * Activity payload is a *snapshot* and a durable queue of stale snapshots is
+   * durability making the product worse — a retry four minutes late would paint
+   * old progress over a run that has since finished. The key is the one APNs
+   * already collapses on (`apnsCollapseId(runId)`, the `end` included), so the
+   * outbox and the wire agree about what is redundant. Discarded rather than
+   * buried: it was never delivered and is replaced by a strictly better row for
+   * the same surface, which is exactly what a collapse id does on the wire.
+   *
+   * An alert — `run` or `budget` — stacks, unchanged. Those are events, and two
+   * of them are two things that happened.
    */
   append(notice: NewRunNotice): Promise<RunNotice>;
 
@@ -166,6 +257,27 @@ export interface RunNoticeStore {
 
   /** Fleet-scoped in the query, like every other read in this repo. */
   listByFleet(fleetId: string, limit: number): Promise<RunNotice[]>;
+
+  /**
+   * What the outbox is doing, aggregated for an operator.
+   *
+   * The read `DOS-notice-durability` §8.1 left unwritten: `deadAt` and
+   * `deadReason` were recorded and the only reader was a log line. This is the
+   * reader, and it is an aggregate on purpose — it answers "what is dying, and
+   * is the drain keeping up", which are deployment questions, and it therefore
+   * returns **no fleet id, no run id and no address** (spec §6).
+   *
+   * Not fleet-scoped, and it is the second read here that is not, for the same
+   * reason `claimDue` is not: a sweep has no caller and there is no tenant whose
+   * console this appears on. Unlike `claimDue`, it also returns nothing that
+   * could identify one.
+   */
+  health(input: {
+    sinceMillis: number;
+    nowMillis: number;
+    /** How many of the newest actionable burials to sample. */
+    limit: number;
+  }): Promise<DeliveryHealth>;
 }
 
 /**

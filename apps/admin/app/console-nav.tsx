@@ -27,6 +27,9 @@ export function ConsoleNav({ actor }: { actor: string }): React.ReactElement {
         <Link href="/audit" className={styles.navLink}>
           Audit
         </Link>
+        <Link href="/deliveries" className={styles.navLink}>
+          Deliveries
+        </Link>
         <span className={styles.navActor}>{actor}</span>
       </div>
     </nav>

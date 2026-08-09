@@ -17,7 +17,13 @@ import { expect, test } from '@playwright/test';
  */
 
 // Every console surface, including the ones whose path carries a subject.
-const GUARDED_PAGES = ['/', '/audit', '/subject/account/acct_1', '/subject/fleet/fleet_1'];
+const GUARDED_PAGES = [
+  '/',
+  '/audit',
+  '/deliveries',
+  '/subject/account/acct_1',
+  '/subject/fleet/fleet_1',
+];
 
 test.describe('the console is closed to an unauthenticated visitor', () => {
   for (const path of GUARDED_PAGES) {
