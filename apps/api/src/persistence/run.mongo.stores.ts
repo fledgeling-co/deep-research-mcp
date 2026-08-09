@@ -30,17 +30,43 @@ import { QUESTION_MODEL, RUN_MODEL, RUN_NOTICE_MODEL } from './run.schemas';
  *    `startedAt`; `open` is OLDEST-first on `askedAt`, because an interview is
  *    answered in the order it was asked. Getting it backwards would ask
  *    question four first and no service test would notice.
- * 3. **Detachment.** The memory store `structuredClone`s so a caller mutating a
- *    returned run cannot reach into it. `.lean()` gives plain objects that are
- *    already detached — true, and asserted rather than assumed.
+ * 3. **Detachment, in both directions.** The memory store `structuredClone`s on
+ *    the way in and on the way out, so neither the caller nor the store can
+ *    reach into the other. `.lean()` covers the way out. The way IN is not
+ *    free: mongoose casts an update **in place**, so handing `$set` the
+ *    caller's own object replaces its `estimate` with a `SingleNested` and every
+ *    member with an `EmbeddedDocument`. Every write below therefore clones
+ *    first — see `detach`.
  *
  * Every method filters on `fleetId` rather than trusting the caller to have
  * done it. A store that takes the authorisation scope on faith is a store that
  * leaks the first time someone adds a route (CP §4 A01).
+ *
+ * One departure from the sibling stores, stated rather than left to look like
+ * drift: the upserts pass `returnDocument: 'after'` where they pass
+ * `new: true`. Same meaning; `new` is deprecated in mongoose 8 and prints a
+ * warning on every call. The siblings do not print it because none of them has
+ * ever executed — the gap `DOS-e2e-hardening` is for — and new code takes the
+ * current form rather than inheriting a warning into a suite that now runs
+ * (CP §5).
  */
 
 /** Never return Mongo's own key; see 1 above. */
 const WITHOUT_ID = { _id: 0 } as const;
+
+/**
+ * A copy mongoose may cast without touching the caller's object.
+ *
+ * Not defensive tidiness — measured. `findOneAndUpdate({ $set: doc })` casts
+ * the update in place, so after an uncloned write the caller still holding
+ * `doc` finds `doc.estimate` is a `SingleNested` and every entry of
+ * `doc.members` an `EmbeddedDocument`. `MemoryRunStore` clones its input for
+ * the mirror-image reason, and two stores that disagree about whether they own
+ * their argument are not interchangeable.
+ */
+function detach<T>(doc: T): T {
+  return structuredClone(doc);
+}
 
 @Injectable()
 export class MongoRunStore implements RunStore {
@@ -75,12 +101,12 @@ export class MongoRunStore implements RunStore {
     const row = await this.model
       .findOneAndUpdate(
         { fleetId: doc.fleetId, id: doc.id },
-        { $set: doc },
-        { new: true, upsert: true, projection: WITHOUT_ID },
+        { $set: detach(doc) },
+        { returnDocument: 'after', upsert: true, projection: WITHOUT_ID },
       )
       .lean<RunDoc>()
       .exec();
-    return row ?? doc;
+    return row ?? detach(doc);
   }
 }
 
@@ -105,12 +131,12 @@ export class MongoQuestionStore implements QuestionStore {
     const row = await this.model
       .findOneAndUpdate(
         { fleetId: doc.fleetId, id: doc.id },
-        { $set: doc },
-        { new: true, upsert: true, projection: WITHOUT_ID },
+        { $set: detach(doc) },
+        { returnDocument: 'after', upsert: true, projection: WITHOUT_ID },
       )
       .lean<QuestionDoc>()
       .exec();
-    return row ?? doc;
+    return row ?? detach(doc);
   }
 }
 
