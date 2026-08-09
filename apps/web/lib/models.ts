@@ -6,8 +6,14 @@ import { ENTITLEMENT_SOURCES, PLAN_IDS } from '@dossier/contract';
 const userSchema = new Schema(
   {
     email: { type: String, required: true, unique: true, index: true, lowercase: true, trim: true },
-    // APNs device tokens (push module); select:false keeps them out of default reads.
-    pushTokens: { type: [String], default: [], select: false },
+    // No `pushTokens` here. A push token is an attribute of a paired DEVICE, and
+    // the registry that holds one lives on the device record in `apps/api`
+    // (DOS-push-transport §2, D2) — unpairing must revoke it, and a second copy
+    // keyed on an account is a second lifecycle to keep in step. The field this
+    // schema used to declare had no writer: nothing in `apps/` or `packages/`
+    // ever posted to the route that filled it. Existing documents may still
+    // carry it; Mongoose ignores an undeclared field, so it ages out on the next
+    // write rather than needing a migration.
     // Paired devices whose anonymous reports this account has claimed
     // (DOS-reports A6). It lives on the account because that is what it is a
     // fact about: `apps/api` owns the device row, and this app has no business

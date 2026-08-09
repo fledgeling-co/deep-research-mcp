@@ -3,15 +3,22 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { AccountZonePort, BudgetNotification, BudgetNotifierPort } from './ports';
 
 /**
- * Budget notices, delivered by the web app.
+ * Budget notices, delivered by email through the web app.
  *
- * Both channels the brief requires already live in `apps/web`: Resend with its
- * React Email templates (BP §8) and APNs with the device push-token registry
- * that `POST /api/me/push-token` fills. Re-implementing either here would be
- * the duplication CP §6.10 exists to prevent, and the push one would also need
- * a second copy of the token registry — which is the shape that goes stale.
+ * **Email only.** This class used to be the whole delivery path, on the
+ * reasoning that both channels already lived in `apps/web` — Resend with its
+ * React Email templates (BP §8) and APNs with the registry that
+ * `POST /api/me/push-token` filled. Half of that was wrong: that registry was
+ * keyed on an account, accounts are an upgrade rather than a precondition
+ * (APPS-00), and nothing anywhere ever posted to the route that filled it. Push
+ * now lives beside this service in `../push`, addressed to devices, and
+ * `PushAndEmailBudgetNotifier` merges the two.
  *
- * So the API owns the ledger and the decision, and posts the notice across.
+ * Its own comment predicted the opposite — "re-implementing push here would need
+ * a second copy of the token registry, which is the shape that goes stale". It
+ * was right about the hazard and wrong about which copy was the spare. There is
+ * one registry now where there were two.
+ *
  * The hop is signed rather than trusted: a route that sends mail on request is
  * a spam relay unless the caller is authenticated, and the notice carries a
  * fleet id it would otherwise let anyone choose.

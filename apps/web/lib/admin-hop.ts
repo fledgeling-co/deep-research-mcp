@@ -47,10 +47,11 @@ export type AdminAccountLookup =
 /**
  * Resolve an email to the account the console will then ask the API about.
  *
- * **Projected explicitly, never a raw `UserDoc`** (CP §1). The document carries
- * `pushTokens` — APNs device tokens, `select: false` and therefore absent from
- * this read anyway, but the projection is what makes that true by construction
- * rather than by a schema option nobody re-checks.
+ * **Projected explicitly, never a raw `UserDoc`** (CP §1). The projection is
+ * what keeps a field this read has no business returning out of it by
+ * construction, rather than by a schema option nobody re-checks — which is why
+ * it survives `pushTokens` being deleted from the model entirely
+ * (DOS-push-transport §2): the rule was never about that one field.
  *
  * `found: false` for an unknown address, with no distinction between "no such
  * account" and "typo". There is nothing to protect against enumeration here —
