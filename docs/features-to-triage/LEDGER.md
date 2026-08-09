@@ -53,25 +53,39 @@ rebuild it the same way.
 | DOS-env-hygiene | Small, real, each found in passing | [brief](DOS-env-hygiene.md) | `1a190f4` |
 | DOS-web-landing | The one unclaimed surface | [brief](DOS-web-landing.md) | `25e795a` |
 
-**Nothing is queued.** All 31 have a spec in `../specs/` and a plan in
-`../plans/`.
+All 31 have a spec in `../specs/` and a plan in `../plans/`.
 
-## The register — deferred children, not yet briefs
+## Round 5 — the register, promoted to briefs
 
-Named as deferred by an item that shipped. Recorded here so they stop living in
-workflow output, and deliberately **not** triaged: none gets an id until someone
-decides it is worth one.
+The deferred children were living as prose in this file, which is the same
+failure that put the round-3 items here: work that exists only in a runner's
+report is work nobody schedules. The **actionable** ones now have briefs and ids.
 
-### Money and correctness — read these first
+| ID | Feature | Brief | Surface | Pri | Status | Deferred by |
+|---|---|---|---|---|---|---|
+| DOS-spend-commit | Charge for what we dispatch | [brief](DOS-spend-commit.md) | macos | **P0** | To triage | DOS-run-host, DOS-keys-budgets |
+| DOS-notice-durability | A notice that survives the process | [brief](DOS-notice-durability.md) | api | P1 | To triage | the push-transport ∩ run-persistence merge |
+| DOS-fleet-unlink | A route out of `owned-elsewhere` | [brief](DOS-fleet-unlink.md) | api · web | P1 | To triage | DOS-fleet-account-link |
+| DOS-macos-progress | Close the loop from the Mac to the phone | [brief](DOS-macos-progress.md) | macos · ios | P1 | To triage | DOS-push-transport, DOS-run-lifecycle |
+| DOS-macos-settings-wires | Three built surfaces with no way in | [brief](DOS-macos-settings-wires.md) | macos | P2 | To triage | DOS-fleet-account-link, DOS-key-vault, DOS-app-mcp-publish |
+| DOS-env-completeness | Catch the secret nobody wrote down | [brief](DOS-env-completeness.md) | api · web | P2 | To triage | DOS-env-hygiene |
+| DOS-apns-resilience | A push that survives a bad minute | [brief](DOS-apns-resilience.md) | api | P2 | To triage | DOS-push-transport |
 
-| What | Found by | Why it matters |
-|---|---|---|
-| **Nothing calls `RunEngine.commitSpend`** | DOS-run-host | Its own comment says to call it before the dispatch it authorises. Free today, because the only startable runners are subscription CLIs at $0. Real money the first time a metered runner is spawned. |
-| **The durable notice record was lost in a merge** | DOS-push-transport ∩ DOS-run-persistence | `MongoRunNotifier` recorded a notice so a drain could find one owed across a restart. `PushModule`'s notifier sends and does not record. Composing them is a design task, deliberately not attempted inside a merge commit. |
-| **A fleet cannot be unlinked** | DOS-fleet-account-link | `owned-elsewhere` is now stated honestly and is unresolvable by the user: a wrong attach, or an inherited Mac, has no route out. `DOS-admin` is the natural owner. |
-| **`INTERNAL_NOTIFY_SECRET` / `WEB_INTERNAL_URL` are in no `.env.example`** | DOS-env-hygiene | The new lint catches duplicated keys, not omitted ones. Catching this needs a `process.env` sweep across the codebase — a different tool. |
+**`DOS-spend-commit` is the one to read.** It is free today only because every
+startable runner is priced at `$0`; the first metered runner spends money the
+ledger never records, and a budget that is never debited refuses nothing.
+
+**Ordering.** `DOS-spend-commit` and `DOS-macos-progress` both rework the macOS
+host and must not run concurrently. `DOS-macos-settings-wires` touches the same
+Settings surface as neither and can run beside either. `DOS-apns-resilience`
+composes with `DOS-notice-durability` — whichever runs second owns saying which
+half it does not.
 
 ### Blocked on something a machine here cannot supply
+
+These have **no brief and no id, deliberately**. Each is blocked on an operator
+action, a credential, or a decision that is not ours; writing a brief would put
+work in the queue that no runner can finish.
 
 | What | Blocked on |
 |---|---|
