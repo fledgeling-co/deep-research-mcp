@@ -30,8 +30,31 @@ public enum ReadingColumn {
 
     /// Exposed at an arbitrary count so a test can assert that the column really
     /// is 68 of them, rather than asserting the definition back at itself.
+    ///
+    /// Memoised, because the public entry point is read from a SwiftUI `body` and
+    /// laying out a 68-character string on every pass is a text measurement per
+    /// frame for an answer that only changes when the resolved face does. The
+    /// cache is keyed on both inputs and guarded, since AppKit will happily call
+    /// a body off the main thread during sizing.
     static func width(characters: Int, family: String, size: Double) -> Double {
         guard characters > 0 else { return 0 }
+        let key = "\(family)|\(size)|\(characters)"
+        cacheLock.lock()
+        let hit = cache[key]
+        cacheLock.unlock()
+        if let hit { return hit }
+
+        let measured = measure(characters: characters, family: family, size: size)
+        cacheLock.lock()
+        cache[key] = measured
+        cacheLock.unlock()
+        return measured
+    }
+
+    private static var cache: [String: Double] = [:]
+    private static let cacheLock = NSLock()
+
+    private static func measure(characters: Int, family: String, size: Double) -> Double {
         guard let font = resolve(family: family, size: size) else {
             return Double(characters) * size * fallbackRatio
         }
