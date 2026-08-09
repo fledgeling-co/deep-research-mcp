@@ -187,6 +187,102 @@ final class NetworkingTests: XCTestCase {
         XCTAssertEqual(rows.first?.position.meter, .inkFill)
     }
 
+    // MARK: - How an identifier becomes a URL
+
+    /// The other half of the pin. `DossierRunLifecycleTests/ProgressWireTests`
+    /// asserts the same table over the **Mac's** final URL, so the two surfaces
+    /// cannot drift the way they had: the Mac narrowed its character set in
+    /// `DOS-macos-progress` and this file kept `.urlPathAllowed`, with nothing
+    /// comparing them.
+    ///
+    /// Asserted over the URL rather than over `RoutePath.segment`, because that
+    /// is where this platform's second defect lived: encoding correctly and then
+    /// assembling with `URL.appendingPathComponent` re-encodes the `%` and sends
+    /// `a%252Fb`. A test of the helper alone would have passed over it.
+    func testEveryFixtureReachesTheRouteItNames() async throws {
+        for fixture in RoutePath.encodingFixtures {
+            let transport = RecordingTransport()
+            _ = try? await api(transport: transport).run(id: fixture.raw)
+            XCTAssertEqual(
+                transport.requests.first?.url?.absoluteString,
+                "https://api.example.test/v1/runs/\(fixture.encoded)",
+                "\(fixture.raw): \(fixture.note)"
+            )
+
+            let stopping = RecordingTransport()
+            _ = try? await api(transport: stopping).stopRun(id: fixture.raw)
+            XCTAssertEqual(
+                stopping.requests.first?.url?.absoluteString,
+                "https://api.example.test/v1/runs/\(fixture.encoded)/stop",
+                "\(fixture.raw): the suffix has to survive the segment"
+            )
+        }
+    }
+
+    /// The defect the brief names: `.urlPathAllowed` permits `/`, so an id
+    /// carrying one was not escaped and the request went to a route nobody
+    /// asked for.
+    func testAnIdentifierCannotBecomeAPathSeparator() async throws {
+        let transport = RecordingTransport()
+        _ = try? await api(transport: transport).run(id: "../../v1/devices/me")
+
+        let url = try XCTUnwrap(transport.requests.first?.url?.absoluteString)
+        XCTAssertFalse(url.contains("devices/me"), "the id rewrote the route")
+        XCTAssertTrue(url.hasPrefix("https://api.example.test/v1/runs/"))
+        // Every separator inside the id is now an escape, so the route has
+        // exactly the three segments it is declared with.
+        XCTAssertEqual(url, "https://api.example.test/v1/runs/..%2F..%2Fv1%2Fdevices%2Fme")
+    }
+
+    /// Escaped once, not twice — the assertion a one-line character-set swap
+    /// fails. `%252F` is the literal five characters `%2F`, which is a different
+    /// wrong route rather than a right one.
+    func testAnEscapedIdentifierIsNotEscapedASecondTimeByTheAssembly() async throws {
+        for id in ["a/b", "run 1", "a?b"] {
+            let transport = RecordingTransport()
+            _ = try? await api(transport: transport).run(id: id)
+            let url = try XCTUnwrap(transport.requests.first?.url?.absoluteString)
+            XCTAssertFalse(url.contains("%25"), "\(id) was escaped twice: \(url)")
+        }
+    }
+
+    /// Bring-your-own endpoint is a first-class free path (`APPS-00`), so a
+    /// deployment served under `/api` keeps its prefix — with or without the
+    /// trailing slash a person types.
+    func testAnEndpointServedUnderAPathKeepsItsPrefix() async throws {
+        for base in ["https://intranet.example/api", "https://intranet.example/api/"] {
+            let transport = RecordingTransport()
+            transport.body = Data(#"{"runs":[],"now":0}"#.utf8)
+            let client = DossierAPI(baseURL: try XCTUnwrap(URL(string: base)),
+                                    transport: transport,
+                                    credentials: InMemoryCredentialStore(seed: "cred-abc"))
+            _ = try await client.runs()
+            XCTAssertEqual(
+                transport.requests.first?.url?.absoluteString,
+                "https://intranet.example/api/v1/runs", base
+            )
+        }
+    }
+
+    /// The other direction the brief asks about.
+    ///
+    /// There is no `.urlQueryAllowed` builder anywhere in this tree — both query
+    /// builders go through `URLComponents.queryItems`, which escapes `&` and
+    /// `=`. That is Foundation's behaviour rather than this file's, so it is
+    /// pinned here rather than trusted.
+    func testAQueryValueCannotBreakOutOfItsParameter() async throws {
+        let transport = RecordingTransport()
+        transport.body = Data(#"{"entries":[],"nextCursor":null,"now":0}"#.utf8)
+        _ = try? await api(transport: transport).ledger(cursor: "b&c=d")
+
+        let url = try XCTUnwrap(transport.requests.first?.url)
+        XCTAssertEqual(url.query, "cursor=b%26c%3Dd")
+        // One parameter, not three.
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(items?.count, 1)
+        XCTAssertEqual(items?.first?.value, "b&c=d")
+    }
+
     private func assertThrows(_ expected: APIError,
                               _ block: () async throws -> Void,
                               file: StaticString = #filePath, line: UInt = #line) async {

@@ -106,7 +106,7 @@ struct DossierAPI: Sendable {
     }
 
     func run(id: String) async throws -> WireRun {
-        try await get("v1/runs/\(percentEncoded(id))")
+        try await get("v1/runs/\(RoutePath.segment(id))")
     }
 
     func budgets() async throws -> WireBudgets {
@@ -142,7 +142,7 @@ struct DossierAPI: Sendable {
     }
 
     func stopRun(id: String) async throws -> WireRun {
-        try await post("v1/runs/\(percentEncoded(id))/stop", body: [:])
+        try await post("v1/runs/\(RoutePath.segment(id))/stop", body: [:])
     }
 
     func answerQuestion(questionId: String, answer: String) async throws {
@@ -226,9 +226,29 @@ struct DossierAPI: Sendable {
         body: [String: Any]? = nil,
         authenticated: Bool = true
     ) throws -> URLRequest {
-        var components = URLComponents(
-            url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false
-        )
+        var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)
+        // Two things, and the first is only correct because of the second.
+        //
+        // The run id is one path SEGMENT, encoded by `RoutePath.segment` —
+        // `.urlPathAllowed` permits `/`, and an id carrying one used to become a
+        // separator and send the request somewhere else.
+        //
+        // And the path is assigned to `percentEncodedPath` rather than appended
+        // with `URL.appendingPathComponent`, because that method re-encodes the
+        // `%` of an escape already present: an id encoded to `a%2Fb` left here
+        // as `a%252Fb`, which a server reads as the literal five characters.
+        // Narrowing the character set without changing the assembly would have
+        // swapped one wrong route for another. The Mac's
+        // `CloudProgressTransport.request` builds the same way for the same
+        // reason.
+        //
+        // Appended to whatever path the endpoint already carries rather than
+        // replacing it — bring-your-own endpoint is a first-class free path
+        // (`APPS-00`), and a deployment served under `/api` must keep its prefix.
+        if let existing = components?.percentEncodedPath {
+            let base = existing.hasSuffix("/") ? String(existing.dropLast()) : existing
+            components?.percentEncodedPath = "\(base)/\(path)"
+        }
         components?.queryItems = query
         guard let url = components?.url else { throw APIError.malformed("bad url for \(path)") }
 
@@ -295,10 +315,6 @@ struct DossierAPI: Sendable {
         default:
             return .http(error.errorCode)
         }
-    }
-
-    private func percentEncoded(_ value: String) -> String {
-        value.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? value
     }
 }
 
