@@ -266,18 +266,252 @@ final class CredentialStoreTests: XCTestCase {
     }
 }
 
-/// The seam `DOS-push-transport` will close.
-final class PushSeamTests: XCTestCase {
+/// The seam `DOS-push-transport` closed.
+///
+/// Everything here is driven without an entitlement, which is the constraint
+/// this whole branch works under (spec §8): the App Group is unprovisioned, the
+/// project builds unsigned, and `aps-environment` needs a Team ID. So what is
+/// asserted is everything up to and including the request that leaves the phone
+/// — the permission branch, the hex encoding, the route, the body, the bearer —
+/// and not that a real device receives a real push, which nothing here can claim.
+final class PushRegistrationTests: XCTestCase {
 
-    /// A registrar that returned nothing would make an unbuilt transport
-    /// indistinguishable from a working one, and the first person to notice
-    /// would be a user whose clarifying question never arrived.
-    func testTheAbsentTransportStatesItselfRatherThanFailingSilently() async {
-        let registration = await UnregisteredPush().register()
-        guard case let .unavailable(reason) = registration else {
-            return XCTFail("push reported itself as registered")
-        }
-        XCTAssertTrue(reason.contains("DOS-push-transport"))
-        XCTAssertTrue(reason.contains("opened"))
+    private let base = URL(string: "https://api.example.test")!
+
+    private func api(transport: RecordingTransport, credential: String? = "cred-abc") -> DossierAPI {
+        DossierAPI(baseURL: base, transport: transport,
+                   credentials: InMemoryCredentialStore(seed: credential))
     }
+
+    // MARK: - The encoding the server's regex is written against
+
+    /// `%02x` per byte, and the pad is the whole point.
+    ///
+    /// A byte below 16 formatted without it drops a nibble, and what comes out
+    /// is a plausible hex string of the wrong length pointing at no device. APNs
+    /// answers `BadDeviceToken`, which reads like a phone that was wiped.
+    func testATokenIsLowercaseHexWithEveryBytePadded() {
+        XCTAssertEqual(PushToken.hex(Data([0x00, 0x0f, 0xa0, 0xff])), "000fa0ff")
+
+        let full = PushToken.hex(Data(repeating: 0xab, count: 32))
+        XCTAssertEqual(full.count, 64)
+        XCTAssertEqual(full, full.lowercased())
+        // The server's own alphabet, asserted here rather than trusted: this
+        // value is interpolated into an APNs request path.
+        XCTAssertNil(full.rangeOfCharacter(from: CharacterSet(charactersIn: "0123456789abcdef").inverted))
+    }
+
+    // MARK: - Registration
+
+    func testRegisteringPostsTheTokenToTheSelfOnlyRouteWithTheBearer() async throws {
+        let transport = RecordingTransport()
+        transport.body = Data(#"{"tokens":1}"#.utf8)
+
+        let registrar = ApnsPushRegistrar(
+            api: api(transport: transport),
+            permissions: GrantingPermissions(),
+            tokens: FixedDeviceToken(.success(Data(repeating: 0x01, count: 32))),
+            environment: .sandbox
+        )
+        let registration = await registrar.register()
+
+        XCTAssertEqual(registration, .registered(token: String(repeating: "01", count: 32)))
+
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.url?.path, "/v1/devices/me/push-token")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer cred-abc")
+
+        let body = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any]
+        )
+        XCTAssertEqual(body["kind"] as? String, "alert")
+        XCTAssertEqual(body["environment"] as? String, "sandbox")
+        XCTAssertEqual(body["token"] as? String, String(repeating: "01", count: 32))
+        // No device id, and there must not be one: the route is self-only from
+        // the credential. A phone registering against a Mac's id would redirect
+        // that Mac's notices, and `forbidNonWhitelisted` would 400 it anyway.
+        XCTAssertNil(body["deviceId"])
+        XCTAssertNil(body["id"])
+        // Absent rather than null for an alert token — the DTO's `@IsOptional`
+        // is written for the omission.
+        XCTAssertNil(body["runId"])
+    }
+
+    /// A person who said no is a stated state, not a silent one. The reason has
+    /// to name the way out, because "notifications are off" with no route to
+    /// turning them on is a dead end in a settings screen.
+    func testADeclinedPromptIsStatedAndNeverReachesTheNetwork() async {
+        let transport = RecordingTransport()
+        let registrar = ApnsPushRegistrar(
+            api: api(transport: transport),
+            permissions: DenyingPermissions(),
+            tokens: FixedDeviceToken(.success(Data(repeating: 0x01, count: 32))),
+            environment: .sandbox
+        )
+
+        guard case let .unavailable(reason) = await registrar.register() else {
+            return XCTFail("a declined prompt reported itself as registered")
+        }
+        XCTAssertTrue(reason.contains("Settings"))
+        XCTAssertTrue(reason.contains("opened"))
+        XCTAssertTrue(transport.requests.isEmpty, "a denied registration still hit the network")
+    }
+
+    /// The build this branch actually produces. The system's own message is
+    /// carried through rather than replaced, because on an unentitled build it
+    /// says exactly what is wrong.
+    func testAnUnentitledBuildReportsWhatTheSystemSaidRatherThanAGuess() async {
+        let transport = RecordingTransport()
+        let registrar = ApnsPushRegistrar(
+            api: api(transport: transport),
+            permissions: GrantingPermissions(),
+            tokens: FixedDeviceToken(.failure(.system("no valid aps-environment entitlement"))),
+            environment: .sandbox
+        )
+
+        guard case let .unavailable(reason) = await registrar.register() else {
+            return XCTFail("an unentitled build reported itself as registered")
+        }
+        XCTAssertTrue(reason.contains("aps-environment"))
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
+    /// Not folded into a denial. Telling a person they declined a permission
+    /// they granted is worse than saying nothing arrived.
+    func testATimeoutIsNotReportedAsARefusal() async {
+        let registrar = ApnsPushRegistrar(
+            api: api(transport: RecordingTransport()),
+            permissions: GrantingPermissions(),
+            tokens: FixedDeviceToken(.failure(.timedOut)),
+            environment: .sandbox
+        )
+        guard case let .unavailable(reason) = await registrar.register() else {
+            return XCTFail("a timeout reported itself as registered")
+        }
+        XCTAssertFalse(reason.contains("turned off"))
+        XCTAssertTrue(reason.contains("retried"))
+    }
+
+    /// An unpaired phone has no credential, and that is not a push problem —
+    /// the API's own sentence says so, and replacing it with "something went
+    /// wrong" would send a person to the wrong screen.
+    func testTheApisOwnSentenceSurvivesARegistrationFailure() async {
+        let registrar = ApnsPushRegistrar(
+            api: DossierAPI(baseURL: base, transport: RecordingTransport(),
+                            credentials: InMemoryCredentialStore(seed: nil)),
+            permissions: GrantingPermissions(),
+            tokens: FixedDeviceToken(.success(Data(repeating: 0x02, count: 32))),
+            environment: .production
+        )
+        guard case let .unavailable(reason) = await registrar.register() else {
+            return XCTFail("an unpaired phone reported itself as registered")
+        }
+        XCTAssertEqual(reason, APIError.notPaired.message)
+    }
+
+    // MARK: - Activity tokens
+
+    func testAnActivityTokenRegistersAgainstItsRunAndIsGivenBackWhenItEnds() async throws {
+        let transport = RecordingTransport()
+        transport.body = Data(#"{"tokens":2}"#.utf8)
+        let sink = ApiActivityTokenSink(api: api(transport: transport), environment: .sandbox)
+
+        let token = String(repeating: "ab", count: 32)
+        await sink.register(activityToken: token, kind: .liveActivityUpdate, runId: "run_1")
+
+        let posted = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: XCTUnwrap(transport.requests.first?.httpBody))
+                as? [String: Any]
+        )
+        XCTAssertEqual(posted["kind"] as? String, "liveActivityUpdate")
+        // Without the run id the server would know a token exists and not which
+        // Activity it updates.
+        XCTAssertEqual(posted["runId"] as? String, "run_1")
+
+        transport.body = Data(#"{"revoked":true}"#.utf8)
+        await sink.revokeActivityTokens(runId: "run_1")
+
+        let revocation = try XCTUnwrap(transport.requests.last)
+        XCTAssertEqual(revocation.httpMethod, "DELETE")
+        XCTAssertEqual(revocation.url?.path, "/v1/devices/me/push-token")
+        let revoked = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: XCTUnwrap(revocation.httpBody)) as? [String: Any]
+        )
+        XCTAssertEqual(revoked["token"] as? String, token)
+    }
+
+    /// The push-to-start token belongs to the APP, not to any run. Revoking it
+    /// when one run ended would stop the next one ever starting — which is the
+    /// case a phone dispatching to a Mac and then locking is entirely made of.
+    func testEndingARunNeverGivesBackThePushToStartToken() async {
+        let transport = RecordingTransport()
+        transport.body = Data(#"{"tokens":2}"#.utf8)
+        let sink = ApiActivityTokenSink(api: api(transport: transport), environment: .sandbox)
+
+        await sink.register(activityToken: String(repeating: "cd", count: 32),
+                            kind: .liveActivityStart, runId: nil)
+        let afterRegistration = transport.requests.count
+
+        await sink.revokeActivityTokens(runId: "run_1")
+        XCTAssertEqual(transport.requests.count, afterRegistration)
+    }
+
+    // MARK: - What a push is allowed to make the app believe
+
+    /// A push payload is untrusted input in the same way a URL handed to the app
+    /// by the system is: anything that can reach APNs with this topic can send
+    /// one. So it is parsed, and everything unrecognised is ignored rather than
+    /// guessed at — the same rule `DeepLink.parse` follows.
+    func testTheExactPayloadsTheApiSendsAreRecognised() {
+        XCTAssertEqual(
+            RemoteNotification.parse(["runId": "run_1", "kind": "question"]),
+            .question(runId: "run_1")
+        )
+        XCTAssertEqual(
+            RemoteNotification.parse(["runId": "run_1", "kind": "landed"]),
+            .runSettled(runId: "run_1", kind: "landed")
+        )
+        XCTAssertEqual(
+            RemoteNotification.parse(["kind": "budget:warn", "provider": "gemini"]),
+            .budget(provider: "gemini", kind: "warn")
+        )
+    }
+
+    func testAnythingElseIsIgnoredRatherThanGuessedAt() {
+        XCTAssertNil(RemoteNotification.parse([:]))
+        XCTAssertNil(RemoteNotification.parse(["kind": "question"]))
+        XCTAssertNil(RemoteNotification.parse(["runId": "", "kind": "question"]))
+        XCTAssertNil(RemoteNotification.parse(["runId": "run_1", "kind": "somethingNew"]))
+        XCTAssertNil(RemoteNotification.parse(["kind": "budget:warn"]))
+        // The `aps` block itself carries no routing: custom keys sit BESIDE it,
+        // never inside, and a payload that put them inside reaches nothing here.
+        XCTAssertNil(RemoteNotification.parse(["aps": ["alert": ["title": "x"]]]))
+    }
+
+    /// The kind strings are `@dossier/contract`'s `PUSH_TOKEN_KINDS` verbatim and
+    /// the server validates against that same list, so a drift is a stated 400
+    /// rather than a token registering into nothing.
+    func testTheTokenKindsAreTheOnesTheServerAccepts() {
+        XCTAssertEqual(
+            PushTokenKind.allCases.map(\.rawValue),
+            ["alert", "liveActivityStart", "liveActivityUpdate"]
+        )
+    }
+}
+
+// MARK: - Doubles
+
+private struct GrantingPermissions: PushPermissions {
+    func requestAuthorization() async -> Bool { true }
+}
+
+private struct DenyingPermissions: PushPermissions {
+    func requestAuthorization() async -> Bool { false }
+}
+
+private struct FixedDeviceToken: DeviceTokenSource {
+    let result: Result<Data, PushFailure>
+    init(_ result: Result<Data, PushFailure>) { self.result = result }
+    func deviceToken() async -> Result<Data, PushFailure> { result }
 }

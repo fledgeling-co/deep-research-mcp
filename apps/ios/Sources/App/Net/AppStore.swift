@@ -65,9 +65,26 @@ final class AppStore: ObservableObject {
 
     let api: DossierAPI
 
-    init(api: DossierAPI) {
+    /// How this phone registers for push.
+    ///
+    /// Injected, and defaulted to the real one, so a test can drive
+    /// `registerForPush` without an entitlement — which matters more than usual
+    /// here, because the entitlement is the one thing this branch cannot have
+    /// (spec §8).
+    private let registrar: any PushRegistrar
+
+    init(api: DossierAPI, registrar: (any PushRegistrar)? = nil) {
         self.api = api
         self.isPaired = api.isPaired
+        #if canImport(UIKit)
+        self.registrar = registrar ?? ApnsPushRegistrar(
+            api: api,
+            permissions: SystemPushPermissions(),
+            tokens: RemoteNotificationTokens.shared
+        )
+        #else
+        self.registrar = registrar ?? UnregisteredPush(reason: UnregisteredPush.unsigned)
+        #endif
     }
 
     /// Everything the four tabs need, in one pass. Called on appear and on a
@@ -213,6 +230,52 @@ final class AppStore: ObservableObject {
         if case .offline = runs { return true }
         if case .offline = fleet { return true }
         return false
+    }
+
+    // MARK: - Push
+
+    /// What this phone can be told, and why it cannot when it cannot.
+    ///
+    /// A `Loadable` would be the wrong type here: there is no loading state a
+    /// surface should draw and no stale value worth keeping. Nil means it has
+    /// not been attempted; every other value is an answer, including a refusal
+    /// that names itself.
+    @Published private(set) var push: PushRegistration?
+
+    /// A push that arrived while the app was running, kept so a surface can say
+    /// what happened rather than silently changing under the person.
+    @Published private(set) var lastNotification: RemoteNotification?
+
+    /// Register this device with `apps/api`, once the app is paired.
+    ///
+    /// Gated on being paired: registration needs a credential, and a phone that
+    /// has not paired yet has none. Asking for notification permission before
+    /// the person has connected anything is a prompt with no context, which is
+    /// how a permission gets denied for ever.
+    func registerForPush() async {
+        guard isPaired, push == nil else { return }
+        push = await registrar.register()
+    }
+
+    /// A push arrived. **Refresh; do not believe it.**
+    ///
+    /// The payload is a trigger. It says "there may be a question on run X" and
+    /// the app then asks the server what the question is — because a push is
+    /// attacker-reachable input in the same way a URL handed to the app by the
+    /// system is, and rendering a prompt out of a notification would let whoever
+    /// sent it write the question a person is answering.
+    ///
+    /// It does not navigate. A notification TAPPED is a navigation the person
+    /// asked for and arrives as a deep link; a notification merely delivered
+    /// must not move the screen out from under someone reading something else.
+    func received(_ notification: RemoteNotification) async {
+        lastNotification = notification
+        switch notification {
+        case .question, .runSettled:
+            await refreshRuns()
+        case .budget:
+            await refreshSpend()
+        }
     }
 
     // MARK: - Plumbing

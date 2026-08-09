@@ -13,14 +13,39 @@ import DossierKit
 /// The watchdogs are why `reconcile` is worth calling on a timer rather than
 /// only when new data arrives. If the writer has died there is no new data — and
 /// that is exactly the case where the Activity must end.
+///
+/// ## Nothing constructs this yet, and that is recorded rather than hidden
+///
+/// `reconcile` reads a `WidgetSnapshot`, which is written into an App Group the
+/// Mac fills and this phone's App Group is unprovisioned (spec §8). The loop
+/// that would call this on a timer is the host process `DOS-run-host` owns, and
+/// building half a host loop inside a transport feature is how two items come to
+/// own one thing — so `DOS-push-transport` stopped at the seam and said so
+/// (deferred child §9.1).
+///
+/// What changed here is the part that was actually blocking: the Activity now
+/// asks for a push token instead of `nil`, and hands every token it is given to
+/// `apps/api`. When an owner arrives it inherits a driver whose Activities can
+/// be written to from the machine doing the work.
 @available(iOS 16.2, *)
 @MainActor
 public final class LiveActivityDriver {
     private let reader: WidgetSnapshotReader
+    private let tokens: (any ActivityTokenSink)?
     private var current: Activity<DossierActivityAttributes>?
+    /// The observers for the current Activity's token stream, cancelled when it
+    /// ends. Left running they would outlive the Activity they watch, and each
+    /// started Activity would add another.
+    private var tokenWatchers: [Task<Void, Never>] = []
 
-    public init(reader: WidgetSnapshotReader = WidgetSnapshotReader()) {
+    /// Internal rather than public: `ActivityTokenSink` is this module's own
+    /// type, and there is no outside — this is an app target, not a library.
+    init(
+        reader: WidgetSnapshotReader = WidgetSnapshotReader(),
+        tokens: (any ActivityTokenSink)? = nil
+    ) {
         self.reader = reader
+        self.tokens = tokens
     }
 
     /// The run this driver currently has an Activity for, if any.
@@ -57,11 +82,18 @@ public final class LiveActivityDriver {
             guard ActivityAuthorizationInfo().areActivitiesEnabled,
                   let state = DossierActivityState.from(snapshot, at: now)
             else { return }
+            // `.token`, not `nil`. `DOS-widgets` left this nil with a comment
+            // naming the reason it had to: the common case is a run dispatched
+            // from this phone to a Mac, so **this phone is not the writer**, and
+            // an Activity whose only updates come from its own process is an
+            // Activity that freezes the moment the work leaves the device.
+            // `apps/api` is the writer now, and this is what lets it write.
             current = try? Activity.request(
                 attributes: DossierActivityAttributes(fleetName: snapshot.machineName),
                 content: .init(state: state, staleDate: staleDate(from: now)),
-                pushType: nil   // remote updates are a deferred child — see the spec
+                pushType: .token
             )
+            if let activity = current { watchTokens(of: activity) }
 
         case .update:
             guard let activity = current, let state = DossierActivityState.from(snapshot, at: now)
@@ -78,8 +110,61 @@ public final class LiveActivityDriver {
                 .init(state: finalState, staleDate: nil),
                 dismissalPolicy: policy(for: dismissal)
             )
+            let endedRunId = activity.content.state.runId
             current = nil
+            stopWatchingTokens()
+            // The Activity's update token dies with the Activity. Handing it
+            // back rather than leaving it is what stops the device document
+            // accumulating one dead token per run until the cap evicts the live
+            // one — the server prunes on a 410, but only after wasting a push.
+            await revokeUpdateToken(for: endedRunId)
         }
+    }
+
+    // MARK: - The tokens that make a remote update possible
+
+    /// Watch both token streams for as long as this Activity lives.
+    ///
+    /// Two streams, because they answer different questions. `pushTokenUpdates`
+    /// is how *this* Activity is addressed and rotates while it runs;
+    /// `pushToStartTokenUpdates` is how the NEXT one is started by a server that
+    /// this phone never told about it — which is the case a phone dispatching to
+    /// a Mac and then locking is entirely made of.
+    private func watchTokens(of activity: Activity<DossierActivityAttributes>) {
+        stopWatchingTokens()
+        guard let tokens else { return }
+        let runId = activity.content.state.runId
+
+        tokenWatchers.append(Task { [tokens] in
+            for await data in activity.pushTokenUpdates {
+                await tokens.register(
+                    activityToken: PushToken.hex(data), kind: .liveActivityUpdate, runId: runId
+                )
+            }
+        })
+
+        // Push-to-start arrived in 17.2 and the deployment target is 17.0, so a
+        // phone that cannot do it simply registers one token instead of two
+        // rather than the app refusing to build for it.
+        if #available(iOS 17.2, *) {
+            tokenWatchers.append(Task { [tokens] in
+                for await data in Activity<DossierActivityAttributes>.pushToStartTokenUpdates {
+                    await tokens.register(
+                        activityToken: PushToken.hex(data), kind: .liveActivityStart, runId: nil
+                    )
+                }
+            })
+        }
+    }
+
+    private func stopWatchingTokens() {
+        for watcher in tokenWatchers { watcher.cancel() }
+        tokenWatchers = []
+    }
+
+    private func revokeUpdateToken(for runId: String) async {
+        guard let tokens else { return }
+        await tokens.revokeActivityTokens(runId: runId)
     }
 
     /// The system dims an Activity past its stale date, which is a second,

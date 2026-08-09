@@ -156,6 +156,39 @@ struct DossierAPI: Sendable {
         try await post("v1/pairing/codes", body: ["transport": "cloud"])
     }
 
+    /**
+     Register one push token against THIS device.
+
+     There is no device id in the body and there must not be: the route is
+     self-only from the credential (`devices/me/...`), because a phone
+     registering a token against a Mac's id would redirect that Mac's notices.
+     `apps/api` would reject an `id` field outright — `forbidNonWhitelisted` —
+     which is the boundary doing its job rather than a client being careful.
+     */
+    func registerPushToken(
+        kind: PushTokenKind,
+        token: String,
+        runId: String? = nil,
+        environment: ApnsEnvironment
+    ) async throws -> WirePushRegistration {
+        var body: [String: Any] = [
+            "kind": kind.rawValue,
+            "token": token,
+            "environment": environment.rawValue,
+        ]
+        // Sent only when there is one. An explicit null is legal on the server
+        // and an omitted key is what the DTO's `@IsOptional` is written for.
+        if let runId { body["runId"] = runId }
+        return try await post("v1/devices/me/push-token", body: body)
+    }
+
+    /// Give one of this device's tokens back. 200 whether or not it was there.
+    func revokePushToken(token: String) async throws {
+        _ = try await send(
+            "v1/devices/me/push-token", method: "DELETE", body: ["token": token]
+        ) as WirePushRevocation
+    }
+
     /// The one call made **without** a credential — it is what creates one.
     func redeem(code: String, name: String, kind: DeviceKind) async throws -> WireRedeem {
         let request = try build(
@@ -175,6 +208,15 @@ struct DossierAPI: Sendable {
 
     private func post<T: Decodable>(_ path: String, body: [String: Any]) async throws -> T {
         try await perform(try build(path: path, method: "POST", body: body))
+    }
+
+    /// Any method with a body. `DELETE` carries one here because the thing being
+    /// deleted is a value the client holds, not a row it can name in a path —
+    /// and a push token in a URL path is a secret in a server access log.
+    private func send<T: Decodable>(
+        _ path: String, method: String, body: [String: Any]
+    ) async throws -> T {
+        try await perform(try build(path: path, method: method, body: body))
     }
 
     private func build(

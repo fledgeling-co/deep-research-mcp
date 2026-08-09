@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The push entitlement, written and OFF.
+
+  `aps-environment` is what lets a build receive a remote notification at all,
+  and it cannot be granted by a file: it needs a provisioned App ID, which needs
+  a Team ID. There is none on this branch — `project.yml` sets
+  `CODE_SIGNING_ALLOWED: NO` and the gate builds and tests unsigned on the
+  simulator (spec §8).
+
+  So this file exists and nothing references it by default. `project.yml` points
+  `CODE_SIGN_ENTITLEMENTS` at `$(DOSSIER_ENTITLEMENTS)`, which is empty, and
+  turning push on for a real device is one setting:
+
+      xcodebuild ... DOSSIER_ENTITLEMENTS=Signing/Dossier.entitlements \
+                     DEVELOPMENT_TEAM=<team> CODE_SIGNING_ALLOWED=YES
+
+  Written now rather than left to be rediscovered, because the alternative is a
+  future person finding a push transport that compiles, works end to end in
+  every test, and has never once been signed for the capability it needs.
+
+  `development` matches `ApnsEnvironment.current` in a DEBUG build, which reports
+  `sandbox` to the server. Those two must agree: a sandbox token sent to the
+  production host answers `BadDeviceToken`, which is indistinguishable at the
+  wire from a phone that has been wiped. Release builds want `production` here
+  and get it from the distribution profile.
+
+  The widget extension needs no entitlement of its own. It RENDERS a Live
+  Activity; the app process starts one and receives its pushes.
+-->
+<plist version="1.0">
+<dict>
+	<key>aps-environment</key>
+	<string>development</string>
+</dict>
+</plist>
