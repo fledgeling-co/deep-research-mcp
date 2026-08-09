@@ -368,27 +368,69 @@ public struct CreditsResponse: Codable, Sendable {
 
 public enum FundingSource: String, Codable, Sendable { case key, credits }
 
+/// Where a run executes. The mirror of `runExecutionSchema`.
+///
+/// Defaults to `local` everywhere it appears, matching the contract: a caller
+/// that does not say is assumed to be spending its own keys on its own machine,
+/// which is the safe direction — it never silently spends ours.
+public enum RunExecution: String, Codable, Sendable, CaseIterable {
+    case local, cloud
+}
+
 public enum Funding {
+    /// Can the thing that will execute this run actually reach this key?
+    ///
+    /// Mirrors `isKeyReachable`. For a **local** run every state is reachable —
+    /// the run executes on the user's own Mac, which holds its own key whether
+    /// or not the cloud was ever told about it. For a **cloud** run only
+    /// `heldInCloud` is: `heldLocally` is in a Keychain the sandbox is not, and
+    /// `synced` is sealed with a passphrase the server does not have.
+    public static func isReachable(_ keyState: KeyStorageState, from execution: RunExecution) -> Bool {
+        guard execution == .cloud else { return true }
+        return keyState == .heldInCloud
+    }
+
+    /// A cloud run naming a key that exists and cannot be reached from the
+    /// cloud. Mirrors `isKeyStranded`.
+    ///
+    /// Refused rather than routed to credits: the user HAS a key and reasonably
+    /// believes it is what pays, and spending ours instead overrides a decision
+    /// they made — the same override a breached budget already refuses.
+    public static func isStranded(_ keyState: KeyStorageState, from execution: RunExecution) -> Bool {
+        execution == .cloud && keyState != .absent && !isReachable(keyState, from: execution)
+    }
+
     /// "Credits are spent only when no key of the user's covers the run", read
     /// literally — and with the second half of the sentence, which is that
     /// credits only exist where we front the spend.
     ///
-    /// **Two conditions, not one.** A provider draws on credits when no key is
-    /// held *and* the account is entitled. Both matter:
+    /// **Three conditions, and `execution` is the one this mirror was missing.**
     ///
-    /// - A key exists → the key pays, under its own budget, and a breached
-    ///   budget refuses. **Credits never pay around a ceiling the user set.**
-    /// - No key *and* no entitlement → the key still pays. This is the free user
-    ///   on their own Mac, whose keys the cloud may never have been told about
-    ///   (`keyState` is what it was *told*, not what exists). Routing them to
-    ///   credits would refuse every free-tier run for lack of a balance they
-    ///   were never eligible for, and no money of ours is in that run.
+    /// - The run executes in the **cloud**. On the user's own Mac their own keys
+    ///   run the job whether or not the cloud was ever told about them
+    ///   (`keyState` is what it was *told*, not what exists).
+    /// - **No key is held.** A key exists → the key pays, under its own budget,
+    ///   and a breached budget refuses. **Credits never pay around a ceiling the
+    ///   user set.**
+    /// - The account is **entitled**.
+    ///
+    /// This function took no `execution` until `DOS-key-vault` and answered
+    /// `.credits` for an absent key on a **local** run by an entitled account —
+    /// our money, for a job running on somebody's laptop, which is exactly what
+    /// the TypeScript parameter's own doc comment says it exists to prevent. No
+    /// fixture row combined local, absent and entitled, so `credits.fixtures.json`
+    /// agreed with both sides while the two disagreed with each other. There is
+    /// now a row for it.
     ///
     /// So `key` means "the user's own provider account pays" and `credits`
     /// means "ours does". It is about whose money moves, not about which record
     /// the cloud happens to hold.
-    public static func source(for keyState: KeyStorageState, entitled: Bool) -> FundingSource {
-        keyState == .absent && entitled ? .credits : .key
+    public static func source(
+        for keyState: KeyStorageState,
+        execution: RunExecution,
+        entitled: Bool
+    ) -> FundingSource {
+        execution == .cloud && keyState == .absent && entitled ? .credits : .key
     }
 
     /// The sentence a shortfall renders, in the same register as the budget's

@@ -422,3 +422,118 @@
     transition: none;
   }
 }
+
+/* ── key storage ──────────────────────────────────────────────────────────── */
+
+/* A ruled band inside the card, not a second card. DESIGN.md §4: rule a line
+   wherever the proof desk would — between ledger rows, between runs, under
+   headers. Where a key lives belongs to the key's own row. */
+.keyStorage {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--rule);
+}
+
+.keyStorageTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.keyLocation {
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+}
+
+.keyDetail {
+  margin: 0;
+  font-size: var(--text-13-5);
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+/* Provenance, not run status: --info marks where a fact came from, and "a run
+   read this key at 14:02" is exactly that (DESIGN.md §2, Dossier's delta). */
+.keyUsed {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  color: var(--info-ink);
+}
+
+.keyRevoked {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--text-12);
+  color: var(--error-ink);
+}
+
+.keyNote {
+  margin: 0;
+  font-size: var(--text-13-5);
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.keyUnavailable {
+  margin: 0;
+  font-size: var(--text-13-5);
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+/* The disclosure sheet. A ruled panel on paper, not an overlay: it is read
+   before a decision rather than dismissed, and a modal would let it be. */
+.sheet {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-card);
+  background: var(--paper-shade);
+}
+
+.sheetTitle {
+  margin: 0;
+  font-size: var(--text-15);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sheetList {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+}
+
+.sheetItem {
+  display: grid;
+  gap: 2px;
+}
+
+.sheetItemLabel {
+  font-size: var(--text-13-5);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sheetItemDetail {
+  font-size: var(--text-13-5);
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.sheetNote {
+  margin: 0;
+  font-size: var(--text-13-5);
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}

@@ -35,6 +35,9 @@ class FixedEntitlements implements Entitlements {
 }
 
 import { LedgerService } from './ledger.service';
+import { VaultService } from '../vault/vault.service';
+import { EnvVaultKeyring } from '../vault/vault.keyring';
+import { MemoryVaultStore } from '../persistence/vault.memory.store';
 
 /**
  * The acceptance criteria from `docs/specs/spec-DOS-ledger.md` §9, driven
@@ -74,6 +77,11 @@ function harness() {
     new FixedZone(),
     ledger,
     credits,
+    // An empty vault with no key-encryption key: nothing is held for cloud
+    // execution, so no row derives `held-in-cloud` and these cases are exactly
+    // what they were before `DOS-key-vault`. The vault's own behaviour is
+    // `vault.service.spec.ts`.
+    new VaultService(new MemoryVaultStore(), new EnvVaultKeyring(null)),
   );
   return { entries, ledger, budgets, credits, creditStore };
 }

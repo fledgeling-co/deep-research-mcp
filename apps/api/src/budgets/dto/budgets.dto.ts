@@ -64,7 +64,13 @@ export class SetProviderKeyDto {
   maskedKey!: string;
 
   /**
-   * `synced` is accepted; `held-in-cloud` is not, because nothing produces it.
+   * `synced` is accepted; `held-in-cloud` is not, and since `DOS-key-vault` the
+   * reason is stronger rather than weaker. That state now has a producer — the
+   * vault store, reached by `PUT /v1/vault/:provider` — and it is DERIVED at
+   * read time from what the vault actually holds. Accepting it here would let
+   * any paired device assert that a key we do not have is available to spend
+   * from, which is a lie about where money can go.
+   *
    * Mirrors `setProviderKeyRequestSchema` — a sealed box still travels on
    * `PUT /v1/sync`, so this DTO keeps having no field a secret could occupy.
    */

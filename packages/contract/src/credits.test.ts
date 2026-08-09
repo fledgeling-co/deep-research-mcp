@@ -17,9 +17,13 @@ import {
   creditsViewSchema,
   decideFunding,
   fundingFor,
+  isKeyReachable,
+  isKeyStranded,
   isTopUpAmount,
   isUnfundable,
   runsEstimate,
+  startRefusalKind,
+  startRefusalKindFor,
   startTopUpRequestSchema,
   topUpHandoffSchema,
   topUpOptionsSchema,
@@ -28,6 +32,7 @@ import {
   type TopUpOption,
 } from './credits';
 import type { RunExecution } from './run-execution';
+import { startRefusalSchema } from './lifecycle';
 import { formatMoney, type KeyStorageState, type ProviderId, type ProviderStanding } from './budget';
 
 // ── the arithmetic and the band ──────────────────────────────────────────────
@@ -198,6 +203,7 @@ function decideFromFixture(
   return decideFunding({
     standings,
     keyStates,
+    revoked: 'revoked' in row ? (row.revoked as ProviderId[]) : undefined,
     credits: {
       entitled: row.entitled,
       unavailableReason: null,
@@ -242,7 +248,6 @@ describe('which money pays, decided per provider before anything spends', () => 
 
   it('needs all three conditions: cloud, no key, and an entitlement', () => {
     expect(fundingFor('absent', 'cloud', true)).toBe('credits');
-    expect(fundingFor('held-locally', 'cloud', true)).toBe('key');
     expect(fundingFor('held-in-cloud', 'cloud', true)).toBe('key');
 
     // Each condition, removed one at a time, flips the answer back to `key`.
@@ -253,6 +258,70 @@ describe('which money pays, decided per provider before anything spends', () => 
     expect(isUnfundable('absent', 'cloud', false)).toBe(true);
     expect(isUnfundable('absent', 'local', false)).toBe(false);
     expect(isUnfundable('held-in-cloud', 'cloud', false)).toBe(false);
+  });
+
+  describe('reachability — the question a cloud run actually asks', () => {
+    it('lets a local run reach every state, including the ones it was never told about', () => {
+      for (const state of ['absent', 'held-locally', 'synced', 'held-in-cloud'] as const) {
+        expect(isKeyReachable(state, 'local')).toBe(true);
+      }
+    });
+
+    it('lets a cloud run reach only the vaulted key', () => {
+      expect(isKeyReachable('held-in-cloud', 'cloud')).toBe(true);
+      // A Keychain on a Mac the sandbox is not.
+      expect(isKeyReachable('held-locally', 'cloud')).toBe(false);
+      // A box sealed with a passphrase the server does not have. `DOS-cloud-sync`
+      // built it that way on purpose; this is what that decision costs.
+      expect(isKeyReachable('synced', 'cloud')).toBe(false);
+      expect(isKeyReachable('absent', 'cloud')).toBe(false);
+    });
+
+    it('calls a key stranded only when one exists and the cloud cannot get it', () => {
+      expect(isKeyStranded('held-locally', 'cloud')).toBe(true);
+      expect(isKeyStranded('synced', 'cloud')).toBe(true);
+      // `absent` is not stranded — there is nothing to strand, and that case
+      // belongs to credits or to the gate.
+      expect(isKeyStranded('absent', 'cloud')).toBe(false);
+      expect(isKeyStranded('held-in-cloud', 'cloud')).toBe(false);
+      // A local run is never stranded, whatever the record says.
+      for (const state of ['absent', 'held-locally', 'synced', 'held-in-cloud'] as const) {
+        expect(isKeyStranded(state, 'local')).toBe(false);
+      }
+    });
+
+    it('refuses a stranded key rather than quietly spending credits on it', () => {
+      // The user HAS a key and believes it is paying. Drawing our credits would
+      // override that, which is the same override a breached budget refuses.
+      const decision = decideFromFixture(
+        fixtures.funding.find((row) => row.name.startsWith('a cloud run whose key is only'))!,
+      );
+      expect(decision.ok).toBe(false);
+      if (decision.ok) throw new Error('unreachable');
+      expect(decision.refusals.map((r) => r.kind)).toEqual(['key-unreachable']);
+      expect(decision.refusals.every((r) => r.kind !== 'credits')).toBe(true);
+    });
+
+    it('refuses a revoked key before credits step in', () => {
+      const decision = decideFromFixture(
+        fixtures.funding.find((row) => row.name.startsWith('a revoked key'))!,
+      );
+      expect(decision.ok).toBe(false);
+      if (decision.ok) throw new Error('unreachable');
+      const [refusal] = decision.refusals;
+      expect(refusal?.kind).toBe('key-unreachable');
+      if (refusal?.kind !== 'key-unreachable') throw new Error('unreachable');
+      expect(refusal.refusal.reason).toBe('revoked');
+    });
+
+    it('does not apply revocation to a local run', () => {
+      // The vault copy is gone; the Mac's own key is not, and a run on that Mac
+      // spends it exactly as before. Revoking a cloud copy must not disable the
+      // free tier.
+      const row = fixtures.funding.find((r) => r.name.startsWith('a revoked key'))!;
+      const decision = decideFromFixture(row, { execution: 'local' });
+      expect(decision.ok).toBe(true);
+    });
   });
 
   it('never draws credits for a run executing on the user’s own machine', () => {
@@ -334,5 +403,47 @@ describe('the top-up request', () => {
       purchaseId: 'cp_1',
     });
     if (smuggled.success) expect('purchaseId' in smuggled.data).toBe(false);
+  });
+});
+
+describe('which card a funding refusal becomes', () => {
+  const budget = { kind: 'budget' as const, refusal: {} as never };
+  const credits = { kind: 'credits' as const, refusal: {} as never };
+  const gate = { kind: 'not-subscribed' as const, refusal: {} as never };
+  const stranded = {
+    kind: 'key-unreachable' as const,
+    refusal: { providers: ['gemini' as const], reason: 'stranded' as const, message: 'x' },
+  };
+
+  it('stops labelling every funding refusal a budget refusal', () => {
+    // `RunsService.start` hardcoded `'budget'` for all of them, so a run refused
+    // for having no key and no subscription reached the client as a spend
+    // refusal — and `'no-keys'` was a card `run-cards.ts` rendered and nothing
+    // produced. The same shape of defect as `held-in-cloud`, one layer up.
+    expect(startRefusalKind(budget)).toBe('budget');
+    expect(startRefusalKind(credits)).toBe('budget');
+    expect(startRefusalKind(gate)).toBe('no-keys');
+    expect(startRefusalKind(stranded)).toBe('key-unreachable');
+  });
+
+  it('is a kind the wire actually carries', () => {
+    // A mapping to a value `startRefusalSchema` does not accept would fail at
+    // the boundary rather than here, which is the wrong place to find it.
+    const kinds = startRefusalSchema.shape.kind.options as readonly string[];
+    for (const refusal of [budget, credits, gate, stranded]) {
+      expect(kinds).toContain(startRefusalKind(refusal));
+    }
+  });
+
+  it('leads with the most specific reason when a run is refused twice', () => {
+    // A card telling somebody to raise a limit they cannot reach anyway sends
+    // them round twice. The message still names both (`headlineFor`); this
+    // decides only what the card leads with.
+    expect(startRefusalKindFor([budget, stranded])).toBe('key-unreachable');
+    expect(startRefusalKindFor([budget, gate])).toBe('no-keys');
+    expect(startRefusalKindFor([budget, credits])).toBe('budget');
+    // Never a refusal with nothing in it — but if one arrived, `budget` is the
+    // card that promises the least.
+    expect(startRefusalKindFor([])).toBe('budget');
   });
 });

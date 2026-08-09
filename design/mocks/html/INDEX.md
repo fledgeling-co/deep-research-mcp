@@ -115,6 +115,39 @@ uploads" — was drawn nowhere. The upload list is itemised rather than
 summarised, because the implementation generates both the list and the upload
 from one table and a summary cannot be checked against a payload.
 
+Two **key-storage** frames were added to the web mock on 9 August 2026 by
+`DOS-key-vault`, and they are the frames that feature exists for. The web mock
+had carried one line about server-side keys — "Keys you supply are stored on our
+servers so the sandbox can use them" — since the first draft, and nothing drew
+the states that sentence implies or the sheet that must precede them.
+
+The first frame draws four rows and four different facts about where money can
+be spent from: held for cloud runs, sealed by sync, on a Mac only, and revoked.
+**Every label says who can read the key**, not only where it is. That is the
+whole point of the frame: `held-in-cloud` rendered as "in the cloud" until this
+item, and a person who had read the sync disclosure — "we store the sealed box
+and cannot open it" — would take the two for one thing. They are opposite
+postures, and the difference is where the user's money can be spent from.
+
+The revoked row is a state rather than an absence, for the reason
+`sync-crypto.ts` returns a reason rather than `null`: "revoked" and "never
+deposited" are different facts, and a screen that collapses them tells somebody
+who deliberately revoked a key that nothing happened.
+
+The second frame is the disclosure, drawn **above** the field rather than beside
+it, because the ordering is the design. It is itemised rather than summarised
+for the reason the sync sheet is: the implementation generates the list and the
+behaviour from one table, and a summary cannot be checked against a payload.
+
+Neither frame spends a red fill. The budgets board never had one — every control
+on it is a hairline or a text button — and a deposit button is not where that
+changes. Re-measured after they were added: **342 text nodes examined, 0 real
+failures in light**; in dark, six, every one the wordmark's trailing full stop,
+which is the count below and which rose from five to six because the first frame
+draws one more wordmark. The a11y probe returns 67 named elements, 0 unnamed, 0
+undersized targets and 0 animations running under Reduce Motion, with all three
+of its controls caught.
+
 ### A note on the two probes that measure these
 
 `scripts/contrast-sweep.mjs` rasterises through a canvas (so `oklch()` resolves
@@ -163,9 +196,11 @@ exempts text that is part of a logo or brand name.
 
 It is **recorded by every sweep rather than filtered out of one**, because a
 filter that removes a pair by name is how a genuine 3.95:1 failure survived two
-sweeps in this repo. Eight nodes carry it — one on macOS, five on web, two on
+sweeps in this repo. Nine nodes carry it — one on macOS, six on web, two on
 pairing — and that count matches the wordmark's occurrences exactly, which is the
-check that it is only ever the logotype.
+check that it is only ever the logotype. The web count rose from five on 9 August
+when `DOS-key-vault` added a frame that draws the nav; the two numbers moving
+together is the check doing its job rather than a regression.
 
 Darkening the accent makes this direction worse, and it was darkened deliberately
 on 9 August: see DESIGN.md §2 for why one token cannot both carry a near-white

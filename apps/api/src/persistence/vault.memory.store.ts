@@ -1,0 +1,65 @@
+import type { ProviderId } from '@dossier/contract';
+import type { VaultDoc, VaultStore } from '../vault/ports';
+
+/**
+ * Held provider keys, in memory.
+ *
+ * Deep-copies on read and write, matching `MemorySyncStore` and for the same
+ * reason: without it a caller mutating the document it was handed would
+ * silently rewrite stored state, and a test would pass because both sides were
+ * one object. Mongo returns fresh documents, so an aliasing stand-in agrees
+ * with production only by accident.
+ *
+ * Not a production path (BP §15). A vault in memory forgets every key on
+ * restart, which is a strange kind of safe — nothing leaks — and useless, and
+ * production already fails at boot without `MONGODB_URI`.
+ */
+export class MemoryVaultStore implements VaultStore {
+  private readonly rows = new Map<string, VaultDoc>();
+
+  private key(fleetId: string, provider: ProviderId): string {
+    // `\u0000` written as an escape, not as a literal byte. A raw NUL in a
+    // source file makes it BINARY to git and to every review tool: the first
+    // version of this line did exactly that, and its whole diff came back as
+    // `Bin 0 -> 2182 bytes` with nothing to read. The separator itself is
+    // right — neither a fleet id nor a provider id can contain one, so the
+    // composite key cannot collide.
+    return `${fleetId}\u0000${provider}`;
+  }
+
+  listByFleet(fleetId: string): Promise<VaultDoc[]> {
+    const rows = [...this.rows.values()]
+      .filter((row) => row.fleetId === fleetId)
+      .map((row) => structuredClone(row));
+    return Promise.resolve(rows);
+  }
+
+  find(fleetId: string, provider: ProviderId): Promise<VaultDoc | null> {
+    const row = this.rows.get(this.key(fleetId, provider));
+    return Promise.resolve(row === undefined ? null : structuredClone(row));
+  }
+
+  upsert(doc: VaultDoc): Promise<VaultDoc> {
+    const stored = structuredClone(doc);
+    this.rows.set(this.key(doc.fleetId, doc.provider), stored);
+    return Promise.resolve(structuredClone(stored));
+  }
+
+  remove(fleetId: string, provider: ProviderId): Promise<boolean> {
+    return Promise.resolve(this.rows.delete(this.key(fleetId, provider)));
+  }
+
+  recordRelease(input: {
+    fleetId: string;
+    provider: ProviderId;
+    runId: string;
+    at: number;
+  }): Promise<VaultDoc | null> {
+    const stored = this.rows.get(this.key(input.fleetId, input.provider));
+    if (stored === undefined) return Promise.resolve(null);
+    stored.lastReleasedAt = input.at;
+    stored.lastReleasedRunId = input.runId;
+    stored.releaseCount += 1;
+    return Promise.resolve(structuredClone(stored));
+  }
+}

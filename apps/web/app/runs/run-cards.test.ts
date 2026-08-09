@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Run, RunMember, RunState, StartRefusal } from '@dossier/contract';
+import { startRefusalSchema } from '@dossier/contract';
 import {
   formatBand,
   orderRuns,
@@ -185,17 +186,27 @@ describe('refusal cards', () => {
   });
 
   it('every refusal kind produces a card rather than falling through', () => {
-    const kinds: StartRefusal['kind'][] = [
-      'budget',
-      'dispatch',
-      'runner',
-      'no-keys',
-      'cloud-unavailable',
-    ];
+    // Read off the schema rather than listed by hand. The hand-written list
+    // missed `key-unreachable` when `DOS-key-vault` added it and reported a
+    // pass — a completeness test that has to be edited to stay complete is
+    // testing whoever last edited it.
+    const kinds = startRefusalSchema.shape.kind.options;
+    expect(kinds.length).toBeGreaterThanOrEqual(6);
     for (const kind of kinds) {
       const card = toRefusalCard(refusal({ kind }));
       expect(card.heading.length).toBeGreaterThan(0);
       expect(card.chip.length).toBeGreaterThan(0);
     }
+  });
+
+  it('a key the cloud cannot reach never offers to sell anything', () => {
+    // The neighbouring `no-keys` card spends the viewport's red fill because
+    // its way out is a purchase. This refusal's ways out are both free, and it
+    // is the one that declines to spend credits on the user's behalf — so an
+    // "Add credits" button here would contradict the decision that produced it.
+    const card = toRefusalCard(refusal({ kind: 'key-unreachable' }));
+    expect(card.actions.every((a) => a.emphasis === 'ghost')).toBe(true);
+    expect(card.actions.some((a) => /credit/i.test(a.label))).toBe(false);
+    expect(redFillCount([card])).toBe(0);
   });
 });

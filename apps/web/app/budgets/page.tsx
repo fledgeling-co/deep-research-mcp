@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
+import { VAULT_VS_SYNC } from '@dossier/contract';
 import { BudgetApiError, budgetsApi } from '@/lib/budgets';
 import { CreditsApiError, creditsApi } from '@/lib/credits';
 import { readCredential } from '@/lib/fleet';
 import { LedgerApiError, ledgerApi } from '@/lib/ledger';
+import { VaultApiError, vaultApi } from '@/lib/vault';
 import { AppNav } from '../devices/app-nav';
 import { BudgetsClient } from './budgets-client';
 import { CreditsPanel } from './credits-section';
@@ -70,6 +72,22 @@ export default async function BudgetsPage({
     });
   }
 
+  /**
+   * The vault status is fetched independently and its failure is not fatal, for
+   * the reason the ledger's is not — and with one extra consequence stated in
+   * `toKeyStorageCard`: a null here means "could not read", never "this
+   * deployment cannot hold keys". Those are different facts and only one of
+   * them is about the deployment.
+   */
+  let vault = null;
+  try {
+    vault = await vaultApi.status(credential);
+  } catch (error: unknown) {
+    console.warn('vault status unavailable for this render', {
+      status: error instanceof VaultApiError ? error.status : 'unknown',
+    });
+  }
+
   let ledger = null;
   try {
     ledger = await ledgerApi.page(credential, { cursor: cursor ?? null });
@@ -107,7 +125,13 @@ export default async function BudgetsPage({
           </p>
         )}
 
-        <BudgetsClient initial={response} />
+        <BudgetsClient
+          initial={response}
+          vault={vault}
+          // The account's zone, from the ledger page that already carries it.
+          // A second source for it would be a second answer for one account.
+          zone={ledger?.zone ?? 'UTC'}
+        />
 
         {/* Balances above, transactions below — the composition the iOS Spend
             tab uses and the one the web mock's Spend screen was drawn to. */}
@@ -115,10 +139,9 @@ export default async function BudgetsPage({
 
         {/* The disclosure sits with the budgets, where the keys are — not in a
             settings page nobody opens. Verbatim placement from the web mock. */}
-        <p className={styles.disclosure}>
-          Keys you supply for cloud runs are stored on our servers so the sandbox can use them.
-          Keys held on your own Mac never leave it.
-        </p>
+        {/* The relationship between the two copies, in the product rather than
+            in a comment — the brief's last open question, answered here. */}
+        <p className={styles.disclosure}>{VAULT_VS_SYNC}</p>
       </div>
     </div>
   );

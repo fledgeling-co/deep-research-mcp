@@ -152,6 +152,25 @@ export function toRefusalCard(refusal: StartRefusal): RefusalCard {
           { label: 'Add credits', emphasis: 'red' },
         ],
       };
+    case 'key-unreachable':
+      return {
+        chip: 'Key out of reach',
+        chipTone: 'warning',
+        // The contract's own sentences, both of them. It already knows whether
+        // the key is on a Mac or sealed in the account, and the way out differs
+        // between those — reconstructing it here would give the composer and
+        // the spend screen two wordings for one event.
+        heading: refusal.message,
+        detail: refusal.detail,
+        // **No red fill.** The neighbouring `no-keys` card spends one because
+        // its way out is a purchase; this one's ways out are both free, and a
+        // refusal that offers to sell you something you do not need is the
+        // upsell DESIGN.md §11 keeps the accent away from.
+        actions: [
+          { label: 'Hold it for cloud runs', emphasis: 'ghost' },
+          { label: 'Run on a Mac instead', emphasis: 'ghost' },
+        ],
+      };
     case 'dispatch':
     case 'runner':
       return {

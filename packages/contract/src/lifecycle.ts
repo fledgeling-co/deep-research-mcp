@@ -724,9 +724,23 @@ export type AnswerQuestionRequest = z.infer<typeof answerQuestionRequestSchema>;
  * The three the web mock draws, plus the two the guards already produce. Every
  * one carries `charged: false` because every one of them happens before spend —
  * and the mocks all say so in words, which is the part users actually read.
+ *
+ * `key-unreachable` was added by `DOS-key-vault` and is deliberately neither of
+ * its neighbours. It is not `budget`, because no ceiling was involved and the
+ * spend card would tell somebody to raise a limit that is untouched; and it is
+ * not `no-keys`, because that card's way out is buying credits and this is the
+ * one refusal that declines to spend credits on purpose — the user HAS a key
+ * and believes it is paying.
  */
 export const startRefusalSchema = z.object({
-  kind: z.enum(['budget', 'dispatch', 'runner', 'no-keys', 'cloud-unavailable']),
+  kind: z.enum([
+    'budget',
+    'dispatch',
+    'runner',
+    'no-keys',
+    'key-unreachable',
+    'cloud-unavailable',
+  ]),
   message: z.string().max(300),
   detail: z.string().max(400),
   charged: z.literal(false),

@@ -13,6 +13,9 @@ import { LedgerService } from '../ledger/ledger.service';
 import type { CloudEntitlement, Entitlements } from '../pairing/ports';
 import { CreditsService } from './credits.service';
 import type { CreditPayments, TopUpStart } from './ports';
+import { VaultService } from '../vault/vault.service';
+import { EnvVaultKeyring } from '../vault/vault.keyring';
+import { MemoryVaultStore } from '../persistence/vault.memory.store';
 
 /**
  * The acceptance criteria from `docs/specs/spec-DOS-credits.md` §10, driven
@@ -77,6 +80,11 @@ function harness(options: { entitled?: boolean; payments?: CreditPayments } = {}
     new FixedZone(),
     ledger,
     credits,
+    // An empty vault with no key-encryption key: nothing is held for cloud
+    // execution, so no row derives `held-in-cloud` and these cases are exactly
+    // what they were before `DOS-key-vault`. The vault's own behaviour is
+    // `vault.service.spec.ts`.
+    new VaultService(new MemoryVaultStore(), new EnvVaultKeyring(null)),
   );
   return { store, entries, ledger, credits, budgets, budgetStore, payments };
 }

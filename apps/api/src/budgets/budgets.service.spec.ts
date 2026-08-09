@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {
   labelFromQuestion,
   type CommitWithRunRequest,
@@ -17,6 +18,9 @@ import { MemoryCreditStore, UnconnectedCreditPayments } from '../persistence/cre
 import type { CloudEntitlement, Entitlements } from '../pairing/ports';
 import { BudgetsService } from './budgets.service';
 import type { AccountZonePort } from './ports';
+import { VaultService } from '../vault/vault.service';
+import { EnvVaultKeyring } from '../vault/vault.keyring';
+import { MemoryVaultStore } from '../persistence/vault.memory.store';
 
 /**
  * The acceptance criteria from `docs/specs/spec-DOS-keys-budgets.md` §9, driven
@@ -76,7 +80,7 @@ function budgetRefusals(decision: FundingDecision): SpendRefusal[] {
     .map((refusal) => refusal.refusal);
 }
 
-function harness(options: { entitled?: boolean; creditCents?: number } = {}) {
+function harness(options: { entitled?: boolean; creditCents?: number; vaultKek?: string } = {}) {
   const budgets = new MemoryBudgetStore();
   const usage = new MemoryUsageStore();
   const notifier = new RecordingBudgetNotifier();
@@ -89,8 +93,22 @@ function harness(options: { entitled?: boolean; creditCents?: number } = {}) {
     new FixedEntitlements(options.entitled ?? false),
     ledger,
   );
-  const service = new BudgetsService(budgets, usage, notifier, new FixedZone(), ledger, credits);
-  return { budgets, usage, notifier, entries, ledger, credits, creditStore, service };
+  // The keyring is real. With `null` it holds no key-encryption key, so every
+  // deposit is refused and no row derives `held-in-cloud` — which is exactly
+  // the world these cases were written in. `options.vaultKek` turns it on for
+  // the derivation cases below.
+  const vaultStore = new MemoryVaultStore();
+  const vault = new VaultService(vaultStore, new EnvVaultKeyring(options.vaultKek ?? null));
+  const service = new BudgetsService(
+    budgets,
+    usage,
+    notifier,
+    new FixedZone(),
+    ledger,
+    credits,
+    vault,
+  );
+  return { budgets, usage, notifier, entries, ledger, credits, creditStore, vault, vaultStore, service };
 }
 
 /**
@@ -530,5 +548,120 @@ describe('BudgetsService', () => {
     await setLimit(service, 'gemini', 6000);
     const other = await service.rowsFor('fleet-2', NOW);
     expect(other.rows.every((r) => r.budget === null)).toBe(true);
+  });
+});
+
+/**
+ * `held-in-cloud` had no producer until `DOS-key-vault`, and the producer is
+ * the vault store — never a client claim and never a second column on the
+ * budget row.
+ */
+describe('the key state a row reports is derived from the vault', () => {
+  const KEK = randomBytes(32).toString('base64url');
+  const DEPOSIT = { key: 'AIzaSyPretendThisIsARealGeminiKey', acknowledgedDisclosure: 1 } as const;
+
+  it('reads absent for a fleet with no key anywhere', async () => {
+    const { service } = harness({ vaultKek: KEK });
+    const { rows } = await service.rowsFor(FLEET, NOW);
+    expect(rows.find((r) => r.provider === 'gemini')?.keyState).toBe('absent');
+  });
+
+  it('turns held-locally into held-in-cloud once the key is deposited', async () => {
+    const { service, vault } = harness({ vaultKek: KEK });
+    await service.setKey(FLEET, 'gemini', { maskedKey: 'sk-••••3f9a', keyState: 'held-locally' });
+    expect((await service.rowsFor(FLEET, NOW)).rows.find((r) => r.provider === 'gemini')?.keyState).toBe(
+      'held-locally',
+    );
+
+    await vault.deposit(FLEET, 'gemini', DEPOSIT, NOW);
+    // `strongestKeyState`: the most consequential place money can be spent from
+    // wins. The Keychain copy still exists; it is not the fact that decides
+    // where a cloud run's money comes from.
+    expect((await service.rowsFor(FLEET, NOW)).rows.find((r) => r.provider === 'gemini')?.keyState).toBe(
+      'held-in-cloud',
+    );
+  });
+
+  it('writes nothing to the budget row — one fact, one place', async () => {
+    const { service, vault, budgets } = harness({ vaultKek: KEK });
+    await service.setKey(FLEET, 'gemini', { maskedKey: 'sk-••••3f9a', keyState: 'held-locally' });
+    await vault.deposit(FLEET, 'gemini', DEPOSIT, NOW);
+
+    // A second copy of "is this key in the vault" is what this derivation
+    // exists to avoid: the fleet has already paid for a duplicate device model
+    // and a duplicate `RunTier`.
+    expect((await budgets.find(FLEET, 'gemini'))?.keyState).toBe('held-locally');
+  });
+
+  it('falls back when the key is revoked, and never to a stale held-in-cloud', async () => {
+    const { service, vault } = harness({ vaultKek: KEK });
+    await service.setKey(FLEET, 'gemini', { maskedKey: 'sk-••••3f9a', keyState: 'held-locally' });
+    await vault.deposit(FLEET, 'gemini', DEPOSIT, NOW);
+    await vault.revoke(FLEET, 'gemini', undefined, NOW + 1);
+
+    expect((await service.rowsFor(FLEET, NOW)).rows.find((r) => r.provider === 'gemini')?.keyState).toBe(
+      'held-locally',
+    );
+  });
+
+  it('does not leak one fleet’s deposit into another’s row', async () => {
+    const { service, vault } = harness({ vaultKek: KEK });
+    await vault.deposit(FLEET, 'gemini', DEPOSIT, NOW);
+    const other = await service.rowsFor('fleet-2', NOW);
+    expect(other.rows.find((r) => r.provider === 'gemini')?.keyState).toBe('absent');
+  });
+});
+
+describe('a cloud run is funded by what the cloud can actually reach', () => {
+  const KEK = randomBytes(32).toString('base64url');
+  const DEPOSIT = { key: 'AIzaSyPretendThisIsARealGeminiKey', acknowledgedDisclosure: 1 } as const;
+  const cloud = { estimate: { lowUsd: 1, highUsd: 3 }, requested: ['gemini' as ProviderId], execution: 'cloud' as const };
+
+  it('refuses when the key is only on a Mac, and does not reach for credits', async () => {
+    // Before this item the decision was `ok: true, source: 'key'` — a
+    // commitment against a budget for money the sandbox could not spend.
+    const { service } = harness({ entitled: true, vaultKek: KEK });
+    await service.setKey(FLEET, 'gemini', { maskedKey: 'sk-••••3f9a', keyState: 'held-locally' });
+
+    const decision = await service.preflight(FLEET, cloud, NOW);
+    expect(decision.ok).toBe(false);
+    if (decision.ok) throw new Error('unreachable');
+    expect(decision.refusals.map((r) => r.kind)).toEqual(['key-unreachable']);
+    expect(decision.charged).toBe(false);
+  });
+
+  it('allows it once the key is deposited', async () => {
+    const { service, vault } = harness({ entitled: true, vaultKek: KEK });
+    await service.setKey(FLEET, 'gemini', { maskedKey: 'sk-••••3f9a', keyState: 'held-locally' });
+    await vault.deposit(FLEET, 'gemini', DEPOSIT, NOW);
+
+    const decision = await service.preflight(FLEET, cloud, NOW);
+    expect(decision.ok).toBe(true);
+    if (!decision.ok) throw new Error('unreachable');
+    expect(decision.allocations.map((a) => a.source)).toEqual(['key']);
+  });
+
+  it('refuses again once it is revoked — A3, end to end', async () => {
+    const { service, vault } = harness({ entitled: true, creditCents: 10_000, vaultKek: KEK });
+    await service.setKey(FLEET, 'gemini', { maskedKey: 'sk-••••3f9a', keyState: 'held-locally' });
+    await vault.deposit(FLEET, 'gemini', DEPOSIT, NOW);
+    await vault.revoke(FLEET, 'gemini', undefined, NOW + 1);
+
+    const decision = await service.preflight(FLEET, cloud, NOW + 2);
+    expect(decision.ok).toBe(false);
+    if (decision.ok) throw new Error('unreachable');
+    const [refusal] = decision.refusals;
+    expect(refusal?.kind).toBe('key-unreachable');
+    if (refusal?.kind !== 'key-unreachable') throw new Error('unreachable');
+    expect(refusal.refusal.reason).toBe('revoked');
+  });
+
+  it('leaves the local path exactly as it was', async () => {
+    // The whole reachability rule is scoped to cloud execution. A free user on
+    // their own Mac must be untouched by any of this.
+    const { service } = harness({ vaultKek: KEK });
+    await service.setKey(FLEET, 'gemini', { maskedKey: 'sk-••••3f9a', keyState: 'held-locally' });
+    const decision = await service.preflight(FLEET, { ...cloud, execution: 'local' }, NOW);
+    expect(decision.ok).toBe(true);
   });
 });

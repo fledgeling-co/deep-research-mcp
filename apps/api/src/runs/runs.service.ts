@@ -6,6 +6,7 @@ import {
   isReachable,
   noticeFor,
   routeQuestion,
+  startRefusalKindFor,
   type ClarifyingQuestion,
   type MemberState,
   type Run,
@@ -168,7 +169,12 @@ export class RunsService {
       return {
         ok: false,
         refusal: {
-          kind: 'budget',
+          // Not hardcoded to `budget` any more. A run refused for having no key
+          // and no subscription is not a spend refusal, and telling somebody to
+          // raise a limit nothing touched is how a correct guard reads as a
+          // broken product. The mapping lives in `@dossier/contract` beside the
+          // refusals themselves (`startRefusalKindFor`).
+          kind: startRefusalKindFor(decision.refusals),
           message: decision.message,
           // The refusal's own sentence, from the shared rules. Reconstructing it
           // here would give the web and the Mac two different wordings for one

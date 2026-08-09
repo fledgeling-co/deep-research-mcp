@@ -106,6 +106,8 @@ export class CreditsService {
     fleetId: string;
     standings: ProviderStanding[];
     keyStates: Partial<Record<ProviderId, KeyStorageState>>;
+    /** Providers whose vaulted key was revoked. A vault fact, not a location. */
+    revoked?: ProviderId[];
     estimate: CostBand;
     requested: ProviderId[];
     execution?: RunExecution;
@@ -114,6 +116,7 @@ export class CreditsService {
     return decideFunding({
       standings: input.standings,
       keyStates: input.keyStates,
+      revoked: input.revoked,
       credits,
       estimate: input.estimate,
       requested: input.requested,

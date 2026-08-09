@@ -17,6 +17,7 @@ import { PersistenceModule } from './persistence/persistence.module';
 import { RunsModule } from './runs/runs.module';
 import { SecretsModule } from './pairing/secrets.module';
 import { SyncModule } from './sync/sync.module';
+import { VaultModule } from './vault/vault.module';
 
 // The dAIolog platform baseline: global env config, in-process scheduling
 // (BP §16: a persistent process runs its own cron — no CRON_SECRET endpoints
@@ -37,6 +38,7 @@ import { SyncModule } from './sync/sync.module';
     RunsModule,
     LedgerModule,
     SyncModule,
+    VaultModule,
     AdminModule,
   ],
   controllers: [HealthController],
