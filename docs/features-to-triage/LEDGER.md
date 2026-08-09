@@ -50,7 +50,7 @@ only in workflow output, which is the reason they are here.
 
 | ID | Feature | Brief | Surface | Pri | Status | Deferred by |
 |---|---|---|---|---|---|---|
-| DOS-cli-spawn | Actually run the CLI | [brief](DOS-cli-spawn.md) | macos | **P0** | To triage | DOS-runners, DOS-run-lifecycle |
+| DOS-cli-spawn | Actually run the CLI | [brief](DOS-cli-spawn.md) | macos | **P0** | In review | DOS-runners, DOS-run-lifecycle |
 | DOS-ios-shell | The iOS app: tabs, tokens, networking | [brief](DOS-ios-shell.md) | ios | **P0** | To triage | six items deferred their iOS surface to it |
 | DOS-push-transport | The wire under every notification | [brief](DOS-push-transport.md) | api · ios · macos | P1 | To triage | DOS-widgets, DOS-run-lifecycle, DOS-keys-budgets |
 | DOS-run-persistence | Cloud runs that survive a restart | [brief](DOS-run-persistence.md) | api | P1 | To triage | DOS-run-lifecycle |
@@ -69,6 +69,13 @@ seam and the recovery engine both stop at the same line: the engine *returns
 actions* rather than spawning. That was a deliberate testability decision — it is
 why the whole recovery loop is asserted with no subprocess, no network and no
 clock — and it leaves exactly one adapter between this product and its purpose.
+
+*Adapter built and in review* (`docs/specs/spec-DOS-cli-spawn.md`,
+`docs/plans/plan-DOS-cli-spawn.md`). A dispatched run now spawns a real child in
+its own process group and its output reaches the terminal block. What still
+stands between the UI and a research run is a **host process** — something that
+calls `tick()` on a timer and turns a `startResearch` intent into a
+`StartRequest`. Filed by that item as `DOS-run-host`.
 
 **`DOS-ios-shell` — `apps/ios` is one `App.swift`.** Six shipped items deferred
 their iOS surface to a host that does not exist: the Spend tab, the Credits
