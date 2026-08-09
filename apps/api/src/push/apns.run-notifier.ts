@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { LiveActivityContentState } from '@dossier/contract';
+import type { LiveActivityContentState, PushDelivery } from '@dossier/contract';
 import type { RunActivityNotifier, RunNotifier } from '../runs/ports';
+import type { RunNoticeSend, RunNoticeSender } from './ports';
 import { PushService } from './push.service';
 
 /**
@@ -20,11 +21,18 @@ import { PushService } from './push.service';
  * strings or a content state, and sends them.
  */
 @Injectable()
-export class ApnsRunNotifier implements RunNotifier, RunActivityNotifier {
+export class ApnsRunNotifier implements RunNotifier, RunActivityNotifier, RunNoticeSender {
   private readonly logger = new Logger(ApnsRunNotifier.name);
 
   constructor(private readonly push: PushService) {}
 
+  /**
+   * The narrow port `RunsService` holds. Its result is deliberately `void`.
+   *
+   * Everything it does is `deliver` below; the split exists because the outbox
+   * needs the delivery result to decide whether a failure can improve with time,
+   * and `RunsService` needs the opposite — a call it can void and forget.
+   */
   async notify(input: {
     fleetId: string;
     deviceIds: string[];
@@ -33,6 +41,10 @@ export class ApnsRunNotifier implements RunNotifier, RunActivityNotifier {
     runId: string;
     kind: string;
   }): Promise<void> {
+    await this.deliver(input);
+  }
+
+  async deliver(input: RunNoticeSend): Promise<PushDelivery> {
     const delivery = await this.push.alertDevices({
       fleetId: input.fleetId,
       deviceIds: input.deviceIds,
@@ -52,6 +64,10 @@ export class ApnsRunNotifier implements RunNotifier, RunActivityNotifier {
     // did not go out would invert what matters. But a notice that reached nobody
     // is still worth a line — an unaddressable fleet is a real product state,
     // not a non-event.
+    //
+    // What happens NEXT to a notice that reached nobody is no longer nothing:
+    // `DurableRunNotifier` reads the value returned below and either retries it
+    // or buries it with a reason (`DOS-notice-durability`).
     if (delivery.unaddressable) {
       this.logger.log(
         `run ${input.runId} ${input.kind} notice: no device in fleet ${input.fleetId} has registered for push`,
@@ -62,6 +78,8 @@ export class ApnsRunNotifier implements RunNotifier, RunActivityNotifier {
           `${delivery.failed} failed, ${delivery.dead} dead, ${delivery.unconfigured} unconfigured`,
       );
     }
+
+    return delivery;
   }
 
   /**
