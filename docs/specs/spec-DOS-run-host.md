@@ -390,18 +390,33 @@ Recorded because each one passed review before something disagreed.
 **Not mine, and left alone (CP §5, diff-scope discipline).**
 
 4. **`RunSpawnAcceptanceTests.testStoppingARunKillsALiveChildAndDoesNotBlameTheJob`
-   asserts a race it does not control, and fails deterministically on this
-   machine.** It caps the transcript at 4,096 bytes, spawns `yes`, waits only
-   until the first `-p\n-p\n` appears, cancels immediately, and then asserts the
-   transcript says `transcript truncated`. Whether 4 KiB was written before the
-   cancel depends on how quickly the 20 ms poll catches the first bytes — here it
-   catches them well short of the cap, in 0.15 s. The other four assertions in
-   that test — the group is killed, the run is `cancelled` and not `failed`, the
-   argv came back out, the transcript survived the cancel — all pass, so the
-   product behaviour it guards is intact and only the ceiling line is unsound.
-   It belongs to `DOS-cli-spawn`; the fix is to keep reading until the transcript
-   passes the cap before cancelling, rather than cancelling on first sight of
-   output.
+   asserts a race it does not control.** It caps the transcript at 4,096 bytes,
+   spawns `yes`, waits only until the first `-p\n-p\n` appears, cancels
+   immediately, and then asserts the transcript says `transcript truncated`.
+   Whether 4 KiB was written before the `SIGTERM` landed depends on how quickly
+   the 20 ms poll catches the first bytes and how quickly the signal is delivered
+   — nothing synchronises the two.
+
+   **Measured rather than asserted, because the first measurement was wrong.**
+   One run at the base commit passed, and on that basis this was nearly reported
+   as a regression of mine. Repeating it properly — clean rebuild at `ce172f1`,
+   five consecutive runs — it fails **5 of 5**, in 0.11 s to 2.69 s. The single
+   pass happened while an `xcodebuild` was saturating the machine, which slowed
+   the cancel enough for the child to overrun the cap. So the failure is
+   pre-existing and load-dependent in the direction opposite to the intuitive
+   one: it passes when the machine is *busy*.
+
+   The code it exercises and the test itself are byte-identical to base on this
+   branch (`git diff --numstat` over `Sources/DossierRunLifecycle/Spawn/` and that
+   file: zero lines). The other four assertions in it — the group is killed, the
+   run is `cancelled` and not `failed`, the composed argv came back out, the
+   transcript survived the cancel — pass, so the product behaviour it guards is
+   intact and only the ceiling line is unsound. It belongs to `DOS-cli-spawn`; the
+   fix is to keep reading until the transcript passes the cap before cancelling,
+   rather than cancelling on first sight of output.
+
+   The general lesson is the one this repo keeps relearning: a single green or red
+   run of a timing-dependent test is not a measurement.
 
 5. **Nothing calls `RunEngine.commitSpend`.** Its own doc comment says *"call
    this BEFORE the dispatch it authorises"*, and no caller exists — so
