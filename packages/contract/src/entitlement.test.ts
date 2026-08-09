@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import fixtures from './entitlement.fixtures.json';
+import linkFixtures from './fleet-link.fixtures.json';
 import {
   BILLING_PLATFORMS,
   CLOUD_UNAVAILABLE_NOTE,
   ENTITLEMENT_SOURCES,
   ENTITLEMENT_STATUSES,
+  FLEET_LINK_TAKEN_NOTE,
   FREE_TIER_NOTE,
   ONE_ENTITLEMENT_NOTE,
   PLANS,
@@ -13,14 +15,18 @@ import {
   appStoreUplift,
   crossPlatformNote,
   entitlementRecordSchema,
+  fleetLinkOutcomeSchema,
+  fleetLinkStateSchema,
   formatPlanPrice,
   isEntitledStatus,
+  linkStateFrom,
   manageTargetFor,
   mergeEntitlementRecord,
   planDescriptor,
   priceCents,
   purchaseOffer,
   reconcile,
+  stateOfOutcome,
   statusChip,
   statusOf,
   type BillingPlatform,
@@ -336,5 +342,52 @@ describe('the status chip', () => {  it.each(fixtures.chips)('$name', (row) => {
       ),
     );
     expect([...tones].sort()).toEqual(['neutral', 'ok']);
+  });
+});
+
+describe('the account to fleet link', () => {
+  it.each(linkFixtures.states)('$name', (row) => {
+    expect(linkStateFrom(row.incumbent, row.caller)).toBe(row.state);
+  });
+
+  it.each(linkFixtures.outcomes)('$name', (row) => {
+    const parsed = fleetLinkOutcomeSchema.parse(row.outcome);
+    expect(stateOfOutcome(parsed)).toBe(row.state);
+    expect('adopted' in parsed ? parsed.adopted : null).toBe(row.adopted);
+  });
+
+  /**
+   * The refusal is the case a hurried caller reads as a success, so the shape
+   * that makes that impossible is asserted rather than assumed: there is no
+   * count on it to mistake for zero.
+   */
+  it('refuses a takeover without carrying a count', () => {
+    const refused = fleetLinkOutcomeSchema.parse({ kind: 'owned-elsewhere' });
+    expect(refused).not.toHaveProperty('adopted');
+    expect(fleetLinkOutcomeSchema.safeParse({ kind: 'owned-elsewhere', adopted: 0 }).success).toBe(
+      false,
+    );
+  });
+
+  /**
+   * The state is a relation. If the incumbent's id could reach a caller through
+   * this vocabulary the web would be able to render it, so nothing in the union
+   * carries one.
+   */
+  it('never names the account that holds the fleet', () => {
+    const serialised = JSON.stringify(
+      linkFixtures.states.map((row) => linkStateFrom(row.incumbent, row.caller)),
+    );
+    expect(serialised).not.toContain('acct_bob');
+  });
+
+  it('reads back every state the schema allows', () => {
+    expect(fleetLinkStateSchema.options).toEqual(['unlinked', 'linked', 'owned-elsewhere']);
+  });
+
+  /** Stated, and not blank — the same rule `CLOUD_UNAVAILABLE_NOTE` is held to. */
+  it('states why a link was refused', () => {
+    expect(FLEET_LINK_TAKEN_NOTE.length).toBeGreaterThan(20);
+    expect(FLEET_LINK_TAKEN_NOTE).toContain('another account');
   });
 });

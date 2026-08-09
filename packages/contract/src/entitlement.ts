@@ -472,3 +472,85 @@ export function statusChip(entitlement: Entitlement | null): StatusChip {
   if (entitlement === null) return { text: 'No subscription', tone: 'neutral' };
   return { text: `Subscribed · ${planDescriptor(entitlement.planId).id}`, tone: 'ok' };
 }
+
+// ── the account ↔ fleet link ─────────────────────────────────────────────────
+
+/**
+ * Where a fleet stands relative to the account asking about it.
+ *
+ * `apps/api` owns the row; three surfaces render this — the web `/claim` panel,
+ * the API's own responses and the Mac's settings model — so the vocabulary is
+ * defined once here, beside the entitlement rules it decides. `recordsForFleet`
+ * reads `accountFor(fleetId)`, which makes this link the thing that turns a
+ * subscription into cloud access for a set of machines.
+ *
+ * **A relation, never an identifier.** `owned-elsewhere` says that some other
+ * account holds this fleet and deliberately does not say which: the UI has to
+ * render "these machines belong to another account" and has no use for the id,
+ * while returning it would hand one user's account id to another user's browser.
+ */
+export const fleetLinkStateSchema = z.enum(['unlinked', 'linked', 'owned-elsewhere']);
+export type FleetLinkState = z.infer<typeof fleetLinkStateSchema>;
+
+/**
+ * The stated reason a link was refused.
+ *
+ * A constant for the same reason `CLOUD_UNAVAILABLE_NOTE` is one: a user who
+ * checks two clients must not read two claims. It says what is true and what to
+ * do, and it does not accuse — the ordinary way to reach it is a machine paired
+ * to a fleet somebody else already attached, not an attack.
+ */
+export const FLEET_LINK_TAKEN_NOTE =
+  'These machines are already attached to another account. A fleet belongs to one account, so they cannot move here on their own.';
+
+/**
+ * What a link attempt did.
+ *
+ * **`owned-elsewhere` carries no `adopted` count, and that is the point.** It is
+ * the `PurchaseOffer` discipline again: the case that did not do the thing does
+ * not carry the thing's result. `{ kind: 'owned-elsewhere', adopted: 0 }` reads
+ * to a hurried caller as "linked, nothing to adopt", and a caller that reaches
+ * for `adopted` without narrowing the union does not compile.
+ *
+ * `linked` and `already-linked` are kept apart because the copy differs — one is
+ * "your machines are attached now", the other is "they already were" — and a
+ * caller that genuinely does not care can project both through `stateOfOutcome`.
+ *
+ * `.strict()` on each member so the runtime shape matches the type: zod strips
+ * unknown keys by default, which would quietly accept a smuggled
+ * `{ kind: 'owned-elsewhere', adopted: 0 }` off the wire and hand back the very
+ * value the union exists to make unrepresentable.
+ */
+export const fleetLinkOutcomeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('linked'), adopted: z.number().int().min(0) }).strict(),
+  z.object({ kind: z.literal('already-linked'), adopted: z.number().int().min(0) }).strict(),
+  z.object({ kind: z.literal('owned-elsewhere') }).strict(),
+]);
+export type FleetLinkOutcome = z.infer<typeof fleetLinkOutcomeSchema>;
+
+/**
+ * The decision, given whoever currently holds the fleet.
+ *
+ * First writer wins. The store calls this with the row it just claimed and the
+ * status read calls it with the row it found, so "am I allowed to link" and
+ * "what does the page say" cannot drift into two answers — which is exactly how
+ * a screen ends up offering a button the server will refuse.
+ */
+export function linkStateFrom(
+  incumbentAccountId: string | null,
+  callerAccountId: string,
+): FleetLinkState {
+  if (incumbentAccountId === null) return 'unlinked';
+  return incumbentAccountId === callerAccountId ? 'linked' : 'owned-elsewhere';
+}
+
+/**
+ * The state a page should show once an outcome is in hand.
+ *
+ * Both `linked` and `already-linked` end at `linked`, because after either one
+ * the fleet is attached to the caller — the distinction is about what just
+ * happened, not about what is now true.
+ */
+export function stateOfOutcome(outcome: FleetLinkOutcome): FleetLinkState {
+  return outcome.kind === 'owned-elsewhere' ? 'owned-elsewhere' : 'linked';
+}

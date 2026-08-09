@@ -1,0 +1,58 @@
+{
+  "_": [
+    "The cross-language fixture table for the account ↔ fleet link.",
+    "`packages/contract/src/entitlement.test.ts` and",
+    "`packages/dossier-kit/Tests/DossierKitTests/FleetLinkTests.swift` both read",
+    "this file, so the TypeScript and Swift implementations are pinned to each",
+    "other rather than each to itself (CP §6.10). A drift on either side fails the",
+    "other side's suite.",
+    "`incumbent` is the accountId already holding the fleet, or null for a fleet",
+    "nobody has claimed. `caller` is the account asking."
+  ],
+  "states": [
+    {
+      "name": "nobody holds it — the ordinary first link",
+      "incumbent": null,
+      "caller": "acct_alice",
+      "state": "unlinked"
+    },
+    {
+      "name": "the caller already holds it — idempotent",
+      "incumbent": "acct_alice",
+      "caller": "acct_alice",
+      "state": "linked"
+    },
+    {
+      "name": "somebody else holds it — refused, and never says who",
+      "incumbent": "acct_bob",
+      "caller": "acct_alice",
+      "state": "owned-elsewhere"
+    }
+  ],
+  "outcomes": [
+    {
+      "name": "attached now, and it brought a purchase with it",
+      "outcome": { "kind": "linked", "adopted": 1 },
+      "state": "linked",
+      "adopted": 1
+    },
+    {
+      "name": "attached now, nothing to adopt",
+      "outcome": { "kind": "linked", "adopted": 0 },
+      "state": "linked",
+      "adopted": 0
+    },
+    {
+      "name": "it was already attached — a repeat press",
+      "outcome": { "kind": "already-linked", "adopted": 0 },
+      "state": "linked",
+      "adopted": 0
+    },
+    {
+      "name": "refused; carries no count because it moved nothing",
+      "outcome": { "kind": "owned-elsewhere" },
+      "state": "owned-elsewhere",
+      "adopted": null
+    }
+  ]
+}
