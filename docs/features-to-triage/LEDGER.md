@@ -55,31 +55,42 @@ rebuild it the same way.
 
 All 31 have a spec in `../specs/` and a plan in `../plans/`.
 
-## Round 5 — the register, promoted to briefs
+## Round 5 — the register, promoted to briefs and shipped
 
 The deferred children were living as prose in this file, which is the same
 failure that put the round-3 items here: work that exists only in a runner's
-report is work nobody schedules. The **actionable** ones now have briefs and ids.
+report is work nobody schedules. The actionable ones were given briefs and ids,
+and all seven merged on 10 August 2026.
 
-| ID | Feature | Brief | Surface | Pri | Status | Deferred by |
-|---|---|---|---|---|---|---|
-| DOS-spend-commit | Charge for what we dispatch | [brief](DOS-spend-commit.md) | macos | **P0** | To triage | DOS-run-host, DOS-keys-budgets |
-| DOS-notice-durability | A notice that survives the process | [brief](DOS-notice-durability.md) | api | P1 | To triage | the push-transport ∩ run-persistence merge |
-| DOS-fleet-unlink | A route out of `owned-elsewhere` | [brief](DOS-fleet-unlink.md) | api · web | P1 | To triage | DOS-fleet-account-link |
-| DOS-macos-progress | Close the loop from the Mac to the phone | [brief](DOS-macos-progress.md) | macos · ios | P1 | To triage | DOS-push-transport, DOS-run-lifecycle |
-| DOS-macos-settings-wires | Three built surfaces with no way in | [brief](DOS-macos-settings-wires.md) | macos | P2 | To triage | DOS-fleet-account-link, DOS-key-vault, DOS-app-mcp-publish |
-| DOS-env-completeness | Catch the secret nobody wrote down | [brief](DOS-env-completeness.md) | api · web | P2 | To triage | DOS-env-hygiene |
-| DOS-apns-resilience | A push that survives a bad minute | [brief](DOS-apns-resilience.md) | api | P2 | To triage | DOS-push-transport |
+| ID | Feature | Brief | Merge |
+|---|---|---|---|
+| DOS-spend-commit | Charge for what we dispatch | [brief](DOS-spend-commit.md) | `1948143` |
+| DOS-notice-durability | A notice that survives the process | [brief](DOS-notice-durability.md) | `d3f7824` |
+| DOS-fleet-unlink | A route out of `owned-elsewhere` | [brief](DOS-fleet-unlink.md) | `f494539` |
+| DOS-env-completeness | Catch the secret nobody wrote down | [brief](DOS-env-completeness.md) | `4d97b26` |
+| DOS-apns-resilience | A push that survives a bad minute | [brief](DOS-apns-resilience.md) | `716d790` |
+| DOS-macos-settings-wires | Three built surfaces with no way in | [brief](DOS-macos-settings-wires.md) | `7c6d51c` |
+| DOS-macos-progress | Close the loop from the Mac to the phone | [brief](DOS-macos-progress.md) | `afaf48b` |
 
-**`DOS-spend-commit` is the one to read.** It is free today only because every
-startable runner is priced at `$0`; the first metered runner spends money the
-ledger never records, and a budget that is never debited refuses nothing.
+**Zero merge conflicts across both waves** — the first round of this fleet where
+that happened, and not luck: `DOS-macos-progress` deliberately left
+`ShellStore.swift` alone so `DOS-macos-settings-wires` could not collide with it,
+and the two macOS branches ended up sharing no file at all.
 
-**Ordering.** `DOS-spend-commit` and `DOS-macos-progress` both rework the macOS
-host and must not run concurrently. `DOS-macos-settings-wires` touches the same
-Settings surface as neither and can run beside either. `DOS-apns-resilience`
-composes with `DOS-notice-durability` — whichever runs second owns saying which
-half it does not.
+**What `DOS-spend-commit` found is worth more than what it built.** Committing
+`$0` would have deleted the retry budget for every runner in the product:
+`RecoveryGuard`'s money rule reads a bare `spendCommitted` flag, and since every
+currently-spawnable runner commits `$0`, the brief's literal instruction would
+have made the next transient crash of a *free* run fail instead of retrying. It
+also caught a recovered run refusing itself against its own reservation, and a
+substring match in `budgetRemaining` where `"vercel ai sdk"` and
+`"vercel ai gateway"` contain each other in neither direction — so the budget row
+was silently absent for the only metered runner, while every fixture said
+`"Vercel"`, which the broken test did match. The suite agreed with the bug.
+
+It also corrected the brief: **"free right now" was too generous.** `codex` and
+`eve` are `.unconfirmed` and draw the tier band, so a `codex` run reserves 300
+cents the day this ships.
 
 ### Blocked on something a machine here cannot supply
 

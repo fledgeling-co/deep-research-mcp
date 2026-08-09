@@ -75,6 +75,13 @@ SHIPPED = [
     ("R4", "DOS-fleet-account-link", "The screen that calls the endpoint", "web · api"),
     ("R4", "DOS-env-hygiene", "Small, real, each found in passing", "web · api"),
     ("R4", "DOS-web-landing", "The one unclaimed surface", "web"),
+    ("R5", "DOS-spend-commit", "Charge for what we dispatch", "macos"),
+    ("R5", "DOS-notice-durability", "A notice that survives the process", "api"),
+    ("R5", "DOS-fleet-unlink", "A route out of owned-elsewhere", "api · web"),
+    ("R5", "DOS-env-completeness", "Catch the secret nobody wrote down", "api · web"),
+    ("R5", "DOS-apns-resilience", "A push that survives a bad minute", "api"),
+    ("R5", "DOS-macos-settings-wires", "Three built surfaces with no way in", "macos"),
+    ("R5", "DOS-macos-progress", "Close the loop from the Mac to the phone", "macos · ios"),
 ]
 
 IN_FLIGHT = [
@@ -124,8 +131,8 @@ GATES = [
     ("apps/admin", "vitest", "51 tests", "", True),
     ("packages/dossier-kit", "swift test", "285 tests", "0 failures", True),
     ("packages/typefaces", "swift test", "21 tests", "0 failures", True),
-    ("apps/macos", "pnpm macos:gate", "624 tests", "BUILD SUCCEEDED", True),
-    ("apps/ios", "pnpm ios:gate", "60 tests", "iPhone + iPad", True),
+    ("apps/macos", "pnpm macos:gate", "763 tests", "BUILD SUCCEEDED", True),
+    ("apps/ios", "pnpm ios:gate", "70 tests", "iPhone + iPad", True),
     ("packages/mcp (engine)", "npm run gate", "2,684 tests", "untouched, 0 diff", True),
 ]
 
@@ -544,10 +551,10 @@ HTML = f"""<title>Dossier — fleet ledger</title>
   </header>
 
   <div class="standings">
-    <div class="stat"><span class="n">31</span><span class="k">items merged</span></div>
+    <div class="stat"><span class="n">38</span><span class="k">items merged</span></div>
     <div class="stat"><span class="n">0</span><span class="k">in flight</span></div>
     <div class="stat"><span class="n">0</span><span class="k">not started</span></div>
-    <div class="stat"><span class="n">3,096</span><span class="k">app tests</span></div>
+    <div class="stat"><span class="n">3,500</span><span class="k">app tests</span></div>
     <div class="stat"><span class="n">2,684</span><span class="k">engine tests</span></div>
   </div>
 
