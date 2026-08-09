@@ -1,0 +1,64 @@
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import type { Model } from 'mongoose';
+import type { ProviderId } from '@dossier/contract';
+import type { VaultDoc, VaultStore } from '../vault/ports';
+import { VAULT_MODEL } from './vault.schemas';
+
+@Injectable()
+export class MongoVaultStore implements VaultStore {
+  constructor(@InjectModel(VAULT_MODEL) private readonly model: Model<VaultDoc>) {}
+
+  async listByFleet(fleetId: string): Promise<VaultDoc[]> {
+    return this.model.find({ fleetId }).lean<VaultDoc[]>().exec();
+  }
+
+  async find(fleetId: string, provider: ProviderId): Promise<VaultDoc | null> {
+    return this.model.findOne({ fleetId, provider }).lean<VaultDoc>().exec();
+  }
+
+  async upsert(doc: VaultDoc): Promise<VaultDoc> {
+    const row = await this.model
+      .findOneAndUpdate(
+        { fleetId: doc.fleetId, provider: doc.provider },
+        { $set: doc },
+        { new: true, upsert: true },
+      )
+      .lean<VaultDoc>()
+      .exec();
+    return row ?? doc;
+  }
+
+  async remove(fleetId: string, provider: ProviderId): Promise<boolean> {
+    const result = await this.model.deleteOne({ fleetId, provider }).exec();
+    return result.deletedCount > 0;
+  }
+
+  /**
+   * One conditional update, not a read followed by a write.
+   *
+   * Two cloud runs releasing the same key at the same moment would otherwise
+   * both read `releaseCount: 4` and both write `5`, losing a release from the
+   * record the disclosure rests on. `$inc` is atomic in the database, which is
+   * where the guarantee has to live — the same reasoning `UsageStore.commit`
+   * applies to money, at much lower stakes and for the same structural reason.
+   */
+  async recordRelease(input: {
+    fleetId: string;
+    provider: ProviderId;
+    runId: string;
+    at: number;
+  }): Promise<VaultDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        { fleetId: input.fleetId, provider: input.provider },
+        {
+          $set: { lastReleasedAt: input.at, lastReleasedRunId: input.runId },
+          $inc: { releaseCount: 1 },
+        },
+        { new: true },
+      )
+      .lean<VaultDoc>()
+      .exec();
+  }
+}

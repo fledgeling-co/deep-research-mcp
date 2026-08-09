@@ -131,7 +131,7 @@ describe('the keyring fails closed', () => {
   });
 
   it('is unavailable for an absent, blank, short or malformed key', () => {
-    for (const raw of [undefined, '', '   ', b64u(randomBytes(16)), '!!!not base64!!!']) {
+    for (const raw of [null, '', '   ', b64u(randomBytes(16)), '!!!not base64!!!']) {
       const keyring = new EnvVaultKeyring(raw);
       expect(keyring.available).toBe(false);
       // Silently padding or hashing a malformed key into shape would produce a

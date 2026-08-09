@@ -41,6 +41,8 @@ import {
 import { QUESTION_STORE, RUN_NOTIFIER, RUN_STORE } from '../runs/ports';
 import { LEDGER_STORE } from '../ledger/ports';
 import { SYNC_STORE } from '../sync/ports';
+import { VAULT_STORE } from '../vault/ports';
+import { VAULT_KEYRING, EnvVaultKeyring } from '../vault/vault.keyring';
 import { CREDIT_PAYMENTS, CREDIT_STORE } from '../credits/ports';
 import { AUDIT_LOG_STORE, SUSPENSION_STORE } from '../admin/ports';
 import { ConfiguredAccountZone, HttpBudgetNotifier } from '../budgets/budget.notifier';
@@ -56,10 +58,13 @@ import { MongoCreditStore } from './credit.mongo.store';
 import { CREDIT_MODEL, creditSchema } from './credit.schemas';
 import { MemoryLedgerStore } from './ledger.memory.store';
 import { MemorySyncStore } from './sync.memory.store';
+import { MemoryVaultStore } from './vault.memory.store';
 import { MongoLedgerStore } from './ledger.mongo.store';
 import { MongoSyncStore } from './sync.mongo.store';
+import { MongoVaultStore } from './vault.mongo.store';
 import { LEDGER_MODEL, ledgerSchema } from './ledger.schemas';
 import { SYNC_MODEL, syncSchema } from './sync.schemas';
+import { VAULT_MODEL, vaultSchema } from './vault.schemas';
 import { MemoryAuditLogStore, MemorySuspensionStore } from './admin.memory.stores';
 import { MongoAuditLogStore, MongoSuspensionStore } from './admin.mongo.stores';
 import {
@@ -153,6 +158,23 @@ export class PersistenceModule {
       // and states why; it does NOT grant credits, and there is deliberately no
       // development shortcut that does (BP §26).
       { provide: CREDIT_PAYMENTS, useClass: UnconnectedCreditPayments },
+      // The keyring is identical in every configuration and fails closed on a
+      // missing key rather than having a development variant, for the reason
+      // the two webhook verifiers above do: a security control with a
+      // development variant is a security control that can be switched off.
+      //
+      // `useFactory`, and for exactly the reason they are. The first version of
+      // this line was `useClass` under a comment asserting it was safe here
+      // because Nest does not try to resolve an `Object` paramtype. It does:
+      // `EnvVaultKeyring`'s defaulted `string | null` parameter emits `Object`,
+      // Nest looked for a provider for it, and the container threw
+      // `UnknownDependenciesException` — the API would not have started.
+      //
+      // Nothing in `pnpm gate` would have caught it, which is the same sentence
+      // this comment block already contained about the verifiers above. It was
+      // caught by `app.module.spec.ts`, written in the same change because that
+      // change adds providers to this container.
+      { provide: VAULT_KEYRING, useFactory: () => new EnvVaultKeyring() },
     ];
 
     if (mongoUri !== undefined) {
@@ -167,6 +189,7 @@ export class PersistenceModule {
           { name: ENTITLEMENT_MODEL, schema: entitlementSchema },
           { name: FLEET_LINK_MODEL, schema: fleetLinkSchema },
           { name: SYNC_MODEL, schema: syncSchema },
+          { name: VAULT_MODEL, schema: vaultSchema },
           { name: CREDIT_MODEL, schema: creditSchema },
           { name: SUSPENSION_MODEL, schema: suspensionSchema },
           { name: ADMIN_AUDIT_MODEL, schema: adminAuditSchema },
@@ -181,6 +204,7 @@ export class PersistenceModule {
         { provide: ENTITLEMENT_STORE, useClass: MongoEntitlementStore },
         { provide: FLEET_LINK_STORE, useClass: MongoFleetLinkStore },
         { provide: SYNC_STORE, useClass: MongoSyncStore },
+        { provide: VAULT_STORE, useClass: MongoVaultStore },
         { provide: CREDIT_STORE, useClass: MongoCreditStore },
         { provide: SUSPENSION_STORE, useClass: MongoSuspensionStore },
         { provide: AUDIT_LOG_STORE, useClass: MongoAuditLogStore },
@@ -212,6 +236,11 @@ export class PersistenceModule {
         // envelope is a replica rather than the original — so the failure mode
         // is 'the other Mac has to re-enter', not 'the keys are gone'.
         { provide: SYNC_STORE, useClass: MemorySyncStore },
+        // A vault in memory forgets every held key on restart. That is a
+        // strange kind of safe — nothing leaks — and useless: a cloud run would
+        // find no key and be refused. Production already fails at boot without
+        // MONGODB_URI, above, which is what keeps that hypothetical.
+        { provide: VAULT_STORE, useClass: MemoryVaultStore },
         // A suspension in memory is forgotten on restart, which would silently
         // lift every abuse hold. Production already fails at boot without
         // MONGODB_URI, above, which is what keeps that hypothetical — and the
@@ -267,6 +296,8 @@ export class PersistenceModule {
         RUN_NOTIFIER,
         LEDGER_STORE,
         SYNC_STORE,
+        VAULT_STORE,
+        VAULT_KEYRING,
         CREDIT_STORE,
         CREDIT_PAYMENTS,
         SUSPENSION_STORE,
