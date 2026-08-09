@@ -14,6 +14,7 @@ import { DevicesModule } from './devices/devices.module';
 import { LedgerModule } from './ledger/ledger.module';
 import { PairingModule } from './pairing/pairing.module';
 import { PersistenceModule } from './persistence/persistence.module';
+import { PushModule } from './push/push.module';
 import { RunsModule } from './runs/runs.module';
 import { SecretsModule } from './pairing/secrets.module';
 import { SyncModule } from './sync/sync.module';
@@ -29,6 +30,10 @@ import { VaultModule } from './vault/vault.module';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     SecretsModule,
     PersistenceModule.forRoot(),
+    // Global, and after PersistenceModule because it reads DEVICE_STORE. It
+    // owns RUN_NOTIFIER and BUDGET_NOTIFIER, which were placeholders until
+    // DOS-push-transport gave them a wire.
+    PushModule,
     SuspensionModule,
     PairingModule,
     DevicesModule,

@@ -1,9 +1,12 @@
+import Combine
 import SwiftUI
+import UIKit
 import DossierKit
 import DossierTypefaces
 
 @main
 struct DossierApp: App {
+    @UIApplicationDelegateAdaptor(PushDelegate.self) private var pushDelegate
     @StateObject private var router = DeepLinkRouter()
     @StateObject private var store = AppStore(api: DossierAPI(
         baseURL: AppConfiguration.cloudURL,
@@ -26,7 +29,62 @@ struct DossierApp: App {
             RootView(store: store, router: router)
                 // Every widget surface deep-links; this is where those links land.
                 .onOpenURL { url in router.open(url) }
+                .task { await store.registerForPush() }
+                .onReceive(pushDelegate.arrivals) { notification in
+                    Task { await store.received(notification) }
+                }
         }
+    }
+}
+
+/// The three APNs callbacks that only exist on `UIApplicationDelegate`.
+///
+/// A delegate rather than a SwiftUI modifier because there is no SwiftUI form of
+/// `didRegisterForRemoteNotificationsWithDeviceToken` — it is the one part of
+/// push that cannot be expressed in the newer API and has to be bridged.
+///
+/// It holds no state and makes no decisions. The token goes to
+/// `RemoteNotificationTokens`, which is what a registrar is awaiting, and a
+/// notification is parsed by `RemoteNotification.parse` before anything acts on
+/// it — a push payload is untrusted input, and this class must not be the place
+/// that forgets it.
+final class PushDelegate: NSObject, UIApplicationDelegate {
+    /// Parsed arrivals. A subject rather than a callback so more than one
+    /// surface can observe without them having to know about each other.
+    let arrivals = PassthroughSubject<RemoteNotification, Never>()
+
+    func application(
+        _ application: UIApplication,
+        didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+    ) {
+        Task { @MainActor in RemoteNotificationTokens.shared.received(deviceToken) }
+    }
+
+    func application(
+        _ application: UIApplication,
+        didFailToRegisterForRemoteNotificationsWithError error: any Error
+    ) {
+        Task { @MainActor in RemoteNotificationTokens.shared.failed(error) }
+    }
+
+    /// A remote notification delivered while the app is running.
+    ///
+    /// Foreground only, deliberately. Waking a backgrounded app for a push needs
+    /// the `remote-notification` background mode, and `apps/api` sends alerts
+    /// rather than silent pushes — a backgrounded phone gets the banner, and
+    /// tapping it opens the app through the deep link the payload names. This
+    /// declares no capability the app does not exercise.
+    ///
+    /// `.noData` for anything unrecognised: reporting `.newData` for a payload
+    /// nothing acted on teaches iOS to keep waking the app for pushes it does
+    /// nothing with.
+    func application(
+        _ application: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any]
+    ) async -> UIBackgroundFetchResult {
+        guard let notification = RemoteNotification.parse(userInfo) else { return .noData }
+        arrivals.send(notification)
+        return .newData
     }
 }
 

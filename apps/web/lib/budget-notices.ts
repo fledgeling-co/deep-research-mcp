@@ -4,16 +4,34 @@ import { Resend } from 'resend';
 import { BudgetWarningEmail } from '@/emails/budget-warning';
 import { db } from '@/lib/db';
 import { ReportModel, UserModel } from '@/lib/models';
-import { sendPushToDevice } from '@/lib/push';
 
 /**
- * Budget notices, delivered.
+ * Budget notices, delivered by email.
  *
- * `apps/api` owns the ledger and decides that a notice is owed; this module
- * owns delivery, because both channels already live here — Resend with its
- * React Email templates (BP §8) and APNs with the push-token registry that
- * `POST /api/me/push-token` fills. A second copy of a token registry is the
- * shape that goes stale (CP §6.10).
+ * `apps/api` owns the ledger and decides that a notice is owed. This module
+ * owns ONE of the two channels, and the split is by what each one can address
+ * rather than by which app happened to have the code first:
+ *
+ * - **Email is addressed to an ACCOUNT.** Only this app has the account, the
+ *   address and the React Email templates, so it keeps that job.
+ * - **Push is addressed to a DEVICE**, and lives in `apps/api` — see
+ *   `apps/api/src/push`. Accounts are an upgrade rather than a precondition
+ *   (APPS-00), so the most common user of this product is a phone paired to
+ *   their own Mac with no account at all: reachable by push and by nothing else.
+ *
+ * This module used to send push too, through `lib/push.ts` and the token
+ * registry `POST /api/me/push-token` filled. Both are deleted (DOS-push-transport
+ * §2, D1) for a reason worth keeping written down: **that registry was keyed on
+ * an account and it had no caller.** Grepped across `apps/` and `packages/`,
+ * nothing ever posted to that route — iOS talks to `apps/api` with a device
+ * credential and has no web session to present — so the push arm here always
+ * delivered to an empty set. A serverless function is also the wrong host for an
+ * APNs provider: APNs allows one provider-token mint per minute per key, and a
+ * JWT cached in a module variable is close to meaningless when every cold
+ * invocation starts a new module.
+ *
+ * One registry after this change, where there were two before, and the deleted
+ * one is the one nobody filled.
  */
 
 export type BudgetNotice = {
@@ -42,13 +60,21 @@ export function verifyNoticeSignature(rawBody: string, signature: string): boole
 
 export type DeliveryResult = {
   emailed: number;
-  pushed: number;
-  /** Stated when nobody could be addressed, rather than reported as a success. */
+  /**
+   * Nobody could be addressed **by email**, rather than reported as a success.
+   *
+   * Note what this no longer claims. It used to mean "nobody at all"; it now
+   * means "no account has claimed a report from this fleet", which is one
+   * channel's answer. `apps/api` merges it with the push channel's — see
+   * `PushAndEmailBudgetNotifier` — and the merged `unaddressable` survives only
+   * when BOTH reached nobody. That is what keeps the field meaning exactly
+   * "there was nobody to send to" instead of quietly absorbing "we tried".
+   */
   unaddressable: boolean;
 };
 
 /**
- * Resolve a fleet to the people who should hear about it, and tell them.
+ * Resolve a fleet to the accounts that should hear about it, and mail them.
  *
  * The fleet-to-account link is currently indirect: an account that has claimed
  * reports from a fleet is the only account this app knows about for it.
@@ -64,15 +90,14 @@ export async function deliverBudgetNotice(notice: BudgetNotice): Promise<Deliver
     .select('userId')
     .distinct('userId');
 
-  if (claimed.length === 0) return { emailed: 0, pushed: 0, unaddressable: true };
+  if (claimed.length === 0) return { emailed: 0, unaddressable: true };
 
   const users = await UserModel.find({ _id: { $in: claimed } })
-    .select('+pushTokens email')
+    .select('email')
     .lean();
 
   const budgetsUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? 'https://app.dossier.fledgeling.app'}/budgets`;
   let emailed = 0;
-  let pushed = 0;
 
   for (const user of users) {
     if (typeof user.email === 'string' && user.email.length > 0) {
@@ -90,21 +115,16 @@ export async function deliverBudgetNotice(notice: BudgetNotice): Promise<Deliver
         });
         emailed += 1;
       } catch {
-        // One channel failing must not take the other down: a person whose
-        // email bounces should still get the push.
-      }
-    }
-
-    for (const token of user.pushTokens ?? []) {
-      const result = await sendPushToDevice(token, { title: notice.title, body: notice.body });
-      if (result.outcome === 'sent') pushed += 1;
-      if (result.outcome === 'dead') {
-        await UserModel.updateOne({ _id: user._id }, { $pull: { pushTokens: token } });
+        // One address failing must not take the rest down. The push channel is
+        // independent of this whole function and unaffected either way.
       }
     }
   }
 
-  return { emailed, pushed, unaddressable: false };
+  // Reached an account, even if every send to it failed: an account exists and
+  // is addressable, which is the distinction this flag carries. A send that
+  // failed is a delivery problem; `unaddressable` is a "there is nobody" fact.
+  return { emailed, unaddressable: false };
 }
 
 function resend(): Resend {

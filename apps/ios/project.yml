@@ -28,6 +28,23 @@ settings:
     CODE_SIGN_IDENTITY: ""
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     GENERATE_INFOPLIST_FILE: YES
+    # Push, written and off (DOS-push-transport §8, D5).
+    #
+    # `Signing/Dossier.entitlements` carries `aps-environment`, which is what
+    # lets a build receive a remote notification — and which cannot be granted
+    # without a provisioned App ID, which needs a Team ID this repo does not
+    # have. Referencing it unconditionally would fail every unsigned build,
+    # which is every build the gate runs.
+    #
+    # So the reference is indirect and the variable is empty. Xcode treats an
+    # empty CODE_SIGN_ENTITLEMENTS as no entitlements file at all, so the gate
+    # stays green, and turning push on for a real device is one override rather
+    # than a rediscovery:
+    #
+    #   xcodebuild ... DOSSIER_ENTITLEMENTS=Signing/Dossier.entitlements \
+    #                  DEVELOPMENT_TEAM=<team> CODE_SIGNING_ALLOWED=YES
+    DOSSIER_ENTITLEMENTS: ""
+    CODE_SIGN_ENTITLEMENTS: "$(DOSSIER_ENTITLEMENTS)"
 
 targets:
   Dossier:

@@ -1,4 +1,4 @@
-import type { ClarifyingQuestion, Run, RunState } from '@dossier/contract';
+import type { ClarifyingQuestion, LiveActivityContentState, Run, RunState } from '@dossier/contract';
 
 /**
  * The run storage ports.
@@ -17,6 +17,7 @@ import type { ClarifyingQuestion, Run, RunState } from '@dossier/contract';
 export const RUN_STORE = Symbol('RunStore');
 export const QUESTION_STORE = Symbol('QuestionStore');
 export const RUN_NOTIFIER = Symbol('RunNotifier');
+export const RUN_ACTIVITY_NOTIFIER = Symbol('RunActivityNotifier');
 
 export type RunDoc = Run & {
   /** The authorisation scope for every query, taken from the credential. */
@@ -58,6 +59,34 @@ export interface RunNotifier {
     body: string;
     runId: string;
     kind: string;
+  }): Promise<void>;
+}
+
+/**
+ * Where a run's Live Activity is driven from.
+ *
+ * A **second** port rather than a widened `RunNotifier`, and the reason is that
+ * the two address different things. A notice is addressed to devices and says
+ * two strings; an Activity is addressed to a RUN and carries the whole content
+ * state its widget renders. Folding the second into the first would give one
+ * port two shapes and force every caller of the simple one to know about the
+ * complicated one.
+ *
+ * The narrowness is the same promise the notifier makes: this decides nothing
+ * about run state. It receives a state that was already decided and puts it on
+ * the wire.
+ */
+export interface RunActivityNotifier {
+  update(input: {
+    fleetId: string;
+    runId: string;
+    state: LiveActivityContentState;
+    /** `end` is terminal and carries a dismissal. Never `start` — only the phone starts one. */
+    event: 'update' | 'end';
+    /** Epoch millis after which iOS dims a live Activity. Null on an end. */
+    staleAtMillis?: number | null;
+    /** Epoch millis at which an ended Activity leaves the screen. */
+    dismissAtMillis?: number | null;
   }): Promise<void>;
 }
 

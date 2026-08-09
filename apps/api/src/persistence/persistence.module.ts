@@ -32,36 +32,24 @@ import {
   entitlementSchema,
   fleetLinkSchema,
 } from './billing.schemas';
-import {
-  ACCOUNT_ZONE,
-  BUDGET_NOTIFIER,
-  BUDGET_STORE,
-  USAGE_STORE,
-} from '../budgets/ports';
-import { QUESTION_STORE, RUN_NOTIFIER, RUN_STORE } from '../runs/ports';
+import { ACCOUNT_ZONE, BUDGET_STORE, USAGE_STORE } from '../budgets/ports';
+import { QUESTION_STORE, RUN_STORE } from '../runs/ports';
 import { LEDGER_STORE } from '../ledger/ports';
 import { SYNC_STORE } from '../sync/ports';
 import { VAULT_STORE } from '../vault/ports';
 import { VAULT_KEYRING, EnvVaultKeyring } from '../vault/vault.keyring';
 import { CREDIT_PAYMENTS, CREDIT_STORE } from '../credits/ports';
 import { AUDIT_LOG_STORE, SUSPENSION_STORE } from '../admin/ports';
-import { ConfiguredAccountZone, HttpBudgetNotifier } from '../budgets/budget.notifier';
+import { ConfiguredAccountZone } from '../budgets/budget.notifier';
 import {
   MemoryDeviceStore,
   MemoryPairingCodeStore,
   MemoryRedeemAttemptStore,
 } from './memory.stores';
 import { MemoryBudgetStore, MemoryUsageStore } from './budget.memory.stores';
-import { MemoryQuestionStore, MemoryRunStore, RecordingRunNotifier } from './run.memory.stores';
-import { MongoQuestionStore, MongoRunNotifier, MongoRunStore } from './run.mongo.stores';
-import {
-  QUESTION_MODEL,
-  RUN_MODEL,
-  RUN_NOTICE_MODEL,
-  questionSchema,
-  runNoticeSchema,
-  runSchema,
-} from './run.schemas';
+import { MemoryQuestionStore, MemoryRunStore } from './run.memory.stores';
+import { MongoQuestionStore, MongoRunStore } from './run.mongo.stores';
+import { QUESTION_MODEL, RUN_MODEL, questionSchema, runSchema } from './run.schemas';
 import { MemoryCreditStore, UnconnectedCreditPayments } from './credit.memory.stores';
 import { MongoCreditStore } from './credit.mongo.store';
 import { CREDIT_MODEL, creditSchema } from './credit.schemas';
@@ -133,7 +121,23 @@ export class PersistenceModule {
     const imports: DynamicModule['imports'] = [];
     const providers: Provider[] = [
       { provide: ACCOUNT_ZONE, useClass: ConfiguredAccountZone },
-      { provide: BUDGET_NOTIFIER, useClass: HttpBudgetNotifier },
+      // BUDGET_NOTIFIER and RUN_NOTIFIER moved to `PushModule` when
+      // `DOS-push-transport` gave them a real transport. They were here only
+      // because there was nowhere else to put them; a notifier is not storage,
+      // and leaving a second binding behind would give one token two providers.
+      //
+      // Runs themselves are NOT in memory — `DOS-run-persistence` made the run
+      // row durable in the same round, below. It had to: `usage.openRuns[]`, the
+      // ledger entry and the credit reservation are all keyed by a run id and
+      // were already durable while the run was not, so a restart between minting
+      // the id and spending against it stranded a reservation `settle` could
+      // never release.
+      //
+      // What did not survive the move is `MongoRunNotifier`, which recorded a
+      // notice durably so a drain could find one owed across a restart.
+      // `PushModule`'s notifier sends and does not record. Composing the two is
+      // filed rather than invented here — a merge is the wrong place to design
+      // a store-and-forward notifier.
       // The two verifiers and the checkout adapter are stateless and identical
       // in every configuration — they fail closed on missing secrets rather than
       // having a development variant, because a webhook verifier with a
@@ -196,7 +200,6 @@ export class PersistenceModule {
           { name: ADMIN_AUDIT_MODEL, schema: adminAuditSchema },
           { name: RUN_MODEL, schema: runSchema },
           { name: QUESTION_MODEL, schema: questionSchema },
-          { name: RUN_NOTICE_MODEL, schema: runNoticeSchema },
         ]),
       );
       providers.push(
@@ -224,11 +227,6 @@ export class PersistenceModule {
         // forgetting (DOS-run-persistence).
         { provide: RUN_STORE, useClass: MongoRunStore },
         { provide: QUESTION_STORE, useClass: MongoQuestionStore },
-        // Records the notice; does not send it. The transport is
-        // `DOS-push-transport`, and a notice is an event rather than something
-        // recoverable from run state, so the intent is written down where a
-        // drain can find it instead of being lost with the process.
-        { provide: RUN_NOTIFIER, useClass: MongoRunNotifier },
       );
     } else {
       logger.warn('MONGODB_URI is unset — pairing state is in memory and will not survive a restart.');
@@ -280,10 +278,6 @@ export class PersistenceModule {
         // `~/.dossier/runs/` and does not depend on this one.
         { provide: RUN_STORE, useClass: MemoryRunStore },
         { provide: QUESTION_STORE, useClass: MemoryQuestionStore },
-        // Records the intent to notify into a process-local array, which is
-        // also what makes "the question reached the origin device" assertable
-        // in a test. A restart forgets a notice that was owed.
-        { provide: RUN_NOTIFIER, useClass: RecordingRunNotifier },
       );
     }
 
@@ -325,11 +319,9 @@ export class PersistenceModule {
         CHECKOUT,
         BUDGET_STORE,
         USAGE_STORE,
-        BUDGET_NOTIFIER,
         ACCOUNT_ZONE,
         RUN_STORE,
         QUESTION_STORE,
-        RUN_NOTIFIER,
         LEDGER_STORE,
         SYNC_STORE,
         VAULT_STORE,

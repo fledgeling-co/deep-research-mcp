@@ -294,3 +294,21 @@ struct WireSync: Decodable {
     let envelope: SyncEnvelope
     let now: Int
 }
+
+// MARK: - Push registration
+
+/// `POST /v1/devices/me/push-token`.
+///
+/// **A count, never the token.** No read path on the server returns one, and
+/// this type is what makes that observable from the client side: there is no
+/// field here a token could arrive in, so a server that started echoing one
+/// would be echoing it into nothing rather than into a log.
+struct WirePushRegistration: Decodable, Equatable {
+    let tokens: Int
+}
+
+/// `DELETE /v1/devices/me/push-token`. `false` means it was already gone, which
+/// is a successful revocation and not an error.
+struct WirePushRevocation: Decodable, Equatable {
+    let revoked: Bool
+}

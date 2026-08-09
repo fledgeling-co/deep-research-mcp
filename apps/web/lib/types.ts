@@ -4,5 +4,4 @@ export type User = {
   _id: string;
   email: string;
   createdAt: Date;
-  pushTokens?: string[];
 };
