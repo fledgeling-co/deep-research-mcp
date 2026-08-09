@@ -53,7 +53,12 @@ export function describeRunNoticeStoreContract(label: string, harness: NoticeHar
       store = await harness.fresh();
     });
 
-    it('appends a notice unsent, unattempted and due immediately', async () => {
+    /**
+     * An append is a CLAIM. The obvious shape — unsent, unattempted, due now —
+     * is wrong: the only caller appends a notice it is about to send, so a drain
+     * sweeping in that window would find it due and deliver it twice.
+     */
+    it('appends a notice already claimed by the caller about to send it', async () => {
       const stored = await store.append(makeNotice());
 
       expect(stored).toMatchObject({
@@ -61,11 +66,8 @@ export function describeRunNoticeStoreContract(label: string, harness: NoticeHar
         runId: 'run_1',
         kind: 'question',
         deviceIds: ['device-mac-1', 'device-iphone-1'],
-        attempts: 0,
-        // Due at creation, not later. A row that was not yet due would be
-        // invisible to the drain in exactly the window the drain exists for:
-        // the inline send dying with the process.
-        nextAttemptAt: NOW,
+        attempts: 1,
+        nextAttemptAt: NOW + NOTICE_CLAIM_LEASE_MS,
         sentAt: null,
         deadAt: null,
         deadReason: null,
@@ -127,11 +129,20 @@ export function describeRunNoticeStoreContract(label: string, harness: NoticeHar
 
     // ── claiming ─────────────────────────────────────────────────────────────
 
-    it('claims a due notice and counts the attempt', async () => {
+    it('does not offer a freshly appended notice to a drain', async () => {
       await store.append(makeNotice());
 
+      // The window the append-is-a-claim rule exists for: the inline send is in
+      // flight and a sweep must not deliver the same notice underneath it.
+      await expect(store.claimDue(NOW, 10)).resolves.toHaveLength(0);
+    });
+
+    it('claims a due notice and counts the attempt', async () => {
+      const stored = await store.append(makeNotice());
+      await store.reschedule(stored.id, NOW, 'stream reset');
+
       const [claimed] = await store.claimDue(NOW, 10);
-      expect(claimed?.attempts).toBe(1);
+      expect(claimed?.attempts).toBe(2);
     });
 
     /**
@@ -141,7 +152,8 @@ export function describeRunNoticeStoreContract(label: string, harness: NoticeHar
      * write moved the row out of the filter rather than merely intending to.
      */
     it('leases a claim, so an immediate second claim finds nothing', async () => {
-      await store.append(makeNotice());
+      const stored = await store.append(makeNotice());
+      await store.reschedule(stored.id, NOW, null);
 
       const first = await store.claimDue(NOW, 10);
       const second = await store.claimDue(NOW, 10);
@@ -158,8 +170,9 @@ export function describeRunNoticeStoreContract(label: string, harness: NoticeHar
      */
     it('re-offers a leased notice once the lease has lapsed', async () => {
       await store.append(makeNotice());
-      await store.claimDue(NOW, 10);
 
+      // Nothing released it: the appending process died mid-send. The lease
+      // lapsing IS the recovery, which is this feature applied to its own drain.
       const later = await store.claimDue(NOW + NOTICE_CLAIM_LEASE_MS, 10);
       expect(later).toHaveLength(1);
       expect(later[0]?.attempts).toBe(2);
@@ -199,8 +212,10 @@ export function describeRunNoticeStoreContract(label: string, harness: NoticeHar
     });
 
     it('claims oldest-due first, and no more than the limit', async () => {
-      await store.append(makeNotice({ runId: 'newer', createdAt: NOW + 1_000 }));
-      await store.append(makeNotice({ runId: 'older', createdAt: NOW }));
+      const newer = await store.append(makeNotice({ runId: 'newer', createdAt: NOW + 1_000 }));
+      const older = await store.append(makeNotice({ runId: 'older', createdAt: NOW }));
+      await store.reschedule(newer.id, NOW + 1_000, null);
+      await store.reschedule(older.id, NOW, null);
 
       const claimed = await store.claimDue(NOW + 5_000, 1);
       expect(claimed).toHaveLength(1);
@@ -214,8 +229,10 @@ export function describeRunNoticeStoreContract(label: string, harness: NoticeHar
      * fleet filter would make the drain silently blind to every fleet but one.
      */
     it('claims across fleets, because a sweeper has no fleet', async () => {
-      await store.append(makeNotice());
-      await store.append(makeNotice({ fleetId: OTHER_FLEET }));
+      const mine = await store.append(makeNotice());
+      const theirs = await store.append(makeNotice({ fleetId: OTHER_FLEET }));
+      await store.reschedule(mine.id, NOW, null);
+      await store.reschedule(theirs.id, NOW, null);
 
       const claimed = await store.claimDue(NOW, 10);
       expect(claimed.map((n) => n.fleetId).sort()).toEqual([FLEET, OTHER_FLEET]);

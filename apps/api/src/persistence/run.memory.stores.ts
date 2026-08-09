@@ -138,11 +138,14 @@ export class MemoryRunNoticeStore implements RunNoticeStore {
     const stored: RunNotice = {
       ...structuredClone(notice),
       id: randomUUID(),
-      attempts: 0,
-      // Due immediately: the durable notifier sends inline straight after
-      // appending, and a row that was not yet due would be invisible to the
-      // drain if that inline send died with the process.
-      nextAttemptAt: notice.createdAt,
+      // Born CLAIMED, not idle. The only caller appends a notice it is about to
+      // send, so the row must be leased on arrival — otherwise a drain sweeping
+      // between the append and the send finds a due notice and delivers it a
+      // second time. An append IS a claim, which is also what keeps the inline
+      // path and the drained path from diverging: both hand `settle` a leased
+      // row whose attempt is already counted.
+      attempts: 1,
+      nextAttemptAt: notice.createdAt + NOTICE_CLAIM_LEASE_MS,
       sentAt: null,
       deadAt: null,
       deadReason: null,

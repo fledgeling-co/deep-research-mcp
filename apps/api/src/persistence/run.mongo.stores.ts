@@ -170,10 +170,10 @@ export class MongoRunNoticeStore implements RunNoticeStore {
     const row: RunNotice = {
       ...detach(notice),
       id: randomUUID(),
-      attempts: 0,
-      // Due immediately — see `MemoryRunNoticeStore.append` for why a row that
-      // is not yet due would be invisible to the drain that exists to save it.
-      nextAttemptAt: notice.createdAt,
+      // Born claimed — see `MemoryRunNoticeStore.append`. A drain sweeping
+      // between the append and the inline send must not find this row due.
+      attempts: 1,
+      nextAttemptAt: notice.createdAt + NOTICE_CLAIM_LEASE_MS,
       sentAt: null,
       deadAt: null,
       deadReason: null,

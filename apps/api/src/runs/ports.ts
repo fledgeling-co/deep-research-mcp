@@ -120,7 +120,16 @@ export type NewRunNotice = Pick<
 >;
 
 export interface RunNoticeStore {
-  /** Append the intent, unsent and due immediately. */
+  /**
+   * Append the intent, **already claimed** by the caller that is about to send
+   * it — one attempt counted and the lease running.
+   *
+   * Not "unsent and due immediately", which was the obvious shape and is wrong:
+   * a drain sweeping between the append and the send would find a due notice
+   * and deliver it twice. An append is a claim, and the symmetry is the point —
+   * both the inline path and the drained path hand the sender a leased row
+   * whose attempt is already counted, so the two cannot diverge.
+   */
   append(notice: NewRunNotice): Promise<RunNotice>;
 
   /**
