@@ -250,3 +250,92 @@ a test that claims, then links, then asserts both.
 - **The macOS Settings row.** §8, deferred child.
 - **Linking from iOS.** Same reason as the Mac, plus `apps/ios` is still a shell.
 - **A Stripe billing-portal link.** Still `DOS-auth-billing`'s open deferral.
+
+---
+
+## 11. What was verified, and what was not
+
+**Verified, forced, at this branch's head.**
+
+| Surface | Result |
+|---|---|
+| JS workspace (`turbo lint typecheck build test --force`) | 24/24 successful, **0 cached** |
+| `@dossier/contract` | 585 tests |
+| `apps/api` | 445 tests, 27 suites — **including the Mongo leg**, which the probe reported reachable |
+| `apps/web` (vitest) | 267 tests |
+| `apps/web` (Playwright) | **95/95**, and the 11 new cases green **twice** |
+| `packages/dossier-kit` | `Executed 285 tests, with 0 failures` |
+| `apps/macos` | `Executed 624 tests, with 0 failures`, BUILD SUCCEEDED |
+| `apps/ios` | BUILD SUCCEEDED, TEST SUCCEEDED |
+| `packages/mcp` | 2,684 tests, 120/120 files — and **0 diff lines** against the base |
+
+`pnpm-lock.yaml` is unchanged: **0 diff lines**. Nothing here added a dependency.
+
+The store fix was verified against a real `mongod`, not only in memory — the
+`{fleetId}` unique index and `$setOnInsert`'s `returnDocument: 'before'` are the
+two things the whole claim rests on and neither is a property a `Map` can stand
+in for. The Redis-injection guard was verified by reverting the fix and watching
+the test name `RedisWebhookEventLog`.
+
+**Not verified, and why.**
+
+1. **A genuine multi-process race on the link.** The concurrency case poses ten
+   simultaneous claims in one process and asserts exactly one winner, which
+   exercises the store's shape. Two API instances racing across a network needs
+   a harness this repo does not have. The `{fleetId}` unique index is what
+   actually decides it, and it is built explicitly in the Mongo harness rather
+   than left to `autoIndex`.
+2. **The email actually arriving.** `deliverBudgetNotice` needs Resend. The
+   audience rule — the part that decides whether anyone is addressed at all — is
+   pure, extracted and unit-tested; the send is not.
+3. **The macOS Settings row.** Deferred by decision (§8), not by omission. The
+   model is tested against the shared fixture; no view renders it yet.
+4. **`packages/mcp` under load.** Two full-gate runs each failed exactly one
+   timing-sensitive test (`local-provider`, then `concurrency` — a different one
+   each time), and both passed on re-run with no change. Pre-existing and not
+   reachable from this branch, which has 0 diff lines there. Reported in §12.
+
+## 12. Findings for the orchestrator
+
+1. **`apps/api` could not boot in any configuration with `REDIS_URL` set.**
+   `RedisWebhookEventLog` took `constructor(private readonly redis: Redis)` with
+   no `@Inject(REDIS_CLIENT)`; the client is provided under a symbol, so Nest had
+   no token to resolve the parameter by and the container failed to build.
+   `PersistenceModule` throws unless `REDIS_URL` is set in production, so
+   **production was the one configuration guaranteed to hit it**, and every suite
+   here runs the in-memory branch. `RedisRedeemAttemptStore`, three files away,
+   had the decorator all along. Fixed here — one line — because this item's own
+   e2e harness was the first thing in the repo to start the API with Redis, and
+   the suite could not run otherwise. A metadata guard now covers both providers.
+   *This is beyond this brief's scope and worth a look from whoever owns
+   deployment.*
+
+2. **The fleet takeover was live and had money attached.** `link` was an
+   unconditional `$set`. Two people paired to one fleet — which is the ordinary
+   way a fleet grows — and the second to press took it; `recordsForFleet` reads
+   `accountFor(fleetId)`, so the payer kept paying and lost cloud. The existing
+   test asserted only that the entitlement *record* did not move, which was true
+   throughout. Fixed, and both halves are now asserted.
+
+3. **`packages/mcp` has at least two timing-flaky tests** (`tests/concurrency.test.ts`,
+   `tests/local-provider.test.ts`). On a loaded machine each full gate run failed
+   exactly one of them and passed on re-run. Not investigated — that package is
+   off limits to this item and the diff against it is zero — but a gate that
+   fails one different test per run is one somebody will start ignoring.
+
+4. **There is no way to unlink a fleet.** `owned-elsewhere` is stated and not
+   resolvable by the user: a person who attaches the wrong fleet, or inherits a
+   Mac, has no route out. Deliberately out of scope (§10) — it is a destructive
+   billing operation with no designed surface — but it is a real support burden
+   the moment this ships, and `DOS-admin` is the natural owner.
+
+## 13. Deferred children
+
+- **The macOS Settings link row.** `FleetLink.swift` carries the states and the
+  sentence each implies, pinned to the TS contract by `fleet-link.fixtures.json`.
+  The row needs a networking path `DOS-macos-shell` owns. Same deferral
+  `DOS-auth-billing` took for the iOS paywall.
+- **Unlinking, and an admin route to reassign a fleet.** Finding 4.
+- **A `linkedAt` on the surface.** The row records when a fleet was first
+  attached and nothing renders it; a support engineer answering "who had this
+  first" currently reads the database.
