@@ -49,9 +49,11 @@ Everything left of `IntentWriter` and right of `RunDispatcher` already exists.
                                                      ShellStore ▶ RunTerminalBlock
 ```
 
-`RunEngine` is not modified by this feature. Not one line: the whole point of the
-brief's fourth criterion — *"the engine remains a pure function over time"* — is
-that the clock is injected at the edge, and it already is. `RunStoreTests` runs
+`RunEngine`'s decisions and its clock are untouched. The one edit to that file is
+a defaulted `runners:` parameter on `publish`, passed straight through to the
+writer for the same reason budgets and the fleet already are: the host measures,
+the engine publishes, and nothing in between forms an opinion. No existing caller
+changes, and the brief's fourth criterion holds literally — `RunStoreTests` runs
 with no host, no timer and no subprocess exactly as before.
 
 ## 3. Decisions, and why each is the way it is

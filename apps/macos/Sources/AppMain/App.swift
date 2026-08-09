@@ -34,7 +34,8 @@ struct DossierApp: App {
                     selection: $selection,
                     settings: store.settings,
                     sync: store.cloudSync,
-                    onIntent: { store.record($0) }
+                    snapshot: store.snapshot,
+                    onIntent: { store.record($0, payload: $1) }
                 )
             }
             .onAppear { store.start() }
@@ -81,7 +82,12 @@ private struct MenuBarPanel: View {
         ThemedContainer(preference: store.settings.appearance) {
             PopoverView(
                 model: store.popover,
-                onStartResearch: { store.record(.startResearch) },
+                // "Start research" from a 360pt popover cannot collect a question,
+                // a runner and a depth, and an intent with none of those is not a
+                // request — which is exactly why nothing could be started before
+                // this feature. So it opens the composer rather than recording an
+                // empty intent that the host would have to refuse.
+                onStartResearch: { openComposer() },
                 onOpenWindow: {
                     openWindow(id: mainWindowID)
                     NSApp.activate(ignoringOtherApps: true)
@@ -91,13 +97,20 @@ private struct MenuBarPanel: View {
         }
         .onAppear { store.refresh() }
     }
+
+    private func openComposer() {
+        openWindow(id: mainWindowID)
+        NSApp.activate(ignoringOtherApps: true)
+        store.record(.shellDidActivate)
+    }
 }
 
 /// The standard menu set plus a Research menu (R2).
 ///
-/// Every item here **records an intent**; none of them executes research. That is
-/// what keeps the menu bar unable to damage a run — the same rule as the popover's
-/// buttons, applied where it is easiest to forget.
+/// Every item here **records an intent** or moves the person to the surface that
+/// can compose one; none of them executes research. That is what keeps the menu
+/// bar unable to damage a run — the same rule as the popover's buttons, applied
+/// where it is easiest to forget.
 private struct ResearchCommands: Commands {
     @ObservedObject var store: ShellStore
     @Binding var selection: ShellSection
@@ -105,20 +118,17 @@ private struct ResearchCommands: Commands {
     var body: some Commands {
         // Replaces the default "New Item" so ⌘N means the app's actual new thing.
         CommandGroup(replacing: .newItem) {
-            Button("New Research") {
-                selection = .research
-                store.record(.startResearch)
-            }
-            .keyboardShortcut("n", modifiers: .command)
+            Button("New Research") { selection = .research }
+                .keyboardShortcut("n", modifiers: .command)
         }
 
         CommandMenu("Research") {
-            Button("New Research") {
-                selection = .research
-                store.record(.startResearch)
-            }
-            .keyboardShortcut("n", modifiers: .command)
+            Button("New Research") { selection = .research }
+                .keyboardShortcut("n", modifiers: .command)
 
+            // No run id, because a menu item has no run in hand. The host stops
+            // the only live run when there is exactly one, and stops nothing when
+            // there are several — guessing is how somebody loses the wrong hour.
             Button("Stop Run") { store.record(.stopRun) }
                 .keyboardShortcut(".", modifiers: .command)
 

@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import Foundation
 import AppCore
+import DossierRunLifecycle
 
 /// The app's single source of truth about what is happening, and the only thing in
 /// the shell that touches the filesystem.
@@ -14,6 +15,9 @@ import AppCore
 final class ShellStore: ObservableObject {
     @Published private(set) var popover: PopoverModel
     @Published private(set) var menuBarState: MenuBarState
+    /// The whole published snapshot, for the composer: it needs the runner rows
+    /// the host measured and the fleet, neither of which the popover model carries.
+    @Published private(set) var snapshot: StatusSnapshot
     /// Surfaced so a failed intent write is visible rather than silently swallowed.
     @Published private(set) var lastIntentError: String?
 
@@ -27,6 +31,20 @@ final class ShellStore: ObservableObject {
     private let now: () -> Date
     private var timer: AnyCancellable?
 
+    /// The process that actually does the work.
+    ///
+    /// It lives here rather than in a launchd agent because the app already ships
+    /// "keep running when the window is closed", which exists precisely so this
+    /// process can behave as an agent. `RunHost` owns no timer and knows nothing
+    /// about `RunLoop`, so moving it into an agent later replaces this property
+    /// and changes nothing else.
+    ///
+    /// It is **not** a hole in the file contract. The shell still only reads
+    /// `status.json` and writes intents; the host is a separate object that
+    /// happens to share the process, and every path between them still goes
+    /// through the two files.
+    private let ticker: HostTicker
+
     /// Five seconds, matching lifeline's cadence; the 30-second freshness window is
     /// six missed ticks, which is long enough not to flicker and short enough that a
     /// dead writer is visible within half a minute.
@@ -37,6 +55,7 @@ final class ShellStore: ObservableObject {
         writer: IntentWriter = IntentWriter(),
         settings: ShellSettings = ShellSettings(store: UserDefaultsKeyValueStore()),
         cloudSync: CloudSyncSettings = CloudSyncSettings(store: UserDefaultsKeyValueStore()),
+        host: RunHost = RunHost(dispatcher: RunDispatcher(engine: RunEngine())),
         now: @escaping () -> Date = { Date() }
     ) {
         self.reader = reader
@@ -44,22 +63,35 @@ final class ShellStore: ObservableObject {
         self.settings = settings
         self.cloudSync = cloudSync
         self.now = now
+        self.ticker = HostTicker(host: host)
         let load = reader.load()
         popover = PopoverModel.make(from: load, now: now())
         menuBarState = MenuBarState.resolve(load.snapshot)
+        snapshot = load.snapshot
     }
 
     func start() {
+        // The host first: it recovers every run from the journal and publishes
+        // once, so the first read below sees the truth rather than a stale file
+        // or none at all.
+        ticker.start()
         refresh()
         timer = Timer.publish(every: Self.pollInterval, on: .main, in: .common)
             .autoconnect()
             .sink { [weak self] _ in self?.refresh() }
     }
 
+    func stop() {
+        ticker.stop()
+        timer?.cancel()
+        timer = nil
+    }
+
     func refresh() {
         let load = reader.load()
         popover = PopoverModel.make(from: load, now: now())
         menuBarState = MenuBarState.resolve(load.snapshot)
+        snapshot = load.snapshot
     }
 
     /// The menu bar label cannot read the SwiftUI environment (see `MenuBarIcon`),

@@ -52,7 +52,7 @@ only in workflow output, which is the reason they are here.
 
 | ID | Feature | Brief | Surface | Pri | Status | Deferred by |
 |---|---|---|---|---|---|---|
-| DOS-run-host | The last thing between the UI and a run | [brief](DOS-run-host.md) | macos | **P0** | To triage | DOS-cli-spawn |
+| DOS-run-host | The last thing between the UI and a run | [brief](DOS-run-host.md) | macos | **P0** | In review | DOS-cli-spawn |
 | DOS-push-transport | The wire under every notification | [brief](DOS-push-transport.md) | api · ios · macos | P1 | To triage | DOS-widgets, DOS-run-lifecycle, DOS-keys-budgets |
 | DOS-run-persistence | Cloud runs that survive a restart | [brief](DOS-run-persistence.md) | api | P1 | To triage | DOS-run-lifecycle |
 | DOS-key-vault | The producer `held-in-cloud` never had | [brief](DOS-key-vault.md) | api | P1 | To triage | DOS-cloud-sync, DOS-keys-budgets |
