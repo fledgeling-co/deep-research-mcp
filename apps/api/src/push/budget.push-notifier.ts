@@ -1,7 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { mergeDelivery, tallyDelivery, type PushDelivery } from '@dossier/contract';
 import type { BudgetNotification, BudgetNotifierPort } from '../budgets/ports';
 import { HttpBudgetNotifier } from '../budgets/budget.notifier';
+import { FLEET_LINK_STORE, type FleetLinkStore } from '../billing/ports';
 import { PushService } from './push.service';
 
 /**
@@ -30,24 +31,48 @@ export class PushAndEmailBudgetNotifier implements BudgetNotifierPort {
   constructor(
     private readonly push: PushService,
     private readonly email: HttpBudgetNotifier,
+    @Inject(FLEET_LINK_STORE) private readonly links: FleetLinkStore,
   ) {}
 
   async send(notification: BudgetNotification): Promise<void> {
+    // The account this fleet belongs to, resolved once and attached to the
+    // notice. This is the half `DOS-fleet-account-link` adds: email could only
+    // ever reach an account that had claimed a report, so a fleet that had
+    // claimed nothing was unaddressable no matter how much it was paying.
+    const addressed = await this.withAccount(notification);
+
     // Push first, and its failure must not cost the email. These are two
     // independent channels: a person whose device token has died should still
     // get the mail, which is the same rule `deliverBudgetNotice` already applies
     // in the other direction.
-    const pushed = await this.pushNotice(notification);
-    const emailed = await this.emailNotice(notification);
+    const pushed = await this.pushNotice(addressed);
+    const emailed = await this.emailNotice(addressed);
     const delivery = mergeDelivery(pushed, emailed);
 
     if (delivery.unaddressable) {
-      // Still not a delivery, and still said so. The difference from before is
-      // that a fleet with a paired phone is no longer in this branch.
+      // Still not a delivery, and still said so.
       this.logger.warn(
         `budget ${notification.kind} notice for ${notification.provider} reached nobody: ` +
-          `fleet ${notification.fleetId} has no push-registered device and no claiming account`,
+          `fleet ${notification.fleetId} has no push-registered device, no linked account ` +
+          'and no claiming account',
       );
+    }
+  }
+
+  /**
+   * A link the store could not answer for must not take the notice down.
+   *
+   * Losing the account degrades delivery to what it was before this item — push,
+   * plus whoever claimed a report — which is strictly better than a budget
+   * breach going unsent because a lookup failed.
+   */
+  private async withAccount(notification: BudgetNotification): Promise<BudgetNotification> {
+    try {
+      const accountId = await this.links.accountFor(notification.fleetId);
+      return accountId === null ? notification : { ...notification, accountId };
+    } catch (error) {
+      this.logger.warn(`could not resolve the account for a fleet: ${describe(error)}`);
+      return notification;
     }
   }
 
@@ -78,10 +103,12 @@ export class PushAndEmailBudgetNotifier implements BudgetNotifierPort {
         case 'sent':
           return tallyDelivery(Array.from({ length: result.emailed }, () => 'sent' as const));
         case 'unaddressable':
-          // Nobody has claimed a report from this fleet, so there is no address.
-          // Exactly the state `DOS-keys-budgets` reported, kept intact rather
-          // than absorbed — it is now one channel's answer instead of the whole
-          // system's.
+          // No linked account and nobody has claimed a report from this fleet,
+          // so there is no address. Exactly the state `DOS-keys-budgets`
+          // reported, kept intact rather than absorbed — it is now one channel's
+          // answer instead of the whole system's, and after
+          // `DOS-fleet-account-link` a fleet whose owner signed in is no longer
+          // in this branch.
           return { sent: 0, dead: 0, failed: 0, unconfigured: 0, unaddressable: true };
         case 'unconfigured':
           return tallyDelivery(['unconfigured']);

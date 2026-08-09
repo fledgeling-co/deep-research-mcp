@@ -40,6 +40,14 @@ export type BudgetNotice = {
   kind: 'warn' | 'breach';
   title: string;
   body: string;
+  /**
+   * The account `apps/api` resolved the fleet to, when there is one.
+   *
+   * The direct link `DOS-auth-billing` built and `DOS-fleet-account-link` gave a
+   * screen to. Resolved there rather than here because the link lives in that
+   * API's store; re-deriving it in this app would be a second account link.
+   */
+  accountId?: string;
 };
 
 /**
@@ -64,24 +72,54 @@ export type DeliveryResult = {
    * Nobody could be addressed **by email**, rather than reported as a success.
    *
    * Note what this no longer claims. It used to mean "nobody at all"; it now
-   * means "no account has claimed a report from this fleet", which is one
-   * channel's answer. `apps/api` merges it with the push channel's — see
-   * `PushAndEmailBudgetNotifier` — and the merged `unaddressable` survives only
-   * when BOTH reached nobody. That is what keeps the field meaning exactly
-   * "there was nobody to send to" instead of quietly absorbing "we tried".
+   * means "no account is linked to this fleet and none has claimed a report from
+   * it", which is one channel's answer. `apps/api` merges it with the push
+   * channel's — see `PushAndEmailBudgetNotifier` — and the merged
+   * `unaddressable` survives only when BOTH reached nobody. That is what keeps
+   * the field meaning exactly "there was nobody to send to" instead of quietly
+   * absorbing "we tried".
    */
   unaddressable: boolean;
 };
 
 /**
+ * Who should hear about this fleet, from the two ways an account can be known.
+ *
+ * Pure, and separate from the mailing, because the rule it encodes is the one
+ * that silently goes wrong: `distinct('userId')` yields ObjectIds and the linked
+ * account arrives over the wire as text, so a naive `includes` never matches and
+ * the ordinary case — the same person linked their fleet *and* claimed their
+ * reports — gets two identical emails about one budget.
+ *
+ * Ids are returned as strings, which is what `$in` matches on either way.
+ */
+export function budgetNoticeAudience(
+  claimedUserIds: readonly unknown[],
+  linkedAccountId: string | undefined,
+): string[] {
+  const audience = claimedUserIds.map((id) => String(id));
+  if (linkedAccountId !== undefined && !audience.includes(linkedAccountId)) {
+    audience.push(linkedAccountId);
+  }
+  return audience;
+}
+
+/**
  * Resolve a fleet to the accounts that should hear about it, and mail them.
  *
- * The fleet-to-account link is currently indirect: an account that has claimed
- * reports from a fleet is the only account this app knows about for it.
- * `DOS-auth-billing` owns the direct link, and until it lands a fleet that has
- * claimed nothing has no addressable owner — which is reported as
- * `unaddressable` rather than as a delivered notice, because a notification
- * system that silently reaches nobody looks identical to one that works.
+ * Two ways an account gets into the audience, and they are a union rather than
+ * a fallback:
+ *
+ * - **The direct link.** `apps/api` attaches the account a fleet is linked to
+ *   (`DOS-auth-billing` owns the link; `DOS-fleet-account-link` gave it a
+ *   screen). This is the one that closes the hole — a fleet that had claimed no
+ *   reports used to be `unaddressable` however many subscriptions it paid for.
+ * - **A claimed report.** The old indirect route, kept. A fleet whose owner has
+ *   claimed reports but never linked is addressable today, and this change must
+ *   not take that away.
+ *
+ * `unaddressable` still means there was nobody at all, which is what keeps it
+ * distinguishable from a delivery that failed.
  */
 export async function deliverBudgetNotice(notice: BudgetNotice): Promise<DeliveryResult> {
   await db();
@@ -90,9 +128,10 @@ export async function deliverBudgetNotice(notice: BudgetNotice): Promise<Deliver
     .select('userId')
     .distinct('userId');
 
-  if (claimed.length === 0) return { emailed: 0, unaddressable: true };
+  const audience = budgetNoticeAudience(claimed, notice.accountId);
+  if (audience.length === 0) return { emailed: 0, unaddressable: true };
 
-  const users = await UserModel.find({ _id: { $in: claimed } })
+  const users = await UserModel.find({ _id: { $in: audience } })
     .select('email')
     .lean();
 

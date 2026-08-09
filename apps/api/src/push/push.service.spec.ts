@@ -10,6 +10,7 @@ import { ApnsRunNotifier } from './apns.run-notifier';
 import { PushAndEmailBudgetNotifier } from './budget.push-notifier';
 import { PushService } from './push.service';
 import type { EmailDelivery, HttpBudgetNotifier } from '../budgets/budget.notifier';
+import { MemoryFleetLinkStore } from '../persistence/billing.memory.stores';
 
 /**
  * The fan-out: who is reached, and what happens to a token that has died.
@@ -364,8 +365,11 @@ describe('PushAndEmailBudgetNotifier (A2)', () => {
   class StubEmail {
     result: EmailDelivery = { outcome: 'unaddressable' };
     calls = 0;
-    deliver(): Promise<EmailDelivery> {
+    /** What the notifier handed over, so the resolved account is inspectable. */
+    lastNotice: { fleetId: string; accountId?: string } | null = null;
+    deliver(notification: { fleetId: string; accountId?: string }): Promise<EmailDelivery> {
       this.calls += 1;
+      this.lastNotice = notification;
       return Promise.resolve(this.result);
     }
   }
@@ -378,15 +382,22 @@ describe('PushAndEmailBudgetNotifier (A2)', () => {
     body: '$19.84 of $24.80 spent.',
   };
 
-  async function notifier(options: { registered?: boolean } = {}) {
+  async function notifier(options: { registered?: boolean; linkedTo?: string } = {}) {
     const built = await build(options);
     const email = new StubEmail();
+    // A real store rather than a stub: the resolution this notifier now does is
+    // the whole of `DOS-fleet-account-link`'s A4, and driving the store that
+    // actually decides it is what makes the case mean something.
+    const links = new MemoryFleetLinkStore();
+    if (options.linkedTo !== undefined) await links.link(FLEET, options.linkedTo);
     return {
       ...built,
       email,
+      links,
       notifier: new PushAndEmailBudgetNotifier(
         built.service,
         email as unknown as HttpBudgetNotifier,
+        links,
       ),
     };
   }
@@ -448,5 +459,57 @@ describe('PushAndEmailBudgetNotifier (A2)', () => {
     });
     expect(merged.unaddressable).toBe(true);
     await expect(subject.send(NOTICE)).resolves.toBeUndefined();
+  });
+
+  // ── the account ↔ fleet link (DOS-fleet-account-link A4) ─────────────────
+
+  /**
+   * The whole reason `DOS-fleet-account-link` exists.
+   *
+   * `deliverBudgetNotice` could only ever address an account that had claimed a
+   * report from the fleet, and its own comment said so. A fleet whose owner
+   * signed in, subscribed and attached their machines — but had claimed nothing
+   * — was `unaddressable`. The link is resolved here, in the app that owns it,
+   * and travels with the notice.
+   */
+  it('attaches the account a fleet is linked to (A4)', async () => {
+    const { notifier: subject, email } = await notifier({ linkedTo: 'acct_luke' });
+    email.result = { outcome: 'sent', emailed: 1 };
+
+    await subject.send(NOTICE);
+
+    expect(email.lastNotice?.accountId).toBe('acct_luke');
+  });
+
+  it('attaches nothing for a fleet nobody has linked', async () => {
+    const { notifier: subject, email } = await notifier();
+    await subject.send(NOTICE);
+
+    expect(email.lastNotice).not.toBeNull();
+    expect(email.lastNotice?.accountId).toBeUndefined();
+  });
+
+  it('never attaches another account than the one holding the fleet', async () => {
+    const { notifier: subject, email, links } = await notifier({ linkedTo: 'acct_first' });
+    // A second account claims and is refused; the notice must still address the
+    // account that actually holds the fleet.
+    expect(await links.link(FLEET, 'acct_second')).toBe('owned-elsewhere');
+
+    await subject.send(NOTICE);
+    expect(email.lastNotice?.accountId).toBe('acct_first');
+  });
+
+  /**
+   * A budget breach going unsent because a lookup failed would be worse than
+   * losing the link, so the resolution degrades to what delivery was before this
+   * item rather than throwing.
+   */
+  it('still delivers when the link lookup fails', async () => {
+    const { notifier: subject, email, links } = await notifier();
+    jest.spyOn(links, 'accountFor').mockRejectedValue(new Error('mongo is down'));
+
+    await expect(subject.send(NOTICE)).resolves.toBeUndefined();
+    expect(email.calls).toBe(1);
+    expect(email.lastNotice?.accountId).toBeUndefined();
   });
 });

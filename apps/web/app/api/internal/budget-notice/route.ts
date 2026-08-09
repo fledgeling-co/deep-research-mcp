@@ -19,6 +19,16 @@ const noticeSchema = z
     kind: z.enum(['warn', 'breach']),
     title: z.string().min(1).max(200),
     body: z.string().min(1).max(500),
+    /**
+     * The account `apps/api` resolved this fleet to, when the fleet is attached
+     * to one.
+     *
+     * Trusted because the signature is: the whole body is HMAC'd with
+     * `INTERNAL_NOTIFY_SECRET` and verified above before it is parsed, so this
+     * field is as authenticated as `fleetId` already was. A caller who could
+     * choose an account here could already choose a fleet.
+     */
+    accountId: z.string().min(1).max(128).optional(),
   })
   .strict();
 

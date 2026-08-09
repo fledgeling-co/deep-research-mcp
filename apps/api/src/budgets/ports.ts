@@ -161,6 +161,21 @@ export type BudgetNotification = {
   kind: 'warn' | 'breach';
   title: string;
   body: string;
+  /**
+   * The account this fleet is attached to, when it is attached to one.
+   *
+   * Resolved HERE rather than by `apps/web`, because the account ↔ fleet link
+   * lives in this API's store and `DOS-auth-billing` owns it. Before
+   * `DOS-fleet-account-link`, `deliverBudgetNotice` had to guess an owner from
+   * whoever had claimed a report from the fleet — its own comment said so — and
+   * a fleet that had claimed nothing reported `unaddressable` however many
+   * subscriptions it was paying for. Having the web re-derive an owner it cannot
+   * see would have been a second account link by another name.
+   *
+   * Optional, and additive: a fleet with no link is exactly as addressable as it
+   * was, through claimed reports.
+   */
+  accountId?: string;
 };
 
 /**
