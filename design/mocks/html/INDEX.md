@@ -109,11 +109,15 @@ only primary `/claim` spends. The refusal is a `chip-warn` on `--warn` — a
 statement about ownership, not a breach.
 
 Measured after the change, served bytes hash-matched to disk: light **0 real
-failures** (491 examined, negative and gradient controls both CAUGHT); dark **10**,
+failures** (490 examined, negative and gradient controls both CAUGHT); dark **10**,
 which is the same 10 the file carried before it (466 examined) — the `dossier.`
 wordmark's trailing full stop in `--proof` at 3.80, recorded below and already
-handed to `DOS-a11y-verification`. The 25 elements these frames add contribute
+handed to `DOS-a11y-verification`. The 24 elements these frames add contribute
 none of them.
+
+The attached frame draws no `linkedAt`. Surfacing it is `DOS-fleet-account-link`'s
+own declared deferred child and belongs to whoever takes it, so the frame states
+the relation and stops.
 
 **Credits** was added to the Spend screen on 9 August 2026 by `DOS-credits`, in
 two frames — entitled and not subscribed. The nav had carried five items on
