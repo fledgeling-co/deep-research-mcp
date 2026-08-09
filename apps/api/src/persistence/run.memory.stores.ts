@@ -1,9 +1,17 @@
-import type { LiveActivityContentState } from '@dossier/contract';
+import { randomUUID } from 'node:crypto';
+import {
+  NOTICE_CLAIM_LEASE_MS,
+  type LiveActivityContentState,
+  type NoticeDeathReason,
+} from '@dossier/contract';
 import type {
+  NewRunNotice,
   QuestionDoc,
   QuestionStore,
   RunActivityNotifier,
   RunDoc,
+  RunNotice,
+  RunNoticeStore,
   RunNotifier,
   RunStore,
 } from '../runs/ports';
@@ -80,6 +88,12 @@ export class MemoryQuestionStore implements QuestionStore {
  * The transports belong to `DOS-widgets` and `DOS-auth-billing`; until they
  * exist the honest behaviour is to record the intent, which is also what makes
  * "the question reached the origin device" assertable in a test.
+ *
+ * The transport landed (`DOS-push-transport`) and this stayed, because the
+ * second half of that sentence is still true and is still the only thing that
+ * makes `runs.service.spec.ts` assertable without a network. It is a test double
+ * now rather than a binding: `RUN_NOTIFIER` resolves to `DurableRunNotifier` in
+ * every configuration, and this is what a suite hands it as a delegate.
  */
 export class RecordingRunNotifier implements RunNotifier {
   readonly sent: {
@@ -100,6 +114,96 @@ export class RecordingRunNotifier implements RunNotifier {
     kind: string;
   }): Promise<void> {
     this.sent.push({ ...input, deviceIds: [...input.deviceIds] });
+    return Promise.resolve();
+  }
+}
+
+/**
+ * The notice outbox, in memory.
+ *
+ * Held to the same contract as the Mongo one, and the reason it matters more
+ * here than for the run store is that this is what the free tier actually runs:
+ * a Mac talking to a phone on the same LAN has no database, and a notice whose
+ * first send failed should still be retried in that configuration. What it
+ * cannot do is survive a restart — but nor can anything else in this process,
+ * and `PersistenceModule` already refuses to boot in production without Mongo.
+ *
+ * Cloned in and out like its siblings, so neither the caller nor the store can
+ * reach into the other.
+ */
+export class MemoryRunNoticeStore implements RunNoticeStore {
+  private readonly notices = new Map<string, RunNotice>();
+
+  append(notice: NewRunNotice): Promise<RunNotice> {
+    const stored: RunNotice = {
+      ...structuredClone(notice),
+      id: randomUUID(),
+      attempts: 0,
+      // Due immediately: the durable notifier sends inline straight after
+      // appending, and a row that was not yet due would be invisible to the
+      // drain if that inline send died with the process.
+      nextAttemptAt: notice.createdAt,
+      sentAt: null,
+      deadAt: null,
+      deadReason: null,
+      lastError: null,
+    };
+    this.notices.set(stored.id, stored);
+    return Promise.resolve(structuredClone(stored));
+  }
+
+  claimDue(nowMillis: number, limit: number): Promise<RunNotice[]> {
+    const due = [...this.notices.values()]
+      .filter(
+        (n) => n.sentAt === null && n.deadAt === null && n.nextAttemptAt <= nowMillis,
+      )
+      .sort((a, b) => a.nextAttemptAt - b.nextAttemptAt)
+      .slice(0, limit);
+
+    // The lease and the increment together, as one step per row — the Mongo leg
+    // does it in one `findOneAndUpdate` and the two must not differ in whether a
+    // claimed notice is immediately claimable again.
+    const claimed = due.map((notice) => {
+      const leased: RunNotice = {
+        ...notice,
+        attempts: notice.attempts + 1,
+        nextAttemptAt: nowMillis + NOTICE_CLAIM_LEASE_MS,
+      };
+      this.notices.set(leased.id, leased);
+      return structuredClone(leased);
+    });
+    return Promise.resolve(claimed);
+  }
+
+  markSent(id: string, sentAt: number): Promise<void> {
+    return this.patch(id, { sentAt });
+  }
+
+  reschedule(id: string, nextAttemptAt: number, lastError: string | null): Promise<void> {
+    return this.patch(id, { nextAttemptAt, lastError });
+  }
+
+  bury(
+    id: string,
+    deadAt: number,
+    reason: NoticeDeathReason,
+    lastError: string | null,
+  ): Promise<void> {
+    return this.patch(id, { deadAt, deadReason: reason, lastError });
+  }
+
+  listByFleet(fleetId: string, limit: number): Promise<RunNotice[]> {
+    const out = [...this.notices.values()]
+      .filter((n) => n.fleetId === fleetId)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit);
+    return Promise.resolve(out.map((n) => structuredClone(n)));
+  }
+
+  /** A missing id is a no-op rather than a throw: the Mongo leg's update matches nothing. */
+  private patch(id: string, fields: Partial<RunNotice>): Promise<void> {
+    const found = this.notices.get(id);
+    if (found !== undefined) this.notices.set(id, { ...found, ...fields });
     return Promise.resolve();
   }
 }

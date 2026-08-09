@@ -1,4 +1,10 @@
-import type { ClarifyingQuestion, LiveActivityContentState, Run, RunState } from '@dossier/contract';
+import type {
+  ClarifyingQuestion,
+  LiveActivityContentState,
+  NoticeDeathReason,
+  Run,
+  RunState,
+} from '@dossier/contract';
 
 /**
  * The run storage ports.
@@ -16,6 +22,7 @@ import type { ClarifyingQuestion, LiveActivityContentState, Run, RunState } from
 
 export const RUN_STORE = Symbol('RunStore');
 export const QUESTION_STORE = Symbol('QuestionStore');
+export const RUN_NOTICE_STORE = Symbol('RunNoticeStore');
 export const RUN_NOTIFIER = Symbol('RunNotifier');
 export const RUN_ACTIVITY_NOTIFIER = Symbol('RunActivityNotifier');
 
@@ -60,6 +67,96 @@ export interface RunNotifier {
     runId: string;
     kind: string;
   }): Promise<void>;
+}
+
+/**
+ * The notice outbox — where a notice waits between being decided and arriving.
+ *
+ * `DOS-run-persistence` wrote the rows and said the port belonged to whoever
+ * built the transport: *"nothing in `apps/api` reads a notice back, so this
+ * shape is storage rather than vocabulary. The transport that drains it will
+ * need it in a port of its own, and that is its brief to write."* This is that
+ * port.
+ *
+ * It exists because `RunNotifier.notify` returns `Promise<void>` and a notice
+ * had no identity. "Record, then send, then mark" needs something to mark, and
+ * a store is the smallest thing that can carry one.
+ *
+ * The retry policy is NOT here. It is `decideNoticeOutcome` in the contract, a
+ * pure function of a `PushDelivery`, and this port only stores what that
+ * function decided — so a store cannot quietly hold a second opinion about what
+ * makes a notice dead.
+ */
+export type RunNotice = {
+  id: string;
+  fleetId: string;
+  runId: string;
+  kind: string;
+  title: string;
+  body: string;
+  /**
+   * The port's own array, verbatim. Not expanded into a row per device: fan-out
+   * is `PushService`'s, and a notice is delivered when it reached *somebody* —
+   * which is what a run notice means. `DOS-run-persistence` made this choice
+   * for the schema and it survives contact with the transport.
+   */
+  deviceIds: string[];
+  createdAt: number;
+  /** How many sends have been attempted, including the inline one. */
+  attempts: number;
+  /** Not before this instant. A claim leases it forward; a retry backs it off. */
+  nextAttemptAt: number;
+  sentAt: number | null;
+  deadAt: number | null;
+  deadReason: NoticeDeathReason | null;
+  /** The last transport failure, for the log line that explains a burial. */
+  lastError: string | null;
+};
+
+/** What a caller supplies. Every field of the delivery state is the store's. */
+export type NewRunNotice = Pick<
+  RunNotice,
+  'fleetId' | 'runId' | 'kind' | 'title' | 'body' | 'deviceIds' | 'createdAt'
+>;
+
+export interface RunNoticeStore {
+  /** Append the intent, unsent and due immediately. */
+  append(notice: NewRunNotice): Promise<RunNotice>;
+
+  /**
+   * Claim up to `limit` notices that are due, leasing each in the same
+   * operation that increments its attempt count.
+   *
+   * The lease is the whole of the "two drains do not send one notice twice"
+   * guarantee, and it has to be one operation for the reason
+   * `PairingCodeStore.claim` does: a `find` followed by an `update` cannot
+   * provide it however carefully it is written (CP §6.3). It also means a
+   * process that dies mid-send loses nothing — the lease lapses and the next
+   * sweep picks the notice up, which is this feature applied to its own drain.
+   *
+   * **Not scoped by fleet**, and it is the only read here that is not. That is
+   * the same departure `pruneDeadPushToken` documents: the scope rule (CP §4
+   * A01) stops a *caller* reaching a tenant it did not authenticate as, and a
+   * sweeper has no caller. A drain that took a fleet would need something to
+   * tell it which fleets exist, which is a second sweep to write the first one.
+   */
+  claimDue(nowMillis: number, limit: number): Promise<RunNotice[]>;
+
+  markSent(id: string, sentAt: number): Promise<void>;
+
+  /** Back off and stay findable. */
+  reschedule(id: string, nextAttemptAt: number, lastError: string | null): Promise<void>;
+
+  /** Terminal, and never silent: the reason is stored, not only logged. */
+  bury(
+    id: string,
+    deadAt: number,
+    reason: NoticeDeathReason,
+    lastError: string | null,
+  ): Promise<void>;
+
+  /** Fleet-scoped in the query, like every other read in this repo. */
+  listByFleet(fleetId: string, limit: number): Promise<RunNotice[]>;
 }
 
 /**

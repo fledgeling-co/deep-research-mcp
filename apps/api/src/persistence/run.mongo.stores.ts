@@ -1,11 +1,15 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
+import { NOTICE_CLAIM_LEASE_MS, type NoticeDeathReason } from '@dossier/contract';
 import type {
+  NewRunNotice,
   QuestionDoc,
   QuestionStore,
   RunDoc,
-  RunNotifier,
+  RunNotice,
+  RunNoticeStore,
   RunStore,
 } from '../runs/ports';
 import { QUESTION_MODEL, RUN_MODEL, RUN_NOTICE_MODEL } from './run.schemas';
@@ -141,57 +145,110 @@ export class MongoQuestionStore implements QuestionStore {
 }
 
 /**
- * The notice outbox. It records; it does not send.
+ * The notice outbox. It stores; it does not decide.
  *
- * There is no push transport yet (`DOS-push-transport`), and the honest durable
- * form of "notify" without one is to write the intent down where a later drain
- * can find it. `RecordingRunNotifier` does the same thing into a process-local
- * array, which is why a restart currently loses a notice that was owed.
+ * `MongoRunNotifier` used to live here — a second `RunNotifier` that recorded
+ * and could not send, beside a transport that sent and could not record. It is
+ * gone: `DOS-notice-durability` composes the two, and a dormant second
+ * implementation of the token this feature exists to give ONE provider is the
+ * same defect asleep.
  *
- * It cannot fail the run. `RunsService` voids the call with a catch that logs,
- * and this side keeps that promise from its own end: an append is one insert
- * with no read, no condition and nothing to conflict with.
+ * What is left is storage. Every decision about what retries and what is dead is
+ * `decideNoticeOutcome` in the contract, so this adapter cannot hold a second
+ * opinion about it.
+ *
+ * It cannot fail a run. `RunsService` voids the notify call with a catch that
+ * logs, `DurableRunNotifier` swallows a store failure, and this side keeps the
+ * promise from its own end: an append is one insert with nothing to conflict
+ * with.
  */
 @Injectable()
-export class MongoRunNotifier implements RunNotifier {
+export class MongoRunNoticeStore implements RunNoticeStore {
   constructor(@InjectModel(RUN_NOTICE_MODEL) private readonly model: Model<RunNoticeDoc>) {}
 
-  async notify(input: {
-    fleetId: string;
-    deviceIds: string[];
-    title: string;
-    body: string;
-    runId: string;
-    kind: string;
-  }): Promise<void> {
-    await this.model.create({
-      fleetId: input.fleetId,
-      runId: input.runId,
-      kind: input.kind,
-      title: input.title,
-      body: input.body,
-      deviceIds: [...input.deviceIds],
-      createdAt: Date.now(),
+  async append(notice: NewRunNotice): Promise<RunNotice> {
+    const row: RunNotice = {
+      ...detach(notice),
+      id: randomUUID(),
+      attempts: 0,
+      // Due immediately — see `MemoryRunNoticeStore.append` for why a row that
+      // is not yet due would be invisible to the drain that exists to save it.
+      nextAttemptAt: notice.createdAt,
       sentAt: null,
-    });
+      deadAt: null,
+      deadReason: null,
+      lastError: null,
+    };
+    await this.model.create(row);
+    return row;
+  }
+
+  /**
+   * One conditional update per notice, each atomic.
+   *
+   * A `find` then an `update` would let two sweepers read the same due row and
+   * both send it — the race CP §6.3 names, and the one `PairingCodeStore.claim`
+   * is shaped this way to avoid. `findOneAndUpdate` sorted by `nextAttemptAt`
+   * takes the oldest due row and pushes it out of its own filter in the same
+   * operation, so the second caller's identical query cannot see it.
+   *
+   * The loop stops as soon as one call finds nothing, which is the ordinary
+   * case: an empty outbox costs exactly one query per sweep.
+   */
+  async claimDue(nowMillis: number, limit: number): Promise<RunNotice[]> {
+    const claimed: RunNotice[] = [];
+    for (let taken = 0; taken < limit; taken += 1) {
+      const row = await this.model
+        .findOneAndUpdate(
+          { sentAt: null, deadAt: null, nextAttemptAt: { $lte: nowMillis } },
+          {
+            $inc: { attempts: 1 },
+            $set: { nextAttemptAt: nowMillis + NOTICE_CLAIM_LEASE_MS },
+          },
+          { sort: { nextAttemptAt: 1 }, returnDocument: 'after', projection: WITHOUT_ID },
+        )
+        .lean<RunNotice>()
+        .exec();
+      if (row === null) break;
+      claimed.push(row);
+    }
+    return claimed;
+  }
+
+  async markSent(id: string, sentAt: number): Promise<void> {
+    await this.model.updateOne({ id }, { $set: { sentAt } }).exec();
+  }
+
+  async reschedule(id: string, nextAttemptAt: number, lastError: string | null): Promise<void> {
+    await this.model.updateOne({ id }, { $set: { nextAttemptAt, lastError } }).exec();
+  }
+
+  async bury(
+    id: string,
+    deadAt: number,
+    reason: NoticeDeathReason,
+    lastError: string | null,
+  ): Promise<void> {
+    await this.model
+      .updateOne({ id }, { $set: { deadAt, deadReason: reason, lastError } })
+      .exec();
+  }
+
+  async listByFleet(fleetId: string, limit: number): Promise<RunNotice[]> {
+    return this.model
+      .find({ fleetId }, WITHOUT_ID)
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean<RunNotice[]>()
+      .exec();
   }
 }
 
 /**
- * A queued notice.
+ * The stored shape of a notice.
  *
- * Local to the persistence layer on purpose: `RunNotifier` is a write-only port
- * and nothing in `apps/api` reads a notice back, so this shape is storage
- * rather than vocabulary. The transport that drains it will need it in a port
- * of its own, and that is its brief to write.
+ * Structurally `RunNotice` — aliased rather than restated, because two
+ * declarations of one row is the drift CP §6.10 is about, and this one used to
+ * be the second copy.
  */
-export type RunNoticeDoc = {
-  fleetId: string;
-  runId: string;
-  kind: string;
-  title: string;
-  body: string;
-  deviceIds: string[];
-  createdAt: number;
-  sentAt: number | null;
-};
+export type RunNoticeDoc = RunNotice;
