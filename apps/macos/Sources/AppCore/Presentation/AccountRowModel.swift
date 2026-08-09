@@ -64,7 +64,10 @@ public struct AccountRowModel: Equatable, Sendable {
         )
     }
 
-    static func wash(for state: FleetLinkState) -> SemanticWash? {
+    /// The chip's wash per state. Public so `SettingsAccentTests` can assert
+    /// directly that no new Settings row spends `--info`, which DESIGN.md
+    /// reserves for provenance.
+    public static func wash(for state: FleetLinkState) -> SemanticWash? {
         switch state {
         case .unlinked: nil
         case .linked: .ok

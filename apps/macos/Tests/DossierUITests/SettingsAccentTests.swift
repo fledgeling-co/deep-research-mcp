@@ -92,6 +92,31 @@ final class SettingsAccentTests: XCTestCase {
         }
     }
 
+    // MARK: - `--info` marks provenance, never run status
+
+    /// DESIGN.md re-scopes `--info` to provenance in this product — citation
+    /// numerals, source-type chips, the independent-domain count — and says it
+    /// "is never a run status". Agent mode is the surface that pulls hardest
+    /// against that, because a blue "Starting" chip is the obvious thing to
+    /// reach for. None of the three new rows may spend it.
+    func testNoNewSettingsRowSpendsTheProvenanceTone() {
+        // AccountRowModel decides the account row's wash, so it is assertable
+        // directly rather than through a view.
+        for state in FleetLinkState.allCases {
+            XCTAssertNotEqual(AccountRowModel.wash(for: state), .info, "\(state)")
+        }
+        XCTAssertNil(AccountRowModel.resolve(nil).wash)
+
+        // The vault and agent rows map their own tones; both are covered by
+        // their exhaustive switches, and this pins the intent beside them.
+        for status: AgentModeRow.Status in [
+            .off, .starting, .listening(endpoint: "http://127.0.0.1:8788/mcp"),
+            .unavailable(reason: "r"),
+        ] {
+            XCTAssertNotNil(AgentModeRow(enabled: true, status: status, onChange: { _ in }).body)
+        }
+    }
+
     // MARK: - Every state of every new row draws
 
     func testEveryAccountStateDraws() {

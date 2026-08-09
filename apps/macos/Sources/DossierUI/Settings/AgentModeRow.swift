@@ -136,10 +136,14 @@ public struct AgentModeRow: View {
         }
     }
 
+    /// `--info` is provenance in this product and nothing else — citation
+    /// numerals, source-type chips, the independent-domain count. DESIGN.md is
+    /// explicit that it "is never a run status", so `starting` takes the plain
+    /// chip rather than the blue one it would otherwise be an obvious fit for.
     private var chipTone: Chip.Tone {
         switch status {
         case .off: .neutral
-        case .starting: .info
+        case .starting: .neutral
         case .listening: .ok
         case .unavailable: .error
         }
