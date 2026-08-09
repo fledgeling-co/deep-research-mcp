@@ -270,10 +270,36 @@ public final class RunEngine: @unchecked Sendable {
         phase: AttemptPhase,
         retryAfter: TimeInterval? = nil
     ) -> [EngineAction] {
+        failed(
+            runId: runId,
+            memberId: memberId,
+            classification: FailureClassifier.classify(evidence),
+            phase: phase,
+            retryAfter: retryAfter
+        )
+    }
+
+    /// The same decision, for a failure that has already been classified.
+    ///
+    /// Added for the one caller that has no process debris to classify: a
+    /// **pre-spawn refusal**, where the runner guard re-probed the machine and it
+    /// said no. `FailureClassifier` reads the wreckage of a dead child, and there
+    /// is none — handing it a sentence this product wrote would be asking one of
+    /// our own strings to classify itself. `RefusalBridge` maps the refusal onto
+    /// this vocabulary instead, and the decision below is unchanged.
+    ///
+    /// Everything after this line is what `failed(evidence:)` has always done, so
+    /// there is one recovery decision rather than two.
+    public func failed(
+        runId: String,
+        memberId: String,
+        classification failure: FailureClass,
+        phase: AttemptPhase,
+        retryAfter: TimeInterval? = nil
+    ) -> [EngineAction] {
         guard let record = records[runId],
               let member = record.members.first(where: { $0.id == memberId }) else { return [] }
 
-        let failure = FailureClassifier.classify(evidence)
         let action = RecoveryGuard.decide(
             failure: failure,
             phase: phase,
@@ -391,6 +417,45 @@ public final class RunEngine: @unchecked Sendable {
         }
         records[runId]?.offline = false
         return dispatchesReady(runId: runId)
+    }
+
+    // MARK: - Sleep
+
+    /// The Mac slept and has woken. Restart every live run's stall window.
+    ///
+    /// A sleeping Mac makes no forward progress and has lost nothing: the spawned
+    /// child was suspended with the machine and resumes with it. Without this, a
+    /// Mac that slept for eight hours wakes and immediately settles every live run
+    /// `stalled` — a terminal state, a menu bar demanding attention, and a Live
+    /// Activity ended, for runs that are alive.
+    ///
+    /// It uses an event that already exists rather than adding a state. `.resumed`
+    /// replays through `touch`, which is exactly the property wanted; and `commit`
+    /// preserves the record's own `offline` flag across a rebuild, so waking a Mac
+    /// that is also offline does not silently un-pause it.
+    ///
+    /// A settled run is left alone. Waking a machine does not un-finish anything.
+    @discardableResult
+    public func machineWoke(after sleptFor: TimeInterval) -> [EngineAction] {
+        guard sleptFor > 0 else { return [] }
+        let spell = Elapsed.format(sleptFor, .words)
+
+        for runId in records.keys.sorted() {
+            guard let record = records[runId], record.finishedAt == nil else { continue }
+            let state = record.decision(now: nowMillis).state
+            guard state.isLive || state == .awaitingAnswer || state == .stalled else { continue }
+
+            commit(runId) { seq, at in
+                RunEvent(
+                    seq: seq, at: at, kind: .resumed,
+                    detail: "this Mac slept for \(spell) — the stall window restarts from now, "
+                        + "and nothing was lost"
+                )
+            }
+        }
+        // No dispatches. A member that was running is still running; one that was
+        // parked resumes on its own deadline through `tick`.
+        return []
     }
 
     // MARK: - Cancelling
