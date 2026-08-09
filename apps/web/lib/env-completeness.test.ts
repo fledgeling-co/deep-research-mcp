@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   classifyRead,
+  classifyShellRead,
   declaredKeysByDir,
   describeFinding,
   findEnvReads,
@@ -197,7 +198,6 @@ describe('what is out of the deployment surface', () => {
 
 describe('required and optional', () => {
   const classify = (source: string, key: string) => classifyRead(source.split('\n'), 0, key);
-
   it('calls a read with no fallback required', () => {
     expect(classify('const s = process.env.SECRET;\nuse(s);', 'SECRET').classification).toBe('required');
   });
@@ -276,6 +276,97 @@ describe('required and optional', () => {
     expect(message).toContain('optional');
     expect(message).not.toContain('required');
     expect(message).not.toContain('breaks');
+  });
+});
+
+describe('the other three languages that read environment', () => {
+  it('sweeps shell, and tells the script’s own locals from the environment', () => {
+    const root = fixture({
+      'apps/macos/.env.example': 'FROM_ENV=\n',
+      'apps/macos/build.sh': [
+        '#!/usr/bin/env bash',
+        'APP="build/Release/App.app"', // a local: assigned here
+        'echo "$APP $FROM_ENV"',
+        'echo "${UNDOCUMENTED_KNOB:-fallback}"',
+      ].join('\n'),
+    });
+    expect(keysOf(root)).toEqual(['UNDOCUMENTED_KNOB']);
+    const shape = lintEnvCompleteness(root).findings[0];
+    expect(shape.classification).toBe('optional');
+    expect(describeFinding(shape)).toContain('fallback');
+  });
+
+  it('does not read a command argument on a continued line as an assignment', () => {
+    // apps/macos/scripts/sign.sh. `DEVELOPMENT_TEAM=` there is an xcodebuild
+    // argument, not a shell assignment, and reading it as one hides the only
+    // genuine environment requirement the file has.
+    const root = fixture({
+      'apps/macos/.env.example': '',
+      'apps/macos/sign.sh': [
+        'xcodebuild -project X.xcodeproj \\',
+        '  DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" build',
+      ].join('\n'),
+    });
+    expect(keysOf(root)).toEqual(['DEVELOPMENT_TEAM']);
+  });
+
+  it('classifies a shell abort-if-unset as required and a default as optional', () => {
+    expect(classifyShellRead(':?export it first').classification).toBe('required');
+    expect(classifyShellRead(':-3101')).toEqual({
+      classification: 'optional',
+      shape: 'defaults to 3101',
+    });
+    expect(classifyShellRead(undefined).classification).toBe('required');
+  });
+
+  it('sweeps Ruby, which is what fastlane is, and separates fetch from ENV[]', () => {
+    const root = fixture({
+      'apps/ios/fastlane/.env.example': '',
+      'apps/ios/fastlane/Fastfile': [
+        'key_id: ENV.fetch("ASC_KEY_ID"),',
+        'setup_ci if ENV["OPTIONAL_FLAG"]',
+      ].join('\n'),
+    });
+    const { findings } = lintEnvCompleteness(root);
+    expect(findings.map((f) => [f.key, f.classification])).toEqual([
+      ['ASC_KEY_ID', 'required'],
+      ['OPTIONAL_FLAG', 'optional'],
+    ]);
+  });
+
+  it('sweeps Swift, and never reads a subscript being ASSIGNED as a read', () => {
+    // apps/macos builds the environment it hands a child process. Those keys
+    // are values this app SUPPLIES; demanding it document them as its own
+    // requirements is backwards.
+    const root = fixture({
+      'apps/macos/.env.example': '',
+      'apps/macos/Sources/A.swift': [
+        'var environment: [String: String] = [:]',
+        'environment["SUPPLIED_TO_CHILD"] = settings.cloudURL',
+        'let path = ProcessInfo.processInfo.environment["NEEDED_HERE"]',
+      ].join('\n'),
+    });
+    expect(keysOf(root)).toEqual(['NEEDED_HERE']);
+  });
+
+  it('treats a capitalised Swift test directory as out of the deployment surface', () => {
+    const root = fixture({
+      'apps/macos/.env.example': '',
+      'apps/macos/Tests/DossierRunnersTests/PlanTests.swift':
+        'let k = ProcessInfo.processInfo.environment["A_KEY_A_TEST_INVENTS"]\n',
+    });
+    const { findings, excluded } = lintEnvCompleteness(root);
+    expect(findings).toEqual([]);
+    expect(excluded['non-deployed']).toBe(1);
+  });
+
+  it('leaves prose and data files alone', () => {
+    const root = fixture({
+      'apps/api/.env.example': '',
+      'apps/api/notes.md': 'set $SOME_VALUE before running\n',
+      'apps/api/data.json': '{"key": "$ALSO_NOT_A_READ"}\n',
+    });
+    expect(findSourceFiles(root)).toEqual([]);
   });
 });
 

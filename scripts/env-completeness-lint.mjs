@@ -36,6 +36,32 @@ import { SKIP_DIRS } from './env-example-lint.mjs';
 const SOURCE_EXTENSIONS = /\.(?:m|c)?[jt]sx?$/;
 
 /**
+ * The other three languages in this repo that read environment.
+ *
+ * A sweep that silently covered only TypeScript would report a clean repo while
+ * each app's `fastlane/Fastfile` demanded four values nothing checked and the two
+ * fastlane `.env.example` files sat inert beside them, owning no source at all.
+ * Each language gets its own reader and its own classifier, because "is this
+ * required" is a different question in each: `${X:?msg}` aborts, `ENV.fetch("X")`
+ * raises, `env["X"]` returns nil.
+ */
+const SHELL_EXTENSIONS = /\.sh$/;
+const SWIFT_EXTENSIONS = /\.swift$/;
+/** fastlane's files are Ruby with no extension. */
+const RUBY_EXTENSIONS = /\.rb$|(?:^|[\\/])(?:Fastfile|Appfile|Matchfile|Pluginfile)$/;
+
+const LANGUAGE_TESTS = [SOURCE_EXTENSIONS, SHELL_EXTENSIONS, SWIFT_EXTENSIONS, RUBY_EXTENSIONS];
+
+/** Which reader a file gets, or `undefined` when it is not a source at all. */
+export function languageOf(file) {
+  if (SOURCE_EXTENSIONS.test(file)) return 'ts';
+  if (SHELL_EXTENSIONS.test(file)) return 'shell';
+  if (SWIFT_EXTENSIONS.test(file)) return 'swift';
+  if (RUBY_EXTENSIONS.test(file)) return 'ruby';
+  return undefined;
+}
+
+/**
  * Values the runtime provides. Never `.env.example` material.
  *
  * A `.env.example` listing `PATH` is noise, and noise is how a guard stops being
@@ -105,7 +131,7 @@ export function findSourceFiles(root) {
       if (entry.isDirectory()) {
         if (SKIP_DIRS.has(entry.name)) continue;
         walk(join(dir, entry.name));
-      } else if (SOURCE_EXTENSIONS.test(entry.name)) {
+      } else if (LANGUAGE_TESTS.some((test) => test.test(entry.name))) {
         found.push(relative(root, join(dir, entry.name)));
       }
     }
@@ -121,7 +147,10 @@ function isPlatformKey(key) {
 
 function isNonDeployed(file) {
   const parts = file.split(/[\\/]/);
-  if (parts.slice(0, -1).some((p) => NON_DEPLOYED_SEGMENTS.has(p))) return true;
+  // Case-insensitively, because Swift capitalises: the macOS app's suites live
+  // in `apps/macos/Tests/DossierRunnersTests/`, and a case-sensitive `tests`
+  // demanded a `.env.example` for the provider keys a unit test invents.
+  if (parts.slice(0, -1).some((p) => NON_DEPLOYED_SEGMENTS.has(p.toLowerCase()))) return true;
   const basename = parts[parts.length - 1];
   if (NON_DEPLOYED_FILE.test(basename)) return true;
   return basename
@@ -241,30 +270,171 @@ export function findEnvReads(root) {
   const reads = [];
 
   for (const file of findSourceFiles(root)) {
+    const language = languageOf(file);
     const lines = readFileSync(join(root, file), 'utf8').split(/\r?\n/);
-    lines.forEach((line, index) => {
-      const seen = new Set();
-      const matches = [
-        ...line.matchAll(/process\.env\.([A-Za-z_][A-Za-z0-9_]*)/g),
-        ...line.matchAll(/process\.env\[\s*['"`]([A-Za-z_][A-Za-z0-9_]*)['"`]\s*\]/g),
-      ];
-      for (const match of matches) {
-        const key = match[1];
-        // One line reading the same key twice is one read, not two findings.
-        if (seen.has(key)) continue;
-        seen.add(key);
+    const found =
+      language === 'shell'
+        ? shellReads(lines)
+        : language === 'swift'
+          ? swiftReads(lines)
+          : language === 'ruby'
+            ? rubyReads(lines)
+            : typeScriptReads(lines);
 
-        const excluded = isPlatformKey(key)
-          ? 'platform'
-          : isNonDeployed(file)
-            ? 'non-deployed'
-            : undefined;
-
-        reads.push({ key, file, line: index + 1, excluded, ...classifyRead(lines, index, key) });
-      }
-    });
+    for (const read of found) {
+      const excluded = isPlatformKey(read.key)
+        ? 'platform'
+        : isNonDeployed(file)
+          ? 'non-deployed'
+          : undefined;
+      reads.push({ ...read, file, language, excluded });
+    }
   }
 
+  return reads;
+}
+
+/** `process.env.KEY` and `process.env['KEY']`, classified by `classifyRead`. */
+function typeScriptReads(lines) {
+  const reads = [];
+  lines.forEach((line, index) => {
+    const seen = new Set();
+    const matches = [
+      ...line.matchAll(/process\.env\.([A-Za-z_][A-Za-z0-9_]*)/g),
+      ...line.matchAll(/process\.env\[\s*['"`]([A-Za-z_][A-Za-z0-9_]*)['"`]\s*\]/g),
+    ];
+    for (const match of matches) {
+      const key = match[1];
+      // One line reading the same key twice is one read, not two findings.
+      if (seen.has(key)) continue;
+      seen.add(key);
+      reads.push({ key, line: index + 1, ...classifyRead(lines, index, key) });
+    }
+  });
+  return reads;
+}
+
+/**
+ * `$NAME` / `${NAME…}` in a shell script, minus the script's own locals.
+ *
+ * A shell has one namespace for both, so the only thing separating a read of the
+ * environment from a variable the script set two lines up is whether the script
+ * set it. Assignment means a statement that *starts* with `NAME=`; a line that
+ * continues the previous one does not count, because
+ * `xcodebuild … \` / `  DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" build \` is an
+ * argument to a command and not an assignment — read as one, it would hide the
+ * single genuine environment requirement in `apps/macos/scripts/sign.sh`.
+ *
+ * Only SCREAMING_CASE names are treated as candidates. That is a convention
+ * rather than a rule of the language, and it is the convention every script here
+ * follows; the alternative is reporting every lowercase loop variable that the
+ * assignment rule did not happen to catch.
+ */
+function shellReads(lines) {
+  const assigned = new Set();
+  let continuation = false;
+  for (const line of lines) {
+    const match = /^\s*(?:export\s+|local\s+|declare\s+|readonly\s+)?([A-Za-z_][A-Za-z0-9_]*)=/.exec(
+      line,
+    );
+    if (match !== null && !continuation) assigned.add(match[1]);
+    continuation = /\\$/.test(line);
+  }
+
+  const reads = [];
+  lines.forEach((line, index) => {
+    const seen = new Set();
+    for (const match of line.matchAll(/\$\{?([A-Z_][A-Z0-9_]*)\b(:?[-=?+][^}]*)?\}?/g)) {
+      const key = match[1];
+      if (!/[A-Z]/.test(key) || assigned.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      reads.push({ key, line: index + 1, ...classifyShellRead(match[2]) });
+    }
+  });
+  return reads;
+}
+
+/** `${X:-default}` is a default; `${X:?message}` is a stated requirement. */
+export function classifyShellRead(expansion) {
+  if (expansion === undefined || expansion === '') return { classification: 'required' };
+  const operator = /^:?([-=?+])(.*)$/.exec(expansion);
+  if (operator === null) return { classification: 'required' };
+  if (operator[1] === '?') {
+    return { classification: 'required', shape: 'the script aborts when it is unset' };
+  }
+  const fallback = operator[2].trim();
+  return {
+    classification: 'optional',
+    shape: fallback === '' ? 'defaults to empty' : describeFallback(fallback),
+  };
+}
+
+/**
+ * `ENV.fetch("X")` and `ENV["X"]` in Ruby — which is what fastlane is.
+ *
+ * The two are opposites and both appear in the two `Fastfile`s: `fetch` raises
+ * on a missing key, `ENV[…]` yields nil and lets the lane carry on with it.
+ */
+function rubyReads(lines) {
+  const reads = [];
+  lines.forEach((line, index) => {
+    const seen = new Set();
+    for (const match of line.matchAll(
+      /ENV\.fetch\(\s*['"]([A-Za-z_][A-Za-z0-9_]*)['"]\s*(,)?/g,
+    )) {
+      if (seen.has(match[1])) continue;
+      seen.add(match[1]);
+      reads.push({
+        key: match[1],
+        line: index + 1,
+        classification: match[2] === undefined ? 'required' : 'optional',
+        shape: match[2] === undefined ? 'ENV.fetch raises when it is unset' : 'has a fallback',
+      });
+    }
+    for (const match of line.matchAll(/ENV\[\s*['"]([A-Za-z_][A-Za-z0-9_]*)['"]\s*\]/g)) {
+      if (seen.has(match[1])) continue;
+      seen.add(match[1]);
+      reads.push({
+        key: match[1],
+        line: index + 1,
+        classification: 'optional',
+        shape: 'ENV[…] is nil when it is unset',
+      });
+    }
+  });
+  return reads;
+}
+
+/**
+ * `ProcessInfo.processInfo.environment["X"]` and `getenv("X")` in Swift.
+ *
+ * A subscript that is being ASSIGNED is skipped. `apps/macos` builds the
+ * environment it hands a child process — `environment["DOSSIER_CLOUD_URL"] =
+ * settings.cloudURL` — and reading those as this app's own requirements would
+ * demand a `.env.example` for values the Mac app supplies rather than needs.
+ */
+function swiftReads(lines) {
+  const reads = [];
+  lines.forEach((line, index) => {
+    const seen = new Set();
+    const matches = [
+      ...line.matchAll(/environment\[\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*\](\s*=[^=]|\s*\?\?)?/g),
+      ...line.matchAll(/getenv\(\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*\)(\s*\?\?)?/g),
+    ];
+    for (const match of matches) {
+      const key = match[1];
+      const trailer = match[2] ?? '';
+      if (/^\s*=[^=]/.test(trailer)) continue; // a write, not a read
+      if (seen.has(key)) continue;
+      seen.add(key);
+      reads.push({
+        key,
+        line: index + 1,
+        classification: trailer.includes('??') ? 'optional' : 'required',
+        shape: trailer.includes('??') ? 'has a fallback in the code' : undefined,
+      });
+    }
+  });
   return reads;
 }
 
