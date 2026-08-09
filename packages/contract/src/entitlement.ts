@@ -563,3 +563,71 @@ export function linkStateFrom(
 export function stateOfOutcome(outcome: FleetLinkOutcome): FleetLinkState {
   return outcome.kind === 'owned-elsewhere' ? 'owned-elsewhere' : 'linked';
 }
+
+// ── releasing the link ───────────────────────────────────────────────────────
+
+/**
+ * Where to send somebody the refusal has stranded.
+ *
+ * A constant beside `FLEET_LINK_TAKEN_NOTE` for the reason that one is a
+ * constant: `DOS-admin` will have to describe this same route from the support
+ * console, and two descriptions of one policy is how a support answer ends up
+ * contradicting a screen.
+ *
+ * It names the ordinary route first — the account holding the fleet can detach
+ * it — because that is the one the user can act on without anybody's help, and a
+ * refusal that leads with "contact support" trains people not to try.
+ */
+export const FLEET_LINK_SUPPORT_NOTE =
+  'Whoever holds these machines can detach them, and then you can attach them here. If that account is gone, support can detach them for you — quote your device id.';
+
+/**
+ * What a release attempt did.
+ *
+ * The mirror of `FleetLinkOutcome`, and it inherits the same discipline: **the
+ * two cases that released nothing carry no `restored` count.**
+ * `{ kind: 'owned-elsewhere', restored: 0 }` reads to a hurried caller as
+ * "detached, nothing came back", and a caller reaching for `restored` without
+ * narrowing the union does not compile.
+ *
+ * `not-linked` and `owned-elsewhere` are kept apart because they are different
+ * facts and the page says different things about them. One is "there is nothing
+ * to detach", which is what a second press of the button means and is not an
+ * error; the other is "these are not yours". Collapsing them would tell a user
+ * with no link at all that somebody else holds their machines.
+ *
+ * `.strict()` per member for the same reason the link union has it: zod strips
+ * unknown keys by default, which would quietly accept the very shape this union
+ * exists to make unrepresentable.
+ */
+export const fleetReleaseOutcomeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('released'), restored: z.number().int().min(0) }).strict(),
+  z.object({ kind: z.literal('not-linked') }).strict(),
+  z.object({ kind: z.literal('owned-elsewhere') }).strict(),
+]);
+export type FleetReleaseOutcome = z.infer<typeof fleetReleaseOutcomeSchema>;
+
+/**
+ * What a store's release did, without the restored count the service adds.
+ *
+ * Derived from the outcome rather than declared beside it, like
+ * `FleetLinkClaim`, so the port signature and the wire shape can never drift
+ * into three cases and two.
+ */
+export type FleetReleaseClaim = FleetReleaseOutcome['kind'];
+
+/**
+ * The state a page should show once a release outcome is in hand.
+ *
+ * `released` and `not-linked` both end at `unlinked`, because after either one
+ * this account holds nothing — the distinction is about what just happened, not
+ * about what is now true. `owned-elsewhere` is unchanged by definition: a
+ * release that was refused released nothing.
+ *
+ * The mirror of `stateOfOutcome`, and it exists for the same reason: a panel
+ * that computed the next state itself would be a second place for the rule to
+ * live, and the two would disagree on exactly the case nobody tested.
+ */
+export function stateAfterRelease(outcome: FleetReleaseOutcome): FleetLinkState {
+  return outcome.kind === 'owned-elsewhere' ? 'owned-elsewhere' : 'unlinked';
+}

@@ -36,6 +36,13 @@ export const entitlementSchema = new Schema(
     cancelAtPeriodEnd: { type: Boolean, required: true, default: false },
     /** The till's own ordering clock, so a late delivery is recognisable. */
     sequence: { type: Number, required: true },
+    /**
+     * When an account adopted this fleet-bound record. See `billing/ports.ts` —
+     * it is what makes release the exact inverse of adoption rather than an
+     * inference from `{fleetId, accountId}`, which a record can carry without
+     * adoption having touched it.
+     */
+    adoptedAt: { type: Number, default: null },
     updatedAt: { type: Number, required: true },
   },
   { versionKey: false },

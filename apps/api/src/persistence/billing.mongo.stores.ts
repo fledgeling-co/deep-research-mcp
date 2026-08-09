@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type { Redis } from 'ioredis';
-import type { EntitlementSource, FleetLinkClaim } from '@dossier/contract';
+import type { EntitlementSource, FleetLinkClaim, FleetReleaseClaim } from '@dossier/contract';
 import { REDIS_CLIENT } from './mongo.stores';
 import type {
   EntitlementDoc,
@@ -70,8 +70,31 @@ export class MongoEntitlementStore implements EntitlementStore {
    * shape CP §4 A01 names, with a payment attached to it.
    */
   async adoptFleetRecords(fleetId: string, accountId: string): Promise<number> {
+    const now = Date.now();
     const result = await this.model
-      .updateMany({ fleetId, accountId: null }, { $set: { accountId, updatedAt: Date.now() } })
+      .updateMany({ fleetId, accountId: null }, { $set: { accountId, adoptedAt: now, updatedAt: now } })
+      .exec();
+    return result.modifiedCount;
+  }
+
+  /**
+   * The inverse of adoption, and `adoptedAt` is what makes it exact.
+   *
+   * Filtering on `{fleetId, accountId}` alone would also catch a record that
+   * acquired its account from a later Apple notification carrying an
+   * `appAccountToken` rather than from any link. Releasing that would hand one
+   * person's subscription back to a fleet for the next account to adopt, which
+   * is the takeover this feature's parent removed.
+   *
+   * `$ne: null` does not match a missing field, so records written before this
+   * existed stay with their account rather than being un-adopted on a guess.
+   */
+  async releaseFleetRecords(fleetId: string, accountId: string): Promise<number> {
+    const result = await this.model
+      .updateMany(
+        { fleetId, accountId, adoptedAt: { $ne: null } },
+        { $set: { accountId: null, adoptedAt: null, updatedAt: Date.now() } },
+      )
       .exec();
     return result.modifiedCount;
   }
@@ -124,6 +147,32 @@ export class MongoFleetLinkStore implements FleetLinkStore {
   async accountFor(fleetId: string): Promise<string | null> {
     const row = await this.model.findOne({ fleetId }, WITHOUT_ID).lean<FleetLinkDoc>().exec();
     return row?.accountId ?? null;
+  }
+
+  /**
+   * The caller's account id is in the DELETE FILTER, and that is the whole
+   * authorisation.
+   *
+   * A row comes back only if this account held the fleet, in one atomic round
+   * trip, with no branch a later refactor can loosen — the same discipline
+   * `adoptFleetRecords` states for its own `accountId: null`. Read-then-delete
+   * would be the check-then-act CP §6.3 names, and here the thing it guards is
+   * a takeover: release somebody else's fleet, then link it, and
+   * `recordsForFleet` reads the new account.
+   *
+   * When nothing is deleted, one further READ separates "there was no link" from
+   * "somebody else holds it". It runs only on the refusal path and writes
+   * nothing, so the worst a race can do is report `not-linked` for a row deleted
+   * a moment earlier — which is true by the time it is said.
+   */
+  async release(fleetId: string, accountId: string): Promise<FleetReleaseClaim> {
+    const deleted = await this.model
+      .findOneAndDelete({ fleetId, accountId })
+      .lean<FleetLinkDoc>()
+      .exec();
+    if (deleted !== null) return 'released';
+    const held = await this.model.findOne({ fleetId }, WITHOUT_ID).lean<FleetLinkDoc>().exec();
+    return held === null ? 'not-linked' : 'owned-elsewhere';
   }
 
   async fleetsForAccount(accountId: string): Promise<string[]> {

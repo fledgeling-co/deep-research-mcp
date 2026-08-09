@@ -21,7 +21,7 @@ import { resolveBrowserOwner } from '@/lib/devices';
  * union collapses: the null is in the contract above, not in the type.
  */
 export async function signedBillingHop(
-  path: 'link' | 'link/status',
+  path: 'link' | 'link/status' | 'link/release',
   payload: { fleetId: string; accountId: string },
 ): Promise<unknown> {
   const apiUrl = process.env.API_INTERNAL_URL;

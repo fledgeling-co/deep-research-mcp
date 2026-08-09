@@ -52,7 +52,7 @@ async function fleetIdOf(request: APIRequestContext): Promise<string> {
  */
 async function signedLink(
   request: APIRequestContext,
-  path: 'link' | 'link/status',
+  path: 'link' | 'link/status' | 'link/release',
   payload: { fleetId: string; accountId: string },
 ): Promise<Record<string, unknown>> {
   const crypto = await import('node:crypto');
@@ -230,6 +230,191 @@ test.describe('the two identities, neither of them asserted', () => {
   });
 });
 
+/**
+ * Acceptance for `DOS-fleet-unlink`, traced to `spec-DOS-fleet-unlink.md` §9.
+ *
+ * The parent made linking a claim, which was right and left `owned-elsewhere`
+ * stated with nothing behind it. These cases are about the way back out, and the
+ * asymmetry that makes it safe: the holder may release, the claimant may not.
+ */
+test.describe('detaching a fleet from an account', () => {
+  /** Get to the attached state the honest way — through the button. */
+  async function attachViaUi(page: Page): Promise<void> {
+    await page.goto('/claim');
+    await page.getByRole('button', { name: 'Attach these machines' }).click();
+    await expect(page.getByText('Machines attached')).toBeVisible();
+  }
+
+  test('the holder detaches, and it survives a reload (B1)', async ({ page }) => {
+    const request = page.request;
+    await bootstrapFleet(page);
+    await signIn(request);
+    await attachViaUi(page);
+
+    await page.getByRole('button', { name: 'Detach these machines' }).click();
+    await page.getByRole('button', { name: 'Detach them' }).click();
+
+    await expect(page.getByRole('button', { name: 'Attach these machines' })).toBeVisible();
+    await expect(page.getByText('Machines attached')).toHaveCount(0);
+
+    // Read back from the server, not from the button that pressed it.
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Attach these machines' })).toBeVisible();
+  });
+
+  /**
+   * A destructive act reached in one press is not deliberate. Pressing the
+   * resting control must change nothing until the second press.
+   */
+  test('one press does not detach, and the confirm can be escaped', async ({ page }) => {
+    const request = page.request;
+    await bootstrapFleet(page);
+    await signIn(request);
+    await attachViaUi(page);
+
+    await page.getByRole('button', { name: 'Detach these machines' }).click();
+
+    // Still attached, and the cost is stated before the decision is taken.
+    await expect(page.getByText('Machines attached')).toBeVisible();
+    await expect(page.getByText(/Cloud runs stop for these machines/)).toBeVisible();
+    await expect(page.getByText(/Budget warnings stop reaching this account by email/)).toBeVisible();
+    await expect(page.getByText(/goes back to them/)).toBeVisible();
+    await expect(page.getByText(/a new attachment, not the old one restored/)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Keep them attached' }).click();
+
+    await expect(page.getByText('Machines attached')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Detach these machines' })).toBeVisible();
+
+    // And the server agrees it was never detached.
+    await page.reload();
+    await expect(page.getByText('Machines attached')).toBeVisible();
+  });
+
+  /**
+   * B2, the half that carries the security. A claimant looking at a fleet
+   * somebody else holds is offered no control at all — and the API refuses even
+   * when asked directly, which is what stops release becoming a two-step
+   * takeover.
+   */
+  test('a claimant is offered no control and is refused by the API (B2)', async ({ page }) => {
+    const request = page.request;
+    await bootstrapFleet(page);
+    const fleetId = await fleetIdOf(request);
+    await signedLink(request, 'link', { fleetId, accountId: 'acct_first_owner' });
+    await signIn(request);
+
+    await page.goto('/claim');
+    await expect(page.getByText('These machines belong to another account')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Detach/ })).toHaveCount(0);
+
+    // Asked directly, through this browser's own signed-in route.
+    const res = await request.post('/api/billing/link/release');
+    expect(res.ok()).toBeTruthy();
+    expect(await res.json()).toEqual({ kind: 'owned-elsewhere' });
+
+    // The incumbent still holds it.
+    expect(
+      await signedLink(request, 'link/status', { fleetId, accountId: 'acct_first_owner' }),
+    ).toEqual({ state: 'linked' });
+  });
+
+  /** B3. A second press is 'there is nothing to detach', not an error. */
+  test('detaching an unlinked fleet is not an error (B3)', async ({ page }) => {
+    const request = page.request;
+    await bootstrapFleet(page);
+    await signIn(request);
+
+    const res = await request.post('/api/billing/link/release');
+    expect(res.ok()).toBeTruthy();
+    expect(await res.json()).toEqual({ kind: 'not-linked' });
+  });
+
+  /**
+   * B7. The route reads no body, so a caller naming another fleet cannot strand
+   * a stranger's machines — the release-side twin of A6, and the worse of the
+   * two: the victim never has to have met the caller.
+   */
+  test('a body naming another fleet cannot detach it (B7)', async ({ page }) => {
+    const request = page.request;
+    await bootstrapFleet(page);
+    await signIn(request);
+    await attachViaUi(page);
+
+    const victim = 'flt_someone_elses_machines_release';
+    await signedLink(request, 'link', { fleetId: victim, accountId: 'acct_victim' });
+
+    const res = await request.post('/api/billing/link/release', {
+      data: { fleetId: victim, accountId: 'acct_victim' },
+    });
+    expect(res.ok()).toBeTruthy();
+    // This browser's OWN fleet was detached; the named one was never touched.
+    expect(await res.json()).toEqual({ kind: 'released', restored: 0 });
+    expect(
+      await signedLink(request, 'link/status', { fleetId: victim, accountId: 'acct_victim' }),
+    ).toEqual({ state: 'linked' });
+  });
+
+  test('an unauthenticated caller cannot detach anything', async ({ page }) => {
+    const request = page.request;
+    await bootstrapFleet(page);
+    await request.post('/api/auth/signout').catch(() => undefined);
+
+    expect((await request.post('/api/billing/link/release')).status()).toBe(401);
+  });
+
+  test('a cross-origin detach is refused', async ({ page }) => {
+    const request = page.request;
+    await bootstrapFleet(page);
+    await signIn(request);
+
+    const res = await request.post('/api/billing/link/release', {
+      headers: { origin: 'https://evil.example' },
+    });
+    expect(res.status()).toBe(403);
+  });
+
+  test('an unsigned internal release is refused', async ({ request }) => {
+    const res = await request.post(`${API_URL}/v1/billing/link/release`, {
+      data: { fleetId: 'flt_x', accountId: 'acct_x' },
+    });
+    expect(res.status()).toBe(401);
+  });
+
+  /** B6. A relink after a release is a NEW attachment, not a restored one. */
+  test('re-attaching after a detach is a new attachment (B6)', async ({ page }) => {
+    const request = page.request;
+    await bootstrapFleet(page);
+    const fleetId = await fleetIdOf(request);
+    await signIn(request);
+    await attachViaUi(page);
+
+    await page.getByRole('button', { name: 'Detach these machines' }).click();
+    await page.getByRole('button', { name: 'Detach them' }).click();
+    await expect(page.getByRole('button', { name: 'Attach these machines' })).toBeVisible();
+
+    // Detached means genuinely gone: a DIFFERENT account can now claim it, which
+    // an emptied-but-surviving row could never allow.
+    expect(await signedLink(request, 'link', { fleetId, accountId: 'acct_new_owner' })).toEqual({
+      kind: 'linked',
+      adopted: 0,
+    });
+  });
+
+  /** B9. The refusal names a route rather than ending at the refusal. */
+  test('the refusal states where a stranded user can go (B9)', async ({ page }) => {
+    const request = page.request;
+    await bootstrapFleet(page);
+    const fleetId = await fleetIdOf(request);
+    await signedLink(request, 'link', { fleetId, accountId: 'acct_first_owner' });
+    await signIn(request);
+
+    await page.goto('/claim');
+    await expect(page.getByText(/can detach them, and then you can attach them here/)).toBeVisible();
+    await expect(page.getByText(/support can detach them for you/)).toBeVisible();
+  });
+});
+
 test.describe('the accent budget on /claim', () => {
   /**
    * DESIGN.md, checked in review: ONE proof-red filled moment per viewport.
@@ -291,5 +476,40 @@ test.describe('the accent budget on /claim', () => {
     await page.goto('/claim');
     await expect(page.getByText('These machines belong to another account')).toBeVisible();
     expect(await filledRedCount(page)).toBeLessThanOrEqual(1);
+  });
+
+  /**
+   * B10. The detach path is where a second red fill is most tempting — a
+   * destructive confirm wants emphasis — so both of its states are measured, on
+   * computed backgrounds rather than on class names.
+   */
+  test('neither detach state adds a second filled red (B10)', async ({ page }) => {
+    const request = page.request;
+    await bootstrapFleet(page);
+    await signIn(request);
+
+    await page.goto('/claim');
+    await page.getByRole('button', { name: 'Attach these machines' }).click();
+    await expect(page.getByRole('button', { name: 'Detach these machines' })).toBeVisible();
+    expect(await filledRedCount(page)).toBeLessThanOrEqual(1);
+
+    await page.getByRole('button', { name: 'Detach these machines' }).click();
+    await expect(page.getByRole('button', { name: 'Detach them' })).toBeVisible();
+    expect(await filledRedCount(page)).toBeLessThanOrEqual(1);
+
+    const proof = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.backgroundColor = 'var(--proof)';
+      document.body.appendChild(probe);
+      const value = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return value;
+    });
+    expect(proof, '--proof must resolve for this assertion to mean anything').not.toBe('');
+
+    const confirmBackground = await page
+      .getByRole('button', { name: 'Detach them' })
+      .evaluate((node) => getComputedStyle(node).backgroundColor);
+    expect(confirmBackground).not.toBe(proof);
   });
 });

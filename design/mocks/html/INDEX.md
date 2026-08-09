@@ -84,7 +84,40 @@ reports ·
 temporarily unfetchable, each named rather than collapsed to a generic 404) ·
 **spend** (balances, usage and the ledger, plus its empty state) · pricing +
 Stripe subscribe · pairing a Mac or phone · account linking for anonymous
-reports · admin is out of scope for these mocks.
+reports · **detaching a fleet from an account** · admin is out of scope for
+these mocks.
+
+**Detaching** was added to `/claim` on 9 August 2026 by `DOS-fleet-unlink`, in
+three frames — attached, detaching, and held by another account.
+`DOS-fleet-account-link` made linking a claim, which was right and left the
+refusal with nothing behind it: a wrong attach had no route out and the state was
+permanent from the user's side. The frames draw the asymmetry that is the whole
+security property — **the holder can release; the claimant cannot** — so the
+refusal frame names the route (the holder detaches, or support does) rather than
+offering a button that would be the takeover the claim was built to stop.
+
+The confirm frame is confirmed against what it **costs**, not against a bare
+"are you sure": cloud runs stop, budget email stops, and a subscription bought on
+those machines before sign-in goes back to them. That last line is the one a
+person cannot guess, so it is stated where the decision is made rather than
+discovered afterwards. It also says that re-attaching is a new attachment, which
+is `linkedAt`'s semantics rendered instead of documented.
+
+**No red fill anywhere on the viewport.** Detaching is a consequence of having
+signed in, not the page's headline, and `Claim all N` on the sibling frame is the
+only primary `/claim` spends. The refusal is a `chip-warn` on `--warn` — a
+statement about ownership, not a breach.
+
+Measured after the change, served bytes hash-matched to disk: light **0 real
+failures** (490 examined, negative and gradient controls both CAUGHT); dark **10**,
+which is the same 10 the file carried before it (466 examined) — the `dossier.`
+wordmark's trailing full stop in `--proof` at 3.80, recorded below and already
+handed to `DOS-a11y-verification`. The 24 elements these frames add contribute
+none of them.
+
+The attached frame draws no `linkedAt`. Surfacing it is `DOS-fleet-account-link`'s
+own declared deferred child and belongs to whoever takes it, so the frame states
+the relation and stops.
 
 **Credits** was added to the Spend screen on 9 August 2026 by `DOS-credits`, in
 two frames — entitled and not subscribed. The nav had carried five items on

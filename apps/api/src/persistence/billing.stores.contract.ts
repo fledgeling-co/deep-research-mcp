@@ -35,6 +35,7 @@ export function makeEntitlement(overrides: Partial<EntitlementDoc> = {}): Entitl
     revokedAt: null,
     cancelAtPeriodEnd: false,
     sequence: 1,
+    adoptedAt: null,
     updatedAt: NOW,
     ...overrides,
   };
@@ -132,6 +133,63 @@ export function describeBillingStoreContract(label: string, harness: BillingHarn
     it('adopts nothing for a fleet with no records', async () => {
       expect(await store.adoptFleetRecords(OTHER_FLEET, ACCOUNT)).toBe(0);
     });
+
+    /**
+     * The stamp release depends on. Without it, release would have to infer
+     * "was adopted" from `{fleetId, accountId}`, which is a different set.
+     */
+    it('stamps what it adopts', async () => {
+      await store.upsert(makeEntitlement({ sourceKey: 'sub_f', accountId: null, fleetId: FLEET }));
+      await store.adoptFleetRecords(FLEET, ACCOUNT);
+      expect((await store.find('stripe' as EntitlementSource, 'sub_f'))?.adoptedAt).toEqual(
+        expect.any(Number),
+      );
+    });
+
+    it('gives back exactly what it adopted, and reports how many', async () => {
+      await store.upsert(makeEntitlement({ sourceKey: 'sub_f', accountId: null, fleetId: FLEET }));
+      await store.adoptFleetRecords(FLEET, ACCOUNT);
+
+      expect(await store.releaseFleetRecords(FLEET, ACCOUNT)).toBe(1);
+      const back = await store.find('stripe' as EntitlementSource, 'sub_f');
+      expect(back?.accountId).toBeNull();
+      expect(back?.adoptedAt).toBeNull();
+      // The whole point: the machines can read it again.
+      expect(await store.listForFleet(FLEET)).toHaveLength(1);
+    });
+
+    /**
+     * The case the stamp exists for, and the one an inferred filter gets wrong.
+     *
+     * `apply` sets `accountId = stored?.accountId ?? event.accountId`, so a
+     * fleet-bound record whose next Apple notification carries an
+     * `appAccountToken` acquires its account from Apple and was never adopted.
+     * Releasing it would hand that person's subscription back to the fleet for
+     * the next account to adopt — the takeover, by a route nobody watches.
+     */
+    it('leaves a record the account acquired without any link', async () => {
+      await store.upsert(
+        makeEntitlement({ sourceKey: 'sub_token', accountId: ACCOUNT, fleetId: FLEET }),
+      );
+      expect(await store.releaseFleetRecords(FLEET, ACCOUNT)).toBe(0);
+      expect((await store.find('stripe' as EntitlementSource, 'sub_token'))?.accountId).toBe(
+        ACCOUNT,
+      );
+    });
+
+    /** Another account's adopted record is not this account's to give away. */
+    it('never releases a record adopted by a different account', async () => {
+      await store.upsert(makeEntitlement({ sourceKey: 'sub_f', accountId: null, fleetId: FLEET }));
+      await store.adoptFleetRecords(FLEET, OTHER_ACCOUNT);
+      expect(await store.releaseFleetRecords(FLEET, ACCOUNT)).toBe(0);
+      expect((await store.find('stripe' as EntitlementSource, 'sub_f'))?.accountId).toBe(
+        OTHER_ACCOUNT,
+      );
+    });
+
+    it('releases nothing for a fleet with no records', async () => {
+      expect(await store.releaseFleetRecords(OTHER_FLEET, ACCOUNT)).toBe(0);
+    });
   });
 
   describe(`FleetLinkStore contract — ${label}`, () => {
@@ -181,5 +239,6 @@ export function describeBillingStoreContract(label: string, harness: BillingHarn
     it('returns no fleets for an account with none', async () => {
       expect(await store.fleetsForAccount(OTHER_ACCOUNT)).toEqual([]);
     });
+
   });
 }

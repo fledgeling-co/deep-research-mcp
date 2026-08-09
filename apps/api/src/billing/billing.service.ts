@@ -14,6 +14,7 @@ import {
   type EntitlementRecord,
   type FleetLinkOutcome,
   type FleetLinkState,
+  type FleetReleaseOutcome,
   type PlanId,
   type PurchaseOffer,
   type Reconciliation,
@@ -127,6 +128,11 @@ export class BillingService {
       ...merged,
       accountId,
       fleetId: stored?.fleetId ?? null,
+      // Carried, never invented. A notification arriving with an account token
+      // for a record that was never adopted must not look adopted afterwards —
+      // release inverts adoption, and this is the field that says which records
+      // adoption actually moved.
+      adoptedAt: stored?.adoptedAt ?? null,
       updatedAt: Date.now(),
     });
     return { kind: 'applied', doc };
@@ -171,6 +177,41 @@ export class BillingService {
       this.logger.log(`Adopted ${adopted} entitlement record(s) into an account`);
     }
     return { kind: claim, adopted };
+  }
+
+  /**
+   * Give a fleet up. **Only the account holding it can, and that is the point.**
+   *
+   * The mirror of `linkFleet`, and it inherits the same division of labour: the
+   * store decides who owns the fleet, because that decision has to be atomic and
+   * this method is not. What is decided here is the order of the two writes.
+   *
+   * The link row goes FIRST. If the record release then fails, the fleet is
+   * detached and the subscription is still on the account — the account can
+   * attach again and re-adopt, so the state is recoverable. The reverse order
+   * fails toward a holder whose subscription silently left while they still held
+   * the fleet, which is not.
+   *
+   * On a refusal, `releaseFleetRecords` is not called at all — the same rule
+   * `linkFleet` states for `adoptFleetRecords`. It would refuse on its own
+   * filter, but asking a store to move subscriptions for an account that has
+   * just failed to prove it holds the fleet is the shape a later refactor
+   * loosens.
+   */
+  async releaseFleet(fleetId: string, accountId: string): Promise<FleetReleaseOutcome> {
+    const claim = await this.links.release(fleetId, accountId);
+    if (claim !== 'released') {
+      if (claim === 'owned-elsewhere') {
+        this.logger.log('Refused a fleet release: the fleet is held by another account');
+      }
+      return { kind: claim };
+    }
+
+    const restored = await this.entitlements.releaseFleetRecords(fleetId, accountId);
+    if (restored > 0) {
+      this.logger.log(`Returned ${restored} adopted entitlement record(s) to a fleet`);
+    }
+    return { kind: 'released', restored };
   }
 
   /**

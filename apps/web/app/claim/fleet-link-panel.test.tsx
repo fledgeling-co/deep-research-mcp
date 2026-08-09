@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { FLEET_LINK_TAKEN_NOTE } from '@dossier/contract';
+import { FLEET_LINK_SUPPORT_NOTE, FLEET_LINK_TAKEN_NOTE } from '@dossier/contract';
 import { FleetLinkPanel } from './fleet-link-panel';
 import styles from '../devices/devices.module.css';
 
@@ -23,10 +23,31 @@ describe('the attach-machines panel', () => {
     expect(html).toContain('paired to a device id rather than to an account');
   });
 
-  it('states the outcome, and offers nothing, once the machines are attached', () => {
+  /**
+   * `DOS-fleet-unlink` changed this case deliberately.
+   *
+   * It previously asserted the attached state offered NO control at all, which
+   * was true and was the problem: `owned-elsewhere` was stated with no action
+   * behind it and a wrong attach had no route out. The attached state now offers
+   * exactly one control, and it is the way back.
+   */
+  it('states the outcome, and offers the way back out, once attached', () => {
     const html = render('linked');
     expect(html).toContain('Machines attached');
-    expect(html).not.toContain('<button');
+    expect(html).toContain('Detach these machines');
+    // Exactly one control: the confirm's two are behind it, not beside it.
+    expect(html.match(/<button/g)).toHaveLength(1);
+  });
+
+  /**
+   * A destructive act reached in one press is not deliberate. The confirm is
+   * state, so its reachability and its copy are asserted in `e2e/` where a click
+   * is real; what is checkable here is that the first press cannot be the last.
+   */
+  it('does not put the detach itself on the resting control', () => {
+    const html = render('linked');
+    expect(html).not.toContain('Detach them');
+    expect(html).not.toContain('Keep them attached');
   });
 
   /**
@@ -75,5 +96,26 @@ describe('the attach-machines panel', () => {
     // The whole product reason this item exists: budget notices could not reach
     // an account that had never claimed a report.
     expect(render('unlinked')).toContain('budget warnings reach you by email');
+  });
+
+  /**
+   * The refusal still offers no control — retrying cannot succeed — but it no
+   * longer ends there. `DOS-fleet-unlink` exists because this state was stated
+   * and unresolvable; the route out is now named on it.
+   */
+  it('names a route out of the refusal without offering a control', () => {
+    const html = render('owned-elsewhere');
+    expect(html).toContain(FLEET_LINK_SUPPORT_NOTE);
+    expect(html).not.toContain('<button');
+  });
+
+  /**
+   * The support line is the contract's constant rather than this panel's own
+   * words. `DOS-admin` will describe the same route from the console, and two
+   * descriptions of one policy is how a support answer contradicts a screen.
+   */
+  it('takes the support route from the contract, not from local copy', () => {
+    expect(FLEET_LINK_SUPPORT_NOTE.length).toBeGreaterThan(20);
+    expect(render('owned-elsewhere')).toContain(FLEET_LINK_SUPPORT_NOTE);
   });
 });

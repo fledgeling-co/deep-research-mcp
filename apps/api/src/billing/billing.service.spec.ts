@@ -520,4 +520,125 @@ describe('BillingService', () => {
       expect(await billing.linkStateFor('flt_home', 'acct_luke')).toBe('linked');
     });
   });
+
+  describe('releasing a fleet from an account', () => {
+    it('lets the holder detach, and the fleet goes back to unlinked (B1)', async () => {
+      await billing.linkFleet('flt_1', 'acct_luke');
+
+      expect(await billing.releaseFleet('flt_1', 'acct_luke')).toEqual({
+        kind: 'released',
+        restored: 0,
+      });
+
+      expect(await billing.linkStateFor('flt_1', 'acct_luke')).toBe('unlinked');
+    });
+
+    /**
+     * The half that carries the security. A release the claimant can press is
+     * the takeover `link` refuses, reached in two steps instead of one.
+     */
+    it('refuses a fleet the caller does not hold, and changes nothing (B2)', async () => {
+      await billing.linkFleet('flt_shared', 'acct_first');
+
+      expect(await billing.releaseFleet('flt_shared', 'acct_second')).toEqual({
+        kind: 'owned-elsewhere',
+      });
+
+      expect(await billing.linkStateFor('flt_shared', 'acct_first')).toBe('linked');
+      expect(await billing.linkStateFor('flt_shared', 'acct_second')).toBe('owned-elsewhere');
+    });
+
+    /** A second press is 'there is nothing to detach', not an error (B3). */
+    it('reports not-linked for a fleet nobody holds (B3)', async () => {
+      expect(await billing.releaseFleet('flt_untouched', 'acct_luke')).toEqual({
+        kind: 'not-linked',
+      });
+
+      await billing.linkFleet('flt_untouched', 'acct_luke');
+      await billing.releaseFleet('flt_untouched', 'acct_luke');
+      expect(await billing.releaseFleet('flt_untouched', 'acct_luke')).toEqual({
+        kind: 'not-linked',
+      });
+    });
+
+    /**
+     * The case the whole decision in spec §4 turns on, end to end.
+     *
+     * A purchase made on a machine before its fleet had any account is adopted
+     * when somebody attaches the fleet. If release left it behind, attaching
+     * would be an irreversible capture of that purchase — and the machines it
+     * was bought for would lose cloud for good while the till kept billing.
+     */
+    it('gives an adopted subscription back to the machines (B4)', async () => {
+      await billing.apply(appleEvent({ accountId: null }));
+      await billing.bindToFleet('apple', '2000000011111111', 'flt_office');
+
+      // Attaching adopts it: the fleet's entitlement now comes via the account.
+      expect(await billing.linkFleet('flt_office', 'acct_luke')).toEqual({
+        kind: 'linked',
+        adopted: 1,
+      });
+
+      expect(await billing.releaseFleet('flt_office', 'acct_luke')).toEqual({
+        kind: 'released',
+        restored: 1,
+      });
+
+      // The machines can read it again without any account at all.
+      expect(
+        (await billing.viewForFleet('flt_office', 'app-store', NOW)).reconciliation.entitlement,
+      ).not.toBeNull();
+      // And the account that detached is no longer entitled by it.
+      expect(
+        (await billing.viewForAccount('acct_luke', 'web', NOW)).reconciliation.entitlement,
+      ).toBeNull();
+    });
+
+    /**
+     * The stamp doing its job. This record carries the same fleet and the same
+     * account as an adopted one, but it acquired the account from Apple's own
+     * `appAccountToken` rather than from any link. Releasing it would hand that
+     * person's subscription to whoever attaches the fleet next.
+     */
+    it('leaves a subscription the account acquired without a link (B5)', async () => {
+      await billing.apply(appleEvent({ accountId: 'acct_luke' }));
+      await billing.linkFleet('flt_office', 'acct_luke');
+
+      expect(await billing.releaseFleet('flt_office', 'acct_luke')).toEqual({
+        kind: 'released',
+        restored: 0,
+      });
+
+      expect(
+        (await billing.viewForAccount('acct_luke', 'web', NOW)).reconciliation.entitlement,
+      ).not.toBeNull();
+    });
+
+    /**
+     * `linkedAt` records the FIRST attachment, so a relink after a release has
+     * to be a new one. Observable through the port as a `linked` rather than an
+     * `already-linked`, and as a different account being able to take it.
+     */
+    it('makes a relink a new attachment (B6)', async () => {
+      await billing.linkFleet('flt_1', 'acct_first');
+      await billing.releaseFleet('flt_1', 'acct_first');
+
+      expect(await billing.linkFleet('flt_1', 'acct_second')).toEqual({
+        kind: 'linked',
+        adopted: 0,
+      });
+      expect(await billing.linkStateFor('flt_1', 'acct_first')).toBe('owned-elsewhere');
+    });
+
+    /** Releasing one fleet leaves the account's other fleets alone. */
+    it('detaches only the fleet it was asked about', async () => {
+      await billing.linkFleet('flt_office', 'acct_luke');
+      await billing.linkFleet('flt_home', 'acct_luke');
+
+      await billing.releaseFleet('flt_office', 'acct_luke');
+
+      expect(await billing.linkStateFor('flt_office', 'acct_luke')).toBe('unlinked');
+      expect(await billing.linkStateFor('flt_home', 'acct_luke')).toBe('linked');
+    });
+  });
 });
