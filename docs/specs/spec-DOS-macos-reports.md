@@ -208,7 +208,46 @@ rejected it.
 6. `~/.dossier/reports` is outside the run store — `RunStoreBoundary.touchesRunStore`
    is false for it, and `ReportLibrary` exposes no write.
 
-## 8. Deferred children
+## 8. What building it found
+
+Three defects, none of them in this feature's own new code.
+
+1. **The Mac's dark `--ink-faint` was still `#7C8085`** — the value the
+   8 August dark repair replaced, and one of the two named causes of the 141
+   failures the first dark render found. `apps/macos`'s `Palette` was the last
+   holdout: DESIGN.md §2, `packages/design-tokens` and
+   `DossierKit.WidgetPalette` have all carried `#8A8E94` since. On dark
+   `--paper-shade` the stale value measures **4.29** and on `--paper-deep`
+   **3.95**, so every faint line the Mac has drawn in dark — mono meta lines,
+   ledger dates, the fleet's dimmed unreachable machine — has been failing AA.
+   Fixed here, because these screens paint it. `PaletteFidelityTests` missed it
+   by asserting transcription against DESIGN.md's *light* block and checking the
+   dark scheme only for distinctness.
+
+2. **`RunSpawnAcceptanceTests` carried a race**, and this branch is what exposed
+   it: it cancelled the child after its *first* write and then asserted the
+   4 KiB transcript ceiling had been reached — a postcondition it never waited
+   for. The base branch is green over four full runs; this branch failed one run
+   in four purely because 73 more tests changed the process's scheduling. It now
+   waits for the truncation notice before cancelling, which is what the
+   assertion always meant.
+
+3. **DESIGN.md §2 quotes a stale number in prose.** `--ink-muted` inside the
+   terminal block is given as 3.67; that is the inherited `#6E7278`, and §2's own
+   repair moved the token to `#63676D`, which measures 3.12. Same conclusion —
+   it fails, by a wider margin than stated. Recorded rather than edited: the
+   design document is not this feature's surface.
+
+Two further deviations from the mock, both stated rather than silently taken:
+
+- **The row's date carries its year** where the mock's 64px column shows a bare
+  `8 Aug`. Every date in the mock is the same year, so it does not say what a
+  cross-year row looks like, and `8 Aug` on a report from last August is a real
+  ambiguity rather than a tidier pixel.
+- **The reader's eyebrow omits the mock's `Technical`.** Nothing in the merged
+  report vocabulary carries an archetype.
+
+## 9. Deferred children
 
 1. **A reports wire.** Reading a report this Mac does not hold needs a body
    route; `apps/api` has none and `DOS-app-mcp-publish` owns closing that.
