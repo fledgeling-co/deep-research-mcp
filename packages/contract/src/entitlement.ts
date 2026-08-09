@@ -529,6 +529,15 @@ export const fleetLinkOutcomeSchema = z.discriminatedUnion('kind', [
 export type FleetLinkOutcome = z.infer<typeof fleetLinkOutcomeSchema>;
 
 /**
+ * What a store's claim did, without the adoption count the service adds.
+ *
+ * Named rather than inlined so the port signature reads as what it is, and
+ * derived from the outcome rather than declared beside it so the two can never
+ * drift into three cases and two.
+ */
+export type FleetLinkClaim = FleetLinkOutcome['kind'];
+
+/**
  * The decision, given whoever currently holds the fleet.
  *
  * First writer wins. The store calls this with the row it just claimed and the

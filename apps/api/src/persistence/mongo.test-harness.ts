@@ -1,6 +1,8 @@
 import { createConnection, type Connection, type Model } from 'mongoose';
 import type { QuestionDoc, RunDoc } from '../runs/ports';
 import type { RunNoticeDoc } from './run.mongo.stores';
+import type { FleetLinkDoc } from './billing.mongo.stores';
+import { FLEET_LINK_MODEL, fleetLinkSchema } from './billing.schemas';
 import {
   QUESTION_MODEL,
   RUN_MODEL,
@@ -39,6 +41,14 @@ export type MongoHarness = {
   runs: Model<RunDoc>;
   questions: Model<QuestionDoc>;
   notices: Model<RunNoticeDoc>;
+  /**
+   * The account ↔ fleet link.
+   *
+   * Here rather than in a harness of its own because its `{fleetId}` unique
+   * index is the thing that decides who owns a fleet under a race, and the
+   * index-building step below is what makes that decision real in a test.
+   */
+  fleetLinks: Model<FleetLinkDoc>;
   /** Empty every collection. Cheaper than a fresh database per case. */
   clear: () => Promise<void>;
   close: () => Promise<void>;
@@ -60,23 +70,31 @@ export async function openMongoHarness(dbName: string): Promise<MongoHarness> {
   const runs = connection.model<RunDoc>(RUN_MODEL, runSchema);
   const questions = connection.model<QuestionDoc>(QUESTION_MODEL, questionSchema);
   const notices = connection.model<RunNoticeDoc>(RUN_NOTICE_MODEL, runNoticeSchema);
+  const fleetLinks = connection.model<FleetLinkDoc>(FLEET_LINK_MODEL, fleetLinkSchema);
 
   // Built explicitly rather than left to autoIndex's background pass: the
   // unique compound index is what makes a racing upsert resolve to one document
   // (CP §6.3), and a suite that ran before it existed would be asserting
   // against a collection with no such guarantee.
-  await Promise.all([runs.createIndexes(), questions.createIndexes(), notices.createIndexes()]);
+  await Promise.all([
+    runs.createIndexes(),
+    questions.createIndexes(),
+    notices.createIndexes(),
+    fleetLinks.createIndexes(),
+  ]);
 
   return {
     connection,
     runs,
     questions,
     notices,
+    fleetLinks,
     clear: async () => {
       await Promise.all([
         runs.deleteMany({}).exec(),
         questions.deleteMany({}).exec(),
         notices.deleteMany({}).exec(),
+        fleetLinks.deleteMany({}).exec(),
       ]);
     },
     close: async () => {

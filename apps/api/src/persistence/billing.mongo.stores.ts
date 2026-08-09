@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type { Redis } from 'ioredis';
-import type { EntitlementSource } from '@dossier/contract';
+import type { EntitlementSource, FleetLinkClaim } from '@dossier/contract';
 import type {
   EntitlementDoc,
   EntitlementStore,
@@ -11,7 +11,17 @@ import type {
 } from '../billing/ports';
 import { ENTITLEMENT_MODEL, FLEET_LINK_MODEL } from './billing.schemas';
 
-type FleetLinkDoc = { fleetId: string; accountId: string; linkedAt: number };
+export type FleetLinkDoc = { fleetId: string; accountId: string; linkedAt: number };
+
+/**
+ * Mongo's duplicate-key code, read off the error rather than off its message.
+ *
+ * A message match would break the first time the driver rewords it, and the
+ * branch it guards is the one that decides who owns a fleet.
+ */
+function isDuplicateKey(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000;
+}
 
 @Injectable()
 export class MongoEntitlementStore implements EntitlementStore {
@@ -67,14 +77,44 @@ export class MongoEntitlementStore implements EntitlementStore {
 export class MongoFleetLinkStore implements FleetLinkStore {
   constructor(@InjectModel(FLEET_LINK_MODEL) private readonly model: Model<FleetLinkDoc>) {}
 
-  async link(fleetId: string, accountId: string): Promise<void> {
-    await this.model
-      .findOneAndUpdate(
-        { fleetId },
-        { $set: { accountId, linkedAt: Date.now() } },
-        { upsert: true },
-      )
-      .exec();
+  /**
+   * One atomic round trip, and `$setOnInsert` is what makes it a claim.
+   *
+   * `$setOnInsert` writes only when the upsert actually inserts, so the document
+   * that comes back is always the INCUMBENT — the row that was already there, or
+   * the one this call just created. Comparing its `accountId` to the caller's is
+   * the whole decision, with no second read to race against.
+   *
+   * The alternative — read, decide, then write — is the check-then-act CP §6.3
+   * names, and the `{fleetId}` unique index means two simultaneous first-links
+   * would resolve as one insert and one `E11000` rather than as two rows. That
+   * error is caught and re-read below, which is the only path here that costs a
+   * second trip and the only one where the answer was genuinely not yet decided.
+   */
+  async link(fleetId: string, accountId: string): Promise<FleetLinkClaim> {
+    try {
+      const row = await this.model
+        .findOneAndUpdate(
+          { fleetId },
+          { $setOnInsert: { fleetId, accountId, linkedAt: Date.now() } },
+          { upsert: true, returnDocument: 'before' },
+        )
+        .lean<FleetLinkDoc>()
+        .exec();
+      // `returnDocument: 'before'` returns the document as it was BEFORE the
+      // upsert, so null is exactly "there was nothing here and this call created
+      // it". Asking for the document after would make a fresh insert and a
+      // repeat press indistinguishable.
+      if (row === null) return 'linked';
+      return row.accountId === accountId ? 'already-linked' : 'owned-elsewhere';
+    } catch (error: unknown) {
+      // The genuine tie: another instance inserted between this upsert deciding
+      // to insert and the index accepting it. Whoever won is now readable, and
+      // re-reading is what turns the race into an answer rather than a 500.
+      if (!isDuplicateKey(error)) throw error;
+      const held = await this.accountFor(fleetId);
+      return held === accountId ? 'already-linked' : 'owned-elsewhere';
+    }
   }
 
   async accountFor(fleetId: string): Promise<string | null> {
