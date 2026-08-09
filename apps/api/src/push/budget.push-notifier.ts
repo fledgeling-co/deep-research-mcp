@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { mergeDelivery, tallyDelivery, type PushDelivery } from '@dossier/contract';
+import { apnsCollapseId, mergeDelivery, tallyDelivery, type PushDelivery } from '@dossier/contract';
 import type { BudgetNotification, BudgetNotifierPort } from '../budgets/ports';
 import { HttpBudgetNotifier } from '../budgets/budget.notifier';
 import { FLEET_LINK_STORE, type FleetLinkStore } from '../billing/ports';
@@ -87,8 +87,10 @@ export class PushAndEmailBudgetNotifier implements BudgetNotifierPort {
         body: notification.body,
         data: { kind: `budget:${notification.kind}`, provider: notification.provider },
         // One live notice per provider per kind: a warn that re-fires as spend
-        // creeps up replaces its banner rather than stacking.
-        collapseId: `budget:${notification.provider}:${notification.kind}`,
+        // creeps up replaces its banner rather than stacking, and a warn never
+        // replaces a breach. Bounded at the header's 64 bytes by the builder —
+        // a provider name is not length-checked anywhere on the way here.
+        collapseId: apnsCollapseId('budget', notification.provider, notification.kind),
       });
     } catch (error) {
       this.logger.warn(`budget notice push failed: ${describe(error)}`);

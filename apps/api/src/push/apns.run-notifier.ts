@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { LiveActivityContentState, PushDelivery } from '@dossier/contract';
+import { apnsCollapseId, type LiveActivityContentState, type PushDelivery } from '@dossier/contract';
 import type { RunActivityNotifier, RunNotifier } from '../runs/ports';
 import type { RunNoticeSend, RunNoticeSender } from './ports';
 import { PushService } from './push.service';
@@ -55,8 +55,15 @@ export class ApnsRunNotifier implements RunNotifier, RunActivityNotifier, RunNot
       data: { runId: input.runId, kind: input.kind },
       // One notice per run per kind. A run that asks the same question twice
       // because its executor retried should replace the banner rather than
-      // stack a second identical one.
-      collapseId: `${input.runId}:${input.kind}`,
+      // stack a second identical one — and the four kinds stay distinct,
+      // because a person told their run landed has not been told the question
+      // it asked first.
+      //
+      // Built rather than interpolated: a run id is `z.string().max(64)` and
+      // `apns-collapse-id` caps at 64 bytes, so `${runId}:question` was a
+      // 73-byte header APNs answered with `BadCollapseId` — on the one path a
+      // person is actually blocked on.
+      collapseId: apnsCollapseId(input.runId, input.kind),
     });
 
     // Logged rather than thrown. `RunsService` already voids this call with a
@@ -75,7 +82,8 @@ export class ApnsRunNotifier implements RunNotifier, RunActivityNotifier, RunNot
     } else if (delivery.sent === 0) {
       this.logger.warn(
         `run ${input.runId} ${input.kind} notice reached nobody: ` +
-          `${delivery.failed} failed, ${delivery.dead} dead, ${delivery.unconfigured} unconfigured`,
+          `${delivery.failed} failed, ${delivery.rejected} rejected, ${delivery.dead} dead, ` +
+          `${delivery.unconfigured} unconfigured`,
       );
     }
 
@@ -114,7 +122,8 @@ export class ApnsRunNotifier implements RunNotifier, RunActivityNotifier, RunNot
     } else if (delivery.sent === 0) {
       this.logger.warn(
         `run ${input.runId} Live Activity ${input.event} reached nobody: ` +
-          `${delivery.failed} failed, ${delivery.dead} dead, ${delivery.unconfigured} unconfigured`,
+          `${delivery.failed} failed, ${delivery.rejected} rejected, ${delivery.dead} dead, ` +
+          `${delivery.unconfigured} unconfigured`,
       );
     }
   }
