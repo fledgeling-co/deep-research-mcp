@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   CLOUD_UNAVAILABLE_NOTE,
+  linkStateFrom,
   mergeEntitlementRecord,
   purchaseOffer,
   reconcile,
@@ -8,6 +9,8 @@ import {
   type BillingPlatform,
   type CloudAccess,
   type EntitlementRecord,
+  type FleetLinkOutcome,
+  type FleetLinkState,
   type PlanId,
   type PurchaseOffer,
   type Reconciliation,
@@ -143,16 +146,37 @@ export class BillingService {
    * Link a fleet to an account, and adopt anything that fleet bought before it
    * had one.
    *
-   * Idempotent, and it never moves a record already bound to another account —
-   * that would be one account claiming another's subscription.
+   * The store decides who owns the fleet, because that decision has to be atomic
+   * and this method is not. What is decided here is what follows from it: on a
+   * refusal, **`adoptFleetRecords` is not called at all.** It already refuses to
+   * move a record bound elsewhere, so calling it would be harmless — but asking
+   * a store to move subscriptions on behalf of an account that has just failed
+   * to prove it owns the fleet is the shape a later refactor loosens.
    */
-  async linkFleet(fleetId: string, accountId: string): Promise<{ adopted: number }> {
-    await this.links.link(fleetId, accountId);
+  async linkFleet(fleetId: string, accountId: string): Promise<FleetLinkOutcome> {
+    const claim = await this.links.link(fleetId, accountId);
+    if (claim === 'owned-elsewhere') {
+      this.logger.log('Refused a fleet link: the fleet is already held by another account');
+      return { kind: 'owned-elsewhere' };
+    }
+
     const adopted = await this.entitlements.adoptFleetRecords(fleetId, accountId);
     if (adopted > 0) {
       this.logger.log(`Adopted ${adopted} entitlement record(s) into an account`);
     }
-    return { adopted };
+    return { kind: claim, adopted };
+  }
+
+  /**
+   * Where a fleet stands relative to an account, without writing anything.
+   *
+   * The page has to render before the user presses anything, and rendering must
+   * not attach a fleet as a side effect of being looked at. Shares
+   * `linkStateFrom` with the store so "may I link" and "what does the page say"
+   * cannot become two answers.
+   */
+  async linkStateFor(fleetId: string, accountId: string): Promise<FleetLinkState> {
+    return linkStateFrom(await this.links.accountFor(fleetId), accountId);
   }
 
   /** Every record that could entitle this fleet: its account's, plus its own. */

@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
-import type { BillingPlatform } from '@dossier/contract';
+import type { BillingPlatform, FleetLinkOutcome, FleetLinkState } from '@dossier/contract';
 import {
   CallerDevice,
   DeviceCredentialGuard,
@@ -86,10 +86,42 @@ export class BillingController {
     return this.billing.viewForFleet(caller.fleetId, 'app-store', Date.now());
   }
 
+  /**
+   * Attach a fleet to an account.
+   *
+   * The caller is `apps/web`, which is the only thing that knows which account a
+   * session belongs to — and which resolves the fleet id from the browser's
+   * device credential rather than from anything the browser typed. Both ids
+   * arrive proven; this endpoint's own job is that a fleet already held by
+   * somebody else is refused rather than moved.
+   *
+   * A refusal is a 200 carrying `kind: 'owned-elsewhere'`, matching `checkout`:
+   * the caller is a UI with a screen for it, and a 4xx would push it into an
+   * error path that has none of that.
+   */
   @Post('link')
   @UseGuards(InternalSignatureGuard)
-  async link(@Body() body: LinkFleetDto): Promise<{ adopted: number }> {
+  async link(@Body() body: LinkFleetDto): Promise<FleetLinkOutcome> {
     return this.billing.linkFleet(body.fleetId, body.accountId);
+  }
+
+  /**
+   * Where a fleet stands, without attaching it.
+   *
+   * A POST for a read, because the guard signs the request BODY: a GET signs the
+   * empty string, which is one static signature that authorises every fleet
+   * equally. `POST /v1/dispatch/preflight` is the same shape for the same
+   * reason. It cannot write — `linkFleet` remains the only writer, which is the
+   * "exactly one link endpoint" the brief asks for.
+   *
+   * Throttled although it sits behind a shared secret: a leaked secret should
+   * not also be an unlimited-rate oracle for which account holds which fleet.
+   */
+  @Post('link/status')
+  @UseGuards(InternalSignatureGuard)
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  async linkStatus(@Body() body: LinkFleetDto): Promise<{ state: FleetLinkState }> {
+    return { state: await this.billing.linkStateFor(body.fleetId, body.accountId) };
   }
 
   /**

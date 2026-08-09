@@ -1,5 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { RedisWebhookEventLog } from './persistence/billing.mongo.stores';
+import { REDIS_CLIENT, RedisRedeemAttemptStore } from './persistence/mongo.stores';
 import { VaultService } from './vault/vault.service';
 import { VAULT_STORE } from './vault/ports';
 import { VAULT_KEYRING, type VaultKeyringPort } from './vault/vault.keyring';
@@ -44,5 +46,38 @@ describe('the API container', () => {
     } finally {
       await app.close();
     }
+  });
+
+  /**
+   * Every provider that takes a symbol-provided dependency declares it.
+   *
+   * The suite above builds the container in the configuration the tests run in
+   * — memory stores, no Redis — so it never instantiates the Redis branch, and
+   * `RedisWebhookEventLog` shipped with a bare `constructor(private readonly
+   * redis: Redis)`. `Redis` is a class and the client is provided under the
+   * `REDIS_CLIENT` symbol, so Nest had nothing to resolve the parameter by and
+   * the container failed to build. That is not an edge case: `PersistenceModule`
+   * throws unless `REDIS_URL` is set in production, so production was the one
+   * configuration guaranteed to hit it. Found by `DOS-fleet-account-link`'s e2e
+   * harness, which was the first thing here to start the API with a Redis URL.
+   *
+   * Asserted on the injection metadata rather than by booting a live Redis: the
+   * defect is exactly "this parameter carries no token", and a case that needs a
+   * server would skip on the machines most likely to regress it.
+   */
+  it('declares an injection token for every Redis-backed provider', () => {
+    // Nest's own key for `@Inject(...)`-declared parameters.
+    const SELF_DECLARED_DEPS = 'self:paramtypes';
+
+    const missing = [RedisWebhookEventLog, RedisRedeemAttemptStore].filter((provider) => {
+      const declared = Reflect.getMetadata(SELF_DECLARED_DEPS, provider) as
+        | { index: number; param: unknown }[]
+        | undefined;
+      return !declared?.some((dep) => dep.index === 0 && dep.param === REDIS_CLIENT);
+    });
+
+    // Named in the failure, because "false is not true" would say nothing about
+    // which provider will refuse to build in production.
+    expect(missing.map((provider) => provider.name)).toEqual([]);
   });
 });

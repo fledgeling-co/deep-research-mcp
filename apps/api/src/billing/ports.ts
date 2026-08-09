@@ -1,5 +1,6 @@
 import type {
   EntitlementSource,
+  FleetLinkClaim,
   PlanId,
 } from '@dossier/contract';
 
@@ -96,8 +97,23 @@ export interface EntitlementStore {
  * account links would be the same mistake with money attached.
  */
 export interface FleetLinkStore {
-  /** Idempotent. Relinking a fleet to the same account is a no-op. */
-  link(fleetId: string, accountId: string): Promise<void>;
+  /**
+   * Claim a fleet for an account. **First writer wins.**
+   *
+   * Deliberately not an upsert that sets `accountId`. A fleet is a set of paired
+   * devices and pairing is how it grows, so two people can hold a credential for
+   * one fleet — and an unconditional set means the second one to press the
+   * button takes the first one's machines. `recordsForFleet` reads
+   * `accountFor(fleetId)`, so the first account then keeps paying for cloud its
+   * own fleet no longer has. That was the behaviour before
+   * `DOS-fleet-account-link`, and it is why this returns a state rather than
+   * void: the caller has to be able to tell a refusal from a success.
+   *
+   * Idempotent in both directions it can be: relinking to the same account is
+   * `already-linked` and rewrites nothing, and a refusal changes nothing at all.
+   * `linkedAt` records when the fleet was FIRST attached and is never moved.
+   */
+  link(fleetId: string, accountId: string): Promise<FleetLinkClaim>;
   accountFor(fleetId: string): Promise<string | null>;
   /**
    * The other direction: every fleet an account owns.

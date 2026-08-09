@@ -1,4 +1,4 @@
-import type { EntitlementSource } from '@dossier/contract';
+import type { EntitlementSource, FleetLinkClaim } from '@dossier/contract';
 import type {
   EntitlementDoc,
   EntitlementStore,
@@ -69,9 +69,16 @@ export class MemoryEntitlementStore implements EntitlementStore {
 export class MemoryFleetLinkStore implements FleetLinkStore {
   private readonly links = new Map<string, string>();
 
-  link(fleetId: string, accountId: string): Promise<void> {
-    this.links.set(fleetId, accountId);
-    return Promise.resolve();
+  link(fleetId: string, accountId: string): Promise<FleetLinkClaim> {
+    // First writer wins, and the incumbent is never overwritten — the same
+    // property `$setOnInsert` gives the Mongo store, so a test driving this one
+    // exercises the rule rather than a friendlier stand-in for it.
+    const held = this.links.get(fleetId);
+    if (held === undefined) {
+      this.links.set(fleetId, accountId);
+      return Promise.resolve('linked');
+    }
+    return Promise.resolve(held === accountId ? 'already-linked' : 'owned-elsewhere');
   }
 
   accountFor(fleetId: string): Promise<string | null> {

@@ -234,22 +234,37 @@ describe('BillingService', () => {
       await billing.apply(appleEvent({ accountId: null }));
       await billing.bindToFleet('apple', '2000000011111111', 'flt_phone');
 
-      const { adopted } = await billing.linkFleet('flt_phone', 'acct_luke');
-      expect(adopted).toBe(1);
+      const outcome = await billing.linkFleet('flt_phone', 'acct_luke');
+      expect(outcome).toEqual({ kind: 'linked', adopted: 1 });
 
       const view = await billing.viewForAccount('acct_luke', 'web', NOW);
       expect(view.reconciliation.entitlement?.source).toBe('apple');
     });
 
-    it('is never re-bound to a second account', async () => {
+    /**
+     * This test used to assert only that the RECORD did not move, and passed
+     * while the link underneath it did. `MongoFleetLinkStore.link` was an
+     * unconditional `$set`, so the second account took the fleet, the first
+     * account's subscription stayed its own, and `recordsForFleet` — which reads
+     * `accountFor(fleetId)` — stopped finding it. The payer kept paying and lost
+     * cloud. Both halves are asserted now.
+     */
+    it('is never re-bound to a second account, and neither is the fleet', async () => {
       await billing.apply(appleEvent({ accountId: null }));
       await billing.bindToFleet('apple', '2000000011111111', 'flt_phone');
       await billing.linkFleet('flt_phone', 'acct_luke');
 
-      const { adopted } = await billing.linkFleet('flt_phone', 'acct_attacker');
-      expect(adopted).toBe(0);
+      const outcome = await billing.linkFleet('flt_phone', 'acct_attacker');
+      expect(outcome).toEqual({ kind: 'owned-elsewhere' });
+
       const stolen = await billing.viewForAccount('acct_attacker', 'web', NOW);
       expect(stolen.reconciliation.entitlement).toBeNull();
+
+      // The half that used to be missed: the payer's fleet still reaches the
+      // subscription the payer bought for it.
+      expect((await billing.cloudAccessForFleet('flt_phone', NOW)).available).toBe(true);
+      expect(await billing.linkStateFor('flt_phone', 'acct_luke')).toBe('linked');
+      expect(await billing.linkStateFor('flt_phone', 'acct_attacker')).toBe('owned-elsewhere');
     });
 
     it('counts an adopted record once, not twice', async () => {
@@ -335,5 +350,77 @@ describe('BillingService', () => {
   it('answers the free tier for a fleet nobody has linked or bought for', async () => {
     const cloud = await billing.cloudAccessForFleet('flt_stranger', NOW);
     expect(cloud).toEqual({ available: false, unavailableReason: CLOUD_UNAVAILABLE_NOTE });
+  });
+
+  // ── the account ↔ fleet link ───────────────────────────────────────────────
+
+  describe('linking a fleet to an account', () => {
+    it('attaches a fleet nobody holds (A1)', async () => {
+      expect(await billing.linkStateFor('flt_1', 'acct_luke')).toBe('unlinked');
+
+      expect(await billing.linkFleet('flt_1', 'acct_luke')).toEqual({ kind: 'linked', adopted: 0 });
+
+      expect(await billing.linkStateFor('flt_1', 'acct_luke')).toBe('linked');
+    });
+
+    it('is idempotent, and says which press did it (A2)', async () => {
+      expect(await billing.linkFleet('flt_1', 'acct_luke')).toEqual({ kind: 'linked', adopted: 0 });
+      expect(await billing.linkFleet('flt_1', 'acct_luke')).toEqual({
+        kind: 'already-linked',
+        adopted: 0,
+      });
+      expect(await billing.linkFleet('flt_1', 'acct_luke')).toEqual({
+        kind: 'already-linked',
+        adopted: 0,
+      });
+      expect(await billing.linkStateFor('flt_1', 'acct_luke')).toBe('linked');
+    });
+
+    /**
+     * The ordinary way to reach this is not an attack: two people paired to one
+     * fleet, the second one signing into their own account. The rule is the same
+     * either way — a fleet belongs to one account, and the first one wins.
+     */
+    it('refuses a fleet another account already holds (A3)', async () => {
+      await billing.linkFleet('flt_shared', 'acct_first');
+
+      expect(await billing.linkFleet('flt_shared', 'acct_second')).toEqual({
+        kind: 'owned-elsewhere',
+      });
+      expect(await billing.linkStateFor('flt_shared', 'acct_first')).toBe('linked');
+      expect(await billing.linkStateFor('flt_shared', 'acct_second')).toBe('owned-elsewhere');
+    });
+
+    it('adopts nothing on a refusal', async () => {
+      await billing.apply(appleEvent({ accountId: null }));
+      await billing.bindToFleet('apple', '2000000011111111', 'flt_shared');
+      await billing.linkFleet('flt_shared', 'acct_first');
+
+      const refused = await billing.linkFleet('flt_shared', 'acct_second');
+      expect(refused).toEqual({ kind: 'owned-elsewhere' });
+      // The refused account has no record and no view of one.
+      expect((await billing.viewForAccount('acct_second', 'web', NOW)).reconciliation.entitlement)
+        .toBeNull();
+    });
+
+    /**
+     * Reading must not attach. A page that rendered itself into a link would
+     * make the refusal above unreachable by making every first look a claim.
+     */
+    it('reads the state without writing one', async () => {
+      expect(await billing.linkStateFor('flt_untouched', 'acct_luke')).toBe('unlinked');
+      expect(await billing.linkStateFor('flt_untouched', 'acct_luke')).toBe('unlinked');
+      expect(await billing.linkFleet('flt_untouched', 'acct_luke')).toEqual({
+        kind: 'linked',
+        adopted: 0,
+      });
+    });
+
+    it('lets one account hold several fleets', async () => {
+      await billing.linkFleet('flt_office', 'acct_luke');
+      await billing.linkFleet('flt_home', 'acct_luke');
+      expect(await billing.linkStateFor('flt_office', 'acct_luke')).toBe('linked');
+      expect(await billing.linkStateFor('flt_home', 'acct_luke')).toBe('linked');
+    });
   });
 });
