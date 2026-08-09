@@ -13,6 +13,9 @@ import { MemoryLedgerStore } from '../persistence/ledger.memory.store';
 import { LedgerService } from '../ledger/ledger.service';
 import { CreditsService } from '../credits/credits.service';
 import { MemoryCreditStore, UnconnectedCreditPayments } from '../persistence/credit.memory.stores';
+import { VaultService } from '../vault/vault.service';
+import { EnvVaultKeyring } from '../vault/vault.keyring';
+import { MemoryVaultStore } from '../persistence/vault.memory.store';
 
 const FLEET = 'fleet-1';
 const NOW = 1_700_000_000_000;
@@ -72,6 +75,10 @@ async function build(entitlements: unknown = new AlwaysEntitled()) {
       entitlements as never,
       ledgerService,
     ),
+    // An empty vault with no key-encryption key: nothing is held for cloud
+    // execution, so no row derives `held-in-cloud`. These tests are about
+    // dispatch, and the vault's own behaviour is `vault.service.spec.ts`.
+    new VaultService(new MemoryVaultStore(), new EnvVaultKeyring(null)),
   );
   const service = new RunsService(runs, questions, notifier, devices, fleet, budgets);
 

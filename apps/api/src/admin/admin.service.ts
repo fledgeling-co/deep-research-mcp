@@ -5,6 +5,7 @@ import {
   periodWindow,
   redactProviderRow,
   statusOf,
+  strongestKeyState,
   type AdminAuditAction,
   type AdminAuditEntry,
   type AdminCredits,
@@ -30,6 +31,7 @@ import {
 } from '../billing/ports';
 import { ACCOUNT_ZONE, BUDGET_STORE, USAGE_STORE, type AccountZonePort, type BudgetStore, type UsageStore } from '../budgets/ports';
 import { CREDIT_STORE, type CreditStore } from '../credits/ports';
+import { VAULT_STORE, type VaultStore } from '../vault/ports';
 import { LEDGER_STORE, type LedgerDoc, type LedgerStore } from '../ledger/ports';
 import { DEVICE_STORE, type DeviceStore } from '../pairing/ports';
 import {
@@ -83,6 +85,11 @@ export class AdminService {
     @Inject(CREDIT_STORE) private readonly credits: CreditStore,
     @Inject(DEVICE_STORE) private readonly devices: DeviceStore,
     @Inject(ACCOUNT_ZONE) private readonly zones: AccountZonePort,
+    // Read-only, like every other store here. Admin needs it because the key
+    // state it renders is DERIVED from the vault since `DOS-key-vault`, and a
+    // console that showed `held-locally` for a key we actually hold would be
+    // wrong about the one thing an abuse investigation most needs to know.
+    @Inject(VAULT_STORE) private readonly vault: VaultStore,
   ) {}
 
   // ── read ───────────────────────────────────────────────────────────────────
@@ -380,6 +387,11 @@ export class AdminService {
       const zone = await this.zones.forFleet(fleetId);
       const docs = await this.budgets.listByFleet(fleetId);
       if (docs.length === 0) continue;
+      const held = new Set(
+        (await this.vault.listByFleet(fleetId))
+          .filter((entry) => entry.state === 'held')
+          .map((entry) => entry.provider),
+      );
       const periodStarts = new Map<ProviderId, number>();
       for (const doc of docs) {
         periodStarts.set(doc.provider, periodWindow(doc.period, now, zone).start);
@@ -391,7 +403,13 @@ export class AdminService {
         rows.push(
           redactProviderRow({
             provider: doc.provider,
-            keyState: doc.keyState,
+            // Derived, exactly as `BudgetsService.rowsFor` derives it, so the
+            // console and the user's own screen never disagree about where a
+            // key is.
+            keyState: strongestKeyState(
+              doc.keyState,
+              held.has(doc.provider) ? 'held-in-cloud' : 'absent',
+            ),
             limitCents: doc.limitCents,
             period: doc.period,
             settledCents: used?.settledCents ?? 0,

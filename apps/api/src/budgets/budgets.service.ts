@@ -23,6 +23,7 @@ import {
   type SetProviderKeyRequest,
   type SettleRequest,
 } from '@dossier/contract';
+import { strongestKeyState } from '@dossier/contract';
 import { PROVIDER_IDS } from '@dossier/contract';
 import {
   ACCOUNT_ZONE,
@@ -38,6 +39,7 @@ import {
 } from './ports';
 import { LedgerService } from '../ledger/ledger.service';
 import { CreditsService } from '../credits/credits.service';
+import { VaultService } from '../vault/vault.service';
 
 /**
  * Per-key budgets: read, configure, refuse before spend, reconcile after.
@@ -67,6 +69,13 @@ export class BudgetsService {
     // avoid. The dependency points one way: budgets knows about credits,
     // credits does not know about budgets, so no `forwardRef` (CP §2).
     private readonly credits: CreditsService,
+    // The vault owns whether a key is held for cloud execution. Reading its
+    // store here instead would be a second copy of that fact, which is the
+    // failure this fleet has already paid for twice — a duplicate device model
+    // and a duplicate `RunTier`. The dependency points one way: budgets knows
+    // about the vault, the vault knows nothing about budgets, so no
+    // `forwardRef` (CP §2).
+    private readonly vault: VaultService,
   ) {}
 
   // ── read ───────────────────────────────────────────────────────────────────
@@ -82,6 +91,7 @@ export class BudgetsService {
   async rowsFor(fleetId: string, now: number): Promise<BudgetsResponse> {
     const zone = await this.zones.forFleet(fleetId);
     const configured = new Map((await this.budgets.listByFleet(fleetId)).map((b) => [b.provider, b]));
+    const vaulted = new Set((await this.vault.reachabilityFor(fleetId)).held);
 
     const periodStarts = new Map<ProviderId, number>();
     const windows = new Map<ProviderId, ReturnType<typeof periodWindow>>();
@@ -107,7 +117,14 @@ export class BudgetsService {
         providerLabel: descriptor.label,
         consoleUrl: descriptor.consoleUrl,
         optionalNote: descriptor.optionalNote,
-        keyState: doc?.keyState ?? 'absent',
+        // `held-in-cloud` is DERIVED, never stored on this row. The vault is
+        // the producer the state never had, and `strongestKeyState` decides
+        // what to show when a key is in more than one place at once: the most
+        // consequential place money can be spent from wins.
+        keyState: strongestKeyState(
+          doc?.keyState ?? 'absent',
+          vaulted.has(provider) ? 'held-in-cloud' : 'absent',
+        ),
         maskedKey: doc?.maskedKey ?? null,
         budget:
           doc === null || doc.limitCents <= 0
@@ -189,11 +206,12 @@ export class BudgetsService {
    */
   async preflight(fleetId: string, body: PreflightRequest, now: number): Promise<FundingDecision> {
     const standings = await this.standingsFor(fleetId, body.requested, now);
-    const keyStates = await this.keyStatesFor(fleetId);
+    const { states, revoked } = await this.keyStatesFor(fleetId);
     return this.credits.decide({
       fleetId,
       standings,
-      keyStates,
+      keyStates: states,
+      revoked,
       estimate: body.estimate,
       requested: body.requested,
       execution: body.execution,
@@ -445,17 +463,30 @@ export class BudgetsService {
   // ── plumbing ───────────────────────────────────────────────────────────────
 
   /**
-   * Which providers this fleet holds a key for, in either place.
+   * Which providers this fleet holds a key for, where, and which were revoked.
    *
-   * The routing rule reads `held-locally` and `held-in-cloud` identically: a
-   * key of either kind means the key pays. Only `absent` reaches the balance.
+   * **The routing rule used to read `held-locally` and `held-in-cloud`
+   * identically** — a key of either kind meant the key pays. That was wrong for
+   * a cloud run and `DOS-key-vault` reversed it: a key in a Mac's Keychain is
+   * not reachable from a Vercel Sandbox, and neither is a sealed one. Only
+   * `held-in-cloud` is, which is why it needed a producer at all.
+   *
+   * The vault's answer is merged in here rather than being read separately by
+   * `decideFunding`'s caller, so the state a client renders and the state the
+   * funding rule decides on are the same value from the same read.
    */
-  private async keyStatesFor(fleetId: string): Promise<Partial<Record<ProviderId, KeyStorageState>>> {
+  private async keyStatesFor(
+    fleetId: string,
+  ): Promise<{ states: Partial<Record<ProviderId, KeyStorageState>>; revoked: ProviderId[] }> {
     const states: Partial<Record<ProviderId, KeyStorageState>> = {};
     for (const doc of await this.budgets.listByFleet(fleetId)) {
       states[doc.provider] = doc.keyState;
     }
-    return states;
+    const vault = await this.vault.reachabilityFor(fleetId);
+    for (const provider of vault.held) {
+      states[provider] = strongestKeyState(states[provider] ?? 'absent', 'held-in-cloud');
+    }
+    return { states, revoked: vault.revoked };
   }
 
   private async standingsFor(

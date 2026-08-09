@@ -15,6 +15,7 @@ import { MemoryLedgerStore } from '../persistence/ledger.memory.store';
 import { MemoryCreditStore } from '../persistence/credit.memory.stores';
 import { MemoryDeviceStore } from '../persistence/memory.stores';
 import { ConfiguredAccountZone } from '../budgets/budget.notifier';
+import { MemoryVaultStore } from '../persistence/vault.memory.store';
 
 const NOW = 1_786_233_600_000; // 2026-08-09T00:00:00Z
 const MONTH = 30 * 24 * 60 * 60 * 1000;
@@ -62,6 +63,7 @@ describe('AdminService', () => {
   let ledger: MemoryLedgerStore;
   let credits: MemoryCreditStore;
   let devices: MemoryDeviceStore;
+  let vault: MemoryVaultStore;
 
   beforeEach(() => {
     entitlements = new MemoryEntitlementStore();
@@ -73,6 +75,7 @@ describe('AdminService', () => {
     ledger = new MemoryLedgerStore();
     credits = new MemoryCreditStore();
     devices = new MemoryDeviceStore();
+    vault = new MemoryVaultStore();
 
     billing = new BillingService(entitlements, links, new MemoryWebhookEventLog(), new NoCheckout());
     suspensions = new SuspensionService(suspensionStore, links);
@@ -88,6 +91,7 @@ describe('AdminService', () => {
       credits,
       devices,
       new ConfiguredAccountZone(),
+      vault,
     );
   });
 
