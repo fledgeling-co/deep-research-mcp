@@ -106,6 +106,84 @@ export function apnsTopicFor(bundleId: string, kind: PushTokenKind): string {
 
 export type LiveActivityEvent = 'start' | 'update' | 'end';
 
+// ── the collapse id ──────────────────────────────────────────────────────────
+
+/**
+ * `apns-collapse-id` is capped at 64 bytes, and over it APNs answers
+ * `400 BadCollapseId` and drops the push.
+ *
+ * That cap was being exceeded by construction. `ApnsRunNotifier` built
+ * `` `${runId}:${kind}` `` from a run id declared `z.string().max(64)`, so a
+ * long run id produced a 73-byte header on the `question` notice — the one path
+ * a person is actually blocked on. The push never left, and the rejection came
+ * back classified as a plain failure, so the outbox retried it five times over
+ * fifteen minutes before burying it.
+ */
+export const APNS_COLLAPSE_ID_MAX_BYTES = 64;
+
+/** Hex characters of hash appended to a shortened id. */
+const COLLAPSE_ID_HASH_CHARS = 8;
+
+/** What survives the shortening: 64 − 8 hash − 1 separator. */
+const COLLAPSE_ID_KEPT_BYTES = APNS_COLLAPSE_ID_MAX_BYTES - COLLAPSE_ID_HASH_CHARS - 1;
+
+/**
+ * The one place a collapse id is built, bounded at the wire limit.
+ *
+ * Parts are joined with `:` — they are ids and enum members, neither of which
+ * contains one, so the join is unambiguous for every caller that exists.
+ *
+ * **Over the limit it truncates AND hashes.** Truncation alone would map two run
+ * ids sharing a 55-byte prefix onto one collapse id, and APNs would then show
+ * the user one notification for two different runs — the exact failure the rule
+ * "never collapse two distinct events into one" forbids, arrived at from the
+ * other direction. The hash is of the whole input, so distinctness survives the
+ * shortening.
+ *
+ * No `node:crypto`: FNV-1a is eight lines and importing a Node builtin here
+ * would make the phone's own vocabulary module Node-only for eight characters.
+ */
+export function apnsCollapseId(...parts: readonly string[]): string {
+  const joined = parts.join(':');
+  if (utf8Length(joined) <= APNS_COLLAPSE_ID_MAX_BYTES) return joined;
+  const hash = fnv1a32(joined).toString(16).padStart(COLLAPSE_ID_HASH_CHARS, '0');
+  return `${truncateToBytes(joined, COLLAPSE_ID_KEPT_BYTES)}:${hash}`;
+}
+
+function utf8Length(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
+
+/**
+ * Truncate by BYTES without splitting a character.
+ *
+ * Iterated by code point (`for…of`), so a surrogate pair is never cut in half —
+ * slicing the encoded bytes directly would produce a lone surrogate, which is an
+ * invalid UTF-8 sequence in a header.
+ */
+function truncateToBytes(value: string, maxBytes: number): string {
+  const encoder = new TextEncoder();
+  let out = '';
+  let used = 0;
+  for (const character of value) {
+    const size = encoder.encode(character).length;
+    if (used + size > maxBytes) break;
+    out += character;
+    used += size;
+  }
+  return out;
+}
+
+function fnv1a32(value: string): number {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    // `Math.imul` keeps the multiply in 32 bits; `*` would lose precision.
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
 /**
  * `apns-priority`.
  *

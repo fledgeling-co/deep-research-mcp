@@ -4,12 +4,14 @@ import { describe, expect, it } from 'vitest';
 import {
   ACTIVITY_SETTLED_LINGER_SECONDS,
   ACTIVITY_STALL_DEADLINE_SECONDS,
+  APNS_COLLAPSE_ID_MAX_BYTES,
   APPLE_REFERENCE_EPOCH_SECONDS,
   MAX_TOKENS_PER_DEVICE,
   PUSH_TOKEN_KINDS,
   activityCostLine,
   activityDismissAtMillis,
   alertPayload,
+  apnsCollapseId,
   apnsPriorityFor,
   apnsPushTypeFor,
   apnsTopicFor,
@@ -294,6 +296,91 @@ describe('the alert payload', () => {
     expect(payload).toEqual(fixtures.alertPayload);
     expect((payload.aps as Record<string, unknown>).runId).toBeUndefined();
   });
+});
+
+/**
+ * The collapse id, and the bound that makes the rule a wire fact.
+ *
+ * The rule — successive progress on one run collapses, two distinct events never
+ * do — was already true in the call sites. What was not true is that the header
+ * fitted, and an id APNs rejects collapses nothing at all.
+ */
+describe('the collapse id', () => {
+  const LONG_RUN_ID = 'run_'.padEnd(64, 'f'); // the schema's own ceiling
+
+  it('joins its parts and leaves a short id alone', () => {
+    expect(apnsCollapseId('run_7f3a', 'question')).toBe('run_7f3a:question');
+    expect(apnsCollapseId('budget', 'gemini', 'warn')).toBe('budget:gemini:warn');
+  });
+
+  /**
+   * The bug this exists for: a 64-character run id plus `:question` is 73 bytes,
+   * and APNs answers a 73-byte collapse id with `400 BadCollapseId` on the one
+   * notice a person is blocked on.
+   */
+  it('shortens an id that would be rejected, to exactly the limit', () => {
+    const overLong = `${LONG_RUN_ID}:question`;
+    expect(overLong.length).toBeGreaterThan(APNS_COLLAPSE_ID_MAX_BYTES);
+
+    const id = apnsCollapseId(LONG_RUN_ID, 'question');
+    expect(byteLength(id)).toBe(APNS_COLLAPSE_ID_MAX_BYTES);
+  });
+
+  it('never exceeds the limit, whatever it is given', () => {
+    for (const parts of [
+      [LONG_RUN_ID, 'question'],
+      [LONG_RUN_ID, 'landed'],
+      ['budget', 'a-provider-with-a-very-long-name'.repeat(3), 'warn'],
+      ['x'.repeat(500)],
+      ['🛰️'.repeat(40), 'question'],
+    ]) {
+      expect(byteLength(apnsCollapseId(...parts))).toBeLessThanOrEqual(
+        APNS_COLLAPSE_ID_MAX_BYTES,
+      );
+    }
+  });
+
+  /**
+   * Truncation ALONE would map two runs sharing a prefix onto one id, and the
+   * user would see one notification for two runs — "never collapse two distinct
+   * events into one", broken by the fix rather than by the bug.
+   */
+  it('keeps two ids distinct when both had to be shortened', () => {
+    const shared = 'run_'.padEnd(60, 'a');
+    const first = apnsCollapseId(`${shared}0001`, 'question');
+    const second = apnsCollapseId(`${shared}0002`, 'question');
+    expect(first).not.toBe(second);
+    expect(byteLength(first)).toBe(APNS_COLLAPSE_ID_MAX_BYTES);
+    expect(byteLength(second)).toBe(APNS_COLLAPSE_ID_MAX_BYTES);
+  });
+
+  it('keeps two kinds of the same run distinct after shortening', () => {
+    expect(apnsCollapseId(LONG_RUN_ID, 'question')).not.toBe(
+      apnsCollapseId(LONG_RUN_ID, 'landed'),
+    );
+  });
+
+  it('is deterministic, so a retry collapses onto its own earlier attempt', () => {
+    expect(apnsCollapseId(LONG_RUN_ID, 'question')).toBe(apnsCollapseId(LONG_RUN_ID, 'question'));
+  });
+
+  /**
+   * A shortened id is still valid UTF-8.
+   *
+   * Asserted by round-tripping rather than by scanning for surrogate code units:
+   * a well-formed pair contains two of those, so the scan would fail on correct
+   * output. A LONE surrogate is what would be wrong, and it survives an encode
+   * as U+FFFD — so a value that decodes back to itself had none.
+   */
+  it('does not split a multi-byte character', () => {
+    const id = apnsCollapseId('🛰️'.repeat(40), 'question');
+    expect(new TextDecoder().decode(new TextEncoder().encode(id))).toBe(id);
+    expect(byteLength(id)).toBeLessThanOrEqual(APNS_COLLAPSE_ID_MAX_BYTES);
+  });
+
+  function byteLength(value: string): number {
+    return new TextEncoder().encode(value).length;
+  }
 });
 
 describe('delivery tallies', () => {
