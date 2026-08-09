@@ -504,3 +504,38 @@
     transition: none;
   }
 }
+
+/*
+ * The detach confirmation.
+ *
+ * `--warn`, not `--error`. Detaching is a deliberate act the user is choosing,
+ * and what this block carries is what it will cost rather than something that
+ * has gone wrong — `.notice` above is `--error` and belongs to the refusal.
+ * Neither is a fill: DESIGN.md's accent budget counts fills only, and `/claim`
+ * spends its one on `Claim all N`.
+ */
+.confirm {
+  border: 1px solid var(--warn);
+  background: var(--warn-wash);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  text-align: left;
+}
+
+.confirmTitle {
+  font-weight: 500;
+  font-size: var(--text-13-5);
+  margin: 0 0 var(--space-2);
+}
+
+.confirmCost {
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+  margin: 0 0 6px;
+}
+
+.confirmCost:last-of-type {
+  margin-bottom: 0;
+}

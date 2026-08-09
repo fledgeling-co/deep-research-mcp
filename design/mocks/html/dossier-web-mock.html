@@ -968,15 +968,14 @@ input,textarea,select{font-family:var(--sans);font-size:13.5px;padding:9px 12px;
     <div class="url">/claim · held by another account</div></div>
     <div class="pad">
       <div class="lab" style="margin-bottom:10px">Your machines</div>
-      <div class="card" style="background:var(--paper);border-color:var(--warn)">
-        <span class="chip chip-warn">Attached elsewhere</span>
-        <div style="font-weight:500;margin:9px 0 4px">These machines belong to another account</div>
-        <p class="sm" style="margin:0 0 10px;color:var(--ink-secondary)">A fleet belongs to one account, so they cannot move here on their own. Whoever holds them can detach them, and then you can attach them here.</p>
-        <p class="mono xs faint" style="margin:0;line-height:1.55">If that account is gone, support can detach them for you. Quote your device id.</p>
+      <div class="card" style="border-color:var(--error);background:var(--error-wash)">
+        <div style="font-weight:500;margin:0 0 4px">These machines belong to another account</div>
+        <p class="xs" style="margin:0 0 8px;color:var(--ink-secondary);line-height:1.55">A fleet belongs to one account, so they cannot move here on their own.</p>
+        <p class="xs" style="margin:0;color:var(--ink-secondary);line-height:1.55">Whoever holds these machines can detach them, and then you can attach them here. If that account is gone, support can detach them for you — quote your device id.</p>
       </div>
     </div></div>
 </div>
-<figcaption><b>Attaching machines, and the way back out</b><span>Only the account that holds a fleet can release it — a second account asking is refused, which is the whole security property, because an unconditional release is the takeover the claim was built to stop wearing a friendlier name. So the refusal names the route rather than offering a button: the holder detaches, or support does. Detaching is confirmed against what it costs, not against a bare "are you sure", and it says the subscription rule in the same breath because that is the part a person cannot guess. <b>No red fill anywhere on this viewport</b> — detaching is a consequence of having signed in, not the page's headline, and <b>Claim all N</b> on the sibling frame is the only primary this screen spends.</span></figcaption>
+<figcaption><b>Attaching machines, and the way back out</b><span>Only the account that holds a fleet can release it — a second account asking is refused, which is the whole security property, because an unconditional release is the takeover the claim was built to stop wearing a friendlier name. So the refusal names the route rather than offering a button: the holder detaches, or support does. Detaching is confirmed against what it costs, not against a bare "are you sure", and it says the subscription rule in the same breath because that is the part a person cannot guess. The confirm carries <b>--warn</b> and the refusal keeps the <b>--error</b> notice it already had — a choice being made, against something that went wrong. <b>No red fill anywhere on this viewport</b>: washes and borders are exempt from the accent budget, and <b>Claim all N</b> on the sibling frame is the only primary this screen spends.</span></figcaption>
 </figure>
 
 <!-- PRICING, ALREADY SUBSCRIBED -->

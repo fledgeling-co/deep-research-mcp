@@ -1,30 +1,55 @@
 'use client';
 
 import { useState } from 'react';
-import { FLEET_LINK_TAKEN_NOTE, type FleetLinkOutcome, type FleetLinkState } from '@dossier/contract';
+import {
+  FLEET_LINK_SUPPORT_NOTE,
+  FLEET_LINK_TAKEN_NOTE,
+  stateAfterRelease,
+  type FleetLinkOutcome,
+  type FleetLinkState,
+  type FleetReleaseOutcome,
+} from '@dossier/contract';
 import styles from '../devices/devices.module.css';
 
-type Busy = { kind: 'idle' } | { kind: 'linking' } | { kind: 'failed'; reason: string };
+type Busy =
+  | { kind: 'idle' }
+  | { kind: 'linking' }
+  | { kind: 'releasing' }
+  | { kind: 'failed'; reason: string };
+
+/** The two writes fail the same way, and the reason is the actionable part. */
+function reasonFor(status: number, verb: 'attach' | 'detach'): string {
+  if (status === 401) {
+    return `Your session expired. Sign in again and your machines will still be ${
+      verb === 'attach' ? 'here' : 'attached'
+    }.`;
+  }
+  return 'We could not reach the billing service just now. Nothing has changed — try again in a moment.';
+}
 
 /**
- * Attaching this browser's machines to the signed-in account.
+ * Attaching this browser's machines to the signed-in account, and detaching them.
  *
- * The mock draws no control for this — the brief says so, and `design/DESIGN.md`
- * is authoritative on pixels while the mocks are authoritative on which surfaces
- * exist. So this is composed from the `/claim` panel's own vocabulary rather
- * than invented: *"stored against your device id and can move to this account
- * now"* is the same sentence about a different object.
+ * The mock draws all three states (`design/mocks/html/dossier-web-mock.html`,
+ * "Attaching machines, and the way back out"). `design/DESIGN.md` is
+ * authoritative on pixels; the mock is authoritative on which surfaces exist.
  *
  * **Accent budget.** `/claim`'s one proof-red fill is `Claim all N` and stays
- * that way. This button is `btnGhost`. Attaching is a consequence of having
- * signed in rather than the page's headline action, and one filled red per
- * viewport is a rule checked in review. `owned-elsewhere` renders as a `notice`
- * rather than a red bar: it is a statement about ownership, not a breach.
+ * that way. Both controls here are `btnGhost`, including the confirm's
+ * affirmative: attaching and detaching are consequences of having signed in
+ * rather than the page's headline action, and one filled red per viewport is a
+ * rule checked in review. `owned-elsewhere` is a `notice` and the confirm is a
+ * `confirm` — a wash and a border each, neither of which is a fill.
+ *
+ * **Detaching is confirmed against what it costs**, not against "are you sure".
+ * The subscription line is the one a person cannot derive, so it is stated where
+ * the decision is made rather than discovered afterwards.
  */
 export function FleetLinkPanel({ initial }: { initial: FleetLinkState }): React.ReactElement {
   const [state, setState] = useState<FleetLinkState>(initial);
   const [busy, setBusy] = useState<Busy>({ kind: 'idle' });
   const [adopted, setAdopted] = useState<number | null>(null);
+  const [confirming, setConfirming] = useState(false);
 
   async function attach(): Promise<void> {
     setBusy({ kind: 'linking' });
@@ -34,13 +59,7 @@ export function FleetLinkPanel({ initial }: { initial: FleetLinkState }): React.
         // The reason is the actionable part (DESIGN.md §7, §9), so a 401 and a
         // 502 do not collapse into "something went wrong" — one means sign in
         // again, the other means wait.
-        setBusy({
-          kind: 'failed',
-          reason:
-            response.status === 401
-              ? 'Your session expired. Sign in again and your machines will still be here.'
-              : 'We could not reach the billing service just now. Nothing has changed — try again in a moment.',
-        });
+        setBusy({ kind: 'failed', reason: reasonFor(response.status, 'attach') });
         return;
       }
       const outcome = (await response.json()) as FleetLinkOutcome;
@@ -55,6 +74,37 @@ export function FleetLinkPanel({ initial }: { initial: FleetLinkState }): React.
     }
   }
 
+  async function detach(): Promise<void> {
+    setBusy({ kind: 'releasing' });
+    try {
+      const response = await fetch('/api/billing/link/release', { method: 'POST' });
+      if (!response.ok) {
+        setBusy({ kind: 'failed', reason: reasonFor(response.status, 'detach') });
+        return;
+      }
+      const outcome = (await response.json()) as FleetReleaseOutcome;
+      // `stateAfterRelease` decides, not this component: the rule lives in the
+      // contract so the page after a write and the page on load cannot disagree.
+      setState(stateAfterRelease(outcome));
+      setAdopted(null);
+      setConfirming(false);
+      setBusy({ kind: 'idle' });
+    } catch {
+      setBusy({
+        kind: 'failed',
+        reason: 'The request did not complete. Nothing has changed — try again in a moment.',
+      });
+    }
+  }
+
+  const failure =
+    busy.kind === 'failed' ? (
+      <div className={styles.notice} role="alert">
+        <p className={styles.noticeTitle}>That did not go through</p>
+        <p className={styles.noticeBody}>{busy.reason}</p>
+      </div>
+    ) : null;
+
   if (state === 'linked') {
     return (
       <div className={styles.empty}>
@@ -65,6 +115,58 @@ export function FleetLinkPanel({ initial }: { initial: FleetLinkState }): React.
             : 'Your machines are on this account. '}
           Budget warnings now reach you by email as well as on your devices.
         </p>
+
+        {failure}
+
+        {confirming ? (
+          <>
+            <div className={styles.confirm} role="group" aria-labelledby="detach-title">
+              <p className={styles.confirmTitle} id="detach-title">
+                Detach these machines?
+              </p>
+              <p className={styles.confirmCost}>
+                Cloud runs stop for these machines. They keep running locally, as they did before
+                you signed in.
+              </p>
+              <p className={styles.confirmCost}>
+                Budget warnings stop reaching this account by email.
+              </p>
+              <p className={styles.confirmCost}>
+                A subscription bought on these machines before you signed in goes back to them. One
+                you bought here stays here.
+              </p>
+            </div>
+            <p className={styles.listFoot}>
+              You can attach them again later. That is a new attachment, not the old one restored.
+            </p>
+            <div className={styles.rowActions} style={{ justifyContent: 'center' }}>
+              <button
+                className={`${styles.btn} ${styles.btnGhost}`}
+                onClick={() => void detach()}
+                disabled={busy.kind === 'releasing'}
+              >
+                {busy.kind === 'releasing' ? 'Detaching…' : 'Detach them'}
+              </button>
+              <button
+                className={styles.btnText}
+                onClick={() => setConfirming(false)}
+                disabled={busy.kind === 'releasing'}
+              >
+                Keep them attached
+              </button>
+            </div>
+          </>
+        ) : (
+          <button
+            className={`${styles.btn} ${styles.btnGhost}`}
+            onClick={() => {
+              setBusy({ kind: 'idle' });
+              setConfirming(true);
+            }}
+          >
+            Detach these machines
+          </button>
+        )}
       </div>
     );
   }
@@ -74,6 +176,9 @@ export function FleetLinkPanel({ initial }: { initial: FleetLinkState }): React.
       <div className={styles.notice} role="status">
         <p className={styles.noticeTitle}>These machines belong to another account</p>
         <p className={styles.noticeBody}>{FLEET_LINK_TAKEN_NOTE}</p>
+        {/* No control. Retrying cannot succeed, and a button that refuses is not
+            a route — so the route itself is stated instead (spec §6). */}
+        <p className={styles.noticeBody}>{FLEET_LINK_SUPPORT_NOTE}</p>
       </div>
     );
   }
@@ -86,12 +191,7 @@ export function FleetLinkPanel({ initial }: { initial: FleetLinkState }): React.
         you signed in.
       </p>
 
-      {busy.kind === 'failed' ? (
-        <div className={styles.notice} role="alert">
-          <p className={styles.noticeTitle}>That did not go through</p>
-          <p className={styles.noticeBody}>{busy.reason}</p>
-        </div>
-      ) : null}
+      {failure}
 
       <button
         className={`${styles.btn} ${styles.btnGhost}`}
