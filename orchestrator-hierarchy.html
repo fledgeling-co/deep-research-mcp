@@ -286,16 +286,16 @@
     <h1 class="wordmark">dossier<span class="stop">.</span></h1>
     <span class="role">fleet ledger &#8212; client apps</span>
     <span class="meta">
-      <b>ai/monorepo-and-design-contract</b> @ 348c382<br>
-      337 commits since main &#183; 9 August 2026
+      <b>ai/monorepo-and-design-contract</b> @ 6eaaecc<br>
+      375 commits since main &#183; 9 August 2026
     </span>
   </header>
 
   <div class="standings">
-    <div class="stat"><span class="n">27</span><span class="k">items merged</span></div>
-    <div class="stat live"><span class="n">4</span><span class="k">in flight</span></div>
+    <div class="stat"><span class="n">31</span><span class="k">items merged</span></div>
+    <div class="stat"><span class="n">0</span><span class="k">in flight</span></div>
     <div class="stat"><span class="n">0</span><span class="k">not started</span></div>
-    <div class="stat"><span class="n">2,409</span><span class="k">app tests</span></div>
+    <div class="stat"><span class="n">3,096</span><span class="k">app tests</span></div>
     <div class="stat"><span class="n">2,684</span><span class="k">engine tests</span></div>
   </div>
 
@@ -503,76 +503,86 @@
         <td class="surface">api &#183; ios &#183; web</td>
         <td class="state"><span class="dot done" aria-hidden="true"></span>merged</td>
       </tr>
+      <tr>
+        <td class="wave"><span class="wave-chip">R4</span></td>
+        <td class="id">DOS-e2e-hardening</td>
+        <td class="what">Paths typechecked but never run</td>
+        <td class="surface">api &#183; web &#183; admin</td>
+        <td class="state"><span class="dot done" aria-hidden="true"></span>merged</td>
+      </tr>
+      <tr>
+        <td class="wave"><span class="wave-chip">R4</span></td>
+        <td class="id">DOS-fleet-account-link</td>
+        <td class="what">The screen that calls the endpoint</td>
+        <td class="surface">web &#183; api</td>
+        <td class="state"><span class="dot done" aria-hidden="true"></span>merged</td>
+      </tr>
+      <tr>
+        <td class="wave"><span class="wave-chip">R4</span></td>
+        <td class="id">DOS-env-hygiene</td>
+        <td class="what">Small, real, each found in passing</td>
+        <td class="surface">web &#183; api</td>
+        <td class="state"><span class="dot done" aria-hidden="true"></span>merged</td>
+      </tr>
+      <tr>
+        <td class="wave"><span class="wave-chip">R4</span></td>
+        <td class="id">DOS-web-landing</td>
+        <td class="what">The one unclaimed surface</td>
+        <td class="surface">web</td>
+        <td class="state"><span class="dot done" aria-hidden="true"></span>merged</td>
+      </tr>
         </tbody>
       </table>
     </div>
   </section>
 
   <section>
-    <h2>Executing now</h2>
+    <h2>Nothing is executing</h2>
     <p class="lede">
-      Four runs are genuinely in flight, so one dark block appears &mdash; the design
-      contract reserves it for where a run actually executes, and this is the only
-      place on the page that qualifies. They are the last four items: mutually
-      independent, nothing waiting on any of them.
+      No dark block appears on this page, and that is the design contract working
+      rather than an omission: the terminal is reserved for where a run is actually
+      executing, and none is. Every worktree is drained, every branch merged, every
+      queue empty.
     </p>
-    <div class="terminal">
-      <div class="head">
-        <span class="name">final wave</span>
-        <span class="live">running</span>
-        <span class="count">4 runners &middot; Opus, high &middot; isolated worktrees</span>
-      </div>
-      <ol>
-        <li class="todo"><span class="mark">&rarr;</span><span>DOS-fleet-account-link &mdash; the screen that calls the endpoint</span></li>
-        <li class="todo"><span class="mark">&rarr;</span><span>DOS-web-landing &mdash; the one unclaimed surface</span></li>
-        <li class="todo"><span class="mark">&rarr;</span><span>DOS-e2e-hardening &mdash; paths typechecked but never run</span></li>
-        <li class="todo"><span class="mark">&rarr;</span><span>DOS-env-hygiene &mdash; small, real, each found in passing</span></li>
-      </ol>
-      <p class="foot">
-        The item merged just before these shows why the fleet commits every slice as it
-        goes green: DOS-push-transport&rsquo;s first agent died mid-run on a server error, and
-        five of its eight slices were already committed. A fresh runner resumed at slice
-        six instead of restarting. Only the conversation was lost.
-      </p>
-    </div>
   </section>
 
   <section>
-    <h2>The last four</h2>
+    <h2>What is left</h2>
     <p class="lede">
-      All P2, none blocking another, all four dispatched. Each was named as deferred by
-      something that shipped &#8212; they were living only in workflow output, which is why
-      they were written down as briefs first.
+      No item is queued. What remains is a register of deferred children &#8212; work named
+      by something that shipped, deliberately not triaged, because none of it gets an id
+      until someone decides it is worth one. These four are the ones that touch money or
+      correctness.
     </p>
     <div class="scroller">
       <table>
         <thead>
-          <tr><th>Pri</th><th>Item</th><th>What it is</th><th>Surface</th></tr>
+          <tr><th>Kind</th><th>What</th><th>Why it matters</th><th>Surface</th></tr>
         </thead>
         <tbody>
       <tr>
-        <td class="pri">P2</td>
-        <td class="id">DOS-fleet-account-link</td>
-        <td class="what">The screen that calls the endpoint<span class="note">Unblocks budget-notice delivery. The endpoint exists; nothing navigates to it.</span></td>
-        <td class="surface">web &#183; macos</td>
+        <td class="pri">money</td>
+        <td class="id">RunEngine.commitSpend has no caller</td>
+        <td class="what">Free today, real money the first time a metered runner spawns<span class="note">Its own comment says to call it before the dispatch it authorises. The only startable runners are subscription CLIs at $0, which is what keeps it free.</span></td>
+        <td class="surface">macos</td>
       </tr>
       <tr>
-        <td class="pri">P2</td>
-        <td class="id">DOS-web-landing</td>
-        <td class="what">The one unclaimed surface<span class="note">Every other surface has an owner. This one was scaffolded and never filled.</span></td>
-        <td class="surface">web</td>
+        <td class="pri">correctness</td>
+        <td class="id">The durable notice record was lost in a merge</td>
+        <td class="what">A notice owed across a restart is no longer recoverable<span class="note">MongoRunNotifier recorded a notice so a drain could find it. PushModule's notifier sends and does not record. Composing them is a design task, deliberately not attempted inside a merge commit.</span></td>
+        <td class="surface">api</td>
       </tr>
       <tr>
-        <td class="pri">P2</td>
-        <td class="id">DOS-e2e-hardening</td>
-        <td class="what">Paths typechecked but never run<span class="note">Three shipped items deferred it: admin, reports, cloud-sync.</span></td>
-        <td class="surface">api &#183; web &#183; admin</td>
-      </tr>
-      <tr>
-        <td class="pri">P2</td>
-        <td class="id">DOS-env-hygiene</td>
-        <td class="what">Small, real, each found in passing<span class="note">Found by reports and auth-billing while building something else.</span></td>
+        <td class="pri">correctness</td>
+        <td class="id">A fleet cannot be unlinked</td>
+        <td class="what">owned-elsewhere is honest, and unresolvable by the user<span class="note">A wrong attach, or an inherited Mac, has no route out. DOS-admin is the natural owner.</span></td>
         <td class="surface">web &#183; api</td>
+      </tr>
+      <tr>
+        <td class="pri">hygiene</td>
+        <td class="id">Two secrets appear in no .env.example</td>
+        <td class="what">INTERNAL_NOTIFY_SECRET and WEB_INTERNAL_URL<span class="note">The new lint catches duplicated keys, not omitted ones &#8212; catching this needs a process.env sweep across the codebase, which is a different tool.</span></td>
+        <td class="surface">api</td>
       </tr>
         </tbody>
       </table>
@@ -603,20 +613,20 @@
       <tr>
         <td class="what">@dossier/contract</td>
         <td class="cmd">vitest</td>
-        <td class="num">539 tests</td>
+        <td class="num">597 tests</td>
         <td class="qual"></td>
       </tr>
       <tr>
         <td class="what">apps/api</td>
         <td class="cmd">jest</td>
-        <td class="num">352 tests</td>
+        <td class="num">758 tests</td>
         <td class="qual"></td>
       </tr>
       <tr>
         <td class="what">apps/web</td>
         <td class="cmd">vitest</td>
-        <td class="num">247 tests</td>
-        <td class="qual"></td>
+        <td class="num">321 tests</td>
+        <td class="qual">7 skipped</td>
       </tr>
       <tr>
         <td class="what">packages/app-mcp</td>
@@ -633,7 +643,7 @@
       <tr>
         <td class="what">packages/dossier-kit</td>
         <td class="cmd">swift test</td>
-        <td class="num">275 tests</td>
+        <td class="num">285 tests</td>
         <td class="qual">0 failures</td>
       </tr>
       <tr>
@@ -728,7 +738,7 @@
       <li><strong>No rendered-UI review of the Mac's new screens</strong><span>There is no SwiftUI snapshot harness in this repo, and design-review's probes target the HTML mocks. A WCAG sweep over the painted text pairs was substituted, with negative controls &#8212; stronger than nothing, weaker than a screenshot.</span></li>
       <li><strong>npm publish was never run</strong><span>dossier-app-mcp ships its artifact, its release workflow and a pack test that installs the tarball outside the workspace. That npx works from a genuinely clean machine cannot be proved until a human cuts the tag.</span></li>
       <li><strong>The App Group is unprovisioned</strong><span>It needs a Team ID, so the iOS push and Live Activity paths cannot be verified on device from here.</span></li>
-      <li><strong>Nothing is pushed</strong><span>All 337 commits sit on ai/monorepo-and-design-contract, unmerged to main.</span></li>
+      <li><strong>Nothing is pushed</strong><span>All 375 commits sit on ai/monorepo-and-design-contract, unmerged to main.</span></li>
     </ul>
   </section>
 

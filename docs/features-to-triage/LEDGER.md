@@ -13,11 +13,11 @@ its own `LEDGER.md`. Do not mix them.
 **Status here is derived from merge commits, never from a runner's report.** This
 file drifted through the first fleet — conflict resolutions kept taking whichever
 side of a row a branch happened to carry, so merged items still read "To triage"
-and half the rows disagreed with `git log --merges`. Rewritten against the merge
-history on 9 August 2026. If it drifts again, rebuild it the same way rather than
-patching rows.
+and half the rows disagreed with `git log --merges`. It is rebuilt from the merge
+history rather than patched, most recently on 9 August 2026. If it drifts again,
+rebuild it the same way.
 
-## Shipped — waves 1 to 5, all merged into `ai/monorepo-and-design-contract`
+## Shipped — every item, merged into `ai/monorepo-and-design-contract`
 
 | ID | Feature | Brief | Merge |
 |---|---|---|---|
@@ -28,67 +28,95 @@ patching rows.
 | DOS-runners | Runner abstraction and skill install | [brief](DOS-runners.md) | `33c9ae4` |
 | DOS-run-lifecycle | Dispatch, progress, recovery | [brief](DOS-run-lifecycle.md) | `21c63ca` |
 | DOS-app-mcp | The `dossier-app-mcp` package | [brief](DOS-app-mcp.md) | `69c785b` |
-| DOS-ledger | Balances, usage, legible transactions | [brief](DOS-ledger.md) | wave 3 |
-| DOS-widgets | Live Activities and widgets | [brief](DOS-widgets.md) | wave 3 |
-| DOS-auth-billing | OTP, Stripe, StoreKit, one entitlement | [brief](DOS-auth-billing.md) | wave 4 |
-| DOS-cloud-sync | Settings sync and account claiming | [brief](DOS-cloud-sync.md) | wave 4 |
-| DOS-credits | Prepaid AI credits | [brief](DOS-credits.md) | wave 4 |
-| DOS-exports | Files, downloads, zip by email | [brief](DOS-exports.md) | wave 4 |
-| DOS-admin | Support and abuse console | [brief](DOS-admin.md) | wave 5 |
+| DOS-ledger | Balances, usage, legible transactions | [brief](DOS-ledger.md) | `98a27cb` |
+| DOS-widgets | Live Activities and widgets | [brief](DOS-widgets.md) | `e1ada1a` |
+| DOS-auth-billing | OTP, Stripe, StoreKit, one entitlement | [brief](DOS-auth-billing.md) | `d175905` |
+| DOS-cloud-sync | Settings sync and account claiming | [brief](DOS-cloud-sync.md) | `87538a5` |
+| DOS-credits | Prepaid AI credits | [brief](DOS-credits.md) | `951ef06` |
+| DOS-exports | Files, downloads, zip by email | [brief](DOS-exports.md) | `c1f131c` |
+| DOS-admin | Support and abuse console | [brief](DOS-admin.md) | `8a82a07` |
 | DOS-a11y-verification | The checks a machine could not make | [brief](DOS-a11y-verification.md) | `8b3641d` |
-| DOS-icon-fidelity | Material pass on the mark | [brief](DOS-icon-fidelity.md) | wave 5 |
-| DOS-brand-assets | Retire the wax seal everywhere | [brief](DOS-brand-assets.md) | wave 5 |
-| DOS-launch-prep | Fill the scaffolded launch docs | [brief](DOS-launch-prep.md) | wave 5 |
-| DOS-typefaces | The three faces, bundled and self-hosted | [brief](DOS-typefaces.md) | wave 5 |
-| DOS-cli-spawn | Actually run the CLI | [brief](DOS-cli-spawn.md) | round 2 |
-| DOS-ios-shell | The iOS app: tabs, tokens, networking | [brief](DOS-ios-shell.md) | round 2 |
+| DOS-icon-fidelity | Material pass on the mark | [brief](DOS-icon-fidelity.md) | `e755a1b` |
+| DOS-brand-assets | Retire the wax seal everywhere | [brief](DOS-brand-assets.md) | `726c839` |
+| DOS-launch-prep | Fill the scaffolded launch docs | [brief](DOS-launch-prep.md) | `5a261d5` |
+| DOS-typefaces | The three faces, bundled and self-hosted | [brief](DOS-typefaces.md) | `f3ebeac` |
+| DOS-cli-spawn | Actually run the CLI | [brief](DOS-cli-spawn.md) | `c8c7950` |
+| DOS-ios-shell | The iOS app: tabs, tokens, networking | [brief](DOS-ios-shell.md) | `a0a6d9b` |
+| DOS-macos-reports | The Mac's Reports section | [brief](DOS-macos-reports.md) | `94f1b8e` |
+| DOS-run-host | The last thing between the UI and a run | [brief](DOS-run-host.md) | `7e19283` |
+| DOS-run-persistence | Cloud runs that survive a restart | [brief](DOS-run-persistence.md) | `5498403` |
+| DOS-key-vault | The producer `held-in-cloud` never had | [brief](DOS-key-vault.md) | `b60e0ee` |
+| DOS-app-mcp-publish | Ship the app server, close its wire | [brief](DOS-app-mcp-publish.md) | `5b1b8ed` |
+| DOS-push-transport | The wire under every notification | [brief](DOS-push-transport.md) | `348c382` |
+| DOS-e2e-hardening | Paths typechecked but never run | [brief](DOS-e2e-hardening.md) | `5e77e03` |
+| DOS-fleet-account-link | The screen that calls the endpoint | [brief](DOS-fleet-account-link.md) | `c993a83` |
+| DOS-env-hygiene | Small, real, each found in passing | [brief](DOS-env-hygiene.md) | `1a190f4` |
+| DOS-web-landing | The one unclaimed surface | [brief](DOS-web-landing.md) | `25e795a` |
 
-Specs and plans for these are in `../specs/` and `../plans/` (19 each).
+**Nothing is queued.** All 31 have a spec in `../specs/` and a plan in
+`../plans/`.
 
-## Remaining — the deferred children, swept out of runner reports
+## The register — deferred children, not yet briefs
 
-Every row below was named as deferred by an item that shipped. They were living
-only in workflow output, which is the reason they are here.
+Named as deferred by an item that shipped. Recorded here so they stop living in
+workflow output, and deliberately **not** triaged: none gets an id until someone
+decides it is worth one.
 
-| ID | Feature | Brief | Surface | Pri | Status | Deferred by |
-|---|---|---|---|---|---|---|
-| DOS-run-host | The last thing between the UI and a run | [brief](DOS-run-host.md) | macos | **P0** | In review | DOS-cli-spawn |
-| DOS-push-transport | The wire under every notification | [brief](DOS-push-transport.md) | api · ios · macos | P1 | To triage | DOS-widgets, DOS-run-lifecycle, DOS-keys-budgets |
-| DOS-run-persistence | Cloud runs that survive a restart | [brief](DOS-run-persistence.md) | api | P1 | **In review** | DOS-run-lifecycle |
-| DOS-key-vault | The producer `held-in-cloud` never had | [brief](DOS-key-vault.md) | api | P1 | To triage | DOS-cloud-sync, DOS-keys-budgets |
-| DOS-macos-reports | The Mac's Reports section | [brief](DOS-macos-reports.md) | macos | P1 | **In review** | DOS-exports |
-| DOS-app-mcp-publish | Ship the app server, close its wire | [brief](DOS-app-mcp-publish.md) | api | P1 | To triage | DOS-app-mcp |
-| DOS-fleet-account-link | The screen that calls the endpoint | [brief](DOS-fleet-account-link.md) | web · macos | P2 | To triage | DOS-auth-billing |
-| DOS-web-landing | The one unclaimed surface | [brief](DOS-web-landing.md) | web | P2 | To triage | DOS-launch-prep |
-| DOS-e2e-hardening | Paths typechecked but never run | [brief](DOS-e2e-hardening.md) | api · web · admin | P2 | To triage | DOS-admin, DOS-reports, DOS-cloud-sync |
-| DOS-env-hygiene | Small, real, each found in passing | [brief](DOS-env-hygiene.md) | web · api | P2 | To triage | DOS-reports, DOS-auth-billing |
+### Money and correctness — read these first
 
-## The two that matter most
+| What | Found by | Why it matters |
+|---|---|---|
+| **Nothing calls `RunEngine.commitSpend`** | DOS-run-host | Its own comment says to call it before the dispatch it authorises. Free today, because the only startable runners are subscription CLIs at $0. Real money the first time a metered runner is spawned. |
+| **The durable notice record was lost in a merge** | DOS-push-transport ∩ DOS-run-persistence | `MongoRunNotifier` recorded a notice so a drain could find one owed across a restart. `PushModule`'s notifier sends and does not record. Composing them is a design task, deliberately not attempted inside a merge commit. |
+| **A fleet cannot be unlinked** | DOS-fleet-account-link | `owned-elsewhere` is now stated honestly and is unresolvable by the user: a wrong attach, or an inherited Mac, has no route out. `DOS-admin` is the natural owner. |
+| **`INTERNAL_NOTIFY_SECRET` / `WEB_INTERNAL_URL` are in no `.env.example`** | DOS-env-hygiene | The new lint catches duplicated keys, not omitted ones. Catching this needs a `process.env` sweep across the codebase — a different tool. |
 
-**`DOS-cli-spawn` — the product cannot currently run research.** The execution
-seam and the recovery engine both stop at the same line: the engine *returns
-actions* rather than spawning. That was a deliberate testability decision — it is
-why the whole recovery loop is asserted with no subprocess, no network and no
-clock — and it leaves exactly one adapter between this product and its purpose.
+### Blocked on something a machine here cannot supply
 
-*Adapter merged in round 2* (`docs/specs/spec-DOS-cli-spawn.md`,
-`docs/plans/plan-DOS-cli-spawn.md`). A dispatched run now spawns a real child in
-its own process group and its output reaches the terminal block. What still
-stands between the UI and a research run is a **host process** — something that
-calls `tick()` on a timer and turns a `startResearch` intent into a
-`StartRequest`. Filed by that item as `DOS-run-host`.
+| What | Blocked on |
+|---|---|
+| On-device push, Live Activity delivery, push-to-start, the App Group container | A Team ID. The App Group is unprovisioned. |
+| `npx dossier-app-mcp` from a genuinely clean machine | A human cutting the release tag. The artifact, the workflow and a pack test that installs the tarball outside the workspace all exist. |
+| The Blob and Resend e2e legs | Credentials. The suites are written, wired into CI behind repository secrets, and skip with a printed reason. |
+| The Stripe billing portal against real Stripe | A live account. Request shapes, ordering and the return-URL allowlist are asserted; the round trip is not. |
+| The retention period in `docs/decisions/DR-0001` | The owner. It stays **Provisional** — 180 days was not ours to choose. |
 
-**`DOS-ios-shell` — merged in round 2.** Nine screens, iPadOS as its own surface,
-50 tests. It also found a shipped defect: `DossierKit.KeyStorageState` had three
-cases where the schema has had four since `DOS-cloud-sync`, and a missing case in
-a `Decodable` enum throws — so one synced key emptied the whole Spend tab, for
-exactly the users who had turned sync on.
+### Ordinary follow-ups
 
-## Dependency order
+`LiveActivityDriver` has no caller (its timer loop belongs to DOS-run-host) · the
+Mac calling `POST /v1/runs/:id/progress` · APNs retry with backoff ·
+`apns-collapse-id` tuning for high-frequency progress · the macOS Settings row for
+fleet linking · the macOS vault deposit flow · the cloud executor calling
+`release` · a real KMS behind `VaultKeyringPort` · KEK rotation · a per-release
+audit history · `stop_research` · the clarifying-question round trip · a credits
+tool · wiring the macOS app-MCP supervisor to a Settings toggle · publishing
+`@dossier/contract` · a report body wire for reports this Mac does not hold ·
+Redis contract suites · a port and memory twin for `apps/web`'s direct mongoose
+access · a signed-in admin Playwright suite · a budget period picker · the
+pre-existing Edge Runtime warning in `apps/admin/instrumentation.ts`.
 
-`DOS-run-host` first — it is now the only thing between a user and a run.
-`DOS-push-transport` next, since three shipped items wait on it. `DOS-run-persistence`, `DOS-key-vault`,
-`DOS-macos-reports` and `DOS-app-mcp-publish` are mutually independent.
-`DOS-fleet-account-link` unblocks budget-notice delivery. The rest is cleanup.
+Each is recorded in §9 (or the equivalent) of the spec that deferred it, which
+carries the reasoning this list does not.
+
+## Two things a reader should not have to discover
+
+**The merge is where this fleet's worst defects lived.** Four breaks existed on
+no branch and passed on every branch: an exhaustive refusal map missing a kind a
+sibling had added; a service constructor that gained a parameter from each of two
+branches; a `persistence.module.ts` whose bindings referenced imports a sibling
+had deleted; and — the sharpest — a contract test asserting `a relink moves it`,
+written by the item whose job was testing untested paths, while its sibling was
+removing exactly that defect. Only a forced gate over the merged tree sees these.
+
+**`packages/mcp` changed six files during this fleet, all of them assets.**
+DOS-brand-assets retired the wax seal, which lived in both trees. No engine code
+changed; its 2,684 tests and its release workflow are untouched.
+
+## Known flake
+
+`packages/mcp`'s `concurrency.test.ts` and `local-provider.test.ts` fail under
+machine load and pass on re-run — observed on several fleet runs against a tree
+whose `packages/mcp` code diff is zero. Not investigated; it belongs to the
+engine's own fleet.
 
 The fleet plan and its ledger of record are `../../ORCHESTRATOR.md`.

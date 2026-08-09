@@ -71,47 +71,58 @@ SHIPPED = [
     ("R3", "DOS-key-vault", "The producer held-in-cloud never had", "api · contract"),
     ("R3", "DOS-app-mcp-publish", "Ship the app server, close its wire", "app-mcp · web"),
     ("R3", "DOS-push-transport", "The wire under every notification", "api · ios · web"),
+    ("R4", "DOS-e2e-hardening", "Paths typechecked but never run", "api · web · admin"),
+    ("R4", "DOS-fleet-account-link", "The screen that calls the endpoint", "web · api"),
+    ("R4", "DOS-env-hygiene", "Small, real, each found in passing", "web · api"),
+    ("R4", "DOS-web-landing", "The one unclaimed surface", "web"),
 ]
 
 IN_FLIGHT = [
+    # (what, why, surface, kind, detail) — matching the row template's
+    # (i, t, s, p, n) unpacking, which renders pri, id, what+note, surface.
     (
-        "DOS-fleet-account-link",
-        "The screen that calls the endpoint",
-        "web · macos",
-        "P2",
-        "Unblocks budget-notice delivery. The endpoint exists; nothing navigates to it.",
+        "RunEngine.commitSpend has no caller",
+        "Free today, real money the first time a metered runner spawns",
+        "macos",
+        "money",
+        "Its own comment says to call it before the dispatch it authorises. The only "
+        "startable runners are subscription CLIs at $0, which is what keeps it free.",
     ),
     (
-        "DOS-web-landing",
-        "The one unclaimed surface",
-        "web",
-        "P2",
-        "Every other surface has an owner. This one was scaffolded and never filled.",
+        "The durable notice record was lost in a merge",
+        "A notice owed across a restart is no longer recoverable",
+        "api",
+        "correctness",
+        "MongoRunNotifier recorded a notice so a drain could find it. PushModule's "
+        "notifier sends and does not record. Composing them is a design task, "
+        "deliberately not attempted inside a merge commit.",
     ),
     (
-        "DOS-e2e-hardening",
-        "Paths typechecked but never run",
-        "api · web · admin",
-        "P2",
-        "Three shipped items deferred it: admin, reports, cloud-sync.",
-    ),
-    (
-        "DOS-env-hygiene",
-        "Small, real, each found in passing",
+        "A fleet cannot be unlinked",
+        "owned-elsewhere is honest, and unresolvable by the user",
         "web · api",
-        "P2",
-        "Found by reports and auth-billing while building something else.",
+        "correctness",
+        "A wrong attach, or an inherited Mac, has no route out. DOS-admin is the "
+        "natural owner.",
+    ),
+    (
+        "Two secrets appear in no .env.example",
+        "INTERNAL_NOTIFY_SECRET and WEB_INTERNAL_URL",
+        "api",
+        "hygiene",
+        "The new lint catches duplicated keys, not omitted ones — catching this needs "
+        "a process.env sweep across the codebase, which is a different tool.",
     ),
 ]
 
 GATES = [
     ("JS workspace", "turbo lint typecheck build test --force", "24 / 24 tasks", "0 cached", True),
-    ("@dossier/contract", "vitest", "539 tests", "", True),
-    ("apps/api", "jest", "352 tests", "", True),
-    ("apps/web", "vitest", "247 tests", "", True),
+    ("@dossier/contract", "vitest", "597 tests", "", True),
+    ("apps/api", "jest", "758 tests", "", True),
+    ("apps/web", "vitest", "321 tests", "7 skipped", True),
     ("packages/app-mcp", "vitest", "241 tests", "1 skipped", True),
     ("apps/admin", "vitest", "51 tests", "", True),
-    ("packages/dossier-kit", "swift test", "275 tests", "0 failures", True),
+    ("packages/dossier-kit", "swift test", "285 tests", "0 failures", True),
     ("packages/typefaces", "swift test", "21 tests", "0 failures", True),
     ("apps/macos", "pnpm macos:gate", "624 tests", "BUILD SUCCEEDED", True),
     ("apps/ios", "pnpm ios:gate", "60 tests", "iPhone + iPad", True),
@@ -533,10 +544,10 @@ HTML = f"""<title>Dossier — fleet ledger</title>
   </header>
 
   <div class="standings">
-    <div class="stat"><span class="n">27</span><span class="k">items merged</span></div>
-    <div class="stat live"><span class="n">4</span><span class="k">in flight</span></div>
+    <div class="stat"><span class="n">31</span><span class="k">items merged</span></div>
+    <div class="stat"><span class="n">0</span><span class="k">in flight</span></div>
     <div class="stat"><span class="n">0</span><span class="k">not started</span></div>
-    <div class="stat"><span class="n">2,409</span><span class="k">app tests</span></div>
+    <div class="stat"><span class="n">3,096</span><span class="k">app tests</span></div>
     <div class="stat"><span class="n">2,684</span><span class="k">engine tests</span></div>
   </div>
 
@@ -562,45 +573,27 @@ HTML = f"""<title>Dossier — fleet ledger</title>
   </section>
 
   <section>
-    <h2>Executing now</h2>
+    <h2>Nothing is executing</h2>
     <p class="lede">
-      Four runs are genuinely in flight, so one dark block appears &mdash; the design
-      contract reserves it for where a run actually executes, and this is the only
-      place on the page that qualifies. They are the last four items: mutually
-      independent, nothing waiting on any of them.
+      No dark block appears on this page, and that is the design contract working
+      rather than an omission: the terminal is reserved for where a run is actually
+      executing, and none is. Every worktree is drained, every branch merged, every
+      queue empty.
     </p>
-    <div class="terminal">
-      <div class="head">
-        <span class="name">final wave</span>
-        <span class="live">running</span>
-        <span class="count">4 runners &middot; Opus, high &middot; isolated worktrees</span>
-      </div>
-      <ol>
-        <li class="todo"><span class="mark">&rarr;</span><span>DOS-fleet-account-link &mdash; the screen that calls the endpoint</span></li>
-        <li class="todo"><span class="mark">&rarr;</span><span>DOS-web-landing &mdash; the one unclaimed surface</span></li>
-        <li class="todo"><span class="mark">&rarr;</span><span>DOS-e2e-hardening &mdash; paths typechecked but never run</span></li>
-        <li class="todo"><span class="mark">&rarr;</span><span>DOS-env-hygiene &mdash; small, real, each found in passing</span></li>
-      </ol>
-      <p class="foot">
-        The item merged just before these shows why the fleet commits every slice as it
-        goes green: DOS-push-transport&rsquo;s first agent died mid-run on a server error, and
-        five of its eight slices were already committed. A fresh runner resumed at slice
-        six instead of restarting. Only the conversation was lost.
-      </p>
-    </div>
   </section>
 
   <section>
-    <h2>The last four</h2>
+    <h2>What is left</h2>
     <p class="lede">
-      All P2, none blocking another, all four dispatched. Each was named as deferred by
-      something that shipped — they were living only in workflow output, which is why
-      they were written down as briefs first.
+      No item is queued. What remains is a register of deferred children — work named
+      by something that shipped, deliberately not triaged, because none of it gets an id
+      until someone decides it is worth one. These four are the ones that touch money or
+      correctness.
     </p>
     <div class="scroller">
       <table>
         <thead>
-          <tr><th>Pri</th><th>Item</th><th>What it is</th><th>Surface</th></tr>
+          <tr><th>Kind</th><th>What</th><th>Why it matters</th><th>Surface</th></tr>
         </thead>
         <tbody>
 {rows_inflight}

@@ -378,7 +378,11 @@ with nothing from `apps/` or the other packages leaking in.
   wax seal in `design/icon/` and `packages/mcp/assets/`.
 - 18 briefs and a ledger.
 
-**Not started:** every line of product code. No client feature exists.
+**Superseded 2026-08-09.** This section described the state before any product
+code existed. All 31 items have since merged — see "Where this ended" at the
+foot of this file, and `docs/features-to-triage/LEDGER.md` for per-item merge
+hashes. The paragraphs below are kept because the uncertainties they record are
+still live.
 
 **Known-uncertain, carried deliberately:**
 
@@ -519,9 +523,40 @@ Journal-quiet plus a stable `-uall` hash, or do not proceed.
 | 2026-08-09 | **WAVE 4 COMPLETE.** Four merged. At head, forced: JS 23/23 (contract 483, web 193, api 183, app-mcp 166), Swift kit 246 + macOS 380, macOS app BUILD SUCCEEDED, engine 2,684. |
 | 2026-08-09 | The both-sides conflict resolver damaged three code files across Waves 3-4 — it is correct for additive registration and wrong wherever a hunk crosses a syntactic boundary. Every rebase is now verified by a forced gate before its merge, which is what caught all three. |
 
+| 2026-08-09 | **WAVE B COMPLETE.** Five merged (`DOS-macos-reports`, `DOS-run-host`, `DOS-run-persistence`, `DOS-key-vault`, `DOS-app-mcp-publish`), then `DOS-push-transport`. Its first agent died mid-run on a server error with 5 of 8 slices committed; resuming the *workflow* was refused (the run was live with five siblings), and a fresh runner continued in its uncontested worktree from slice 6. Nothing was lost but the conversation. |
+| 2026-08-09 | Two more breaks that existed on no branch: `packages/app-mcp`'s exhaustive refusal map missing the `key-unreachable` kind `DOS-key-vault` added, and a `persistence.module.ts` whose bindings referenced imports `DOS-push-transport` had deleted. Both invisible to every branch gate. |
+| 2026-08-09 | **FINAL WAVE COMPLETE — 31 of 31 items merged, nothing queued.** `DOS-e2e-hardening`, `DOS-fleet-account-link`, `DOS-env-hygiene`, `DOS-web-landing`. Verified at head, forced: JS 24/24 with 0 cached (contract 597, api 758, web 321, app-mcp 241, admin 51), Swift kit 285 + typefaces 21 + macOS 624 + iOS 60 ×2, macOS BUILD SUCCEEDED, engine 2,684 with zero code diff. |
+| 2026-08-09 | The sharpest integration defect of the fleet: `DOS-e2e-hardening`'s FleetLinkStore contract asserted *"a relink moves it"* — the exact behaviour `DOS-fleet-account-link` was removing in the same wave. One runner encoded the defect as correct while its sibling fixed it. Neither branch could see it. |
+| 2026-08-09 | `isolation: 'worktree'` on the Workflow call overrode the worktree path in the runner prompts and branched from the default ref, not the fleet branch. Two runners noticed and reset; all four ended correctly based. **Do not pass `isolation: 'worktree'` when the prompt names its own worktree** — they are two different mechanisms and the harness wins. |
+
+## Where this ended
+
+**31 of 31 items merged** onto `ai/monorepo-and-design-contract`, 375 commits,
+nothing queued. `docs/features-to-triage/LEDGER.md` carries the per-item merge
+hashes and the deferred-children register; `orchestrator-hierarchy.html` is the
+same state as a page.
+
+Four things a reader should not have to rediscover:
+
+1. **The merge is where this fleet's worst defects lived.** Six breaks existed on
+   no branch and passed on every branch. A forced gate over the merged tree is
+   the only instrument that sees them; a green branch gate proves nothing about
+   the integration.
+2. **Three gates lie.** `turbo` reports success while replaying cache (`--force`,
+   and read the `Cached:` line); `swift test` prints a green zero from
+   swift-testing beside the real XCTest counts; and stale generated artifacts
+   produce failures that are not in the source — a `.next/types/validator.ts`
+   naming a deleted route, a Swift object file linking against a memberwise init
+   that gained a parameter. Clear the build directory before diagnosing a failure
+   in a file nobody touched.
+3. **`RunEngine.commitSpend` still has no caller.** Free today because the only
+   startable runners are subscription CLIs at $0. Real money the first time a
+   metered runner is spawned. This is the highest-value open item.
+4. **Nothing is pushed.** All 375 commits are on the integration branch,
+   unmerged to `main`.
+
 ## Suggested next step
 
-Wave 1 is in flight. When it reports ready-to-merge: rebase each branch onto
-`ai/monorepo-and-design-contract` one at a time, run `pnpm gate`, merge, update
-these rows, then fill the freed slots from Wave 2 (`DOS-runners`,
-`DOS-keys-budgets`) — both of which wait on the Wave 1 shell.
+Decide whether `ai/monorepo-and-design-contract` merges to `main`, and push. The
+open work is a register, not a queue — see `LEDGER.md`. Give
+`RunEngine.commitSpend` an id before a metered runner ships.
