@@ -7,6 +7,7 @@ import {
   adminProviderRowSchema,
   adminSubjectViewSchema,
   applySuspension,
+  fleetDetachOutcomeSchema,
   isDeviceStale,
   redactProviderRow,
   subjectKey,
@@ -150,6 +151,7 @@ describe('the composed view', () => {
     subject: { kind: 'account' as const, id: 'acct_1' },
     email: 'user@example.com',
     fleetIds: ['flt_1'],
+    heldBy: null,
     suspension: null,
     cloudAvailable: true,
     cloudReason: null,
@@ -160,6 +162,7 @@ describe('the composed view', () => {
     credits: null,
     ledger: [],
     devices: [],
+    tenancies: [],
     audit: [],
     readAt: 1_754_000_000_000,
     readFrom: ['api'],
@@ -191,6 +194,85 @@ describe('the composed view', () => {
       ],
     };
     expect(adminSubjectViewSchema.safeParse(smuggled).success).toBe(false);
+  });
+
+  it('refuses a tenancy with no end — there is no such thing', () => {
+    // The property the whole history rests on: a row exists because a tenancy
+    // ENDED, so nothing here can be read as who holds the fleet now.
+    const open = {
+      ...view,
+      tenancies: [
+        {
+          fleetId: 'flt_1',
+          accountId: 'acct_old',
+          linkedAt: 1,
+          releasedAt: null,
+          endedBy: 'admin',
+          actor: 'ops@example.com',
+        },
+      ],
+    };
+    expect(adminSubjectViewSchema.safeParse(open).success).toBe(false);
+  });
+
+  it('carries a closed tenancy from either authorisation', () => {
+    const held = {
+      ...view,
+      tenancies: [
+        {
+          fleetId: 'flt_1',
+          accountId: 'acct_old',
+          linkedAt: 1,
+          releasedAt: 2,
+          endedBy: 'holder',
+          actor: null,
+        },
+        {
+          fleetId: 'flt_1',
+          accountId: 'acct_older',
+          linkedAt: 0,
+          releasedAt: 1,
+          endedBy: 'admin',
+          actor: 'ops@example.com',
+        },
+      ],
+    };
+    expect(adminSubjectViewSchema.safeParse(held).success).toBe(true);
+  });
+});
+
+describe('the forced-detach outcome', () => {
+  it('carries the former holder and both counts when it detached', () => {
+    const parsed = fleetDetachOutcomeSchema.safeParse({
+      kind: 'detached',
+      formerAccountId: 'acct_gone',
+      restored: 1,
+      stranded: 2,
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  /**
+   * The union discipline, inherited from `FleetLinkOutcome`: the case that
+   * detached nothing does not carry a count. `{ kind: 'not-linked', restored: 0 }`
+   * reads to a hurried caller as "detached, nothing came back", and `.strict()`
+   * is what stops zod stripping the extra key into exactly that shape.
+   */
+  it('refuses a not-linked outcome carrying a count', () => {
+    expect(
+      fleetDetachOutcomeSchema.safeParse({ kind: 'not-linked', restored: 0 }).success,
+    ).toBe(false);
+  });
+
+  /** There is no claimant here, so there is no refusal to represent. */
+  it('has no owned-elsewhere case', () => {
+    expect(fleetDetachOutcomeSchema.safeParse({ kind: 'owned-elsewhere' }).success).toBe(false);
+  });
+
+  it('refuses a detach that names no former holder', () => {
+    expect(
+      fleetDetachOutcomeSchema.safeParse({ kind: 'detached', restored: 0, stranded: 0 }).success,
+    ).toBe(false);
   });
 });
 
