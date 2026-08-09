@@ -13,6 +13,15 @@ import Foundation
 /// Only the tokens these surfaces actually paint with are here. A palette that
 /// carried the whole system would fail the drift check for tokens no widget can
 /// display.
+///
+/// **`DOS-ios-shell` widened "these surfaces" to include the phone's app.**
+/// `apps/ios` cannot reach `AppCore` — that package is `.macOS(.v14)` — so the
+/// choice was this type or a fourth transcription, and a fourth transcription is
+/// how the dark scheme broke the first time. The tokens the phone's reader,
+/// spend and run surfaces need (`onProof`, the provenance blue and its wash and
+/// ink, the highlighter pair, and the terminal ramp) are added below, each still
+/// pinned by `WidgetPaletteTests` to the same single source. Nothing that was
+/// already here changed.
 public struct WidgetPalette: Sendable, Equatable {
     public enum Scheme: String, Sendable, CaseIterable { case light, dark }
 
@@ -41,16 +50,67 @@ public struct WidgetPalette: Sendable, Equatable {
     /// there is not silently ignored here.
     public var proof: WidgetColor { pick("#BE2323", "#C8433C") }
 
+    /// The label **on** a proof-red fill, and the same value in both schemes.
+    ///
+    /// `--paper` is the wrong token for this and the reason is measured: it
+    /// flips to `#131416` in dark and puts near-black on a red button at 3.96.
+    /// The fill does not follow the scheme, so its label must not either.
+    /// `#FBFBF9` measures 5.87 on light `--proof` and 4.69 on dark.
+    public var onProof: WidgetColor { pick("#FBFBF9", "#FBFBF9") }
+
     public var ok: WidgetColor { pick("#1F7A4D", "#4FB07E") }
     public var warn: WidgetColor { pick("#9A6A15", "#C79A45") }
     public var error: WidgetColor { pick("#B3261E", "#D8695F") }
 
+    /// **Provenance, and nothing else.** DESIGN.md §2's Dossier delta: in a
+    /// product where everything is research, "the research role" would mark
+    /// every surface and therefore none. `--info` marks citation numerals,
+    /// source-type chips, verified-source state and the independent-domain
+    /// count. It is never a run status, never a success, never a CTA.
+    public var info: WidgetColor { pick("#2B5A9E", "#7CA6DE") }
+
     public var warnInk: WidgetColor { pick("#7C540C", "#C79A45") }
     public var errorInk: WidgetColor { pick("#94180F", "#D8695F") }
+    public var infoInk: WidgetColor { pick("#1F4880", "#7CA6DE") }
 
     public var okWash: WidgetColor { pick("#E8F3ED", "#17281F") }
     public var warnWash: WidgetColor { pick("#F8F0DD", "#2A2313") }
     public var errorWash: WidgetColor { pick("#F9E9E7", "#2C1614") }
+    public var infoWash: WidgetColor { pick("#E9EFF8", "#16202E") }
+
+    // MARK: - The highlighter
+
+    /// Annotated or selected text only — never a badge, a chart series or a
+    /// confidence indicator (DESIGN.md §2).
+    ///
+    /// **Rasterised, like `proof`, and the derivation is stated because one of
+    /// the four values needed gamut mapping rather than a conversion.**
+    /// `oklch(92% 0.12 95)`, `oklch(70% 0.13 85)` and `oklch(60% 0.11 85)` all
+    /// land inside sRGB and convert directly. Dark `hilite`,
+    /// `oklch(38% 0.09 95)`, does not: its chroma is reduced at constant
+    /// lightness and hue until it fits, which is what CSS Color 4 specifies and
+    /// what a browser does. Clipping each channel instead — the obvious
+    /// implementation — shifts the hue and yields a different colour.
+    /// `WidgetPaletteTests` re-derives all four from the oklch strings in the
+    /// token file rather than trusting these literals.
+    public var hilite: WidgetColor { pick("#FEE484", "#4F4100") }
+    public var hiliteEdge: WidgetColor { pick("#C3972A", "#9E7A23") }
+
+    // MARK: - The terminal block
+
+    /// DESIGN.md §1's one dark object, and it is dark in **both** schemes — so
+    /// none of these five picks a value by scheme. They are the mock's own
+    /// `.term` declarations, which is the only place they are written down;
+    /// `term-dim` is the one of the five that reached `tokens.mjs`, because it
+    /// is the one that carries text at a size AA judges.
+    ///
+    /// `--ink-muted` on this ground measures 3.67 and must not be used here.
+    public var terminalGround: WidgetColor { pick("#17181A", "#17181A") }
+    public var terminalInk: WidgetColor { pick("#C7C9CB", "#C7C9CB") }
+    public var terminalDim: WidgetColor { pick("#8B8F95", "#8B8F95") }
+    public var terminalGood: WidgetColor { pick("#4FB07E", "#4FB07E") }
+    public var terminalBad: WidgetColor { pick("#D8695F", "#D8695F") }
+    public var terminalEmphasis: WidgetColor { pick("#ECEDEE", "#ECEDEE") }
 
     /// Hairlines are ink at low alpha, exactly as the CSS is written.
     public var rule: WidgetColor {
@@ -65,6 +125,15 @@ public struct WidgetPalette: Sendable, Equatable {
             : WidgetColor(red: 236 / 255, green: 237 / 255, blue: 238 / 255, alpha: 0.24)
     }
 }
+
+/// The palette, named for what it is rather than for the first surface that
+/// needed it.
+///
+/// `WidgetPalette` is the stored name and stays so — renaming a public type
+/// across two merged app targets to improve a noun is not a trade worth making.
+/// App code on the phone reads `DossierPalette`, because a report reader is not
+/// a widget and code that says otherwise invites someone to write a second one.
+public typealias DossierPalette = WidgetPalette
 
 /// A colour as extended-sRGB components, so a widget view and a contrast test
 /// read the same numbers.
