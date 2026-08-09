@@ -155,28 +155,21 @@ describe('tools return refusals as results', () => {
       new Response(
         JSON.stringify({
           ok: false,
-          reason: 'budget',
-          charged: false,
-          message: 'This run would exceed the OpenAI budget',
-          refusals: [
-            {
-              provider: 'openai',
-              providerLabel: 'OpenAI',
-              estimateLowCents: 300,
-              estimateHighCents: 700,
-              remainingCents: 0,
-              limitCents: 2500,
-              periodEnd: 1_756_684_800_000,
-              periodResetLabel: '1 Sep',
-              message:
-                'Estimated $3–7; $0.00 of $25.00 remains this period. Nothing has been charged.',
-            },
-          ],
+          refusal: {
+            kind: 'budget',
+            message: 'This run would exceed the OpenAI budget',
+            detail:
+              'OpenAI — estimated $3–7; $0.00 of $25.00 remains this period. Nothing has been charged.',
+            charged: false,
+          },
         }),
         { status: 200, headers: { 'content-type': 'application/json' } },
       ),
     );
-    const output = await table[0]!.execute({ question: 'Do vector DBs hold 10M vectors?' });
+    const output = await table[0]!.execute({
+      question: 'Do vector DBs hold 10M vectors?',
+      targetId: 'dev_loft',
+    });
     expect(output).toMatch(/Refused/);
     expect(output).toMatch(/OpenAI/);
     expect(output).toMatch(/nothing has been charged/i);
@@ -188,14 +181,22 @@ describe('tools return refusals as results', () => {
       const tool = byNameIn(table, name);
       const args =
         name === 'create_research'
-          ? { question: 'anything at all' }
+          ? { question: 'anything at all', targetId: 'dev_loft' }
           : name === 'get_research_status'
-            ? { runId: 'dr_1' }
+            ? { runId: 'run_1' }
             : { limit: 5 };
       const output = await tool.execute(args);
-      expect(output).toMatch(/does not expose research runs yet/);
+      expect(output).toMatch(/does not expose research runs/);
       expect(output).toMatch(/DOS-run-lifecycle/);
     }
+  });
+
+  it('refuses a create with no target, naming the parameter rather than the server', async () => {
+    // `targetId` is required by `StartRunDto`. Before this item it was optional
+    // here, so every create earned a 400 the caller had to reverse-engineer.
+    const { table, urls } = tools(() => new Response('{}', { status: 200 }));
+    await expect(table[0]!.execute({ question: 'anything at all' })).rejects.toThrow(/targetId/);
+    expect(urls).toHaveLength(0);
   });
 });
 

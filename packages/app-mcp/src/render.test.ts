@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { BudgetsResponse, Fleet } from '@dossier/contract';
+import {
+  RUN_STATES,
+  startRefusalSchema,
+  type BudgetsResponse,
+  type Fleet,
+  type StartRefusal,
+} from '@dossier/contract';
 import { CLOUD_URL_VAR, CREDENTIAL_VAR, loadConfig } from './config.js';
 import { DossierClient } from './client.js';
 import { reportSchema } from './reports.js';
@@ -14,7 +20,7 @@ import {
   renderRun,
   renderSpendDecision,
 } from './render.js';
-import type { Run } from './runs.js';
+import { aRun } from './runs.test.js';
 
 const client = new DossierClient(
   loadConfig({
@@ -74,14 +80,7 @@ describe('costs are bands', () => {
   });
 
   it('never hardens a run estimate into a number', () => {
-    const run: Run = {
-      runId: 'dr_8fe3a686',
-      state: 'running',
-      title: 'Vector DB memory claims',
-      startedAt: NOW - 724_000,
-      estimate: { lowUsd: 3, highUsd: 7 },
-    };
-    const rendered = renderRun(run, NOW, client);
+    const rendered = renderRun(aRun({ estimate: { lowUsd: 3, highUsd: 7 } }), NOW, client);
     expect(rendered).toContain('~$3–7');
     expect(rendered).toMatch(/a band, not a quote/);
     expect(rendered).not.toMatch(BARE_QUOTE);
@@ -103,25 +102,42 @@ describe('run progress is a state and an elapsed time, never a percentage', () =
     expect(renderElapsed(1000, 0)).toBe('0:00');
   });
 
-  it.each(['queued', 'running', 'stalled', 'paused'] as const)(
-    'renders a %s run with no percentage in it',
+  // Every state the contract carries, not a subset — the render's STATE_WORDS is
+  // a `Record<RunState, string>` and a ninth state must fail to compile, but a
+  // percentage could still be introduced into any one of the eight sentences.
+  it.each([...RUN_STATES])('renders a %s run with no percentage in it', (state) => {
+    const rendered = renderRun(
+      aRun({ state, startedAt: NOW - 900_000, finishedAt: null }),
+      NOW,
+      client,
+    );
+    expect(rendered).not.toMatch(PERCENTAGE);
+    expect(rendered).toMatch(/(Elapsed|Ran for): 15:00/);
+  });
+
+  it.each(['running', 'retrying', 'paused'] as const)(
+    'tells a caller watching a live %s run that no percentage exists',
     (state) => {
-      const rendered = renderRun(
-        { runId: 'dr_1', state, startedAt: NOW - 900_000, estimate: { lowUsd: 3, highUsd: 7 } },
-        NOW,
-        client,
-      );
-      expect(rendered).not.toMatch(PERCENTAGE);
-      expect(rendered).toMatch(/Elapsed: 15:00/);
+      const rendered = renderRun(aRun({ state }), NOW, client);
       expect(rendered).toMatch(/cannot honestly compute a percentage/);
+      expect(rendered).toMatch(/Elapsed: 12:04/);
     },
   );
 
-  it.each(['completed', 'failed', 'cancelled'] as const)(
-    'renders a terminal %s run with no percentage either',
+  it.each(['awaitingAnswer', 'stalled'] as const)(
+    'says a %s run will not move on its own, which is the actionable part',
+    (state) => {
+      const rendered = renderRun(aRun({ state }), NOW, client);
+      expect(rendered).toMatch(/will not move on its own/);
+      expect(rendered).not.toMatch(/cannot honestly compute a percentage/);
+    },
+  );
+
+  it.each(['done', 'failed', 'cancelled'] as const)(
+    'renders a settled %s run with a final elapsed and no percentage either',
     (state) => {
       const rendered = renderRun(
-        { runId: 'dr_1', state, startedAt: NOW - 252_000, finishedAt: NOW - 1000 },
+        aRun({ state, startedAt: NOW - 252_000, finishedAt: NOW - 1000 }),
         NOW,
         client,
       );
@@ -130,10 +146,40 @@ describe('run progress is a state and an elapsed time, never a percentage', () =
     },
   );
 
+  it('prints member counts, which are counts of things rather than a fraction', () => {
+    // `progressOf` is the contract's, and `RunProgress` has no percentage field
+    // precisely so that no surface can invent one.
+    const rendered = renderRun(aRun(), NOW, client);
+    expect(rendered).toMatch(/Panel: 1 running · 1 done · 0 retrying/);
+    expect(rendered).not.toMatch(PERCENTAGE);
+  });
+
+  it("prints a retrying member the way the web app's run card does", () => {
+    const rendered = renderRun(
+      aRun({
+        state: 'retrying',
+        members: [
+          {
+            id: 'grok',
+            label: 'grok-cli',
+            state: 'retrying',
+            failure: 'capacity',
+            attempt: 2,
+            resumeAt: NOW + 60_000,
+            detail: 'rate limited',
+          },
+        ],
+      }),
+      NOW,
+      client,
+    );
+    expect(rendered).toMatch(/`grok-cli` retrying — rate limited · attempt 2 of 30/);
+  });
+
   it('says a paused run resumes on its own and is not re-charged', () => {
     // The mock's offline card, in words: "They resume on their own when the
     // connection returns. Nothing is lost and nothing is re-charged."
-    const rendered = renderRun({ runId: 'dr_1', state: 'paused' }, NOW, client);
+    const rendered = renderRun(aRun({ state: 'paused' }), NOW, client);
     expect(rendered).toMatch(/resumes on its own/);
     expect(rendered).toMatch(/nothing is re-charged/);
   });
@@ -175,65 +221,52 @@ describe('the fleet lists every machine', () => {
 // ── refusals carry every offending provider ──────────────────────────────────
 
 describe('renderCreateRefusal', () => {
-  const refusal = {
-    ok: false as const,
-    reason: 'budget' as const,
-    charged: false as const,
+  const budget: StartRefusal = {
+    kind: 'budget',
     message: 'This run would exceed the OpenAI and xAI budgets',
-    refusals: [
-      {
-        provider: 'openai' as const,
-        providerLabel: 'OpenAI',
-        estimateLowCents: 300,
-        estimateHighCents: 700,
-        remainingCents: 0,
-        limitCents: 2500,
-        periodEnd: 1_756_684_800_000,
-        periodResetLabel: '1 Sep',
-        message: 'Estimated $3–7; $0.00 of $25.00 remains this period. Nothing has been charged.',
-      },
-      {
-        provider: 'xai' as const,
-        providerLabel: 'xAI',
-        estimateLowCents: 300,
-        estimateHighCents: 700,
-        remainingCents: 120,
-        limitCents: 1000,
-        periodEnd: 1_756_684_800_000,
-        periodResetLabel: '1 Sep',
-        message: 'Estimated $3–7; $1.20 of $10.00 remains this period. Nothing has been charged.',
-      },
-    ],
+    // Composed by `apps/api` from the shared rules — `decision.refusals.map(
+    // fundingRefusalMessage).join(' ')` — so every offending provider is here
+    // and the wording matches the web and the Mac exactly (AC3).
+    detail:
+      'OpenAI — estimated $3–7; $0.00 of $25.00 remains this period. Nothing has been charged. ' +
+      'xAI — estimated $3–7; $1.20 of $10.00 remains this period. Nothing has been charged.',
+    charged: false,
   };
 
   it('names every offending provider and says nothing was charged', () => {
-    const rendered = renderCreateRefusal(refusal);
+    const rendered = renderCreateRefusal(budget);
     expect(rendered).toContain('OpenAI');
     expect(rendered).toContain('xAI');
     expect(rendered).toMatch(/nothing has been charged/i);
-    expect(rendered).toMatch(/Resets 1 Sep/);
   });
 
   it("gives the ways out the mock's refusal card gives", () => {
-    // "Raise the limit", "Run without OpenAI", "Wait until 1 Sep".
-    const rendered = renderCreateRefusal(refusal);
+    // "Raise the limit", "Run a cheaper tier", "Wait for the reset".
+    const rendered = renderCreateRefusal(budget);
     expect(rendered).toMatch(/raise that key's limit/i);
-    expect(rendered).toMatch(/run without that provider/i);
     expect(rendered).toMatch(/wait for the period to reset/i);
+  });
+
+  it('gives a way out for every refusal kind the contract carries', () => {
+    // A `Record<StartRefusal['kind'], string>` in the render means a sixth kind
+    // fails to compile; this asserts none of the five is an empty string that
+    // would compile fine and say nothing.
+    for (const kind of startRefusalSchema.shape.kind.options) {
+      const rendered = renderCreateRefusal({ ...budget, kind });
+      expect(rendered).toMatch(/Ways out:/);
+      expect(rendered).toMatch(/Nothing has started and nothing has been charged/);
+    }
   });
 
   it('lists unavailable dispatch alternatives with the reason, never dropping them', () => {
     const rendered = renderCreateRefusal({
-      ok: false,
-      reason: 'dispatch',
-      charged: false,
+      kind: 'dispatch',
       message: 'Studio stopped answering',
-      alternatives: [
-        { kind: 'device', id: 'dev_loft', name: 'Loft', available: true, detail: '4 keys · idle' },
-        { kind: 'cloud', id: 'cloud', name: 'Cloud', available: false, detail: 'no subscription' },
-      ],
+      detail: 'Loft — 4 keys · idle · Cloud — no subscription',
+      charged: false,
     });
-    expect(rendered).toMatch(/Cloud — no subscription — \*\*not available\*\*/);
+    expect(rendered).toContain('Cloud — no subscription');
+    expect(rendered).toMatch(/pick another target from `list_devices`/);
   });
 });
 

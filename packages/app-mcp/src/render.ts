@@ -26,23 +26,29 @@ import {
   budgetPositionOf,
   formatCostBand,
   formatDeviceDetail,
+  formatElapsed,
   formatFleetSummary,
   formatMoney,
   formatPair,
+  formatTier,
   isReachable,
   keyLocationLabel,
   percentUsed,
+  progressOf,
+  MAX_TRANSIENT_ATTEMPTS,
   type BudgetRow,
   type BudgetsResponse,
   type CostBand,
   type Fleet,
+  type Run,
+  type RunState,
   type SpendDecision,
+  type StartRefusal,
 } from '@dossier/contract';
 import type { Report } from './reports.js';
 import { availabilityOf, artifactsFor } from './reports.js';
 import type { DossierClient } from './client.js';
-import type { CreateRefusal, Run } from './runs.js';
-import { isTerminal } from './runs.js';
+import { dispositionOf } from './runs.js';
 
 /** `~$3–7`. The only way a cost is written anywhere in this server. */
 export function renderCostBand(band: CostBand): string {
@@ -55,46 +61,87 @@ export function renderCostBand(band: CostBand): string {
  * Elapsed time, not progress. The distinction is the whole of rule 2: elapsed
  * is a fact, and a fraction of an unknown total is a guess with a percent sign
  * on it.
+ *
+ * The arithmetic is the contract's `formatElapsed`, not a second copy of it —
+ * the Live Activity, the run card and this all print the same clock, and two
+ * implementations of "pad the seconds" is how one of them starts saying `4:7`.
  */
 export function renderElapsed(fromMillis: number, toMillis: number): string {
-  const seconds = Math.max(0, Math.floor((toMillis - fromMillis) / 1000));
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const rest = seconds % 60;
-  const pad = (n: number): string => String(n).padStart(2, '0');
-  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(rest)}` : `${minutes}:${pad(rest)}`;
+  return formatElapsed(Math.max(0, toMillis - fromMillis), 'clock');
 }
 
-const STATE_WORDS: Record<Run['state'], string> = {
-  queued: 'Queued — accepted, waiting for a runner to pick it up',
+/**
+ * What each state means, in the words the mocks put on screen.
+ *
+ * A `Record<RunState, string>` rather than a lookup with a fallback: the
+ * contract owns the eight states, and a ninth must fail to compile here rather
+ * than render as `undefined`.
+ *
+ * `paused`, `retrying` and `stalled` all say what is NOT true of them, because
+ * that is what the macOS run-failed frame says and it is the part a person acts
+ * on — a paused run costs nothing and resumes itself, and saying so is the
+ * difference between waiting and starting a second paid run.
+ */
+const STATE_WORDS: Record<RunState, string> = {
   running: 'Running',
-  stalled: 'Stalled — no forward progress',
-  paused: 'Paused — it resumes on its own; nothing is lost and nothing is re-charged',
-  completed: 'Completed',
+  retrying: 'Retrying — a temporary failure, backing off. Nothing is re-charged',
+  awaitingAnswer: 'Waiting on a clarifying answer — nothing has spent yet',
+  paused: 'Paused — it resumes on its own when the connection returns; nothing is re-charged',
+  stalled: 'Stalled — no forward progress, and nothing further happens on its own',
+  done: 'Done',
   failed: 'Failed',
   cancelled: 'Cancelled',
 };
 
+/**
+ * One run.
+ *
+ * `now` is the SERVER's clock where there is one (`RunListResponse.now`). A
+ * stdio MCP server runs wherever its agent runs, and elapsed computed against a
+ * laptop whose clock is minutes out is a wrong number rendered confidently.
+ */
 export function renderRun(run: Run, now: number, client: DossierClient): string {
-  const lines: string[] = [];
-  const name = run.title ?? run.question ?? run.runId;
-  lines.push(`**${name}**`, '', `- Run: \`${run.runId}\``, `- State: ${STATE_WORDS[run.state]}`);
+  const disposition = dispositionOf(run.state);
+  const lines: string[] = [
+    `**${run.title}**`,
+    '',
+    `- Run: \`${run.id}\``,
+    `- State: ${STATE_WORDS[run.state]}`,
+    `- Target: ${run.targetName} (\`${run.targetId}\`)`,
+    `- Tier: ${formatTier(run.tier)}`,
+  ];
 
-  if (run.targetName) lines.push(`- Target: ${run.targetName}`);
+  if (run.summary !== null) lines.push(`- ${run.summary}`);
 
-  if (typeof run.startedAt === 'number') {
-    const end = typeof run.finishedAt === 'number' ? run.finishedAt : now;
-    const word = isTerminal(run.state) ? 'Ran for' : 'Elapsed';
-    lines.push(`- ${word}: ${renderElapsed(run.startedAt, end)}`);
-  }
+  const end = run.finishedAt ?? now;
+  lines.push(`- ${disposition === 'settled' ? 'Ran for' : 'Elapsed'}: ${renderElapsed(run.startedAt, end)}`);
 
   // A band. The UI "must not quietly harden it into a number" (DESIGN.md §7)
   // and neither may a tool result an agent will quote back to a human.
-  if (run.estimate) lines.push(`- Estimate: ${renderCostBand(run.estimate)} (a band, not a quote)`);
+  lines.push(`- Estimate: ${renderCostBand(run.estimate)} (a band, not a quote)`);
 
-  if (run.detail) lines.push(`- ${run.detail}`);
+  if (run.members.length > 0) {
+    // Counts of things, not a fraction of an unknown total. `progressOf` is the
+    // contract's, and the type it returns has no percentage field precisely so
+    // that no surface can invent one (DESIGN.md §5, lifecycle.ts `RunProgress`).
+    const progress = progressOf({ members: run.members, startedAt: run.startedAt, now: end });
+    lines.push(
+      `- Panel: ${progress.running} running · ${progress.done} done · ${progress.retrying} retrying`,
+    );
+    for (const member of run.members) {
+      // The wording is `apps/web`'s run card verbatim — `<detail> · attempt N of
+      // 30` — so a person reading a tool result and a person reading the web app
+      // see one sentence about one event. The ceiling comes from the contract
+      // rather than the literal `30` that card hard-codes.
+      const attempt =
+        member.attempt > 0 ? ` · attempt ${member.attempt} of ${MAX_TRANSIENT_ATTEMPTS}` : '';
+      lines.push(`  - \`${member.label}\` ${member.state} — ${member.detail}${attempt}`);
+    }
+  }
 
-  if (run.reportSlug) {
+  if (run.reason !== null) lines.push(`- ${run.reason}`);
+
+  if (run.reportSlug !== null) {
     lines.push('', `Report \`${run.reportSlug}\` is published for this run.`);
     for (const artifact of artifactsFor(client, run.reportSlug)) {
       lines.push(
@@ -102,53 +149,67 @@ export function renderRun(run: Run, now: number, client: DossierClient): string 
           (artifact.readableAsText ? ` (read it with \`read_report_file\`)` : ''),
       );
     }
-  } else if (run.state === 'completed') {
+  } else if (run.state === 'done') {
     lines.push('', 'No report has been published against this run yet.');
   }
 
-  if (!isTerminal(run.state)) {
-    lines.push(
-      '',
-      'Progress is a state and an elapsed time. A 4–60 minute research run cannot honestly ' +
-        'compute a percentage, so none is reported.',
-    );
+  switch (disposition) {
+    case 'live':
+      lines.push(
+        '',
+        'Progress is a state and an elapsed time. A 4–60 minute research run cannot honestly ' +
+          'compute a percentage, so none is reported.',
+      );
+      break;
+    case 'waitingOnYou':
+      lines.push(
+        '',
+        'This run will not move on its own. Nothing further is spending while it waits.',
+      );
+      break;
+    case 'settled':
+      break;
+    default: {
+      const exhaustive: never = disposition;
+      return exhaustive;
+    }
   }
   return lines.join('\n');
 }
 
-export function renderCreateRefusal(refusal: CreateRefusal): string {
-  const lines: string[] = [
+/**
+ * A refused start.
+ *
+ * The per-provider detail arrives already composed, from the shared rules
+ * (`fundingRefusalMessage` for a budget, the alternatives list for a dispatch),
+ * which is why this does not rebuild it. `apps/api`'s own comment says why:
+ * *"reconstructing it here would give the web and the Mac two different wordings
+ * for one event"* — and a third wording in a tool result an agent quotes to a
+ * human would be the worst of the three.
+ *
+ * Every offending provider is still present (AC3): the server joins all of them
+ * into `detail` rather than reporting only the first.
+ */
+export function renderCreateRefusal(refusal: StartRefusal): string {
+  const wayOut: Record<StartRefusal['kind'], string> = {
+    budget:
+      "Ways out: raise that key's limit with the app, run a `fast` tier instead of `max`, or wait for the period to reset.",
+    dispatch: 'Ways out: pick another target from `list_devices`, or wake the machine you asked for.',
+    runner: 'Ways out: sign in to that runner on the machine, install it, or pick a machine that has one.',
+    'no-keys':
+      'Ways out: add a provider key on the machine that would run it, or run in the cloud if you are subscribed.',
+    'cloud-unavailable':
+      'Ways out: run on one of your own Macs, or subscribe for cloud execution.',
+  };
+
+  return [
     `**Refused — ${refusal.message}**`,
     '',
     'Nothing has started and nothing has been charged.',
-  ];
-
-  if (refusal.refusals && refusal.refusals.length > 0) {
-    lines.push('', 'Budgets in the way:');
-    // Every offending provider, never only the first: a user who raises one
-    // limit and is refused again by another reads it as the product being
-    // broken rather than as a second budget doing its job (contract
-    // `decideSpend`).
-    for (const one of refusal.refusals) {
-      lines.push(
-        `- **${one.providerLabel}** — ${one.message} Resets ${one.periodResetLabel}.`,
-      );
-    }
-    lines.push(
-      '',
-      'Ways out: raise that key\'s limit, run without that provider, or wait for the period to reset.',
-    );
-  }
-
-  if (refusal.alternatives && refusal.alternatives.length > 0) {
-    lines.push('', 'Targets you could use instead:');
-    for (const alt of refusal.alternatives) {
-      // Unavailable alternatives stay listed with the reason stated — the
-      // reason is the actionable part (DESIGN.md §7).
-      lines.push(`- ${alt.name} — ${alt.detail}${alt.available ? '' : ' — **not available**'}`);
-    }
-  }
-  return lines.join('\n');
+    ...(refusal.detail.length > 0 ? ['', refusal.detail] : []),
+    '',
+    wayOut[refusal.kind],
+  ].join('\n');
 }
 
 /**
