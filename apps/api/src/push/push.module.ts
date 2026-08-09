@@ -1,7 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { BUDGET_NOTIFIER } from '../budgets/ports';
 import { HttpBudgetNotifier } from '../budgets/budget.notifier';
-import { RUN_NOTIFIER } from '../runs/ports';
+import { RUN_ACTIVITY_NOTIFIER, RUN_NOTIFIER } from '../runs/ports';
 import { ApnsClient } from './apns.client';
 import { ApnsRunNotifier } from './apns.run-notifier';
 import { PushAndEmailBudgetNotifier } from './budget.push-notifier';
@@ -24,6 +24,11 @@ import { PushService } from './push.service';
  * exists to get one.
  *
  * `DEVICE_STORE` comes from `PersistenceModule`, which is also global.
+ *
+ * `RUN_NOTIFIER` and `RUN_ACTIVITY_NOTIFIER` resolve to ONE instance through
+ * `useExisting`. Two `useClass` bindings would build two `ApnsRunNotifier`s, and
+ * therefore two `PushService`s, and therefore two HTTP/2 sessions to APNs — for
+ * a class that holds a connection, that is a resource leak dressed as wiring.
  */
 @Global()
 @Module({
@@ -31,9 +36,11 @@ import { PushService } from './push.service';
     ApnsClient,
     PushService,
     HttpBudgetNotifier,
-    { provide: RUN_NOTIFIER, useClass: ApnsRunNotifier },
+    ApnsRunNotifier,
+    { provide: RUN_NOTIFIER, useExisting: ApnsRunNotifier },
+    { provide: RUN_ACTIVITY_NOTIFIER, useExisting: ApnsRunNotifier },
     { provide: BUDGET_NOTIFIER, useClass: PushAndEmailBudgetNotifier },
   ],
-  exports: [PushService, RUN_NOTIFIER, BUDGET_NOTIFIER],
+  exports: [PushService, RUN_NOTIFIER, RUN_ACTIVITY_NOTIFIER, BUDGET_NOTIFIER],
 })
 export class PushModule {}

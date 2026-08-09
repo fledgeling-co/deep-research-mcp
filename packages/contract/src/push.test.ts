@@ -2,9 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  ACTIVITY_SETTLED_LINGER_SECONDS,
+  ACTIVITY_STALL_DEADLINE_SECONDS,
   APPLE_REFERENCE_EPOCH_SECONDS,
   MAX_TOKENS_PER_DEVICE,
   PUSH_TOKEN_KINDS,
+  activityCostLine,
+  activityDismissAtMillis,
   alertPayload,
   apnsPriorityFor,
   apnsPushTypeFor,
@@ -14,13 +18,16 @@ import {
   liveActivityContentState,
   liveActivityContentStateSchema,
   liveActivityPayload,
+  liveActivityStateForRun,
   mergeDelivery,
   pushTokenSchema,
   registerPushTokenSchema,
   tallyDelivery,
+  terminalNoteFor,
   toAppleReferenceSeconds,
   type PushTokenKind,
 } from './push';
+import type { Run, RunState } from './lifecycle';
 
 const fixtures = JSON.parse(
   readFileSync(join(__dirname, 'push.fixtures.json'), 'utf8'),
@@ -42,6 +49,11 @@ const fixtures = JSON.parse(
   endPayload: Record<string, unknown>;
   alertPayload: Record<string, unknown>;
   topics: { bundleId: string; kind: PushTokenKind; topic: string }[];
+  activity: {
+    settledLingerSeconds: number;
+    stallDeadlineSeconds: number;
+    terminalNotes: Record<string, string>;
+  };
 };
 
 const HEX_64 = 'a'.repeat(64);
@@ -308,5 +320,125 @@ describe('delivery tallies', () => {
     expect(mergeDelivery(nobody, somebody).unaddressable).toBe(false);
     expect(mergeDelivery(nobody, nobody).unaddressable).toBe(true);
     expect(mergeDelivery(somebody, somebody).sent).toBe(2);
+  });
+});
+
+describe('a run, as a Live Activity', () => {
+  const STARTED = fixtures.instant.startedAtMillis;
+  const NOW = fixtures.instant.nowMillis;
+
+  function run(overrides: Partial<Run> = {}): Run {
+    return {
+      id: 'run_7f3a91c2',
+      title: 'Vector DB memory claims',
+      summary: null,
+      question: 'Which vector databases publish memory figures?',
+      state: 'running',
+      tier: 'max',
+      targetId: 'dev-studio',
+      targetName: 'Studio Mac',
+      originDeviceId: 'dev-phone',
+      startedAt: STARTED,
+      finishedAt: null,
+      lastProgressAt: NOW,
+      members: memberStates(['running', 'running', 'done', 'done', 'done']),
+      estimate: { lowUsd: 3, highUsd: 7 },
+      reason: null,
+      reportSlug: null,
+      ...overrides,
+    };
+  }
+
+  function memberStates(states: Run['members'][number]['state'][]): Run['members'] {
+    return states.map((state, index) => ({
+      id: `m${index}`,
+      label: `member ${index}`,
+      state,
+      failure: null,
+      attempt: 0,
+      resumeAt: null,
+      detail: '',
+    }));
+  }
+
+  /**
+   * The derivation feeds the pinned encoder rather than running beside it: same
+   * key set, same epoch for `startedAt`, same counts. The fixture's own
+   * `costLine` says "panel of 5" against six member rows — it is a hand-written
+   * wire sample, not a derivation — so that one field is asserted separately
+   * below rather than by pretending the two agree.
+   */
+  it('derives the pinned wire shape from a run', () => {
+    const state = liveActivityStateForRun(
+      run({
+        members: memberStates(['running', 'running', 'done', 'done', 'done', 'retrying']),
+      }),
+      NOW,
+    );
+    expect(Object.keys(state).sort()).toEqual(Object.keys(fixtures.contentState).sort());
+    expect(state.running).toBe(2);
+    expect(state.done).toBe(3);
+    expect(state.retrying).toBe(1);
+    expect(state.startedAt).toBe(fixtures.instant.startedAtAppleReferenceSeconds);
+    expect(state.elapsed).toBe(fixtures.instant.elapsedSeconds);
+    expect(state.isLive).toBe(true);
+    expect(state.terminalNote).toBeNull();
+  });
+
+  /**
+   * The bug this catches is an Activity that keeps counting up after the run
+   * landed — the run is over and the phone renders it getting longer.
+   */
+  it('stops the clock at the moment a run settled', () => {
+    const finishedAt = STARTED + 60_000;
+    const state = liveActivityStateForRun(
+      run({ state: 'done', finishedAt, members: memberStates(['done', 'done']) }),
+      NOW,
+    );
+    expect(state.elapsed).toBe(60);
+    expect(state.isLive).toBe(false);
+    expect(state.terminalNote).toBe('Report ready');
+  });
+
+  /**
+   * `DossierKit` makes the same call: a run blocked on a person will not
+   * progress on its own, so it is not something to watch. A spinning Activity
+   * for a run waiting on you is the opposite of the prompt.
+   */
+  it('does not call a run awaiting an answer live', () => {
+    expect(liveActivityStateForRun(run({ state: 'awaitingAnswer' }), NOW).isLive).toBe(false);
+    expect(liveActivityStateForRun(run({ state: 'paused' }), NOW).isLive).toBe(true);
+  });
+
+  it('prints the estimate as a band with its panel, never as a quote', () => {
+    expect(activityCostLine({ lowUsd: 3, highUsd: 7 }, 5)).toBe('~$3–7 estimated · panel of 5');
+    expect(activityCostLine({ lowUsd: 1, highUsd: 3 }, 0)).toBe('~$1–3 estimated');
+    expect(liveActivityStateForRun(run(), NOW).costLine).toBe('~$3–7 estimated · panel of 5');
+  });
+
+  it('carries the fixture terminal note for every terminal state and none otherwise', () => {
+    for (const [state, note] of Object.entries(fixtures.activity.terminalNotes)) {
+      expect(terminalNoteFor(state as RunState)).toBe(note);
+    }
+    for (const state of ['running', 'retrying', 'awaitingAnswer', 'paused'] as RunState[]) {
+      expect(terminalNoteFor(state)).toBeNull();
+    }
+  });
+
+  it('pins the two deadlines the phone also holds', () => {
+    expect(ACTIVITY_SETTLED_LINGER_SECONDS).toBe(fixtures.activity.settledLingerSeconds);
+    expect(ACTIVITY_STALL_DEADLINE_SECONDS).toBe(fixtures.activity.stallDeadlineSeconds);
+  });
+
+  /**
+   * The user pressed stop; they do not need to be told what they just did.
+   * Everything else lingers so it can be read afterwards.
+   */
+  it('dismisses a cancel at once and lets every other ending linger', () => {
+    expect(activityDismissAtMillis('cancelled', NOW)).toBe(NOW);
+    expect(activityDismissAtMillis('done', NOW)).toBe(
+      NOW + fixtures.activity.settledLingerSeconds * 1000,
+    );
+    expect(activityDismissAtMillis('stalled', NOW)).toBeGreaterThan(NOW);
   });
 });

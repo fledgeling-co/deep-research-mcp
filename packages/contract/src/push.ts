@@ -13,6 +13,8 @@
  */
 
 import { z } from 'zod';
+import { formatCostBand, type CostBand } from './device';
+import { isLiveRunState, type Run, type RunState } from './lifecycle';
 
 // ── tokens ───────────────────────────────────────────────────────────────────
 
@@ -248,6 +250,113 @@ export function alertPayload(input: {
     aps: { alert: { title: input.title, body: input.body }, sound: 'default' },
     ...(input.data ?? {}),
   };
+}
+
+// ── a run, as a Live Activity ────────────────────────────────────────────────
+
+/**
+ * How long an ended Activity stays on screen.
+ *
+ * Mirrors `DossierKit.ActivityLifecycle.settledLinger`, and it has to: the phone
+ * decides this for an Activity it ends itself, and the server decides it for an
+ * Activity it ends remotely. Two numbers for one behaviour is a run that lingers
+ * fifteen minutes on one path and four hours — ActivityKit's own default, which
+ * is the stuck-Activity failure with system approval — on the other. Pinned
+ * across the two languages by `push.fixtures.json`.
+ */
+export const ACTIVITY_SETTLED_LINGER_SECONDS = 15 * 60;
+
+/**
+ * How long a live Activity may go without an update before iOS dims it.
+ *
+ * `ActivityLifecycle.stallDeadline`, for the same reason. It is the phone's own
+ * watchdog against a writer that has died, and setting it on every update is
+ * what makes the Activity degrade honestly when this server stops sending.
+ */
+export const ACTIVITY_STALL_DEADLINE_SECONDS = 5 * 60;
+
+/**
+ * The final line an ended Activity carries, keyed on the state that ended it.
+ *
+ * These strings are **read** by the phone, not merely shown by it:
+ * `DossierActivityState.dot` branches on `terminalNote == "Report ready"` to
+ * pick the ok dot over the warn one. So the wording is a wire value that must
+ * equal `ActivityLifecycle.Settlement.headline`, and it is pinned in the fixture
+ * both languages read rather than matched by eye.
+ *
+ * A run state that is not terminal has no note — `null`, never an empty string,
+ * because the Swift side treats nil as "still going".
+ */
+export const TERMINAL_ACTIVITY_NOTES = {
+  done: 'Report ready',
+  failed: 'Run failed',
+  cancelled: 'Stopped',
+  stalled: 'Stopped',
+} as const;
+
+export function terminalNoteFor(state: RunState): string | null {
+  return state in TERMINAL_ACTIVITY_NOTES
+    ? TERMINAL_ACTIVITY_NOTES[state as keyof typeof TERMINAL_ACTIVITY_NOTES]
+    : null;
+}
+
+/**
+ * When an ended Activity leaves the screen.
+ *
+ * Only a cancel dismisses at once, because the user is the one who pressed stop
+ * and does not need to be told what they just did. Every other ending lingers,
+ * because the mock draws each of them as a card read afterwards — "Stalled after
+ * 4m 12s — $0.90 committed is not refunded" is the whole point of the ending
+ * being visible. `ActivityLifecycle.dismissal(for:)` makes the same split.
+ */
+export function activityDismissAtMillis(state: RunState, nowMillis: number): number {
+  return state === 'cancelled' ? nowMillis : nowMillis + ACTIVITY_SETTLED_LINGER_SECONDS * 1000;
+}
+
+/**
+ * `~$3–7 estimated · panel of 5`.
+ *
+ * A BAND with the panel it buys, never a quote (DESIGN.md §7). Same sentence
+ * `WidgetEntries.costBand` builds on the phone, so a run rendered from a local
+ * snapshot and the same run rendered from a push do not print two different
+ * cost lines for one number.
+ */
+export function activityCostLine(estimate: CostBand, panelSize: number): string {
+  const band = formatCostBand(estimate);
+  return panelSize > 0 ? `${band} estimated · panel of ${panelSize}` : `${band} estimated`;
+}
+
+/**
+ * A run, as the phone's Live Activity sees it.
+ *
+ * The derivation lives here rather than in `apps/api` for the reason the whole
+ * module exists: this is the shape the phone decodes, and a server that invents
+ * its own view of a run is a server whose Activity disagrees with the run list
+ * beside it.
+ *
+ * `awaitingAnswer` is deliberately **not** live. `DossierKit` makes the same
+ * call — a run blocked on a person will not progress on its own, so it is not
+ * something to watch, it is something to answer — and a spinning Activity for a
+ * run that is waiting on you is the exact opposite of the prompt.
+ */
+export function liveActivityStateForRun(run: Run, nowMillis: number): LiveActivityContentState {
+  const live = isLiveRunState(run.state);
+  // A settled run's elapsed time stops at the moment it settled. Measuring it
+  // against `now` would make a finished run's Activity keep counting up.
+  const measuredAt = run.finishedAt ?? nowMillis;
+  return liveActivityContentState({
+    runId: run.id,
+    title: run.title,
+    machine: run.targetName,
+    elapsed: Math.max(0, Math.round((measuredAt - run.startedAt) / 1000)),
+    startedAtMillis: run.startedAt,
+    running: run.members.filter((m) => m.state === 'running').length,
+    done: run.members.filter((m) => m.state === 'done').length,
+    retrying: run.members.filter((m) => m.state === 'retrying').length,
+    costLine: activityCostLine(run.estimate, run.members.length),
+    terminalNote: terminalNoteFor(run.state),
+    isLive: live,
+  });
 }
 
 // ── what a delivery attempt actually did ─────────────────────────────────────

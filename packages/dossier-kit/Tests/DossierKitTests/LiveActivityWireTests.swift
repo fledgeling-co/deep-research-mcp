@@ -38,6 +38,16 @@ final class LiveActivityWireTests: XCTestCase {
         let endContentState: RawJSON
         let updatePayload: Payload
         let endPayload: Payload
+        let activity: Activity
+
+        /// The two deadlines and the four terminal notes, which BOTH languages
+        /// now decide: the phone ends an Activity it started itself through
+        /// `ActivityLifecycle`, and the server ends one remotely.
+        struct Activity: Decodable {
+            let settledLingerSeconds: Double
+            let stallDeadlineSeconds: Double
+            let terminalNotes: [String: String]
+        }
 
         struct Payload: Decodable {
             let aps: Aps
@@ -290,5 +300,47 @@ final class LiveActivityWireTests: XCTestCase {
         XCTAssertThrowsError(
             try JSONDecoder().decode(DossierActivityState.self, from: broken)
         )
+    }
+
+    // MARK: - The deadlines and the notes, now decided on both sides
+
+    /// A remote end carries a `dismissal-date` the server computes; a local end
+    /// carries a policy this side computes. Two numbers for one behaviour is a
+    /// run that lingers fifteen minutes on one path and ActivityKit's four-hour
+    /// default on the other — which is the stuck-Activity failure
+    /// `ActivityLifecycle` exists to prevent, with system approval.
+    func testTheDismissalAndStaleDeadlinesMatchTheServersOwn() throws {
+        let fixtures = try Self.loadFixtures()
+        XCTAssertEqual(ActivityLifecycle.settledLinger, fixtures.activity.settledLingerSeconds)
+        XCTAssertEqual(ActivityLifecycle.stallDeadline, fixtures.activity.stallDeadlineSeconds)
+    }
+
+    /// The terminal note is READ, not merely shown: `DossierActivityState.dot`
+    /// branches on `terminalNote == "Report ready"` to pick the ok dot over the
+    /// warn one. A note reworded on the server is a wrong-coloured dot here with
+    /// nothing failing in between, so the wording is pinned rather than matched
+    /// by eye.
+    func testEveryTerminalNoteMatchesTheSettlementHeadline() throws {
+        let fixtures = try Self.loadFixtures()
+        XCTAssertFalse(fixtures.activity.terminalNotes.isEmpty)
+
+        for (state, note) in fixtures.activity.terminalNotes {
+            let settlement = try XCTUnwrap(
+                ActivityLifecycle.Settlement(rawValue: state),
+                "the server sends a terminal note for \(state), which is not a Settlement here"
+            )
+            XCTAssertEqual(settlement.headline, note, "terminal note for \(state)")
+        }
+    }
+
+    /// And the consequence, asserted directly: the note the server sends for a
+    /// finished run is the one that makes the dot green.
+    func testTheDoneNoteIsWhatDrivesTheOkDot() throws {
+        let fixtures = try Self.loadFixtures()
+        let state = try JSONDecoder().decode(
+            DossierActivityState.self, from: fixtures.endContentState.data
+        )
+        XCTAssertEqual(state.terminalNote, fixtures.activity.terminalNotes["done"])
+        XCTAssertEqual(state.dot, .ok)
     }
 }

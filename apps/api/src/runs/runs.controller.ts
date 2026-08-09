@@ -6,7 +6,7 @@ import {
   DeviceCredentialGuard,
   type DeviceIdentity,
 } from '../auth/device-credential.guard';
-import { AnswerQuestionDto, AskQuestionDto, StartRunDto } from './dto/runs.dto';
+import { AnswerQuestionDto, AskQuestionDto, ProgressDto, StartRunDto } from './dto/runs.dto';
 import { RunsService } from './runs.service';
 
 /**
@@ -70,6 +70,29 @@ export class RunsController {
   ): Promise<Run> {
     const identity = required(caller);
     const run = await this.runs.cancel(identity.fleetId, id, Date.now());
+    if (run === null) throw new NotFoundException('No such run');
+    return run;
+  }
+
+  /**
+   * Forward progress, reported by the executor — and the trigger a Live Activity
+   * needs (spec §6).
+   *
+   * The same shape and the same caller as `runs/:id/questions`: device-
+   * authenticated, fleet-scoped, taking member states the contract already
+   * models. The ceiling is higher than the question route's because a panel of
+   * five reports independently and a run is minutes long, and lower than the
+   * read routes' because each call writes.
+   */
+  @Post('runs/:id/progress')
+  @Throttle({ default: { limit: 240, ttl: 60_000 } })
+  async progress(
+    @CallerDevice() caller: DeviceIdentity | null,
+    @Param('id') id: string,
+    @Body() body: ProgressDto,
+  ): Promise<Run> {
+    const identity = required(caller);
+    const run = await this.runs.progress(identity.fleetId, id, body, Date.now());
     if (run === null) throw new NotFoundException('No such run');
     return run;
   }

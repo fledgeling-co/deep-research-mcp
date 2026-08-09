@@ -1,14 +1,19 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  ACTIVITY_STALL_DEADLINE_SECONDS,
+  activityDismissAtMillis,
   decideRunState,
   formatAlsoSentTo,
   fundingRefusalMessage,
   isReachable,
+  liveActivityStateForRun,
   noticeFor,
   routeQuestion,
   type ClarifyingQuestion,
+  type FailureClass,
   type MemberState,
   type Run,
+  type RunNoticeKind,
   type RunState,
   type StartRunRequest,
   type StartRunResponse,
@@ -19,11 +24,13 @@ import { BudgetsService } from '../budgets/budgets.service';
 import {
   MAX_RUNS_RETURNED,
   QUESTION_STORE,
+  RUN_ACTIVITY_NOTIFIER,
   RUN_NOTIFIER,
   RUN_STORE,
   TERMINAL_RUN_STATES,
   type QuestionDoc,
   type QuestionStore,
+  type RunActivityNotifier,
   type RunDoc,
   type RunNotifier,
   type RunStore,
@@ -51,6 +58,7 @@ export class RunsService {
     @Inject(RUN_STORE) private readonly runs: RunStore,
     @Inject(QUESTION_STORE) private readonly questions: QuestionStore,
     @Inject(RUN_NOTIFIER) private readonly notifier: RunNotifier,
+    @Inject(RUN_ACTIVITY_NOTIFIER) private readonly activity: RunActivityNotifier,
     @Inject(DEVICE_STORE) private readonly devices: DeviceStore,
     private readonly fleet: DevicesService,
     private readonly budgets: BudgetsService,
@@ -215,6 +223,57 @@ export class RunsService {
   }
 
   /**
+   * Forward progress on a run — and the trigger a Live Activity needs.
+   *
+   * A1–A3 and A5 all had triggers already (`start`, `askQuestion`, `cancel`).
+   * A4 did not, and code with no caller is exactly the shape this feature
+   * exists to remove: three merged items each stopped one seam short and the
+   * result was a product where nothing arrived.
+   *
+   * **It adds no opinion about run state.** The members go in, `decideRunState`
+   * decides — through the same `withCurrentState` every read already uses — and
+   * what comes out is persisted only when it settles. A run still going keeps
+   * deriving its state at read time, which is what makes the stall watchdog work
+   * on the reader's clock rather than on the last writer's.
+   */
+  async progress(
+    fleetId: string,
+    runId: string,
+    input: { members: ProgressMemberInput[] },
+    now: number,
+  ): Promise<Run | null> {
+    const doc = await this.runs.find(fleetId, runId);
+    if (doc === null) return null;
+
+    // A settled run is history. A late report from an executor that had not
+    // noticed a cancellation must not resurrect a run the user stopped, and
+    // `withCurrentState` already refuses to recompute one for the same reason.
+    if (TERMINAL_RUN_STATES.has(doc.state)) return toRun(doc);
+
+    // `lastProgressAt` is the whole of the stall watchdog: it is the number
+    // `decideRunState` measures against, so a route that recorded members and
+    // forgot this would let a healthy run be declared stalled.
+    const progressed: RunDoc = {
+      ...doc,
+      members: mergeMembers(doc.members, input.members),
+      lastProgressAt: now,
+    };
+
+    const derived = this.withCurrentState(progressed, now);
+    const settled = TERMINAL_RUN_STATES.has(derived.state);
+
+    const stored = await this.runs.upsert(
+      settled
+        ? { ...progressed, state: derived.state, reason: derived.reason, finishedAt: now }
+        : progressed,
+    );
+
+    const run = this.withCurrentState(stored, now);
+    this.announce(fleetId, run, now);
+    return run;
+  }
+
+  /**
    * Raises a clarifying question and routes it back to whoever started the run.
    *
    * The origin device leads. Reachable others are also delivered to, because a
@@ -277,6 +336,12 @@ export class RunsService {
         kind: 'question',
       })
       .catch((error: unknown) => logger.warn(`question notice failed: ${String(error)}`));
+
+    // The Activity stops claiming the run is live. `awaitingAnswer` is
+    // deliberately not a live state — the run will not progress until a person
+    // answers — and an Activity still spinning for a run that is waiting on you
+    // is the opposite of the prompt.
+    this.pushActivity(fleetId, { ...toRun(run), state: 'awaitingAnswer', lastProgressAt: now }, now);
 
     return stored;
   }
@@ -346,7 +411,166 @@ export class RunsService {
       finishedAt: now,
       reason: 'Stopped.',
     });
-    return toRun(stored);
+    const cancelled = toRun(stored);
+    // A5: the Activity ends remotely when the run settles, however it settled.
+    // A cancel dismisses at once rather than lingering, and raises no banner —
+    // the person pressed stop and does not need to be told what they just did.
+    this.announce(fleetId, cancelled, now);
+    return cancelled;
+  }
+
+  // ── telling the fleet ──────────────────────────────────────────────────────
+
+  /**
+   * The Activity, and — once a run settles — the banner.
+   *
+   * Both are fire-and-forget with a logging catch, which is acceptance A8:
+   * nothing on this path can fail a run. Losing a report because a push did not
+   * go out would invert what matters.
+   */
+  private announce(fleetId: string, run: Run, now: number): void {
+    this.pushActivity(fleetId, run, now);
+
+    if (!TERMINAL_RUN_STATES.has(run.state)) return;
+    const kind = noticeKindFor(run.state);
+    // A cancel has no notice. Every other ending does.
+    if (kind === null) return;
+
+    const notice = noticeFor({
+      kind,
+      runTitle: run.title,
+      summary: run.summary,
+      reason: run.reason,
+    });
+
+    void this.notifyFleet(fleetId, run.id, kind, notice.title, notice.body).catch(
+      (error: unknown) => logger.warn(`run ${kind} notice failed: ${String(error)}`),
+    );
+  }
+
+  /**
+   * Every paired device hears that a run landed.
+   *
+   * Fleet-wide rather than routed to the origin, matching the budget notifier's
+   * reasoning: a run belongs to the fleet — it is the fleet's ledger row and the
+   * fleet's report — rather than to the machine that happened to dispatch it. A
+   * clarifying question is the case that IS routed, because only a person can
+   * answer one and routing decides which person is asked.
+   */
+  private async notifyFleet(
+    fleetId: string,
+    runId: string,
+    kind: RunNoticeKind,
+    title: string,
+    body: string,
+  ): Promise<void> {
+    const devices = await this.devices.listByFleet(fleetId);
+    if (devices.length === 0) return;
+    await this.notifier.notify({
+      fleetId,
+      deviceIds: devices.map((device) => device.id),
+      title,
+      body,
+      runId,
+      kind,
+    });
+  }
+
+  /** The Live Activity for a run, updated or ended, from the state just decided. */
+  private pushActivity(fleetId: string, run: Run, now: number): void {
+    const settled = TERMINAL_RUN_STATES.has(run.state);
+    void this.activity
+      .update({
+        fleetId,
+        runId: run.id,
+        state: liveActivityStateForRun(run, now),
+        event: settled ? 'end' : 'update',
+        // The phone's own watchdog: if this server stops sending, iOS dims the
+        // Activity rather than presenting a frozen frame as current. Not set on
+        // an end, which is already the last frame.
+        staleAtMillis: settled ? null : now + ACTIVITY_STALL_DEADLINE_SECONDS * 1000,
+        dismissAtMillis: settled ? activityDismissAtMillis(run.state, now) : null,
+      })
+      .catch((error: unknown) => logger.warn(`live activity update failed: ${String(error)}`));
+  }
+}
+
+/** One member's reported state, as `POST /v1/runs/:id/progress` carries it. */
+export type ProgressMemberInput = {
+  id: string;
+  state: MemberState;
+  label?: string;
+  failure?: FailureClass;
+  /** A member that recovered, clearing a failure it previously reported. */
+  clearFailure?: boolean;
+  detail?: string;
+  attempt?: number;
+};
+
+/** The schema's own ceiling on a panel, so a merge cannot produce an invalid run. */
+const MAX_RUN_MEMBERS = 16;
+
+/**
+ * The reported members, folded into the ones the run already has.
+ *
+ * Matched on id and **patched**, not replaced wholesale: an executor reporting
+ * that one member finished should not have to restate the other four, and a
+ * report that omitted them would otherwise erase their detail lines.
+ *
+ * An unknown id is APPENDED rather than rejected. Which members a run has is the
+ * engine's decision — a panel is assembled from whatever CLIs are signed in —
+ * and a transport that refused a member it had not seen at dispatch would be
+ * holding an opinion about panel composition that belongs to the runner.
+ */
+function mergeMembers(
+  existing: Run['members'],
+  reported: ProgressMemberInput[],
+): Run['members'] {
+  const merged = existing.map((member) => ({ ...member }));
+
+  for (const update of reported) {
+    const found = merged.find((member) => member.id === update.id);
+    if (found === undefined) {
+      if (merged.length >= MAX_RUN_MEMBERS) continue;
+      merged.push({
+        id: update.id,
+        label: update.label ?? update.id,
+        state: update.state,
+        failure: update.failure ?? null,
+        attempt: update.attempt ?? 0,
+        resumeAt: null,
+        detail: update.detail ?? '',
+      });
+      continue;
+    }
+    found.state = update.state;
+    if (update.label !== undefined) found.label = update.label;
+    if (update.detail !== undefined) found.detail = update.detail;
+    if (update.attempt !== undefined) found.attempt = update.attempt;
+    if (update.failure !== undefined) found.failure = update.failure;
+    else if (update.clearFailure === true) found.failure = null;
+  }
+
+  return merged;
+}
+
+/**
+ * Which banner a settled run raises, if any.
+ *
+ * `cancelled` raises none, for the same reason its Activity dismisses at once:
+ * the person pressed stop, and telling them they stopped it is the notification
+ * nobody has ever wanted.
+ */
+function noticeKindFor(state: RunState): RunNoticeKind | null {
+  switch (state) {
+    case 'done':
+      return 'landed';
+    case 'failed':
+      return 'failed';
+    case 'stalled':
+      return 'stalled';
+    default:
+      return null;
   }
 }
 

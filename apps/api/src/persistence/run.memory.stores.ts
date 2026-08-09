@@ -1,4 +1,12 @@
-import type { QuestionDoc, QuestionStore, RunDoc, RunNotifier, RunStore } from '../runs/ports';
+import type { LiveActivityContentState } from '@dossier/contract';
+import type {
+  QuestionDoc,
+  QuestionStore,
+  RunActivityNotifier,
+  RunDoc,
+  RunNotifier,
+  RunStore,
+} from '../runs/ports';
 
 /**
  * In-memory run and question stores.
@@ -93,5 +101,43 @@ export class RecordingRunNotifier implements RunNotifier {
   }): Promise<void> {
     this.sent.push({ ...input, deviceIds: [...input.deviceIds] });
     return Promise.resolve();
+  }
+}
+
+export type RecordedActivityUpdate = {
+  fleetId: string;
+  runId: string;
+  state: LiveActivityContentState;
+  event: 'update' | 'end';
+  staleAtMillis?: number | null;
+  dismissAtMillis?: number | null;
+};
+
+/**
+ * The same, for the Live Activity.
+ *
+ * What a test asserts against this is an OUTCOME rather than a call shape: that
+ * a run which settled produced an `end` carrying a dismissal, and that a run
+ * still going produced an `update` carrying none. Both are properties of the
+ * payload, which is why the recorder keeps the whole thing rather than a flag.
+ */
+export class RecordingActivityNotifier implements RunActivityNotifier {
+  readonly updates: RecordedActivityUpdate[] = [];
+
+  update(input: RecordedActivityUpdate): Promise<void> {
+    this.updates.push({ ...input, state: { ...input.state } });
+    return Promise.resolve();
+  }
+
+  /**
+   * The most recent push. Throws when there is none, rather than returning
+   * undefined: a test asserting on "the push that was sent" when nothing was
+   * sent should fail on that fact, not on a property of undefined three lines
+   * later.
+   */
+  get last(): RecordedActivityUpdate {
+    const found = this.updates[this.updates.length - 1];
+    if (found === undefined) throw new Error('no Live Activity push was recorded');
+    return found;
   }
 }

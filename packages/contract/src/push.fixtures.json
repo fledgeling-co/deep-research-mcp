@@ -126,5 +126,26 @@
       "kind": "liveActivityUpdate",
       "topic": "app.dossier.ios.push-type.liveactivity"
     }
-  ]
+  ],
+
+  "_activityComment": [
+    "The two deadlines and the four terminal notes, pinned because BOTH languages",
+    "now decide them. The phone ends an Activity it started itself through",
+    "ActivityLifecycle; the server ends one remotely through liveActivityPayload.",
+    "",
+    "The notes are read rather than merely shown: DossierActivityState.dot",
+    "branches on terminalNote == \"Report ready\" to pick the ok dot over the warn",
+    "one, so a reworded note on one side is a wrong-coloured dot on the other with",
+    "nothing failing in between."
+  ],
+  "activity": {
+    "settledLingerSeconds": 900,
+    "stallDeadlineSeconds": 300,
+    "terminalNotes": {
+      "done": "Report ready",
+      "failed": "Run failed",
+      "cancelled": "Stopped",
+      "stalled": "Stopped"
+    }
+  }
 }
