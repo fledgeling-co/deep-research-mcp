@@ -71,7 +71,7 @@ struct DossierApp: App {
                     account: store.snapshot.account,
                     vault: store.snapshot.vault,
                     vaultRefusal: VaultDisclosure.depositRefusal(
-                        credential: store.credential.state
+                        credential: store.credentialState
                     ),
                     agentMode: AgentModeStatus.resolve(store.agentMode),
                     agentSourceLabel: nil,

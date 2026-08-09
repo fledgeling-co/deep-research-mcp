@@ -253,7 +253,7 @@ flight is untouched.
 
 ## 6. Progress — delivered
 
-Four slices on `feature/DOS-macos-credential`, each committed as it went green.
+Five slices on `feature/DOS-macos-credential`, each committed as it went green.
 
 | Slice | What |
 |---|---|
@@ -261,10 +261,55 @@ Four slices on `feature/DOS-macos-credential`, each committed as it went green.
 | Progress | `RunProgressReporter.cloud()` reads it; the 401 latch moved down into `DeviceCredential` with the reporter's behaviour pinned unchanged. |
 | Agent mode | `ShellStore` supplies real `hostSettings`; the token is minted and stored; `copyAgentConfig` carries it in an `Authorization` header. |
 | Vault | `VaultRow` states the unpaired position through the suppression path it already had. |
+| Gap-fix | The credential's position is published on the status tick rather than read in a view body. |
+
+### Three the build found that the plan did not
+
+1. **`ShellStore.copyAgentConfig` emitted no `Authorization` header** while the
+   server it names requires one (`DOSSIER_APP_MCP_HTTP_TOKENS`). Pasting that
+   snippet produced a client the server refuses. It builds through
+   `AppMCPHostPlan` now, which has no parameter a device credential could occupy.
+2. **`ProgressLedger` adopts an already-settled run it has never seen**, so the
+   first draft of "a credential that arrives after launch is used" asserted the
+   wrong thing. The ledger is right: a Mac that pairs should not post a burst of
+   its own history. The test now keeps the run live.
+3. **`DeviceCredentialState` read in a SwiftUI body is a Keychain lookup on the
+   render path.** Published on the five-second tick instead — the same judgement
+   `SettingsView` already made about the skill digest, for a cheaper call.
 
 ## 7. Verification record
 
-See §9 below — every gate run in this worktree with its real output.
+Every gate run in this worktree at `feature/DOS-macos-credential`.
+
+| Gate | Command | Result |
+|---|---|---|
+| JS workspace | `pnpm exec turbo run lint typecheck build test --force` | `Tasks: 24 successful, 24 total` · **`Cached: 0 cached, 24 total`** |
+| dossier-kit | `pnpm kit:test` | `Executed 285 tests, with 0 failures` |
+| typefaces | `pnpm typefaces:test` | `Executed 21 tests, with 0 failures` |
+| macOS | `pnpm macos:gate` | `Executed 793 tests, with 0 failures` · `** BUILD SUCCEEDED **` |
+| iOS | `pnpm ios:gate` | `Executed 70 tests, with 0 failures` (iPhone, iPad) · `** BUILD SUCCEEDED **` · exit 0 |
+| Published engine | `pnpm mcp:gate` | `Test Files 120 passed (120)` · `Tests 2684 passed \| 2 skipped` |
+| `packages/mcp` isolation | `git diff --numstat <base>...HEAD -- packages/mcp \| wc -l` | **`0`** |
+| Working tree | `git status --porcelain --untracked-files=all \| wc -l` | **`0`** |
+
+macOS went 719 → 793 (+74). This branch changes **no TypeScript at all**:
+`git diff --numstat <base>...HEAD -- '*.ts' '*.tsx' '*.mjs' '*.json'` is `0`.
+
+`external-model-clis: off` — **codex: opted out.** Every review pass here was
+in-family, which the repo's marker makes the correct outcome rather than a
+degradation.
+
+### Two unrelated fragilities observed while gating, not fixed here
+
+1. **`packages/app-mcp`'s build fails when `packages/contract/dist` is absent.**
+   Reproduced deliberately: `rm -rf packages/contract/dist && pnpm --filter
+   dossier-app-mcp run build` exits 1. On a genuinely cold worktree the first
+   `turbo … --force` failed at that task and every re-run passed 24/24 uncached.
+   `DOS-app-mcp-publish`'s surface.
+2. **`apps/api/src/push/notice.drain.spec.ts` is flaky.** One failure in a full
+   forced run (`APNs session error: connect ECONNREFUSED 127.0.0.1:53428`),
+   `48 passed / 886 tests` on every re-run. A mock APNs endpoint on an ephemeral
+   port. `DOS-apns-resilience` / `DOS-delivery-observability`'s surface.
 
 ## 8. Deferred children
 

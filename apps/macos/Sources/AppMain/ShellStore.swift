@@ -68,6 +68,16 @@ final class ShellStore: ObservableObject {
 
     /// What the agent-mode row draws.
     @Published private(set) var agentMode: AppMCPHostController.Presentation = .off
+    /// Whether this Mac can prove who it is, re-read on the same tick as the
+    /// status file.
+    ///
+    /// Published rather than read in a view body: `state` is a Keychain lookup,
+    /// and a `SecItemCopyMatching` on every SwiftUI re-render is synchronous IO on
+    /// the render path. `SettingsView` already moved the skill digest out of
+    /// `init` for that reason; this keeps the same rule for a cheaper call, and
+    /// it puts the credential's position where every other thing a view reads
+    /// already lives.
+    @Published private(set) var credentialState: DeviceCredentialState = .absent
     /// The last line the local server printed. Diagnostics from a listening
     /// server, never the output of an executing run — so the row shows it as
     /// mono faint and not as the dark terminal block.
@@ -123,6 +133,7 @@ final class ShellStore: ObservableObject {
         // window exists.
         reports = .unloaded
         snapshot = load.snapshot
+        credentialState = credential.state
     }
 
     func start() {
@@ -207,6 +218,10 @@ final class ShellStore: ObservableObject {
             onDevice: library.isOnDevice
         )
         snapshot = load.snapshot
+        // On the status file's tick, so a Mac paired — or unpaired, or rejected
+        // — while the window is open corrects itself within five seconds rather
+        // than at the next launch.
+        credentialState = credential.state
     }
 
     // MARK: - The Reports section
