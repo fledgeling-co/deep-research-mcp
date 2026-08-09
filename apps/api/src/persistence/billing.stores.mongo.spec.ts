@@ -35,17 +35,25 @@ describeMongo('billing stores', () => {
   describeBillingStoreContract('mongo', {
     fresh: async () => {
       if (harness === null) throw new Error('the Mongo harness did not open');
-      await harness.clear();
+      const open = harness;
+      await open.clear();
       return {
-        entitlements: new MongoEntitlementStore(
-          modelOf<EntitlementDoc>(harness, ENTITLEMENT_MODEL),
-        ),
+        entitlements: new MongoEntitlementStore(modelOf<EntitlementDoc>(open, ENTITLEMENT_MODEL)),
         links: new MongoFleetLinkStore(
           modelOf<{ fleetId: string; accountId: string; linkedAt: number }>(
-            harness,
+            open,
             FLEET_LINK_MODEL,
           ),
         ),
+        // Through the DRIVER, not through Mongoose. `setDefaultsOnInsert` would
+        // apply the schema's `adoptedAt: null` on any modelled write and turn
+        // the legacy row into a modern one, which is precisely the distinction
+        // the cases using this exist to test.
+        plantUnstamped: async (doc: Omit<EntitlementDoc, 'adoptedAt'>) => {
+          await modelOf<EntitlementDoc>(open, ENTITLEMENT_MODEL).collection.insertOne({
+            ...doc,
+          });
+        },
       };
     },
   });

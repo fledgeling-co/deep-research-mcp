@@ -85,6 +85,31 @@ export class ReinstateSubjectDto {
   actor!: string;
 }
 
+/**
+ * The forced detach.
+ *
+ * `fleetId` rather than a `SubjectDto`: a detach is defined only for a fleet,
+ * and accepting `{kind, id}` would accept `{kind: 'account'}` at the boundary
+ * so the service could refuse it deeper in. A DTO that cannot express the
+ * invalid request is better than one that validates it away.
+ *
+ * `reason` is required. This is the one action in the console that overrides a
+ * holder, so an unexplained row is the one row nobody can review.
+ */
+export class DetachFleetDto {
+  @IsString()
+  @Length(1, 128)
+  fleetId!: string;
+
+  @IsString()
+  @Length(1, MAX_SUSPENSION_REASON)
+  reason!: string;
+
+  @IsEmail()
+  @Length(1, 320)
+  actor!: string;
+}
+
 export class AuditQueryDto {
   @IsOptional()
   @IsInt()

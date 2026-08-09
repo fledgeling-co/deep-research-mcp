@@ -14,7 +14,9 @@ import {
   type EntitlementRecord,
   type FleetLinkOutcome,
   type FleetLinkState,
+  type FleetDetachOutcome,
   type FleetReleaseOutcome,
+  type FleetTenancy,
   type PlanId,
   type PurchaseOffer,
   type Reconciliation,
@@ -24,6 +26,7 @@ import {
   CHECKOUT,
   ENTITLEMENT_STORE,
   FLEET_LINK_STORE,
+  FLEET_TENANCY_STORE,
   PORTAL_SESSIONS,
   WEBHOOK_EVENT_LOG,
   type BillingEvent,
@@ -31,6 +34,8 @@ import {
   type EntitlementDoc,
   type EntitlementStore,
   type FleetLinkStore,
+  type FleetReleaseAuthorisation,
+  type FleetTenancyStore,
   type PortalSessions,
   type WebhookEventLog,
 } from './ports';
@@ -83,6 +88,7 @@ export class BillingService {
   constructor(
     @Inject(ENTITLEMENT_STORE) private readonly entitlements: EntitlementStore,
     @Inject(FLEET_LINK_STORE) private readonly links: FleetLinkStore,
+    @Inject(FLEET_TENANCY_STORE) private readonly tenancies: FleetTenancyStore,
     @Inject(WEBHOOK_EVENT_LOG) private readonly events: WebhookEventLog,
     @Inject(CHECKOUT) private readonly checkout: Checkout,
     @Inject(PORTAL_SESSIONS) private readonly portal: PortalSessions,
@@ -199,19 +205,113 @@ export class BillingService {
    * loosens.
    */
   async releaseFleet(fleetId: string, accountId: string): Promise<FleetReleaseOutcome> {
-    const claim = await this.links.release(fleetId, accountId);
-    if (claim !== 'released') {
-      if (claim === 'owned-elsewhere') {
-        this.logger.log('Refused a fleet release: the fleet is held by another account');
-      }
-      return { kind: claim };
+    const ended = await this.endTenancy(fleetId, { kind: 'holder', accountId });
+    if (ended === null) return { kind: 'not-linked' };
+    if (ended.claim === 'owned-elsewhere') {
+      this.logger.log('Refused a fleet release: the fleet is held by another account');
+      return { kind: 'owned-elsewhere' };
     }
+    return { kind: 'released', restored: ended.restored };
+  }
 
-    const restored = await this.entitlements.releaseFleetRecords(fleetId, accountId);
+  /**
+   * The detach a user cannot do for themselves. **Same writer, different
+   * authorisation.**
+   *
+   * The case it exists for is the one `releaseFleet` cannot reach: the holding
+   * account is gone, so nobody who could prove they hold the fleet is available
+   * to release it, and `owned-elsewhere` is permanent from the user's side.
+   *
+   * It routes through the same `endTenancy` as the holder path and differs only
+   * in what it passes in and what it projects out. That is the constraint rather
+   * than tidiness: two writers to one link row is what
+   * `DOS-fleet-account-link` removed, and the second writer here would be the
+   * one with no holder check at all — the one a later refactor would generalise.
+   *
+   * It does NOT write the audit row. `AdminService` does, beside its own
+   * authorisation, per `spec-DOS-admin` §9: an audit row written down here would
+   * be written for the holder's own release too, where there is no actor to name.
+   */
+  async detachFleet(fleetId: string, actor: string): Promise<FleetDetachOutcome> {
+    const ended = await this.endTenancy(fleetId, { kind: 'admin' }, actor);
+    // Unreachable under `admin` authorisation — there is no claimant to refuse —
+    // but narrowing rather than asserting keeps that a property of the types.
+    if (ended === null || ended.claim === 'owned-elsewhere') return { kind: 'not-linked' };
+
+    const stranded = await this.entitlements.countUnstampedRecords(fleetId, ended.accountId);
+    if (stranded > 0) {
+      this.logger.log(
+        `Detached a fleet leaving ${stranded} record(s) written before adoption was stamped`,
+      );
+    }
+    return {
+      kind: 'detached',
+      formerAccountId: ended.accountId,
+      restored: ended.restored,
+      stranded,
+    };
+  }
+
+  /**
+   * End a tenancy: delete the link row, record what it was, move the records
+   * back. One implementation, two authorisations.
+   *
+   * **The order is the decision.** The link row goes FIRST. If a later step
+   * fails, the fleet is detached and the subscription is still on the account —
+   * the account can attach again and re-adopt, so the state is recoverable. The
+   * reverse order fails toward a holder whose subscription silently left while
+   * they still held the fleet, which is not.
+   *
+   * The tenancy is written before the records move, because the tenancy really
+   * ended the moment the row was deleted and a failure after that point must not
+   * lose the evidence of it. Like the audit write it is fired and caught rather
+   * than awaited into the caller's failure (CP §6.8): a history hiccup must not
+   * leave a stranded user still stranded. The two records of a forced detach
+   * live in two collections written by two independent calls, so losing the
+   * evidence needs both to fail.
+   *
+   * On a refusal nothing else runs at all — the same rule `linkFleet` states for
+   * `adoptFleetRecords`. `releaseFleetRecords` would refuse on its own filter,
+   * but asking a store to move subscriptions for a caller who has just failed to
+   * prove anything is the shape a later refactor loosens.
+   */
+  private async endTenancy(
+    fleetId: string,
+    by: FleetReleaseAuthorisation,
+    actor: string | null = null,
+  ): Promise<{ claim: 'released'; accountId: string; restored: number } | { claim: 'owned-elsewhere' } | null> {
+    const result = await this.links.release(fleetId, by);
+    if (result.claim === 'not-linked') return null;
+    if (result.claim === 'owned-elsewhere') return { claim: 'owned-elsewhere' };
+
+    this.recordTenancy({
+      fleetId,
+      accountId: result.accountId,
+      linkedAt: result.linkedAt,
+      releasedAt: Date.now(),
+      endedBy: by.kind,
+      actor,
+    });
+
+    const restored = await this.entitlements.releaseFleetRecords(fleetId, result.accountId);
     if (restored > 0) {
       this.logger.log(`Returned ${restored} adopted entitlement record(s) to a fleet`);
     }
-    return { kind: 'released', restored };
+    return { claim: 'released', accountId: result.accountId, restored };
+  }
+
+  /**
+   * `void` marks the fire-and-forget as intentional (CP §1: no floating
+   * promises), and the `.catch` logs the shape without the account id.
+   */
+  private recordTenancy(tenancy: FleetTenancy): void {
+    void this.tenancies.record(tenancy).catch((error: unknown) => {
+      this.logger.error(
+        `Tenancy history write failed for a fleet released by ${tenancy.endedBy}: ${
+          error instanceof Error ? error.message : 'unknown error'
+        }`,
+      );
+    });
   }
 
   /**

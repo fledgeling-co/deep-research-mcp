@@ -13,6 +13,7 @@ import type {
 import {
   MemoryEntitlementStore,
   MemoryFleetLinkStore,
+  MemoryFleetTenancyStore,
   MemoryWebhookEventLog,
 } from '../persistence/billing.memory.stores';
 import { MemoryAuditLogStore, MemorySuspensionStore } from '../persistence/admin.memory.stores';
@@ -70,6 +71,7 @@ describe('AdminService', () => {
   let audit: MemoryAuditLogStore;
   let entitlements: MemoryEntitlementStore;
   let links: MemoryFleetLinkStore;
+  let tenancies: MemoryFleetTenancyStore;
   let budgets: MemoryBudgetStore;
   let usage: MemoryUsageStore;
   let ledger: MemoryLedgerStore;
@@ -89,9 +91,11 @@ describe('AdminService', () => {
     devices = new MemoryDeviceStore();
     vault = new MemoryVaultStore();
 
+    tenancies = new MemoryFleetTenancyStore();
     billing = new BillingService(
       entitlements,
       links,
+      tenancies,
       new MemoryWebhookEventLog(),
       new NoCheckout(),
       new NoPortal(),
@@ -103,6 +107,7 @@ describe('AdminService', () => {
       audit,
       entitlements,
       links,
+      tenancies,
       budgets,
       usage,
       ledger,

@@ -10,6 +10,7 @@ import type {
 import {
   MemoryEntitlementStore,
   MemoryFleetLinkStore,
+  MemoryFleetTenancyStore,
   MemoryWebhookEventLog,
 } from '../persistence/billing.memory.stores';
 
@@ -55,6 +56,7 @@ function stripeEvent(over: Partial<BillingEvent> = {}): BillingEvent {
 describe('BillingService', () => {
   let billing: BillingService;
   let checkout: RecordingCheckout;
+  let tenancies: MemoryFleetTenancyStore;
   let portal: RecordingPortal;
 
   // Constructed directly against the real in-memory stores, as
@@ -65,9 +67,11 @@ describe('BillingService', () => {
   beforeEach(() => {
     checkout = new RecordingCheckout();
     portal = new RecordingPortal();
+    tenancies = new MemoryFleetTenancyStore();
     billing = new BillingService(
       new MemoryEntitlementStore(),
       new MemoryFleetLinkStore(),
+      tenancies,
       new MemoryWebhookEventLog(),
       checkout,
       portal,

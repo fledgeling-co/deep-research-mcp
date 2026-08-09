@@ -1,8 +1,11 @@
-import type { EntitlementSource, FleetLinkClaim, FleetReleaseClaim } from '@dossier/contract';
+import type { EntitlementSource, FleetLinkClaim, FleetTenancy } from '@dossier/contract';
 import type {
   EntitlementDoc,
   EntitlementStore,
   FleetLinkStore,
+  FleetReleaseAuthorisation,
+  FleetReleaseResult,
+  FleetTenancyStore,
   WebhookEventLog,
 } from '../billing/ports';
 
@@ -78,11 +81,36 @@ export class MemoryEntitlementStore implements EntitlementStore {
     const now = Date.now();
     let restored = 0;
     for (const [rowKey, row] of this.rows) {
-      if (row.fleetId !== fleetId || row.accountId !== accountId || row.adoptedAt === null) continue;
+      if (row.fleetId !== fleetId || row.accountId !== accountId) continue;
+      // Absent and null are treated ALIKE, which is what `$ne: null` does in
+      // Mongo — it does not match a missing field either. Written as `?? null`
+      // rather than `=== null` because a row planted as a pre-`adoptedAt` one
+      // has no such key at all, and `undefined === null` is false: this store
+      // used to un-adopt exactly the legacy rows the Mongo one leaves behind,
+      // and the store contract found it.
+      if ((row.adoptedAt ?? null) === null) continue;
       this.rows.set(rowKey, { ...row, accountId: null, adoptedAt: null, updatedAt: now });
       restored += 1;
     }
     return Promise.resolve(restored);
+  }
+
+  /**
+   * Absent, not null — the same discriminator the Mongo store gets from
+   * `$exists: false`, expressed as the key not being on the object.
+   *
+   * A record whose `adoptedAt` is explicitly null was DECIDED: it acquired its
+   * account from a later Apple notification rather than from a link, and leaving
+   * it is correct. One with no such key at all was written before the field
+   * existed and cannot be decided either way, which is what this counts.
+   */
+  countUnstampedRecords(fleetId: string, accountId: string): Promise<number> {
+    let undecided = 0;
+    for (const row of this.rows.values()) {
+      if (row.fleetId !== fleetId || row.accountId !== accountId) continue;
+      if (!('adoptedAt' in row)) undecided += 1;
+    }
+    return Promise.resolve(undecided);
   }
 }
 
@@ -105,17 +133,28 @@ export class MemoryFleetLinkStore implements FleetLinkStore {
   }
 
   /**
-   * Only the holder may release, and the row is deleted rather than emptied —
-   * the same two properties the Mongo store gets from a filtered
+   * The authorisation decides, and the row is deleted rather than emptied — the
+   * same two properties the Mongo store gets from a filtered
    * `findOneAndDelete`. A surviving row could never be re-claimed, because
    * `link` writes with `$setOnInsert`.
+   *
+   * `admin` skips the holder comparison rather than passing it, which is the
+   * point: a staff detach overrides the holder, so there is no `owned-elsewhere`
+   * it can receive. The deleted row is returned so the caller learns the former
+   * holder and the tenancy's start without a second read.
    */
-  release(fleetId: string, accountId: string): Promise<FleetReleaseClaim> {
+  release(fleetId: string, by: FleetReleaseAuthorisation): Promise<FleetReleaseResult> {
     const held = this.links.get(fleetId);
-    if (held === undefined) return Promise.resolve('not-linked');
-    if (held.accountId !== accountId) return Promise.resolve('owned-elsewhere');
+    if (held === undefined) return Promise.resolve({ claim: 'not-linked' });
+    if (by.kind === 'holder' && held.accountId !== by.accountId) {
+      return Promise.resolve({ claim: 'owned-elsewhere' });
+    }
     this.links.delete(fleetId);
-    return Promise.resolve('released');
+    return Promise.resolve({
+      claim: 'released',
+      accountId: held.accountId,
+      linkedAt: held.linkedAt,
+    });
   }
 
   accountFor(fleetId: string): Promise<string | null> {
@@ -128,6 +167,40 @@ export class MemoryFleetLinkStore implements FleetLinkStore {
         .filter(([, held]) => held.accountId === accountId)
         .map(([fleetId]) => fleetId),
     );
+  }
+}
+
+/**
+ * Tenancies that have ended, in memory.
+ *
+ * An array rather than a Map keyed by anything: a fleet held and released twice
+ * by one account is two tenancies, and a key that collapsed them would erase the
+ * history — the same reason the Mongo store inserts rather than upserts.
+ *
+ * There is deliberately no method here that answers who holds a fleet now.
+ */
+export class MemoryFleetTenancyStore implements FleetTenancyStore {
+  private readonly rows: FleetTenancy[] = [];
+
+  record(tenancy: FleetTenancy): Promise<void> {
+    this.rows.push({ ...tenancy });
+    return Promise.resolve();
+  }
+
+  forFleet(fleetId: string, limit: number): Promise<FleetTenancy[]> {
+    return Promise.resolve(this.newestFirst((row) => row.fleetId === fleetId, limit));
+  }
+
+  forAccount(accountId: string, limit: number): Promise<FleetTenancy[]> {
+    return Promise.resolve(this.newestFirst((row) => row.accountId === accountId, limit));
+  }
+
+  private newestFirst(match: (row: FleetTenancy) => boolean, limit: number): FleetTenancy[] {
+    return this.rows
+      .filter(match)
+      .sort((left, right) => right.releasedAt - left.releasedAt)
+      .slice(0, limit)
+      .map((row) => ({ ...row }));
   }
 }
 

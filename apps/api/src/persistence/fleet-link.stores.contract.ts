@@ -1,4 +1,4 @@
-import type { FleetLinkStore } from '../billing/ports';
+import type { FleetLinkStore, FleetReleaseAuthorisation } from '../billing/ports';
 
 /**
  * One suite, two adapters — the account ↔ fleet link.
@@ -26,6 +26,11 @@ export type LinkHarness = {
 const ALICE = 'acct_alice';
 const BOB = 'acct_bob';
 const FLEET = 'flt_loft';
+
+/** The ordinary authorisation: the account claims to be the one holding it. */
+const heldBy = (accountId: string): FleetReleaseAuthorisation => ({ kind: 'holder', accountId });
+/** The forced detach. No account id, because it is not claiming to be one. */
+const asAdmin: FleetReleaseAuthorisation = { kind: 'admin' };
 
 export function describeFleetLinkStoreContract(label: string, harness: LinkHarness): void {
   describe(`the fleet link store (${label})`, () => {
@@ -113,22 +118,98 @@ export function describeFleetLinkStoreContract(label: string, harness: LinkHarne
     it('lets the holder release, and refuses the claimant', async () => {
       await links.link(FLEET, ALICE);
 
-      expect(await links.release(FLEET, BOB)).toBe('owned-elsewhere');
+      expect(await links.release(FLEET, heldBy(BOB))).toEqual({ claim: 'owned-elsewhere' });
       expect(await links.accountFor(FLEET)).toBe(ALICE);
       expect(await links.fleetsForAccount(BOB)).toEqual([]);
 
-      expect(await links.release(FLEET, ALICE)).toBe('released');
+      expect((await links.release(FLEET, heldBy(ALICE))).claim).toBe('released');
       expect(await links.accountFor(FLEET)).toBeNull();
       expect(await links.fleetsForAccount(ALICE)).toEqual([]);
     });
 
     /** A second press is 'there is nothing to detach', which is not an error. */
     it('reports not-linked rather than failing on a fleet nobody holds', async () => {
-      expect(await links.release(FLEET, ALICE)).toBe('not-linked');
+      expect(await links.release(FLEET, heldBy(ALICE))).toEqual({ claim: 'not-linked' });
 
       await links.link(FLEET, ALICE);
-      expect(await links.release(FLEET, ALICE)).toBe('released');
-      expect(await links.release(FLEET, ALICE)).toBe('not-linked');
+      expect((await links.release(FLEET, heldBy(ALICE))).claim).toBe('released');
+      expect(await links.release(FLEET, heldBy(ALICE))).toEqual({ claim: 'not-linked' });
+    });
+
+    /**
+     * `DOS-admin-fleet-detach` — the same delete, a different authorisation.
+     *
+     * The case the feature exists for: the holder is unreachable, so nobody who
+     * could pass `heldBy` is available. An adapter that put the account id in
+     * the filter unconditionally passes every case above and fails this one,
+     * which is the whole reason the authorisation is an argument rather than a
+     * second method somewhere else.
+     */
+    it('lets staff detach a fleet held by an account that is not asking', async () => {
+      await links.link(FLEET, ALICE);
+
+      expect(await links.release(FLEET, asAdmin)).toEqual({
+        claim: 'released',
+        accountId: ALICE,
+        linkedAt: expect.any(Number) as number,
+      });
+      expect(await links.accountFor(FLEET)).toBeNull();
+      expect(await links.fleetsForAccount(ALICE)).toEqual([]);
+    });
+
+    /**
+     * The former holder comes back from the DELETE, not from a read beside it.
+     *
+     * That is what lets the caller move the right records back and record the
+     * right tenancy without a second round trip to race against — and the
+     * `linkedAt` it carries is the one the deleted row held, which is where the
+     * tenancy's start date comes from.
+     */
+    it('returns the tenancy it just ended', async () => {
+      await links.link(FLEET, ALICE);
+      const before = await links.release(FLEET, asAdmin);
+      if (before.claim !== 'released') throw new Error('the fleet was not released');
+
+      await links.link(FLEET, BOB);
+      const after = await links.release(FLEET, heldBy(BOB));
+      if (after.claim !== 'released') throw new Error('the fleet was not released');
+
+      expect(before.accountId).toBe(ALICE);
+      expect(after.accountId).toBe(BOB);
+      // A relink is a NEW attachment, so the second tenancy cannot have started
+      // before the first one ended.
+      expect(after.linkedAt).toBeGreaterThanOrEqual(before.linkedAt);
+    });
+
+    /**
+     * There is no refusal for staff to receive, so an empty delete can only mean
+     * there was nothing there. An adapter that reported `owned-elsewhere` to an
+     * admin would be describing a claimant's refusal to somebody who is not
+     * claiming.
+     */
+    it('never refuses staff — an unheld fleet is simply not linked', async () => {
+      expect(await links.release(FLEET, asAdmin)).toEqual({ claim: 'not-linked' });
+
+      await links.link(FLEET, ALICE);
+      expect((await links.release(FLEET, asAdmin)).claim).toBe('released');
+      expect(await links.release(FLEET, asAdmin)).toEqual({ claim: 'not-linked' });
+    });
+
+    /** Staff detaching frees the fleet for its rightful owner to attach. */
+    it('leaves a detached fleet claimable by anyone', async () => {
+      await links.link(FLEET, ALICE);
+      await links.release(FLEET, asAdmin);
+
+      expect(await links.link(FLEET, BOB)).toBe('linked');
+      expect(await links.accountFor(FLEET)).toBe(BOB);
+    });
+
+    it('detaches only the fleet it was asked about', async () => {
+      await links.link('flt_loft', ALICE);
+      await links.link('flt_studio', ALICE);
+
+      expect((await links.release('flt_loft', asAdmin)).claim).toBe('released');
+      expect(await links.fleetsForAccount(ALICE)).toEqual(['flt_studio']);
     });
 
     /**
@@ -143,7 +224,7 @@ export function describeFleetLinkStoreContract(label: string, harness: LinkHarne
      */
     it('makes a relink a new attachment, claimable by anyone', async () => {
       await links.link(FLEET, ALICE);
-      await links.release(FLEET, ALICE);
+      await links.release(FLEET, heldBy(ALICE));
 
       expect(await links.link(FLEET, BOB)).toBe('linked');
       expect(await links.accountFor(FLEET)).toBe(BOB);
@@ -155,7 +236,7 @@ export function describeFleetLinkStoreContract(label: string, harness: LinkHarne
       await links.link('flt_loft', ALICE);
       await links.link('flt_studio', ALICE);
 
-      expect(await links.release('flt_loft', ALICE)).toBe('released');
+      expect((await links.release('flt_loft', heldBy(ALICE))).claim).toBe('released');
 
       expect(await links.accountFor('flt_loft')).toBeNull();
       expect(await links.fleetsForAccount(ALICE)).toEqual(['flt_studio']);
@@ -171,11 +252,11 @@ export function describeFleetLinkStoreContract(label: string, harness: LinkHarne
       await links.link(FLEET, ALICE);
 
       const results = await Promise.all(
-        Array.from({ length: 10 }, () => links.release(FLEET, ALICE)),
+        Array.from({ length: 10 }, () => links.release(FLEET, heldBy(ALICE))),
       );
 
-      expect(results.filter((result) => result === 'released')).toHaveLength(1);
-      expect(results.filter((result) => result === 'not-linked')).toHaveLength(9);
+      expect(results.filter((result) => result.claim === 'released')).toHaveLength(1);
+      expect(results.filter((result) => result.claim === 'not-linked')).toHaveLength(9);
       expect(await links.accountFor(FLEET)).toBeNull();
     });
   });

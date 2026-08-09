@@ -608,11 +608,14 @@ export const fleetReleaseOutcomeSchema = z.discriminatedUnion('kind', [
 export type FleetReleaseOutcome = z.infer<typeof fleetReleaseOutcomeSchema>;
 
 /**
- * What a store's release did, without the restored count the service adds.
+ * The three things a release can have done, without the `restored` count the
+ * service adds.
  *
  * Derived from the outcome rather than declared beside it, like
- * `FleetLinkClaim`, so the port signature and the wire shape can never drift
- * into three cases and two.
+ * `FleetLinkClaim`, so the store vocabulary and the wire shape can never drift
+ * into three cases and two. `apps/api`'s `FleetReleaseResult` is this set with
+ * the deleted row's details attached to the one case that has any — the store
+ * layer names the claims, and this is where those names live.
  */
 export type FleetReleaseClaim = FleetReleaseOutcome['kind'];
 

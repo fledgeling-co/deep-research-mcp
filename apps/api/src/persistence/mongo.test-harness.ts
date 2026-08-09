@@ -1,8 +1,17 @@
 import { createConnection, type Connection, type Model, type Schema } from 'mongoose';
 import type { QuestionDoc, RunDoc } from '../runs/ports';
 import type { RunNoticeDoc } from './run.mongo.stores';
+import type { FleetTenancy } from '@dossier/contract';
 import type { FleetLinkDoc } from './billing.mongo.stores';
-import { FLEET_LINK_MODEL, fleetLinkSchema } from './billing.schemas';
+import type { EntitlementDoc } from '../billing/ports';
+import {
+  ENTITLEMENT_MODEL,
+  FLEET_LINK_MODEL,
+  FLEET_TENANCY_MODEL,
+  entitlementSchema,
+  fleetLinkSchema,
+  fleetTenancySchema,
+} from './billing.schemas';
 import {
   QUESTION_MODEL,
   RUN_MODEL,
@@ -49,6 +58,8 @@ export type MongoHarness = {
    * index-building step below is what makes that decision real in a test.
    */
   fleetLinks: Model<FleetLinkDoc>;
+  tenancies: Model<FleetTenancy>;
+  entitlements: Model<EntitlementDoc>;
   /** Empty every collection. Cheaper than a fresh database per case. */
   clear: () => Promise<void>;
   close: () => Promise<void>;
@@ -150,6 +161,8 @@ export async function openMongoHarness(dbName: string): Promise<MongoHarness> {
   const questions = connection.model<QuestionDoc>(QUESTION_MODEL, questionSchema);
   const notices = connection.model<RunNoticeDoc>(RUN_NOTICE_MODEL, runNoticeSchema);
   const fleetLinks = connection.model<FleetLinkDoc>(FLEET_LINK_MODEL, fleetLinkSchema);
+  const tenancies = connection.model<FleetTenancy>(FLEET_TENANCY_MODEL, fleetTenancySchema);
+  const entitlements = connection.model<EntitlementDoc>(ENTITLEMENT_MODEL, entitlementSchema);
 
   // Built explicitly rather than left to autoIndex's background pass: the
   // unique compound index is what makes a racing upsert resolve to one document
@@ -160,6 +173,8 @@ export async function openMongoHarness(dbName: string): Promise<MongoHarness> {
     questions.createIndexes(),
     notices.createIndexes(),
     fleetLinks.createIndexes(),
+    tenancies.createIndexes(),
+    entitlements.createIndexes(),
   ]);
 
   return {
@@ -168,12 +183,16 @@ export async function openMongoHarness(dbName: string): Promise<MongoHarness> {
     questions,
     notices,
     fleetLinks,
+    tenancies,
+    entitlements,
     clear: async () => {
       await Promise.all([
         runs.deleteMany({}).exec(),
         questions.deleteMany({}).exec(),
         notices.deleteMany({}).exec(),
         fleetLinks.deleteMany({}).exec(),
+        tenancies.deleteMany({}).exec(),
+        entitlements.deleteMany({}).exec(),
       ]);
     },
     close: async () => {
