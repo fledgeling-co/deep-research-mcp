@@ -1,5 +1,11 @@
 import { Schema } from 'mongoose';
-import { FAILURE_CLASSES, MEMBER_STATES, RUN_STATES, RUN_TIERS } from '@dossier/contract';
+import {
+  FAILURE_CLASSES,
+  MEMBER_STATES,
+  NOTICE_DEATH_REASONS,
+  RUN_STATES,
+  RUN_TIERS,
+} from '@dossier/contract';
 
 /**
  * The run, question and notice collections — the three `apps/api` stores that
@@ -43,8 +49,10 @@ import { FAILURE_CLASSES, MEMBER_STATES, RUN_STATES, RUN_TIERS } from '@dossier/
  *   and then its tiebreak. `open` returns the OLDEST unanswered question, which
  *   is the opposite direction from the run list, and an index stopping at
  *   `runId` would leave that sort to be done in memory.
- * - `{ fleetId, sentAt, createdAt }` on notices — the drain query the transport
- *   will run, which is the only reason a notice is written down.
+ * - `{ sentAt, deadAt, nextAttemptAt }` on notices — the drain's claim filter and
+ *   then its sort. It does NOT lead with `fleetId`, unlike every other index
+ *   here, because the drain is a process-wide sweeper rather than a request; see
+ *   `runNoticeSchema` below.
  *
  * Every sub-schema carries `_id: false`. Without it a `.lean()` read returns
  * members and deliveries carrying an `_id` the memory store's `structuredClone`
@@ -144,19 +152,48 @@ questionSchema.index({ fleetId: 1, runId: 1, answeredAt: 1, askedAt: 1 });
 /**
  * The notice outbox.
  *
- * There is no transport yet — `DOS-push-transport` builds it — so what this
- * collection holds is the INTENT to notify, appended before anything could
- * send it. A notice is an event rather than a projection: "a question was asked
- * at 14:02" is not recoverable from a run whose question has since been
- * answered, so it cannot be rebuilt from run state and has to be written down.
+ * A notice is an event rather than a projection: "a question was asked at 14:02"
+ * is not recoverable from a run whose question has since been answered, so it
+ * cannot be rebuilt from run state and has to be written down.
  *
  * `deviceIds` mirrors the port's own array verbatim rather than being expanded
- * into a row per device. Per-device delivery state, retry and backoff are the
- * transport's decisions, and inventing them here would hand it a contract it
- * then has to break.
+ * into a row per device. Per-device delivery state is the transport's decision,
+ * and inventing it here would hand it a contract it then has to break.
+ *
+ * ## What `DOS-notice-durability` added, and why each field is here
+ *
+ * The row was write-only: `sentAt: null` and nothing that could ever set it.
+ * Store-and-forward needs three more things, and no more than three.
+ *
+ * - **`id`.** `RunNotifier.notify` returns void and the row had no identity, so
+ *   "record, then send, then **mark**" had nothing to mark. Declared rather than
+ *   leaning on `_id`, because `.lean()` returns `_id` and the memory adapter has
+ *   no such field — two stores that differ by a key are not interchangeable, and
+ *   `run.stores.contract.ts` exists to say so. `{ id: false }` in the options for
+ *   the reason the other two schemas set it (CP §6.3: `id` is a reserved
+ *   pathname).
+ * - **`attempts` and `nextAttemptAt`.** The claim leases a notice by pushing
+ *   `nextAttemptAt` forward in the same operation that increments `attempts`, so
+ *   two sweepers cannot take one row and a sweeper that dies mid-send loses
+ *   nothing.
+ * - **`deadAt`, `deadReason`, `lastError`.** A notice that will never arrive is
+ *   buried with the reason recorded rather than deleted or left to be retried
+ *   for ever. `deadReason` is enumerated from the contract's own tuple rather
+ *   than retyped, so a reason added there and not here would be rejected at
+ *   write time by a schema nobody thought to update.
+ *
+ * ## The index, and why the old one could not stay
+ *
+ * `{ fleetId, sentAt, createdAt }` was written for "the drain query the
+ * transport will run". The drain that exists sweeps every fleet — it is a
+ * process-wide sweeper with no caller and no credential — so its filter cannot
+ * lead with `fleetId`, and an index that does would not serve it. Replaced by
+ * `{ sentAt, deadAt, nextAttemptAt }`, which is the claim's filter and then its
+ * sort, exactly. `{ fleetId, createdAt }` remains for `listByFleet`.
  */
 export const runNoticeSchema = new Schema(
   {
+    id: { type: String, required: true },
     fleetId: { type: String, required: true, index: true },
     runId: { type: String, required: true },
     kind: { type: String, required: true },
@@ -164,10 +201,17 @@ export const runNoticeSchema = new Schema(
     body: { type: String, required: true },
     deviceIds: { type: [String], default: [] },
     createdAt: { type: Number, required: true },
-    /** Null until a transport sends it. Nothing sets this yet. */
+    attempts: { type: Number, required: true, min: 0, default: 0 },
+    nextAttemptAt: { type: Number, required: true },
+    /** Set by the transport once a delivery reached somebody. */
     sentAt: { type: Number, default: null },
+    deadAt: { type: Number, default: null },
+    deadReason: { type: String, enum: [...NOTICE_DEATH_REASONS, null], default: null },
+    lastError: { type: String, default: null },
   },
   { collection: 'run_notices', versionKey: false, id: false },
 );
 
-runNoticeSchema.index({ fleetId: 1, sentAt: 1, createdAt: 1 });
+runNoticeSchema.index({ id: 1 }, { unique: true });
+runNoticeSchema.index({ sentAt: 1, deadAt: 1, nextAttemptAt: 1 });
+runNoticeSchema.index({ fleetId: 1, createdAt: -1 });
