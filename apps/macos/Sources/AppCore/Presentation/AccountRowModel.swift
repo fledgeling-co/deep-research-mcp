@@ -24,6 +24,14 @@ public struct AccountRowModel: Equatable, Sendable {
     /// account row that disappeared until a tick arrived would read as a product
     /// that has no account concept.
     public let isUnreported: Bool
+    /// The chip's wash, or nil for the plain one.
+    ///
+    /// `ownedElsewhere` is `warning` rather than `error`. The ordinary way to
+    /// reach it is a machine paired to a fleet somebody else already attached,
+    /// which is a situation and not a failure — and `fleetLinkTakenNote` is
+    /// written not to accuse. Deciding it here rather than in the view keeps the
+    /// judgement testable and off a string comparison.
+    public let wash: SemanticWash?
 
     /// What an unreported fleet says.
     ///
@@ -43,15 +51,25 @@ public struct AccountRowModel: Equatable, Sendable {
                 // Nothing to attach to yet, and a button here would be asking
                 // somebody to fix a state we have not established exists.
                 offersAttach: false,
-                isUnreported: true
+                isUnreported: true,
+                wash: nil
             )
         }
         return AccountRowModel(
             title: Self.title(for: state),
             detail: state.accountDetail,
             offersAttach: state.offersAttach,
-            isUnreported: false
+            isUnreported: false,
+            wash: Self.wash(for: state)
         )
+    }
+
+    static func wash(for state: FleetLinkState) -> SemanticWash? {
+        switch state {
+        case .unlinked: nil
+        case .linked: .ok
+        case .ownedElsewhere: .warning
+        }
     }
 
     /// The chip label per state. Chrome, so it lives on the Mac side rather than

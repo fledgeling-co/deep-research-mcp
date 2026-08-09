@@ -1,5 +1,6 @@
 import SwiftUI
 import AppCore
+import DossierKit
 import DossierRunners
 
 /// The Settings rows, in the mock's own order.
@@ -7,6 +8,12 @@ import DossierRunners
 /// Cloud sync leads, as it does in the mock, and it is drawn by `CloudSyncRow`
 /// rather than inline: the row owns two sheets and a tri-state, and the whole of
 /// acceptance A2 lives in the disclosure it presents.
+///
+/// `DOS-macos-settings-wires` added the three rows beneath it that are call
+/// sites for capabilities the Mac already had and could not reach: the account
+/// this fleet belongs to, agent mode, and the key vault. Each is drawn by its
+/// own type for `CloudSyncRow`'s reason — a row that owns a disclosure sheet is
+/// not a row.
 public struct SettingsView: View {
     @Environment(\.theme) private var theme
 
@@ -22,15 +29,39 @@ public struct SettingsView: View {
     private let settings: ShellSettings
     private let sync: CloudSyncSettings
     private let installer: SkillInstaller
+    private let account: FleetLinkState?
+    private let vault: StatusSnapshot.VaultStatus
+    private let agentMode: AgentModeRow.Status
+    private let agentSourceLabel: String?
+    private let agentDiagnostic: String?
+    private let onIntent: (Intent.Kind, [String: String]) -> Void
+    private let onAgentModeChange: (Bool) -> Void
+    private let onCopyAgentConfig: () -> Void
 
     public init(
         settings: ShellSettings,
         sync: CloudSyncSettings,
-        installer: SkillInstaller = SkillInstaller()
+        installer: SkillInstaller = SkillInstaller(),
+        account: FleetLinkState? = nil,
+        vault: StatusSnapshot.VaultStatus = .unreported,
+        agentMode: AgentModeRow.Status = .off,
+        agentSourceLabel: String? = nil,
+        agentDiagnostic: String? = nil,
+        onIntent: @escaping (Intent.Kind, [String: String]) -> Void = { _, _ in },
+        onAgentModeChange: @escaping (Bool) -> Void = { _ in },
+        onCopyAgentConfig: @escaping () -> Void = {}
     ) {
         self.settings = settings
         self.sync = sync
         self.installer = installer
+        self.account = account
+        self.vault = vault
+        self.agentMode = agentMode
+        self.agentSourceLabel = agentSourceLabel
+        self.agentDiagnostic = agentDiagnostic
+        self.onIntent = onIntent
+        self.onAgentModeChange = onAgentModeChange
+        self.onCopyAgentConfig = onCopyAgentConfig
         _keepRunning = State(initialValue: settings.keepRunningWhenWindowClosed)
         _appearance = State(initialValue: settings.appearance)
         _endpoint = State(initialValue: settings.endpointURL)
@@ -40,6 +71,42 @@ public struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 CloudSyncRow(settings: sync)
+
+                HairlineDivider()
+
+                // Directly under cloud sync, and deliberately: the row above says
+                // keys and budgets sync "to your account", which is a claim about
+                // a fleet that may have none. This is where that gets settled.
+                AccountRow(state: account) { onIntent(.attachFleet, [:]) }
+
+                HairlineDivider()
+
+                AgentModeRow(
+                    enabled: settings.agentModeEnabled,
+                    status: agentMode,
+                    sourceLabel: agentSourceLabel,
+                    diagnostic: agentDiagnostic,
+                    onChange: { value in
+                        settings.agentModeEnabled = value
+                        onAgentModeChange(value)
+                    },
+                    onCopyConfig: onCopyAgentConfig
+                )
+
+                HairlineDivider()
+
+                VaultRow(
+                    status: vault,
+                    onDeposit: { provider in
+                        onIntent(.depositKey, [
+                            IntentPayload.provider: provider,
+                            IntentPayload.acknowledgedDisclosure: String(VaultDisclosure.version),
+                        ])
+                    },
+                    onRevoke: { provider in
+                        onIntent(.revokeKey, [IntentPayload.provider: provider])
+                    }
+                )
 
                 HairlineDivider()
 
