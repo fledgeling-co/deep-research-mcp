@@ -122,4 +122,56 @@ Step 5's last assertion is the one worth having: it is the difference between
 ## Gate evidence
 
 Every command below was run at the branch head, forced, with nothing replayed
-from cache. Output is in the spec's progress section and in the final report.
+from cache.
+
+```
+$ npx jest --runInBand          # apps/api, real MongoDB 7.0.39 on 127.0.0.1:27017
+[mongo] reachable at mongodb://127.0.0.1:27017 — the Mongo store and restart suites will run.
+Test Suites: 17 passed, 17 total
+Tests:       285 passed, 285 total
+```
+
+229 of those existed before; 56 are new — 25 memory-leg contract cases, the same
+25 plus 3 outbox cases on the Mongo leg, 2 restart cases and 1 guard.
+
+### The controls, because a green suite that executed nothing is this repo's
+### recorded failure mode
+
+```
+$ MONGODB_TEST_URI=mongodb://127.0.0.1:29999 npx jest src/persistence/run.stores
+[mongo] NOT reachable at mongodb://127.0.0.1:29999 (connect ECONNREFUSED 127.0.0.1:29999).
+[mongo] SKIPPING the Mongo run-store and restart suites — the durable adapter was NOT
+[mongo] exercised by this run. ...
+Tests:       28 skipped, 25 passed, 53 total
+```
+
+The skip is in the counts, not only in the prose. Against a real server the same
+command reports `53 passed`.
+
+```
+# RUN_STORE and QUESTION_STORE rebound to the memory classes inside the Mongo
+# branch, then reverted:
+  ● an API restart › keeps an in-flight run … across a restart
+    > 164 |       expect(raw).not.toBeNull();          # the direct read from MongoDB
+  ● an API restart › leaves a committed reservation pointing at a run that still exists
+    > 306 |       expect(found).not.toBeNull();
+Tests:       2 failed, 2 total
+```
+
+The restart test fails when the durable binding is removed, on exactly the two
+assertions the feature is about.
+
+One control was wrong before it was right, and it is worth recording. The first
+negative control used port 27099 and the probe reported it *reachable* — which
+looked like a credulous probe and was a bad control: a Docker container on this
+machine publishes a MongoDB on 27099. Re-run against a port nothing is listening
+on, the probe refuses correctly.
+
+### Typecheck and lint
+
+```
+$ npx tsgo --noEmit     # exit 0
+$ npx eslint .          # exit 0
+```
+
+Workspace-wide forced results are in the final report.

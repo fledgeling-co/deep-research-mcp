@@ -248,12 +248,90 @@ None of those is a vanish, and all three are asserted against a real restart.
 
 ### Gate evidence
 
-Recorded in the plan with the real command output, every run forced.
+Real output is in the plan and the final report. Summary, every run forced:
+
+| Surface | Result |
+|---|---|
+| `apps/api` | **285** tests, 17 suites (was 229) |
+| — of which new | 25 memory-leg contract · 28 Mongo-leg contract · 2 restart · 1 guard |
+| JS workspace (`turbo … --force`) | all tasks, 0 cached |
+| `packages/mcp` | untouched — **0 diff lines** |
+
+### The three controls this feature runs on its own evidence
+
+A green suite that executed nothing is the failure this repo has already
+recorded twice, so each claim is paired with a run that must fail:
+
+1. **The skip is visible.** Pointed at a closed port, the run reports
+   `25 passed, 28 skipped` and `globalSetup` prints that the durable adapter was
+   not exercised. Pointed at a real server it reports `53 passed`.
+2. **The restart test can fail.** Rebinding `RUN_STORE` and `QUESTION_STORE` in
+   the Mongo branch back to the memory classes makes both restart cases fail, on
+   the direct-from-MongoDB read and on the run existing after the reboot. The
+   test has teeth.
+3. **The probe is not credulous.** The first negative control pointed at
+   port 27099 and reported *reachable* — which was correct: a Docker container
+   on this machine publishes a MongoDB there. Re-run against a genuinely closed
+   port it refuses properly. Recorded because the first reading looked like a
+   broken probe and was a broken control.
 
 ## 8. Defects found while building this
 
-Filled in as they are found.
+1. **`mongoose` casts `$set` in place, so the store mutated its caller's
+   document.** After `upsert(doc)` the caller's `doc.estimate` was a
+   `SingleNested` and every entry of `doc.members` an `EmbeddedDocument`.
+   `MemoryRunStore` clones its input; the Mongo store did not, and two stores
+   that disagree about whether they own their argument are not interchangeable.
+   Found by the conformance suite on its first execution, and only because the
+   suite compares a stored document to the object that was passed in — the
+   failure surfaced as jest's differ crashing with
+   *"'caller', 'callee' … may not be accessed on strict mode functions"*, which
+   is what pretty-format does when it walks a mongoose subdocument. Both upserts
+   now detach first and `does not mutate the document it was given` is a case on
+   both legs.
+
+2. **`askQuestion` could resurrect a settled run.** §D4. Pre-existing, and it
+   became load-bearing here: in memory a resurrected `done` run died at the next
+   restart.
+
+3. **`deviceSchema` declares an `id` path without `{ id: false }`.** CP §6.3
+   names `id` among Mongoose's reserved pathnames; the declared path collides
+   with the default `id` virtual. Both new schemas set it. Not changed in
+   `schemas.ts` — that is `DOS-pairing`'s file and the fix is untestable without
+   exercising that store, which is `DOS-e2e-hardening`'s brief. Recorded, not
+   silently left.
+
+4. **The sibling Mongo stores all pass the deprecated `new: true`.** It prints a
+   mongoose 8 deprecation warning on every call. None of them prints it today
+   because none of them has ever executed — which is `DOS-e2e-hardening`'s whole
+   premise, stated as a measurement rather than a suspicion. New code here uses
+   `returnDocument: 'after'`.
 
 ## 9. Deferred, with reasons
 
-Filled in at completion.
+- **Committing spend in `apps/api`.** §2.1, and it is a *decision* rather than a
+  deferral: `start` refuses before spend with `charged: false` and the executor
+  commits through `POST /v1/budgets/commit` with the run id. A commit here would
+  charge every run on a Mac twice.
+
+- **A sweep for reservations already stranded.** This feature removes the cause;
+  it does not clean up what previous restarts stranded on `usage.openRuns[]`,
+  in the ledger and on the credit balance. Those rows are real money and the
+  only safe release is one that knows the run never ran, which is a budgets-side
+  judgement. Filed as a child.
+
+- **Optimistic concurrency on `RunStore.upsert`.** The port is whole-document
+  read-modify-write, and both stores share the lost-update window — Mongo widens
+  it from microseconds to a network round trip, so two writers racing (a
+  progress update and a question) can now lose one of the two more easily. Adding
+  a revision would change the port and every caller, and the brief is explicit
+  that the ports already carry the guarantees. Named here because durability
+  changed the size of the window, not its existence. Filed as a child.
+
+- **The notice outbox has no drain.** By construction: `DOS-push-transport` owns
+  the wire, and this feature deliberately does not invent per-device delivery
+  state, retry or backoff for it to inherit. Rows accumulate with `sentAt: null`
+  until that item lands; the index `{ fleetId, sentAt, createdAt }` is the query
+  it will run.
+
+- **Redis.** Nothing here is a counter or a lock.
