@@ -62,6 +62,11 @@ export default defineConfig({
         // control (the five-attempt lockout) is untouched either way.
         PAIRING_ISSUE_LIMIT: '2000',
         PAIRING_REDEEM_LIMIT: '2000',
+        // The web → api billing hop. Both sides must hold the SAME value or
+        // every signed call 401s; the fleet-link suite would then be asserting
+        // against an unconfigured stack rather than against the feature.
+        // Not a secret: this value only ever exists on a developer's machine.
+        INTERNAL_BILLING_SECRET: 'e2e-only-internal-billing-secret-not-for-production',
       },
       reuseExistingServer: true,
       timeout: 60_000,
@@ -72,6 +77,8 @@ export default defineConfig({
       env: {
         PORT: WEB_PORT,
         DOSSIER_API_URL: `http://localhost:${API_PORT}`,
+        API_INTERNAL_URL: `http://localhost:${API_PORT}`,
+        INTERNAL_BILLING_SECRET: 'e2e-only-internal-billing-secret-not-for-production',
       },
       reuseExistingServer: true,
       timeout: 60_000,

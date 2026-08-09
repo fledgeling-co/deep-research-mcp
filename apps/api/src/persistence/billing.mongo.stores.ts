@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type { Redis } from 'ioredis';
 import type { EntitlementSource, FleetLinkClaim } from '@dossier/contract';
+import { REDIS_CLIENT } from './mongo.stores';
 import type {
   EntitlementDoc,
   EntitlementStore,
@@ -137,12 +138,20 @@ export class MongoFleetLinkStore implements FleetLinkStore {
  *
  * The event id is hashed rather than used raw, per CP §6.11 — it is a
  * provider-issued identifier and does not belong in a key namespace verbatim.
+ *
+ * `@Inject(REDIS_CLIENT)` is not optional decoration. The client is provided
+ * under a symbol, so Nest has no type to resolve this parameter by without it
+ * and the container fails to build — which meant the API could not boot at all
+ * whenever `REDIS_URL` was set. That is every production deployment, because
+ * `PersistenceModule` throws if `REDIS_URL` is unset in production; the gates
+ * never saw it because every suite here runs with the in-memory branch.
+ * `RedisRedeemAttemptStore`, three files away, had the decorator all along.
  */
 @Injectable()
 export class RedisWebhookEventLog implements WebhookEventLog {
   private static readonly TTL_SECONDS = 24 * 60 * 60;
 
-  constructor(private readonly redis: Redis) {}
+  constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}
 
   async claim(source: EntitlementSource, eventId: string): Promise<boolean> {
     const { createHash } = await import('node:crypto');
