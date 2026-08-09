@@ -23,6 +23,7 @@ no database by design.
 | `DOSSIER_APP_MCP_HTTP_TOKENS` | HTTP only | Comma-separated bearer tokens the HTTP transport accepts. |
 | `DOSSIER_APP_MCP_HTTP_ALLOW_ANONYMOUS` | HTTP only | Deliberate opt-out from the above. |
 | `DOSSIER_APP_MCP_HTTP_PORT` | no | Default `8788` — deliberately not the engine's `8787`. |
+| `DOSSIER_APP_MCP_HTTP_HOST` | no | Which interface to bind, e.g. `127.0.0.1`. The Mac app sets loopback. |
 
 **Two origins, one of which defaults to the other.** Behind a single reverse
 proxy, or hosted on loopback inside the Mac app, `DOSSIER_CLOUD_URL` alone is
@@ -33,8 +34,26 @@ self-hosted deployment is an environment change.
 ## Running it
 
 ```bash
-dossier-app-mcp                             # stdio — what an MCP client launches
-dossier-app-mcp --transport http --port 8788   # streamable HTTP, for a host process
+npx dossier-app-mcp                                        # stdio — what an MCP client launches
+npx dossier-app-mcp --transport http --port 8788           # streamable HTTP, standalone
+npx dossier-app-mcp --transport http --host 127.0.0.1      # bound to loopback only
+```
+
+An MCP client's config, for the stdio transport:
+
+```json
+{
+  "mcpServers": {
+    "dossier-app": {
+      "command": "npx",
+      "args": ["-y", "dossier-app-mcp"],
+      "env": {
+        "DOSSIER_CLOUD_URL": "https://app.dossier.fledgeling.app",
+        "DOSSIER_DEVICE_CREDENTIAL": "..."
+      }
+    }
+  }
+}
 ```
 
 The HTTP transport **refuses to start without tokens**, because an
@@ -62,6 +81,30 @@ something else — loopback inside the Mac app, a reverse proxy, a sidecar.
 description and carries `readOnlyHint: false`. Every other tool is
 `readOnlyHint: true`. A test asserts both over the whole table.
 
+## Three ways in
+
+**stdio** is an agent on your own machine. **Streamable HTTP** is a standalone
+port. **In-process** is a host serving the same tool table from inside itself:
+
+- `apps/web` mounts it at `POST /api/mcp`. Set `DOSSIER_APP_MCP_HTTP_TOKENS`
+  there and an agent that can reach the deployment needs no install at all.
+  There is no anonymous mode on that route — it is public by construction.
+- `apps/macos` supervises a loopback server for agents on that Mac
+  (`AppMCPHostPlan` / `AppMCPHostSupervisor`).
+
+All three serve one table, built once by `buildTools`. Import
+`dossier-app-mcp/rpc` to mount it in any framework that speaks Web `Request` and
+`Response`:
+
+```ts
+import { createFetchHandler, loadConfig } from 'dossier-app-mcp/rpc';
+
+export const POST = createFetchHandler({ config: loadConfig(), tokens: ['…'] });
+```
+
+That entry point deliberately does **not** import `fastmcp`, so hosting the tool
+table costs a host nothing but this package.
+
 ## Two rules this server keeps
 
 **A refusal is a result.** A budget refusal, a dispatch refusal, a withdrawn
@@ -77,13 +120,16 @@ and is returned for a human to open — never dereferenced.
 
 ## Status
 
-Fleet, budgets, reports and the report files run against endpoints that are
-merged and working. **Run creation and run status depend on `DOS-run-lifecycle`**,
-which owns `POST /v1/runs` and `GET /v1/runs/:id`. Until a deployment serves
-them, the three run tools say so — naming the item that builds them and what
-still works — rather than failing opaquely. `app_doctor` reports which groups
-this deployment can serve.
+Every tool runs against endpoints that are merged and working, run creation and
+run status included — the run wire speaks `@dossier/contract`'s own types
+(`DOS-app-mcp-publish`). A deployment pinned to an older `apps/api` that serves
+no run endpoints still works for reports, budgets and the fleet, and the three
+run tools say so rather than failing opaquely. `app_doctor` reports which groups
+a given deployment can serve.
 
-The package is not published yet (see `docs/specs/spec-DOS-app-mcp.md`, DC-1): it
-depends on `@dossier/contract` by workspace protocol, and publishing needs either
-a bundling build or that package published alongside.
+The package is **publishable**: the build bundles `@dossier/contract` rather than
+depending on it, so the tarball has no workspace protocol and no private
+dependency. `src/pack.test.ts` packs it, installs it outside the workspace, runs
+the binary and typechecks a consumer against the published types. Publication is
+a human act on an `app-mcp-v*.*.*` tag, through
+`.github/workflows/release-app-mcp.yml`.

@@ -11,7 +11,7 @@ Two things under one brand.
 | Path | What it is |
 |---|---|
 | `packages/mcp/` | **`dossier-research-mcp`** — the published MCP server. Node + npm, one deployable, no database, `npx dossier-research-mcp`. Read its `CLAUDE.md` before touching it. |
-| `packages/app-mcp/` | **`dossier-app-mcp`** — the app-level MCP server: create a run, return the report URL and each MD file, surface errors and budget issues, configurable cloud URL. **Inside** the pnpm workspace, unlike `packages/mcp`, because it depends on `@dossier/contract` for the device and budget vocabulary. Not published yet — `docs/specs/spec-DOS-app-mcp.md`, DC-1. |
+| `packages/app-mcp/` | **`dossier-app-mcp`** — the app-level MCP server: create a run, return the report URL and each MD file, surface errors and budget issues, configurable cloud URL. **Inside** the pnpm workspace, unlike `packages/mcp`, because it depends on `@dossier/contract` for the device, budget and run vocabulary. Publishable — the build bundles the contract rather than depending on it, and the tarball is proved by `src/pack.test.ts`. Released on an `app-mcp-v*.*.*` tag; also hosted in-process by `apps/web` at `/api/mcp` and by `apps/macos` on loopback. |
 | `packages/design-tokens/` | The token package: `src/tokens.mjs` is the single source, `tokens.css` is generated, and drift is checked by the gate. |
 | `apps/web` `apps/api` `apps/admin` `apps/macos` `apps/ios` | The clients. Free on your own Macs; subscription for cloud. Shells only so far — no product code yet. |
 | `design/` | `DESIGN.md` (binding for all UI), the mocks in `design/mocks/html/`, and the icon audit harness. |

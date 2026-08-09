@@ -57,7 +57,7 @@ only in workflow output, which is the reason they are here.
 | DOS-run-persistence | Cloud runs that survive a restart | [brief](DOS-run-persistence.md) | api | P1 | To triage | DOS-run-lifecycle |
 | DOS-key-vault | The producer `held-in-cloud` never had | [brief](DOS-key-vault.md) | api | P1 | To triage | DOS-cloud-sync, DOS-keys-budgets |
 | DOS-macos-reports | The Mac's Reports section | [brief](DOS-macos-reports.md) | macos | P1 | To triage | DOS-exports |
-| DOS-app-mcp-publish | Ship the app server, close its wire | [brief](DOS-app-mcp-publish.md) | api | P1 | To triage | DOS-app-mcp |
+| DOS-app-mcp-publish | Ship the app server, close its wire | [brief](DOS-app-mcp-publish.md) | api · web · macos | P1 | **In review** | DOS-app-mcp |
 | DOS-fleet-account-link | The screen that calls the endpoint | [brief](DOS-fleet-account-link.md) | web · macos | P2 | To triage | DOS-auth-billing |
 | DOS-web-landing | The one unclaimed surface | [brief](DOS-web-landing.md) | web | P2 | To triage | DOS-launch-prep |
 | DOS-e2e-hardening | Paths typechecked but never run | [brief](DOS-e2e-hardening.md) | api · web · admin | P2 | To triage | DOS-admin, DOS-reports, DOS-cloud-sync |

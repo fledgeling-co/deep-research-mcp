@@ -74,6 +74,13 @@ describe('parseArgs', () => {
   });
 
   it('takes a transport and a port', () => {
+    // `--host` is what lets apps/macos bind loopback: a Mac hosting this for
+    // agents on that machine must not put a money-spending tool on the LAN.
+    expect(parseArgs(['--transport', 'http', '--port', '9000', '--host', '127.0.0.1'])).toEqual({
+      transport: 'http',
+      port: 9000,
+      host: '127.0.0.1',
+    });
     expect(parseArgs(['--transport', 'http', '--port', '9000'])).toEqual({
       transport: 'http',
       port: 9000,
@@ -87,6 +94,8 @@ describe('parseArgs', () => {
     expect(() => parseArgs(['--transport', 'grpc'])).toThrow(/must be "stdio" or "http"/);
     expect(() => parseArgs(['--port', '0'])).toThrow(/valid port/);
     expect(() => parseArgs(['--port', '99999'])).toThrow(/valid port/);
+    expect(() => parseArgs(['--host', 'evil host; rm -rf /'])).toThrow(/hostname or IP literal/);
+    expect(() => parseArgs(['--host'])).toThrow(/hostname or IP literal/);
   });
 
   it("has a default HTTP port that is not the engine's", () => {

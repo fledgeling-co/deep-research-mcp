@@ -325,3 +325,43 @@ screen.
 | DC-3 | A credits tool | `DOS-credits` shipped a balance; still out of this brief's three items. |
 | DC-4 | Wiring the macOS supervisor to a Settings toggle and app lifecycle | `AppMain` and the Settings surface are held by live siblings this round. The supervisor and its plan are complete and tested; the call site is one line in whichever item owns that screen next. |
 | DC-5 | Publishing `@dossier/contract` | Reconsider only if a second out-of-repo consumer appears. Bundling is cheaper until then (D4). |
+
+---
+
+## 8. Progress — delivered 9 August 2026
+
+| AC | How it is met | Where it is proved |
+|---|---|---|
+| AC1 contract types | `packages/app-mcp` declares no run state, shape or refusal; `runs.ts` imports every one from `@dossier/contract` | `runs.test.ts` — the fixture is validated by the contract's own `runSchema` before it is used |
+| AC2 the merged wire parses | bare `Run` on the item path, `{ runs, now }` on the list, `startRunResponseSchema` on create | `runs.test.ts` — including a case asserting the OLD wrapper now fails |
+| AC3 the 404 is disambiguated | `getRun` probes the collection once, only on the error path | `runs.test.ts` — item-404 + list-200, and item-404 + list-404 |
+| AC4 the tarball installs | bundle inlines the contract; declarations are vendored beside it and the specifier rewritten | `pack.test.ts` — packs, extracts outside the workspace, runs the binary, typechecks a consumer |
+| AC5 the paid tool is declared paid | one tool with `readOnlyHint: false` saying SPENDS MONEY, over both tables | `tools.test.ts`, `rpc.test.ts`, `apps/web/app/api/mcp/route.test.ts` |
+| AC6 `apps/web` hosts it | `POST /api/mcp`, 401 without a token, **503 with none configured** | `route.test.ts` — seven cases including the not-configured one |
+| AC7 the Mac hosts it | credential in the environment, never argv; `--host 127.0.0.1`; a stated reason per refusal | `AppMCPHostPlanTests`, `AppMCPHostSupervisorTests` |
+| AC8 no URL from a body | unchanged and re-asserted after the run parse grew | `reports.test.ts` |
+| AC9 the credential never appears | asserted over tool output, HTTP responses, the config snippet and the supervisor's transcript | `config.test.ts`, `rpc.test.ts`, `route.test.ts`, `AppMCPHostPlanTests` |
+
+### Four defects found while building, not after
+
+1. **The run tools were broken, not merely stale.** Every one of the four failed
+   against the merged wire, and `get_research_status` failed by lying: a 404 for
+   an unknown run id was rendered as "this deployment does not expose research
+   runs yet". Found by reading `runs.controller.ts` beside `runs.ts`, not by a
+   test — nothing in this package could have failed, because both sides of its
+   only assertion were written here.
+2. **The first bundle died on its own first line.** `Dynamic require of "zod" is
+   not supported` — esbuild's shim for a CommonJS `require` of an external
+   package. Typecheck passed and the pack succeeded. Only running the packed
+   binary outside the workspace showed it, which is why `pack.test.ts` does that.
+3. **`GET /v1/runs` takes no query parameters.** The client sent `?limit=` and
+   told the caller it was the number returned; the server discarded it and
+   answered its own ceiling.
+4. **`zod` was on `catalog:`, whose specifier is `latest`.** `pnpm publish`
+   writes that verbatim, so the tarball would have declared an unpinned runtime
+   dependency (CP §4 A06). Caught by the pack test's own pinning assertion.
+
+### One thing deliberately not done
+
+`npm publish` was not run. Publishing is public and irreversible, and this item
+ships the artifact, the workflow and the proof rather than the act.

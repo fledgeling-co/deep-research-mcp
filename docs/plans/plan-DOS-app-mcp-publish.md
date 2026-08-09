@@ -105,3 +105,18 @@ the ledger row, `CLAUDE.md`'s one stale sentence ("Not published yet"). Then
 | A sibling changes `apps/macos` under us | Two new files in two existing targets; no `Package.swift`, no `project.yml`, no shared file |
 | Hand-rolled JSON-RPC diverges from the spec | Scoped to five methods with an exhaustive switch; the `npx` path still goes through `fastmcp`'s SDK implementation, so the hand-rolled one is the in-process convenience rather than the reference |
 | `apps/api`'s wire moves again under `DOS-run-host` | Confined to `src/runs.ts`, as it was before; the difference is that it is now confined to a file that imports rather than declares |
+
+## Delivered
+
+Eight slices became five commits. `packages/contract` was not touched, as S1
+predicted, so the diff stays off `packages/contract/src/index.ts` entirely.
+
+Two things the plan did not anticipate:
+
+- **`--host` had to be added to the CLI.** The Mac host binds loopback, and
+  fastmcp's `httpStream` takes a `host` the entry point was not passing. Without
+  it a Mac hosting this for its own agents would have put a money-spending tool
+  on whatever network the laptop had joined.
+- **`identity.ts` and `auth.ts` were split out of `server.ts`.** `rpc.ts` must
+  not import `fastmcp`, and it needed the constant-time token compare and the
+  three identity constants that lived beside it.
