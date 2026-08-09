@@ -1,7 +1,12 @@
-import { randomUUID } from 'node:crypto';
+// FIRST, and deliberately: it sets `MONGODB_URI`, which
+// `PersistenceModule.forRoot()` reads the moment `app.module` is evaluated.
+// Below the next import, the application would boot on the in-memory stores and
+// this suite would assert nothing.
+import { RESTART_DB_NAME, restorePreviousMongoUri } from './run.restart.env';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { createConnection } from 'mongoose';
+import { AppModule } from '../app.module';
 import { describeMongo, MONGO_TEST_URI } from '../persistence/mongo.test-harness';
 import { DEVICE_STORE, type DeviceStore } from '../pairing/ports';
 import { RUN_STORE, type RunStore } from './ports';
@@ -43,24 +48,13 @@ const DEVICE = 'device-mac-restart';
 const STALL_WINDOW_MS = 15 * 60 * 1000;
 
 describeMongo('an API restart', () => {
-  const dbName = `dossier_restart_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
-  let uri: string;
-  let previousMongoUri: string | undefined;
-
-  beforeAll(() => {
-    previousMongoUri = process.env.MONGODB_URI;
-    uri = `${MONGO_TEST_URI.replace(/\/+$/, '')}/${dbName}`;
-    // Read by `PersistenceModule.forRoot()`, which is evaluated when
-    // `app.module` is first imported — hence the dynamic import in `boot`.
-    process.env.MONGODB_URI = uri;
-  });
+  const dbName = RESTART_DB_NAME;
 
   afterAll(async () => {
     const connection = await createConnection(MONGO_TEST_URI, { dbName }).asPromise();
     await connection.dropDatabase();
     await connection.close();
-    if (previousMongoUri === undefined) delete process.env.MONGODB_URI;
-    else process.env.MONGODB_URI = previousMongoUri;
+    restorePreviousMongoUri();
   });
 
   /**
@@ -70,14 +64,9 @@ describeMongo('an API restart', () => {
    * the deployment boots — and it needs no new dependency, which matters
    * because `@nestjs/testing` would mean a lockfile change on a branch whose
    * whole point is that it touches almost nothing shared.
-   *
-   * The import is dynamic because `PersistenceModule.forRoot()` reads
-   * `MONGODB_URI` when `app.module` is first evaluated, and a static import
-   * would be hoisted above the `beforeAll` that sets it.
    */
   async function boot(): Promise<INestApplication> {
-    const { AppModule } = (await import('../app.module')) as { AppModule: unknown };
-    const app = await NestFactory.create(AppModule as never, { logger: false });
+    const app = await NestFactory.create(AppModule, { logger: false });
     app.enableShutdownHooks();
     await app.init();
     return app;
@@ -294,7 +283,11 @@ describeMongo('an API restart', () => {
         requested: ['gemini'],
         execution: 'local',
         runId: 'run_committed',
-        label: { title: 'Committed run', summary: 'A run that had money reserved against it.' },
+        label: {
+          title: 'Committed run',
+          summary: 'A run that had money reserved against it.',
+          provenance: 'generated',
+        },
         engine: { kind: 'provider', provider: 'gemini', tier: 'fast' },
         panel: null,
       },

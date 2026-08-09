@@ -17,11 +17,12 @@
  * Plain `.js` on purpose: a `.ts` config or setup drags `ts-node` back into a
  * workspace whose every transform is already `@swc/jest` (BP §15).
  */
-const mongoose = require('mongoose');
-
 const DEFAULT_URI = 'mongodb://127.0.0.1:27017';
 
 module.exports = async () => {
+  // Imported dynamically rather than with `require`, which the workspace lint
+  // forbids even in a `.js` file — and an async globalSetup can simply await it.
+  const mongoose = await import('mongoose');
   const uri = process.env.MONGODB_TEST_URI || DEFAULT_URI;
   let connection;
   try {

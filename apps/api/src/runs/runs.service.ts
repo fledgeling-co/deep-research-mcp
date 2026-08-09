@@ -220,6 +220,15 @@ export class RunsService {
    * The origin device leads. Reachable others are also delivered to, because a
    * user who walked away from the Mac must not be the reason a run waits for
    * ever — the mock states that outcome directly.
+   *
+   * **A settled run cannot be reopened by a late question.** An executor that
+   * asks one a moment after the person pressed Stop would otherwise take a
+   * `cancelled` run back to `awaitingAnswer`, and `withCurrentState` would then
+   * report it live — the "reports a state it is no longer in" shape this whole
+   * area exists to prevent. `answerQuestion` already refuses to move a run that
+   * is not `awaitingAnswer` and `cancel` refuses to re-settle one; this was the
+   * one path with no such guard, and it mattered less while a resurrected run
+   * died at the next restart. It does not die now (`DOS-run-persistence`).
    */
   async askQuestion(
     fleetId: string,
@@ -229,6 +238,7 @@ export class RunsService {
   ): Promise<QuestionDoc | null> {
     const run = await this.runs.find(fleetId, runId);
     if (run === null) return null;
+    if (TERMINAL_RUN_STATES.has(run.state)) return null;
 
     const docs = await this.devices.listByFleet(fleetId);
     const deliveries = routeQuestion({

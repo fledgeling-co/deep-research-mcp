@@ -262,6 +262,39 @@ describe('RunsService', () => {
   });
 
   describe('clarifying questions', () => {
+    // The one path that could take a settled run back to live. It mattered less
+    // while a resurrected run died at the next restart; runs are durable now
+    // (DOS-run-persistence), so a `cancelled` run flipped to `awaitingAnswer`
+    // would stay flipped, and every client would render a live interview for a
+    // run the user stopped.
+    it('refuses to reopen a run that has already settled', async () => {
+      const started = await harness.service.start(
+        FLEET,
+        'd1',
+        { question: 'q', targetId: 'd1', tier: 'fast', skipInterview: true },
+        NOW,
+      );
+      if (!started.ok) throw new Error(`the run was refused: ${started.refusal.message}`);
+
+      const stopped = await harness.service.cancel(FLEET, started.run.id, NOW + 1_000);
+      expect(stopped?.state).toBe('cancelled');
+
+      const late = await harness.service.askQuestion(
+        FLEET,
+        started.run.id,
+        { questionId: 'q_late', prompt: 'Still there?', ordinal: 1, total: 1 },
+        NOW + 2_000,
+      );
+
+      expect(late).toBeNull();
+      // The run is untouched — not merely un-notified.
+      const after = await harness.service.find(FLEET, started.run.id, NOW + 3_000);
+      expect(after?.state).toBe('cancelled');
+      // And no question was written, so nothing can surface an interview for it.
+      await expect(harness.service.openQuestion(FLEET, started.run.id)).resolves.toBeNull();
+      expect(harness.notifier.sent).toHaveLength(0);
+    });
+
     it('routes the question to whoever started the run, and to the reachable phone', async () => {
       await pairPhone(harness.devices, 'p1', 'iPhone (Luke)', NOW - 2_000);
       await pairMac(harness.devices, 'd9', 'Mac mini (office)', NOW - 600_000);

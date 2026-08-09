@@ -74,7 +74,13 @@ export class RunsController {
     return run;
   }
 
-  /** Raised by the executor, routed back to whoever started the run. */
+  /**
+   * Raised by the executor, routed back to whoever started the run.
+   *
+   * A settled run refuses one, so the 404 names both reasons: an executor that
+   * asks a question a moment after the person pressed Stop needs to know to
+   * stop asking, and "No such run" alone would send it looking for a bug.
+   */
   @Post('runs/:id/questions')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   async ask(
@@ -84,7 +90,7 @@ export class RunsController {
   ): Promise<{ question: Run['id']; alsoSentTo: string | null }> {
     const identity = required(caller);
     const question = await this.runs.askQuestion(identity.fleetId, id, body, Date.now());
-    if (question === null) throw new NotFoundException('No such run');
+    if (question === null) throw new NotFoundException('No such run, or it has already settled');
     return { question: question.id, alsoSentTo: this.runs.alsoSentTo(question) };
   }
 
