@@ -33,6 +33,13 @@ public struct RunRecord: Equatable, Sendable {
     public var openQuestion: StatusSnapshot.RunQuestion?
     public var lines: [StatusSnapshot.RunLine]
     public var lastSeq: Int
+    /// Why this run was refused before it spent anything, when it was.
+    ///
+    /// Replayed from the `memberFailed` event that carried it, so it is derived
+    /// from the journal like everything else on this type — a field no event can
+    /// produce cannot exist here, which is what stops the record and the journal
+    /// disagreeing.
+    public var refusal: RunRefusal?
 
     public struct Member: Equatable, Sendable, Identifiable {
         public var id: String
@@ -104,7 +111,8 @@ public struct RunRecord: Equatable, Sendable {
         members: [Member] = [], estimateLowCents: Int = 0, estimateHighCents: Int = 0,
         tier: RunTier? = nil,
         committedCents: Int = 0, openQuestion: StatusSnapshot.RunQuestion? = nil,
-        lines: [StatusSnapshot.RunLine] = [], lastSeq: Int = 0
+        lines: [StatusSnapshot.RunLine] = [], lastSeq: Int = 0,
+        refusal: RunRefusal? = nil
     ) {
         self.id = id
         self.title = title
@@ -126,6 +134,7 @@ public struct RunRecord: Equatable, Sendable {
         self.openQuestion = openQuestion
         self.lines = lines
         self.lastSeq = lastSeq
+        self.refusal = refusal
     }
 
     /// How many terminal-block lines a record keeps.
@@ -282,6 +291,11 @@ public extension RunRecord {
                     record.members[i].resumeAt = nil
                     record.members[i].detail = event.detail
                 }
+                // The last refusal wins, and a later failure that carries none
+                // does not erase it: a run with one member is refused once, and
+                // a run whose member was refused and then failed for a second
+                // reason still has the refusal as the thing a person can act on.
+                if let refusal = event.refusal { record.refusal = refusal }
                 touch(event.at)
                 line(event, tone: .bad)
 

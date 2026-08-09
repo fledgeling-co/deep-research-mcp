@@ -364,7 +364,8 @@ public final class RunEngine: @unchecked Sendable {
         memberId: String,
         classification failure: FailureClass,
         phase: AttemptPhase,
-        retryAfter: TimeInterval? = nil
+        retryAfter: TimeInterval? = nil,
+        refusal: RunRefusal? = nil
     ) -> [EngineAction] {
         guard let record = records[runId],
               let member = record.members.first(where: { $0.id == memberId }) else { return [] }
@@ -414,7 +415,12 @@ public final class RunEngine: @unchecked Sendable {
             commit(runId) { seq, at in
                 RunEvent(
                     seq: seq, at: at, kind: .memberFailed, memberId: memberId,
-                    detail: reason, failure: failure.rawValue
+                    detail: reason, failure: failure.rawValue,
+                    // Carried only on the terminal branch. A refusal that
+                    // retried would not be a refusal — `RunDispatcher` classifies
+                    // a spend refusal `.permanent` precisely because the ceiling
+                    // does not move on a backoff.
+                    refusal: refusal
                 )
             }
             return settleIfFinished(runId)
