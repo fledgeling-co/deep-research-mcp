@@ -377,4 +377,55 @@ final class RunHostProgressTests: XCTestCase {
         XCTAssertEqual(later.progressReportsSent, 1)
         XCTAssertEqual(transport.reports.last?.members.map(\.state), [.done])
     }
+
+    // MARK: - The outcome comes back on somebody else's thread
+
+    /// Answers on a background queue, which is what `URLSession` actually does.
+    private final class OffQueueTransport: ProgressTransport, @unchecked Sendable {
+        let outcome: ProgressOutcome
+        let answered = XCTestExpectation(description: "the transport answered")
+        private let lock = NSLock()
+        private var _count = 0
+        var count: Int { lock.withLock { _count } }
+
+        init(outcome: ProgressOutcome) { self.outcome = outcome }
+
+        func send(
+            _ report: RunProgressReport,
+            to endpoint: URL,
+            credential: String,
+            completion: @escaping @Sendable (ProgressOutcome) -> Void
+        ) {
+            lock.withLock { _count += 1 }
+            let outcome = self.outcome
+            let answered = self.answered
+            DispatchQueue.global().async {
+                completion(outcome)
+                answered.fulfill()
+            }
+        }
+    }
+
+    func testAnOutcomeArrivingOnAnotherQueueStillDisownsTheRun() throws {
+        // The ledger is read on the tick's thread and written on the transport's,
+        // so this is the arrangement its lock exists for. Asserted through
+        // behaviour rather than by inspection: the 404 lands late, and the next
+        // tick must still be silent.
+        let transport = OffQueueTransport(outcome: .notFound)
+        let dispatcher = makeDispatcher()
+        let reporter = RunProgressReporter(
+            endpoint: { self.endpoint },
+            credential: { "device-credential" },
+            transport: transport
+        )
+        let host = makeHost(dispatcher, progress: reporter)
+
+        try writeStartIntent()
+        XCTAssertEqual(tick(host).progressReportsSent, 1)
+        wait(for: [transport.answered], timeout: 5)
+
+        spawner.finishAll(with: ProcessExit(code: 0, signalName: nil))
+        XCTAssertEqual(tick(host, advancing: 5).progressReportsSent, 0)
+        XCTAssertEqual(transport.count, 1)
+    }
 }

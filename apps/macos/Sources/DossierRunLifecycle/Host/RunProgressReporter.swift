@@ -110,7 +110,13 @@ public final class RunProgressReporter: @unchecked Sendable {
             return finish(summary, withReason: "This Mac is not paired with a fleet.")
         }
 
-        let owed = ledger.reports(for: records, now: Int(now.timeIntervalSince1970 * 1000))
+        // The ledger is reached from two threads — this one, and whichever queue
+        // the transport answers on — so every touch of it is under the lock. It
+        // is recursive because a transport may answer synchronously from inside
+        // `send`, and a fake that does so must not deadlock the suite.
+        let owed = lock.withLock {
+            ledger.reports(for: records, now: Int(now.timeIntervalSince1970 * 1000))
+        }
         var refusedByCeiling = 0
 
         for report in owed {
@@ -124,7 +130,7 @@ public final class RunProgressReporter: @unchecked Sendable {
                 continue
             }
             summary.sent += 1
-            ledger.recordSent(report)
+            lock.withLock { ledger.recordSent(report) }
             transport.send(report, to: endpoint, credential: credential) { [weak self] outcome in
                 self?.received(outcome, for: report.runId)
             }
