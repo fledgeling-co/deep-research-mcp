@@ -195,13 +195,32 @@ what makes them match. This is the seam and it is stated rather than glossed.
 
 ## 7. Verification
 
-- `pnpm exec turbo run lint typecheck build test --force`, uncached, `0 cached` confirmed
-  on the summary line.
-- The contrast sweep and the a11y probe against the served mock, both themes, per §5.
-- `apps/web` unit tests including `landing.test.tsx`.
-- `packages/mcp` untouched — 0 diff lines against the branch point.
+- `pnpm exec turbo run lint typecheck build test --force` — **24 successful, 24 total,
+  `0 cached`**, uncached on the summary line.
+- The contrast sweep and the a11y probe against the served **mock**, both themes (§5).
+- The contrast sweep and the a11y probe against the **rendered route**, both themes, on
+  the production build (`next start`): light **73 nodes examined, 0 real failures**; dark
+  **2**, both the wordmark's full stop in the nav and the footer — the same SC 1.4.3
+  logotype exemption, and no other failure. The a11y probe returns 0 unnamed, 0 undersized
+  and 0 animations under Reduce Motion, all three controls caught. This was listed as
+  unverified while the page did not exist; it is verified now, and it is the better
+  evidence because it measures what a reader actually gets.
+- `apps/web` unit tests: **20 new**, including a negative control on the accent counter.
+- The a11y **e2e** suite against the branch's app running locally: **21 passed**, the three
+  new ones being `/` for accessible names, target sizes and Reduce Motion. Run on
+  non-default ports (`E2E_WEB_PORT=3190`), because that config's own comment warns that
+  `reuseExistingServer` will otherwise attach to a sibling checkout's app and report
+  failures against code it never built — and three siblings are live in this fleet.
+- `packages/mcp` untouched — **0 diff lines** against the branch point.
 - `codex: opted out` — this repo runs `external-model-clis: off`, so every review lane ran
   in-family. Recorded as a known narrowing of the evidence rather than as a pass.
+
+**One gate failure that was not this item's**, recorded because the fleet's own notes say
+to. The first forced run failed 7 tests in `apps/web/app/api/mcp/route.test.ts`, a file
+this item never touches: a cold `pnpm install` leaves `packages/app-mcp/dist` absent, so
+`dossier-app-mcp` does not resolve. Building the workspace first turns it green with no
+source change, which is exactly the stale-artifact class `CLAUDE.md` warns about. Reported
+rather than diagnosed further.
 
 ## 8. Deliberately out of scope
 
@@ -235,11 +254,13 @@ what makes them match. This is the seam and it is stated rather than glossed.
    contrast, accessible names, target sizes, Reduce Motion, unit assertions. They measure
    whether the page is *legible and honest*; they do not measure whether it is *persuasive*.
    A `design-review` pass over the rendered route is the obvious next check and did not run
-   here.
-4. **The dark scheme was measured on the mock, not on the built page.** The page uses the
-   same token file the mock inlines and adds no colour of its own, so the two cannot
-   diverge on colour; but the sweep was pointed at the mock, per the brief's own acceptance
-   bullet, and a rendered-route sweep would be strictly better evidence.
+   here. **This is the one gap that matters**, because everything else on this page is
+   checkable and taste is not.
+4. **The dark scheme is now measured on both the mock and the built page** (§7), so the
+   original concern here — that only the mock had been swept — is closed. What remains
+   unmeasured is every viewport *between* the two the sweep visited: the probe renders one
+   width, and the page has breakpoints at 900px and 560px that no automated check has
+   rendered.
 5. **Analytics.** `docs/LAUNCH.md` records that no custom event is emitted anywhere in the
    codebase and that its event table is a specification rather than a description. This
    page emits none either, and does not pretend to. A landing page with no conversion
