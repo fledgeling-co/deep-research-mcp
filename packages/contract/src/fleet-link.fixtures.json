@@ -54,5 +54,31 @@
       "state": "owned-elsewhere",
       "adopted": null
     }
+  ],
+  "releases": [
+    {
+      "name": "the holder detaches, and a purchase goes back to the machines",
+      "outcome": { "kind": "released", "restored": 1 },
+      "state": "unlinked",
+      "restored": 1
+    },
+    {
+      "name": "the holder detaches, nothing was ever adopted",
+      "outcome": { "kind": "released", "restored": 0 },
+      "state": "unlinked",
+      "restored": 0
+    },
+    {
+      "name": "nothing to detach — a repeat press, not an error",
+      "outcome": { "kind": "not-linked" },
+      "state": "unlinked",
+      "restored": null
+    },
+    {
+      "name": "the claimant cannot release what it does not hold",
+      "outcome": { "kind": "owned-elsewhere" },
+      "state": "owned-elsewhere",
+      "restored": null
+    }
   ]
 }

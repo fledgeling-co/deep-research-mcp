@@ -6,6 +6,7 @@ import {
   CLOUD_UNAVAILABLE_NOTE,
   ENTITLEMENT_SOURCES,
   ENTITLEMENT_STATUSES,
+  FLEET_LINK_SUPPORT_NOTE,
   FLEET_LINK_TAKEN_NOTE,
   FREE_TIER_NOTE,
   ONE_ENTITLEMENT_NOTE,
@@ -17,6 +18,7 @@ import {
   entitlementRecordSchema,
   fleetLinkOutcomeSchema,
   fleetLinkStateSchema,
+  fleetReleaseOutcomeSchema,
   formatPlanPrice,
   isEntitledStatus,
   linkStateFrom,
@@ -26,6 +28,7 @@ import {
   priceCents,
   purchaseOffer,
   reconcile,
+  stateAfterRelease,
   stateOfOutcome,
   statusChip,
   statusOf,
@@ -389,5 +392,54 @@ describe('the account to fleet link', () => {
   it('states why a link was refused', () => {
     expect(FLEET_LINK_TAKEN_NOTE.length).toBeGreaterThan(20);
     expect(FLEET_LINK_TAKEN_NOTE).toContain('another account');
+  });
+});
+
+describe('releasing the link', () => {
+  it.each(linkFixtures.releases)('$name', (row) => {
+    const parsed = fleetReleaseOutcomeSchema.parse(row.outcome);
+    expect(stateAfterRelease(parsed)).toBe(row.state);
+    expect('restored' in parsed ? parsed.restored : null).toBe(row.restored);
+  });
+
+  /**
+   * The mirror of the link union's own guard. Both refusals are the case a
+   * hurried caller reads as a success, so neither carries a count to mistake
+   * for zero — and the shape is rejected rather than silently stripped.
+   */
+  it.each(['not-linked', 'owned-elsewhere'])('%s carries no restored count', (kind) => {
+    const parsed = fleetReleaseOutcomeSchema.parse({ kind });
+    expect(parsed).not.toHaveProperty('restored');
+    expect(fleetReleaseOutcomeSchema.safeParse({ kind, restored: 0 }).success).toBe(false);
+  });
+
+  /**
+   * The two refusals are different facts about the world. Collapsing them would
+   * tell somebody who has no link at all that a stranger holds their machines.
+   */
+  it('keeps "nothing to detach" apart from "not yours"', () => {
+    expect(stateAfterRelease({ kind: 'not-linked' })).toBe('unlinked');
+    expect(stateAfterRelease({ kind: 'owned-elsewhere' })).toBe('owned-elsewhere');
+  });
+
+  /**
+   * Release is the inverse of link, so a released fleet must land exactly where
+   * an unlinked one starts — the state the attach panel is drawn for. Asserted
+   * against the link vocabulary rather than against a literal, because a fourth
+   * state added to one side and not the other is the drift this pins.
+   */
+  it('lands on a state the link vocabulary already carries', () => {
+    for (const row of linkFixtures.releases) {
+      expect(fleetLinkStateSchema.options).toContain(
+        stateAfterRelease(fleetReleaseOutcomeSchema.parse(row.outcome)),
+      );
+    }
+  });
+
+  /** Stated, and it names the route the user can take without help first. */
+  it('states where a stranded user can go', () => {
+    expect(FLEET_LINK_SUPPORT_NOTE.length).toBeGreaterThan(20);
+    expect(FLEET_LINK_SUPPORT_NOTE).toContain('detach');
+    expect(FLEET_LINK_SUPPORT_NOTE).toContain('support');
   });
 });
