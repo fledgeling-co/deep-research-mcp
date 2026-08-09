@@ -261,8 +261,21 @@ describe('the notice drain', () => {
       runId: 'run_2',
     });
 
-    const [owed] = await notices.listByFleet(FLEET, 10);
-    await expect(stack.drain.drainOnce(owed?.nextAttemptAt ?? NOW)).resolves.toBe(2);
+    // Drain at the LATER of the two due times, not the first fleet's.
+    //
+    // The backoff draws FULL jitter — uniform in `[0, ceiling)`, `apns.client.ts`
+    // — so these two notices get independent `nextAttemptAt` values. Sweeping at
+    // the first one's time only caught the second when it happened to jitter
+    // earlier, which is a coin flip: this case failed roughly one run in three
+    // and passed on re-run, which reads exactly like infrastructure flakiness and
+    // is not. What the case is about is that one sweep crosses fleets, so the
+    // sweep has to happen at a moment both are actually due.
+    const owed = [
+      ...(await notices.listByFleet(FLEET, 10)),
+      ...(await notices.listByFleet('fleet-b', 10)),
+    ];
+    const bothDue = Math.max(...owed.map((n) => n.nextAttemptAt ?? NOW));
+    await expect(stack.drain.drainOnce(bothDue)).resolves.toBe(2);
   });
 
   // The timer callback must never reject: an unhandled rejection out of a Nest
