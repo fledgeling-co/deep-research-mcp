@@ -34,7 +34,7 @@ import {
   fleetLinkSchema,
 } from './billing.schemas';
 import { ACCOUNT_ZONE, BUDGET_STORE, USAGE_STORE } from '../budgets/ports';
-import { QUESTION_STORE, RUN_STORE } from '../runs/ports';
+import { QUESTION_STORE, RUN_NOTICE_STORE, RUN_STORE } from '../runs/ports';
 import { LEDGER_STORE } from '../ledger/ports';
 import { SYNC_STORE } from '../sync/ports';
 import { VAULT_STORE } from '../vault/ports';
@@ -48,9 +48,20 @@ import {
   MemoryRedeemAttemptStore,
 } from './memory.stores';
 import { MemoryBudgetStore, MemoryUsageStore } from './budget.memory.stores';
-import { MemoryQuestionStore, MemoryRunStore } from './run.memory.stores';
-import { MongoQuestionStore, MongoRunStore } from './run.mongo.stores';
-import { QUESTION_MODEL, RUN_MODEL, questionSchema, runSchema } from './run.schemas';
+import {
+  MemoryQuestionStore,
+  MemoryRunNoticeStore,
+  MemoryRunStore,
+} from './run.memory.stores';
+import { MongoQuestionStore, MongoRunNoticeStore, MongoRunStore } from './run.mongo.stores';
+import {
+  QUESTION_MODEL,
+  RUN_MODEL,
+  RUN_NOTICE_MODEL,
+  questionSchema,
+  runNoticeSchema,
+  runSchema,
+} from './run.schemas';
 import { MemoryCreditStore, UnconnectedCreditPayments } from './credit.memory.stores';
 import { MongoCreditStore } from './credit.mongo.store';
 import { CREDIT_MODEL, creditSchema } from './credit.schemas';
@@ -134,11 +145,18 @@ export class PersistenceModule {
       // the id and spending against it stranded a reservation `settle` could
       // never release.
       //
-      // What did not survive the move is `MongoRunNotifier`, which recorded a
-      // notice durably so a drain could find one owed across a restart.
-      // `PushModule`'s notifier sends and does not record. Composing the two is
-      // filed rather than invented here — a merge is the wrong place to design
-      // a store-and-forward notifier.
+      // The two were composed by `DOS-notice-durability`. `MongoRunNotifier` —
+      // which recorded a notice durably and could not send — is gone;
+      // `RUN_NOTIFIER` resolves to `DurableRunNotifier` in `PushModule`, which
+      // records, sends, then marks, and this module provides the outbox it
+      // writes to under `RUN_NOTICE_STORE` below. Storage is here, the notifier
+      // is there, and the token still has exactly one provider.
+      //
+      // `RUN_NOTICE_MODEL` was never registered in `forFeature` while the
+      // outbox had no reachable writer, so `MongoRunNotifier` was not merely
+      // unbound — it was unconstructable, and binding it as it stood would have
+      // thrown at boot. It is registered below.
+
       // The two verifiers and the checkout adapter are stateless and identical
       // in every configuration — they fail closed on missing secrets rather than
       // having a development variant, because a webhook verifier with a
@@ -202,6 +220,7 @@ export class PersistenceModule {
           { name: ADMIN_AUDIT_MODEL, schema: adminAuditSchema },
           { name: RUN_MODEL, schema: runSchema },
           { name: QUESTION_MODEL, schema: questionSchema },
+          { name: RUN_NOTICE_MODEL, schema: runNoticeSchema },
         ]),
       );
       providers.push(
@@ -229,6 +248,12 @@ export class PersistenceModule {
         // forgetting (DOS-run-persistence).
         { provide: RUN_STORE, useClass: MongoRunStore },
         { provide: QUESTION_STORE, useClass: MongoQuestionStore },
+        // The outbox. A notice is an event rather than a projection — "a
+        // question was asked at 14:02" is not recoverable from a run whose
+        // question has since been answered — so a notice owed when the process
+        // died is only findable if it was written down first
+        // (DOS-notice-durability).
+        { provide: RUN_NOTICE_STORE, useClass: MongoRunNoticeStore },
       );
     } else {
       logger.warn('MONGODB_URI is unset — pairing state is in memory and will not survive a restart.');
@@ -280,6 +305,12 @@ export class PersistenceModule {
         // `~/.dossier/runs/` and does not depend on this one.
         { provide: RUN_STORE, useClass: MemoryRunStore },
         { provide: QUESTION_STORE, useClass: MemoryQuestionStore },
+        // In memory the outbox dies with the process, like everything else
+        // here — but the retry does not: a notice whose first send failed is
+        // still re-attempted for as long as this process lives, which on the
+        // free tier is the whole of what there is. Production already fails at
+        // boot without MONGODB_URI, above.
+        { provide: RUN_NOTICE_STORE, useClass: MemoryRunNoticeStore },
       );
     }
 
@@ -325,6 +356,7 @@ export class PersistenceModule {
         ACCOUNT_ZONE,
         RUN_STORE,
         QUESTION_STORE,
+        RUN_NOTICE_STORE,
         LEDGER_STORE,
         SYNC_STORE,
         VAULT_STORE,
