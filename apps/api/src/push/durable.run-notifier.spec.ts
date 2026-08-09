@@ -97,6 +97,42 @@ describe('the durable run notifier', () => {
     expect(row).toMatchObject({ deadReason: 'unconfigured', sentAt: null });
   });
 
+  /**
+   * A4, across the seam the two halves meet at.
+   *
+   * `DOS-notice-durability` owns how long to keep trying and `DOS-apns-resilience`
+   * owns whether it is worth trying; this is the only place both are exercised at
+   * once. Before the `rejected` bucket existed, a notice APNs had already refused
+   * outright was rescheduled a minute out and cost five attempts across fifteen
+   * minutes to reach the answer the first response carried.
+   */
+  it('buries a notice APNs refused on the first attempt, rather than rescheduling it', async () => {
+    await new DurableRunNotifier(store, new StubSender(delivery({ rejected: 1 }))).notify(SEND);
+
+    const [row] = await store.listByFleet('fleet-a', 10);
+    expect(row).toMatchObject({ deadReason: 'rejected', sentAt: null });
+    expect(row?.attempts).toBe(1);
+  });
+
+  /** The brief's own example: a dead token retried with backoff. */
+  it('buries a notice whose only token was dead, rather than rescheduling it', async () => {
+    await new DurableRunNotifier(store, new StubSender(delivery({ dead: 1 }))).notify(SEND);
+
+    const [row] = await store.listByFleet('fleet-a', 10);
+    expect(row).toMatchObject({ deadReason: 'rejected', sentAt: null });
+  });
+
+  /** A5: one transient failure among them still buys the notice its retries. */
+  it('still reschedules when one of the failures could improve with time', async () => {
+    await new DurableRunNotifier(store, new StubSender(delivery({ dead: 1, failed: 1 }))).notify(
+      SEND,
+    );
+
+    const [row] = await store.listByFleet('fleet-a', 10);
+    expect(row?.deadReason).toBe(null);
+    expect(row?.nextAttemptAt).toBeGreaterThan(0);
+  });
+
   it('buries a notice that has used its last attempt', async () => {
     const notifier = new DurableRunNotifier(store, new StubSender(delivery({ failed: 1 })));
     const notice = await store.append({
