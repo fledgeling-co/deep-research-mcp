@@ -87,7 +87,17 @@ public struct ReportsView: View {
 /// is open is a fact about this window and nothing else — putting it in the
 /// store would make two windows fight over one value.
 public struct ReportsSection: View {
-    @State private var open: String?
+    /// The open report, resolved **once** when it is opened.
+    ///
+    /// Not recomputed in `body`: the shell re-reads its status file every five
+    /// seconds, so a reader resolved during layout would re-read the report's
+    /// markdown off disk on every tick — and a 60,000-token report is not a
+    /// thing to read in a view body.
+    ///
+    /// It also gives the right behaviour when a report goes away underneath
+    /// somebody: a reader already open stays readable, rather than blanking
+    /// mid-paragraph because a sidecar was rewritten.
+    @State private var open: ReportReaderModel?
 
     private let surface: ReportsSurface
     private let onStartResearch: () -> Void
@@ -98,7 +108,7 @@ public struct ReportsSection: View {
     }
 
     public var body: some View {
-        if let slug = open, let reader = surface.reader(slug) {
+        if let reader = open {
             ReportReaderView(
                 model: reader,
                 onBack: { open = nil },
@@ -108,7 +118,10 @@ public struct ReportsSection: View {
         } else {
             ReportsView(
                 model: surface.model,
-                onOpen: { open = $0 },
+                // A row whose report cannot be resolved at all stays on the list
+                // rather than opening an empty reader. That is a stale row from a
+                // list read before its sidecar went, and the next tick removes it.
+                onOpen: { open = surface.reader($0) },
                 onStartResearch: onStartResearch
             )
         }
