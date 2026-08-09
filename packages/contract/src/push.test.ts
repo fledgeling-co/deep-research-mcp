@@ -25,7 +25,17 @@ import {
 const fixtures = JSON.parse(
   readFileSync(join(__dirname, 'push.fixtures.json'), 'utf8'),
 ) as {
-  instant: Record<string, number | string>;
+  instant: {
+    startedAtIso: string;
+    startedAtMillis: number;
+    startedAtUnixSeconds: number;
+    startedAtAppleReferenceSeconds: number;
+    nowMillis: number;
+    nowUnixSeconds: number;
+    elapsedSeconds: number;
+    staleAtMillis: number;
+    dismissAtMillis: number;
+  };
   contentState: Record<string, unknown>;
   updatePayload: Record<string, unknown>;
   endContentState: Record<string, unknown>;
@@ -144,7 +154,7 @@ describe('the two epochs', () => {
 
   it('matches the fixture on both readings of one instant', () => {
     const { startedAtMillis, startedAtAppleReferenceSeconds, startedAtUnixSeconds } =
-      fixtures.instant as Record<string, number>;
+      fixtures.instant;
     expect(toAppleReferenceSeconds(startedAtMillis)).toBe(startedAtAppleReferenceSeconds);
     expect(startedAtMillis / 1000).toBe(startedAtUnixSeconds);
     // The gap between them IS the bug this guards, stated as a number.
