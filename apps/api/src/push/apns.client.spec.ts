@@ -5,8 +5,21 @@ import {
   type IncomingHttpHeaders,
   type ServerHttp2Stream,
 } from 'node:http2';
-import { alertPayload, liveActivityContentState, liveActivityPayload } from '@dossier/contract';
-import { ApnsClient, classify } from './apns.client';
+import {
+  APNS_COLLAPSE_ID_MAX_BYTES,
+  alertPayload,
+  liveActivityContentState,
+  liveActivityPayload,
+} from '@dossier/contract';
+import {
+  ApnsClient,
+  TRANSIENT_MAX_ATTEMPTS,
+  TRANSIENT_RETRY_BASE_MS,
+  TRANSIENT_RETRY_DEADLINE_MS,
+  apnsRetryClass,
+  classify,
+  nextTransientRetry,
+} from './apns.client';
 
 /**
  * The APNs client, driven against a REAL HTTP/2 server.
@@ -95,13 +108,32 @@ describe('classify', () => {
     expect(classify(status, body)).toEqual({ outcome: 'dead', reason, status });
   });
 
+  /**
+   * The split `DOS-apns-resilience` added, and the reason the two lists below
+   * are separate rather than one "leaves the token alone" case: both leave the
+   * token alone, and only one of them is worth another attempt. Before the
+   * split, a `PayloadTooLarge` and a 503 were the same `failed`, so the outbox
+   * spent five attempts across fifteen minutes on each.
+   */
   it.each([
     [400, '{"reason":"PayloadTooLarge"}'],
+    [400, '{"reason":"BadCollapseId"}'],
+    [400, '{"reason":"BadTopic"}'],
     [403, '{"reason":"InvalidProviderToken"}'],
+    [405, '{"reason":"MethodNotAllowed"}'],
+    [413, '{"reason":"PayloadTooLarge"}'],
+  ])('%i %s is rejected — the request is wrong and will be wrong again', (status, body) => {
+    expect(classify(status, body).outcome).toBe('rejected');
+  });
+
+  it.each([
     [429, '{"reason":"TooManyProviderTokenUpdates"}'],
+    [429, '{"reason":"TooManyRequests"}'],
     [503, '{"reason":"ServiceUnavailable"}'],
+    [503, '{"reason":"Shutdown"}'],
     [500, ''],
-  ])('%i %s leaves the token alone', (status, body) => {
+    [400, '{"reason":"IdleTimeout"}'],
+  ])('%i %s is failed — another attempt may land', (status, body) => {
     expect(classify(status, body).outcome).toBe('failed');
   });
 
@@ -111,12 +143,112 @@ describe('classify', () => {
    */
   it('reads the reason as a field rather than a substring of the body', () => {
     const result = classify(400, '{"reason":"PayloadTooLarge","note":"not a BadDeviceToken"}');
-    expect(result.outcome).toBe('failed');
+    expect(result.outcome).toBe('rejected');
     expect(result.reason).toBe('PayloadTooLarge');
   });
 
   it('never invents a reason for a body it cannot parse', () => {
     expect(classify(500, 'upstream exploded').reason).toBe('upstream exploded');
+  });
+});
+
+/**
+ * Which failures can improve with time — read from Apple's own status table
+ * rather than from a list of reason strings, because a reason allowlist stops
+ * covering the code Apple adds tomorrow and fails in the expensive direction.
+ */
+describe('apnsRetryClass', () => {
+  it.each([
+    ['a transport failure that never got an answer', null, null],
+    ['a stream that ended without a status', 0, null],
+    ['an internal server error', 500, 'InternalServerError'],
+    ['the service being unavailable', 503, 'ServiceUnavailable'],
+    ['APNs shutting down', 503, 'Shutdown'],
+    ['an idle connection, despite the 400', 400, 'IdleTimeout'],
+  ])('treats %s as transient', (_label, status, reason) => {
+    expect(apnsRetryClass(status, reason)).toBe('transient');
+  });
+
+  /**
+   * A throttle is retryable and is NOT retryable sooner. `TooManyRequests` is
+   * APNs saying this token is being pushed too fast; answering it 200 ms later
+   * is answering it by sending faster.
+   */
+  it.each([
+    [429, 'TooManyRequests'],
+    [429, 'TooManyProviderTokenUpdates'],
+  ])('treats %i %s as throttled, which is its own answer', (status, reason) => {
+    expect(apnsRetryClass(status, reason)).toBe('throttled');
+  });
+
+  it.each([
+    [400, 'BadCollapseId'],
+    [400, 'BadTopic'],
+    [403, 'InvalidProviderToken'],
+    [404, 'BadPath'],
+    [405, 'MethodNotAllowed'],
+    [413, 'PayloadTooLarge'],
+    [400, 'AReasonAppleAddedAfterThisWasWritten'],
+  ])('treats %i %s as permanent', (status, reason) => {
+    expect(apnsRetryClass(status, reason)).toBe('permanent');
+  });
+});
+
+/**
+ * The bound, tested as arithmetic rather than through a socket.
+ *
+ * A retry loop asserted only by observing a client is a loop whose bound is
+ * asserted at one remove from itself — the same argument `classify` and
+ * `decideNoticeOutcome` are pure for.
+ */
+describe('nextTransientRetry', () => {
+  it('stops at the attempt bound', () => {
+    expect(nextTransientRetry({ attempt: TRANSIENT_MAX_ATTEMPTS, elapsedMs: 0, random: 0.5 })).toBe(
+      null,
+    );
+    expect(
+      nextTransientRetry({ attempt: TRANSIENT_MAX_ATTEMPTS - 1, elapsedMs: 0, random: 0.5 }),
+    ).not.toBe(null);
+  });
+
+  /**
+   * The bound that matters more than the count, because one attempt can itself
+   * take `REQUEST_TIMEOUT_MS` and `PushService.fanOut` sends serially: without
+   * it, a four-device fleet against a black-holing APNs holds one request open
+   * for two minutes.
+   */
+  it('stops at the wall-clock deadline even with attempts left', () => {
+    expect(
+      nextTransientRetry({ attempt: 1, elapsedMs: TRANSIENT_RETRY_DEADLINE_MS, random: 0.5 }),
+    ).toBe(null);
+    expect(
+      nextTransientRetry({ attempt: 1, elapsedMs: TRANSIENT_RETRY_DEADLINE_MS - 1, random: 0.5 }),
+    ).not.toBe(null);
+  });
+
+  it('doubles its ceiling per attempt', () => {
+    // `random: 1` is outside the generator's range, so this reads the ceiling
+    // the jitter is drawn under rather than a value it can return.
+    expect(nextTransientRetry({ attempt: 1, elapsedMs: 0, random: 1 })?.delayMs).toBe(
+      TRANSIENT_RETRY_BASE_MS,
+    );
+    expect(nextTransientRetry({ attempt: 2, elapsedMs: 0, random: 1 })?.delayMs).toBe(
+      TRANSIENT_RETRY_BASE_MS * 2,
+    );
+  });
+
+  /**
+   * FULL jitter — uniform in [0, ceiling) rather than ceiling ± a bit — so a
+   * fleet of Macs that all failed on one APNs blip do not all retry on the same
+   * millisecond and reproduce it.
+   */
+  it('jitters across the whole interval, including zero', () => {
+    expect(nextTransientRetry({ attempt: 1, elapsedMs: 0, random: 0 })?.delayMs).toBe(0);
+    for (const random of [0, 0.25, 0.5, 0.99]) {
+      const delay = nextTransientRetry({ attempt: 2, elapsedMs: 0, random })?.delayMs ?? -1;
+      expect(delay).toBeGreaterThanOrEqual(0);
+      expect(delay).toBeLessThan(TRANSIENT_RETRY_BASE_MS * 2);
+    }
   });
 });
 
@@ -342,7 +474,9 @@ describe('ApnsClient', () => {
       kind: 'alert',
       payload: alertPayload({ title: 't', body: 'b' }),
     });
-    expect(result.outcome).toBe('failed');
+    // `rejected` rather than `failed`: a 403 that survived a fresh mint is a
+    // credential problem, and no amount of waiting fixes a key.
+    expect(result.outcome).toBe('rejected');
     expect(stub.received).toHaveLength(2);
   });
 
@@ -433,6 +567,147 @@ describe('ApnsClient', () => {
     });
     expect(result.outcome).toBe('failed');
     expect(result.reason).toBeTruthy();
+  });
+
+  // ── the transient retry ──────────────────────────────────────────────────
+
+  /**
+   * The half `DOS-apns-resilience` owns. `DOS-notice-durability` retries a run
+   * notice on a scale of minutes and covers only run notices; this covers every
+   * send path on a scale of milliseconds, which is the scale a GOAWAY on a kept
+   * session happens at.
+   */
+  it('retries a transient failure and reports the send that landed', async () => {
+    stub.script = [{ status: 503, body: '{"reason":"ServiceUnavailable"}' }, { status: 200 }];
+
+    const result = await client.send({
+      token: HEX_TOKEN,
+      kind: 'alert',
+      payload: alertPayload({ title: 't', body: 'b' }),
+    });
+
+    expect(result.outcome).toBe('sent');
+    expect(stub.received).toHaveLength(2);
+  });
+
+  it('stops at the attempt bound rather than retrying forever', async () => {
+    stub.script = Array.from({ length: 6 }, () => ({
+      status: 503,
+      body: '{"reason":"ServiceUnavailable"}',
+    }));
+
+    const result = await client.send({
+      token: HEX_TOKEN,
+      kind: 'alert',
+      payload: alertPayload({ title: 't', body: 'b' }),
+    });
+
+    expect(result.outcome).toBe('failed');
+    expect(stub.received).toHaveLength(TRANSIENT_MAX_ATTEMPTS);
+  });
+
+  /**
+   * A1, restated one layer along: the brief's "a `BadDeviceToken` retried with
+   * backoff is a bug that looks like resilience". A permanent rejection costs
+   * exactly one request.
+   */
+  it.each([
+    ['a payload too large', 413, '{"reason":"PayloadTooLarge"}'],
+    ['a bad collapse id', 400, '{"reason":"BadCollapseId"}'],
+    ['a disallowed topic', 400, '{"reason":"TopicDisallowed"}'],
+  ])('sends %s exactly once and reports it rejected', async (_label, status, body) => {
+    stub.script = [{ status, body }];
+
+    const result = await client.send({
+      token: HEX_TOKEN,
+      kind: 'alert',
+      payload: alertPayload({ title: 't', body: 'b' }),
+    });
+
+    expect(result.outcome).toBe('rejected');
+    expect(stub.received).toHaveLength(1);
+  });
+
+  /** Retryable, but by the outbox in a minute — never by this loop in 200 ms. */
+  it('does not retry a throttle, and still reports it as retryable', async () => {
+    stub.script = [{ status: 429, body: '{"reason":"TooManyRequests"}' }];
+
+    const result = await client.send({
+      token: HEX_TOKEN,
+      kind: 'alert',
+      payload: alertPayload({ title: 't', body: 'b' }),
+    });
+
+    expect(result.outcome).toBe('failed');
+    expect(stub.received).toHaveLength(1);
+  });
+
+  /** A1 again: a dead token is pruned, so it is never worth a second attempt. */
+  it('does not retry a dead token', async () => {
+    stub.script = [{ status: 410, body: '{"reason":"Unregistered"}' }];
+
+    const result = await client.send({
+      token: HEX_TOKEN,
+      kind: 'alert',
+      payload: alertPayload({ title: 't', body: 'b' }),
+    });
+
+    expect(result.outcome).toBe('dead');
+    expect(stub.received).toHaveLength(1);
+  });
+
+  /**
+   * The re-mint is not a retry of the delivery, so it must not spend the
+   * transient budget — a stale provider token followed by a genuine blip should
+   * still have its attempts.
+   */
+  it('does not charge the provider-token re-mint against the retry budget', async () => {
+    stub.script = [
+      { status: 403, body: '{"reason":"ExpiredProviderToken"}' },
+      { status: 503, body: '{"reason":"ServiceUnavailable"}' },
+      { status: 503, body: '{"reason":"ServiceUnavailable"}' },
+      { status: 200 },
+    ];
+
+    const result = await client.send({
+      token: HEX_TOKEN,
+      kind: 'alert',
+      payload: alertPayload({ title: 't', body: 'b' }),
+    });
+
+    expect(result.outcome).toBe('sent');
+    expect(stub.received).toHaveLength(4);
+  });
+
+  // ── the collapse id ──────────────────────────────────────────────────────
+
+  /**
+   * The same argument as the token guard above, applied to the header APNs
+   * answers with `400 BadCollapseId`: a guard written only at the edge is a
+   * guard one new call site away from being absent.
+   */
+  it('refuses an over-long collapse id without opening a stream', async () => {
+    const result = await client.send({
+      token: HEX_TOKEN,
+      kind: 'alert',
+      payload: alertPayload({ title: 't', body: 'b' }),
+      collapseId: 'x'.repeat(APNS_COLLAPSE_ID_MAX_BYTES + 1),
+    });
+
+    expect(result).toEqual({ outcome: 'rejected', reason: 'BadCollapseId', status: null });
+    expect(stub.received).toHaveLength(0);
+  });
+
+  it('sends a collapse id that fits', async () => {
+    await client.send({
+      token: HEX_TOKEN,
+      kind: 'alert',
+      payload: alertPayload({ title: 't', body: 'b' }),
+      collapseId: 'x'.repeat(APNS_COLLAPSE_ID_MAX_BYTES),
+    });
+    expect(stub.received[0]?.headers['apns-collapse-id']).toBe(
+      'x'.repeat(APNS_COLLAPSE_ID_MAX_BYTES),
+    );
   });
 
   it('exposes the bundle id and environment it is configured for', () => {
