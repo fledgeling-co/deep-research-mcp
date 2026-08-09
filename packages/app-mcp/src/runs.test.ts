@@ -267,6 +267,23 @@ describe('a 404 on the item path is disambiguated by asking the collection', () 
     await getRun(c, 'run_8fe3a686');
     expect(calls).toHaveLength(1);
   });
+
+  it('does not read a BROKEN collection as either answer', async () => {
+    // Only an absent collection is evidence that this deployment serves no runs.
+    // A 500 says the deployment is broken, which is a third condition — calling
+    // it "no such run" sends someone to check an id that was never the problem.
+    const { client: c } = client((url) =>
+      url.endsWith(RUNS_PATH)
+        ? new Response('bang', { status: 500 })
+        : new Response('No such run', { status: 404 }),
+    );
+    const result = await getRun(c, 'run_1');
+    expect(isRunsFailure(result)).toBe(true);
+    if (!isRunsFailure(result)) return;
+    expect(result.kind).toBe('failed');
+    expect(result.message).not.toBe(RUNS_UNAVAILABLE_MESSAGE);
+    expect(result.message).not.toMatch(/No run with the id/);
+  });
 });
 
 describe('getRun and listRuns', () => {

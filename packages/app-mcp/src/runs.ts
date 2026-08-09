@@ -248,8 +248,13 @@ export async function getRun(client: DossierClient, runId: string): Promise<Run 
   if (result.kind !== 'absent') return toFailure(result);
 
   const probe = await client.json<unknown>(RUNS_PATH);
-  if (!probe.ok && probe.kind === 'absent') {
-    return { ok: false, kind: 'runs-unavailable', message: RUNS_UNAVAILABLE_MESSAGE };
+  if (!probe.ok) {
+    // Only an ABSENT collection is evidence that this deployment serves no runs.
+    // A collection that answered 500 says the deployment is broken, which is a
+    // third condition and gets its own sentence rather than being folded into
+    // either of the other two — reporting a broken deployment as "no such run"
+    // sends someone to check an id that was never the problem.
+    return toFailure(probe);
   }
   return { ok: false, kind: 'run-not-found', message: runNotFoundMessage(runId) };
 }

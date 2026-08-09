@@ -112,12 +112,16 @@ is one of the files the fleet expects concurrent edits in; zero lines change the
 `GET /v1/runs/:id` answers 404 for both "no such run" and "this deployment has no
 run endpoints", and the two need opposite sentences. The client resolves the
 ambiguity by **asking the collection**: on a 404 from the item path it issues one
-`GET /v1/runs?limit=1`, and
+`GET /v1/runs`, and
 
 - collection answers → the endpoint exists → *"No run with that id on this
   fleet"*, plus the suggestion to call `list_research_runs`;
-- collection is also absent → the deployment genuinely predates run support →
-  the existing stated sentence.
+- collection is **absent** → the deployment genuinely predates run support →
+  the existing stated sentence;
+- collection is **broken** (5xx, unreachable) → neither of those. That is a third
+  condition and gets the collection's own failure message, because reporting a
+  broken deployment as "no such run" sends someone to check an id that was never
+  the problem.
 
 One extra request, only on an error path, and it replaces an inference with a
 measurement. The degradation sentence is kept rather than deleted because a
@@ -365,3 +369,20 @@ screen.
 
 `npm publish` was not run. Publishing is public and irreversible, and this item
 ships the artifact, the workflow and the proof rather than the act.
+
+### Acceptance, run against the built bundle rather than the source
+
+`node dist/index.js --transport http --port 8799 --host 127.0.0.1`, out of a
+packed tarball's directory:
+
+```
+Listening on http://127.0.0.1:8799/mcp
+node  88214  TCP 127.0.0.1:8799 (LISTEN)        # lsof — IPv4 loopback, not *:8799
+POST /mcp with no token                → 401
+POST /mcp initialize with a token      → protocolVersion 2025-06-18,
+                                          serverInfo dossier-app 0.1.0
+```
+
+The `lsof` line is the evidence for the claim the Mac host makes: `--host` binds
+the loopback interface and nothing else, so a laptop on a café network is not
+serving a money-spending tool to it.
