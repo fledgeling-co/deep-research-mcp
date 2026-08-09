@@ -51,7 +51,8 @@ export function makePurchaseRow(overrides: Record<string, unknown> = {}): Ledger
     fleetId: FLEET,
     entryId: 'pay_1',
     kind: 'credit-purchase',
-    state: 'confirmed',
+    // A purchase is never `cancelled`: money either arrived, or went back.
+    state: 'settled',
     title: 'Credit purchase',
     summary: '$20 of credit',
     provenance: 'provisional',

@@ -81,7 +81,12 @@ export async function openModelHarness(
 
   const models: Record<string, Model<unknown>> = {};
   for (const spec of specs) {
-    models[spec.name] = connection.model(spec.name, spec.schema) as Model<unknown>;
+    // `as unknown as` rather than a direct cast: mongoose's inferred model type
+    // carries the schema's own index signatures, which do not overlap with the
+    // erased `Model<unknown>` this registry holds. The erasure is deliberate —
+    // the registry is keyed by name and re-typed at the call site by `modelOf`,
+    // where the caller knows which document it asked for.
+    models[spec.name] = connection.model(spec.name, spec.schema) as unknown as Model<unknown>;
   }
 
   // Explicitly, not via autoIndex's background pass. Several of these contracts

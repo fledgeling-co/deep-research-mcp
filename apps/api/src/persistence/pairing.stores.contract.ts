@@ -212,7 +212,14 @@ export function describePairingStoreContract(label: string, harness: PairingHarn
       });
       expect(beat?.lastSeenAt).toBe(NOW + 60);
       expect(beat?.keyCount).toBe(3);
-      expect(await store.heartbeat(OTHER_FLEET, 'device_1', { lastSeenAt: 1 })).toBeNull();
+      expect(
+        await store.heartbeat(OTHER_FLEET, 'device_1', {
+          lastSeenAt: 1,
+          keyCount: 0,
+          signedInRunners: 0,
+          runningCount: 0,
+        }),
+      ).toBeNull();
     });
 
     it('removes a device, and reports whether there was one', async () => {

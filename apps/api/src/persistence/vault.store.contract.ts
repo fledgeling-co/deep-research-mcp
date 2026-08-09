@@ -30,7 +30,9 @@ export function makeVaultDoc(overrides: Partial<VaultDoc> = {}): VaultDoc {
     fleetId: FLEET,
     provider: PROVIDER,
     state: 'held',
-    sealed: { ciphertext: 'AAAA', nonce: 'BBBB', tag: 'CCCC' } as VaultDoc['sealed'],
+    // `VaultSealed`: a version, a fresh nonce, and base64url ciphertext with the
+    // GCM tag appended. No plaintext property exists on the type.
+    sealed: { v: 1, nonce: 'AAAAAAAAAAAAAAAA', box: 'BBBBCCCCDDDD' },
     wrappedDek: 'DDDD',
     kekId: 'kek-1',
     maskedKey: 'sk-••••••••••••••••3f9a',
