@@ -1,0 +1,32 @@
+All 7 Dossier round-5 items are merged into ai/monorepo-and-design-contract with both gates green over the merged tree.
+
+WORKLIST (read docs/goals/goal-dossier-round5.md each turn; do not work from memory):
+DOS-spend-commit (P0), DOS-notice-durability, DOS-fleet-unlink, DOS-env-completeness, DOS-macos-progress, DOS-macos-settings-wires, DOS-apns-resilience.
+
+THE STATED CHECK — met only when the transcript shows all four, run in this session:
+1. `bash docs/goals/check-round5.sh queue` printing `0 unmerged`
+2. `pnpm exec turbo run lint typecheck build test --force` exiting 0 with a `Cached: 0 cached` line
+3. `pnpm swift:gate` exiting 0
+4. `bash docs/goals/check-round5.sh status` showing every item `merged`
+
+An item is merged when git says its branch is 0 ahead of the integration branch — never when a runner's report says so.
+
+EACH TURN, ACT. Do not report "still running" and stop; that satisfies nothing and burns a block. Run `bash docs/goals/check-round5.sh status`, then do the next concrete thing it names:
+- an item READY TO GATE AND MERGE -> force-gate the merged tree and merge it, serially, one at a time
+- a free slot and pending items -> dispatch wave 2 (DOS-macos-progress, DOS-macos-settings-wires, DOS-apns-resilience), but never DOS-macos-progress beside DOS-spend-commit, which reworks the same macOS host
+- a STALL from the agents gate -> diagnose the dead runner and resume it in its own worktree from its last commit; never restart it
+- everything merged -> rebuild LEDGER.md from `git log --merges`, regenerate orchestrator-hierarchy.html, restore the main worktree to the integration branch
+
+Then echo exactly:
+GOAL-PROGRESS: dossier-round5 <merged>/7 — <what you just did> — next: <what you will do>
+
+BLOCKED ITEMS DO NOT WAIT. Anything needing a credential, a Team ID, a release tag or the owner's decision is parked: one line into the brief's Open questions, marked parked, and move on. Parked items do not count against the 7. Never stop to ask the user a question.
+
+KNOWN HAZARDS, already paid for once each:
+- The main worktree was checked out on a feature branch by a runner, not the integration branch. Name the branch in every git command; restore it to ai/monorepo-and-design-contract once wave 1 has merged.
+- `pnpm gate` reports every task successful while replaying cache — always `--force`, and read the `Cached:` line rather than the task count.
+- `swift test` prints a green zero from swift-testing beside the real XCTest counts — grep `Executed [0-9]+ tests`.
+- Stale generated artifacts fail in files nobody touched. Clear the build directory before diagnosing such a failure.
+- The merge is where this fleet's worst defects live: six have existed on no branch and passed on every branch. Force-gate after every merge, before the next one.
+
+BOUND: stop after 120 turns or at 2026-08-11 12:00 local, whichever comes first, and report the worklist state plainly rather than claiming completion.
