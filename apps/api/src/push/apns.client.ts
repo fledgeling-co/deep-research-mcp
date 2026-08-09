@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { createPrivateKey, sign, type KeyObject } from 'node:crypto';
 import { connect, constants, type ClientHttp2Session } from 'node:http2';
 import {
+  APNS_COLLAPSE_ID_MAX_BYTES,
   apnsPriorityFor,
   apnsPushTypeFor,
   apnsTopicFor,
@@ -78,6 +79,30 @@ const JWT_MAX_AGE_MS = 50 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 10_000;
 
 /**
+ * Attempts one `send` may make against a transient failure, including the first.
+ *
+ * Deliberately small. This retry exists to survive a BLIP on a kept session — a
+ * GOAWAY mid-request, a reset, one 503 — not an outage. An outage is minutes
+ * long, and minutes belong to `DOS-notice-durability`'s outbox, which survives
+ * the process this loop dies with.
+ */
+export const TRANSIENT_MAX_ATTEMPTS = 3;
+
+/** First backoff ceiling; doubles per attempt. 200 ms, then 400 ms. */
+export const TRANSIENT_RETRY_BASE_MS = 200;
+
+/**
+ * Wall-clock bound on one `send`, measured from the first attempt.
+ *
+ * The attempt count alone is not a bound worth having here, because one attempt
+ * can itself take `REQUEST_TIMEOUT_MS`. `PushService.fanOut` sends serially over
+ * every registration, so without this a four-device fleet against a black-holing
+ * APNs would hold one request open for two minutes. At 15 s a timed-out attempt
+ * may be retried once and never twice, which caps one token at about 25 s.
+ */
+export const TRANSIENT_RETRY_DEADLINE_MS = 15_000;
+
+/**
  * Reasons that mean **this token will never work again**.
  *
  * The distinction from a plain failure is the whole of acceptance A1: a `dead`
@@ -92,6 +117,75 @@ const DEAD_TOKEN_REASONS = new Set([
   'DeviceTokenNotForTopic',
   'ExpiredToken',
 ]);
+
+/**
+ * The one documented 4xx that is about the connection rather than the request.
+ *
+ * `400 IdleTimeout` says the session went quiet, not that the push was wrong, so
+ * it is the single case where the status axis below needs the reason to correct
+ * it.
+ */
+const TRANSIENT_REASONS = new Set(['IdleTimeout']);
+
+export type ApnsRetryClass = 'transient' | 'throttled' | 'permanent';
+
+/**
+ * Can this failure improve with time?
+ *
+ * Read from Apple's *Handling notification responses from APNs*, and keyed on
+ * the **status** rather than on a list of reason strings. A reason allowlist
+ * goes stale the day Apple adds a code, and the way it fails is the expensive
+ * direction: a new permanent error treated as transient is retried for ever.
+ *
+ * - **transient** — no answer at all (a throw, a timeout, a reset, a GOAWAY mid
+ *   request), or `5xx`. Nothing was learned about the request itself.
+ * - **throttled** — `429`. Retryable, but *not sooner*: `TooManyRequests` is APNs
+ *   saying this token is being pushed too fast, and answering that 200 ms later
+ *   is answering it by sending faster. Reported as `failed` so the outbox may
+ *   try it in a minute, which is the right scale for a throttle, and excluded
+ *   from the fast loop below.
+ * - **permanent** — every other `4xx`. `BadCollapseId`, `BadTopic`,
+ *   `PayloadTooLarge`, `InvalidProviderToken`: an identical request is wrong
+ *   identically.
+ */
+export function apnsRetryClass(status: number | null, reason: string | null): ApnsRetryClass {
+  if (reason !== null && TRANSIENT_REASONS.has(reason)) return 'transient';
+  // `null` is a transport failure and `0` is a stream that ended without ever
+  // carrying a `:status`. Neither is an answer.
+  if (status === null || status === 0) return 'transient';
+  if (status === 429) return 'throttled';
+  if (status >= 500) return 'transient';
+  if (status >= 400) return 'permanent';
+  // A status APNs does not document. Nothing was decided, so nothing is closed.
+  return 'transient';
+}
+
+/**
+ * Whether to try once more, and how long to wait first — the whole retry policy,
+ * as a pure function.
+ *
+ * Pure and exported for the reason `classify` and `decideNoticeOutcome` are: a
+ * bound asserted through a socket is a bound tested at one remove from itself.
+ * The client is the loop around this and holds no policy of its own.
+ *
+ * The jitter is **full** — uniform in `[0, ceiling)` rather than `ceiling ±` a
+ * bit — so a fleet of Macs that all failed on the same APNs blip do not all
+ * retry on the same millisecond and reproduce it.
+ *
+ * @param attempt the attempt that just failed, counting from 1
+ * @param elapsedMs since the first attempt started
+ * @param random uniform in `[0, 1)`
+ */
+export function nextTransientRetry(input: {
+  attempt: number;
+  elapsedMs: number;
+  random: number;
+}): { delayMs: number } | null {
+  if (input.attempt >= TRANSIENT_MAX_ATTEMPTS) return null;
+  if (input.elapsedMs >= TRANSIENT_RETRY_DEADLINE_MS) return null;
+  const ceiling = TRANSIENT_RETRY_BASE_MS * 2 ** (input.attempt - 1);
+  return { delayMs: Math.floor(ceiling * input.random) };
+}
 
 @Injectable()
 export class ApnsClient {
@@ -136,13 +230,64 @@ export class ApnsClient {
       return { outcome: 'dead', reason: 'Malformed device token', status: null };
     }
 
-    const first = await this.attempt(config, request);
-    if (first.reason !== 'ExpiredProviderToken') return first;
+    // The same argument, applied to the header APNs answers with
+    // `400 BadCollapseId`. `apnsCollapseId` bounds every id the call sites
+    // build; this refuses one that arrived any other way rather than spending a
+    // round trip learning what the length already says.
+    if (
+      request.collapseId !== undefined &&
+      new TextEncoder().encode(request.collapseId).length > APNS_COLLAPSE_ID_MAX_BYTES
+    ) {
+      return { outcome: 'rejected', reason: 'BadCollapseId', status: null };
+    }
 
-    // The one retry worth making, and it is not a retry of the delivery: the
-    // provider token aged out between mint and use. Re-mint and go once more.
-    this.jwt = null;
-    return this.attempt(config, request);
+    return this.sendWithRetries(config, request);
+  }
+
+  /**
+   * One send, with the transient failures retried and nothing else.
+   *
+   * Three things end this loop, and they are deliberately different questions:
+   * an outcome that is not `failed` (the send is decided), a class that is not
+   * `transient` (another attempt cannot change it), and `nextTransientRetry`
+   * returning null (the attempt bound or the deadline).
+   */
+  private async sendWithRetries(config: ApnsConfig, request: ApnsRequest): Promise<ApnsResult> {
+    const startedAt = Date.now();
+    let attempt = 1;
+    let reminted = false;
+
+    for (;;) {
+      const result = await this.attempt(config, request);
+
+      // Checked BEFORE the outcome, because 403 now classifies as permanent and
+      // would otherwise return before the re-mint it deserves. This is not a
+      // retry of the delivery — the provider token aged out between mint and
+      // use — so it does not consume the transient budget, and the `reminted`
+      // flag is what stops it looping.
+      if (result.reason === 'ExpiredProviderToken' && !reminted) {
+        reminted = true;
+        this.jwt = null;
+        continue;
+      }
+
+      if (result.outcome !== 'failed') return result;
+      if (apnsRetryClass(result.status, result.reason) !== 'transient') return result;
+
+      const next = nextTransientRetry({
+        attempt,
+        elapsedMs: Date.now() - startedAt,
+        random: Math.random(),
+      });
+      if (next === null) return result;
+
+      this.logger.debug(
+        `APNs attempt ${attempt} failed transiently (${result.reason ?? 'no reason given'}); ` +
+          `retrying in ${next.delayMs}ms`,
+      );
+      attempt += 1;
+      await sleep(next.delayMs);
+    }
   }
 
   /** Closes the kept session. Nest calls this on shutdown. */
@@ -322,7 +467,9 @@ export class ApnsClient {
  * Status and reason → outcome.
  *
  * Exported and pure so the classification is testable without a socket. It is
- * the part with the consequence in it: `dead` prunes a registration.
+ * the part with the consequences in it: `dead` prunes a registration, and
+ * `rejected` tells the outbox to stop rather than spend five attempts across
+ * fifteen minutes rediscovering what this answer already said.
  */
 export function classify(status: number, body: string): ApnsResult {
   if (status === 200) return { outcome: 'sent', reason: null, status };
@@ -335,7 +482,14 @@ export function classify(status: number, body: string): ApnsResult {
     return { outcome: 'dead', reason, status };
   }
 
-  return { outcome: 'failed', reason: reason ?? (body || String(status)), status };
+  // The token is fine; the request or the service is not. Which of those it is
+  // decides whether anyone should try again — `throttled` says yes but slowly,
+  // so it reports `failed` and only the fast loop declines it.
+  return {
+    outcome: apnsRetryClass(status, reason) === 'permanent' ? 'rejected' : 'failed',
+    reason: reason ?? (body || String(status)),
+    status,
+  };
 }
 
 /**
@@ -362,6 +516,13 @@ function readReason(body: string): string | null {
 
 function base64url(value: string): string {
   return Buffer.from(value).toString('base64url');
+}
+
+/** Unref'd so a pending backoff cannot hold the process open at shutdown. */
+function sleep(ms: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, ms).unref();
+  });
 }
 
 function describe(error: unknown): string {

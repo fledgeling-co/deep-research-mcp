@@ -1,4 +1,5 @@
 import {
+  APNS_COLLAPSE_ID_MAX_BYTES,
   liveActivityContentState,
   type DevicePushToken,
   type PushDelivery,
@@ -159,6 +160,7 @@ describe('alerting devices', () => {
     expect(delivery).toEqual({
       sent: 0,
       dead: 0,
+      rejected: 0,
       failed: 0,
       unconfigured: 0,
       unaddressable: true,
@@ -226,6 +228,28 @@ describe('dead tokens (A1)', () => {
     expect(await store.listPushTokens(FLEET, { deviceIds: ['d-phone'], kinds: ['alert'] })).toEqual(
       [],
     );
+  });
+
+  /**
+   * A1 inverted, and the reason `rejected` is a separate outcome from `dead`:
+   * both mean "do not retry", and only one of them means the token is bad. A
+   * `PayloadTooLarge` is something WE sent, and pruning a working device's
+   * registration because of it would unsubscribe a phone for our own mistake.
+   */
+  it('never prunes a token APNs rejected the request for', async () => {
+    const { service, apns, store } = await build();
+    apns.outcomes.set(PHONE_ALERT, {
+      outcome: 'rejected',
+      reason: 'PayloadTooLarge',
+      status: 413,
+    });
+
+    const delivery = await service.alertDevices({ fleetId: FLEET, title: 't', body: 'b' });
+    expect(delivery.rejected).toBe(1);
+    expect(delivery.dead).toBe(0);
+
+    const held = await store.listPushTokens(FLEET, { kinds: ['alert'] });
+    expect(held.map((h) => h.token.token).sort()).toEqual([MAC_ALERT, PHONE_ALERT].sort());
   });
 });
 
@@ -336,6 +360,56 @@ describe('ApnsRunNotifier', () => {
     expect(payload.runId).toBe('run_1');
     expect(payload.kind).toBe('question');
     expect(apns.sent[0]?.collapseId).toBe('run_1:question');
+  });
+
+  /**
+   * The bug the collapse-id half of `DOS-apns-resilience` exists for.
+   *
+   * A run id is `z.string().max(64)` and `apns-collapse-id` caps at 64 bytes, so
+   * `${runId}:question` was a 73-byte header — answered with `400 BadCollapseId`
+   * on the one path a person is actually blocked on, and (before slice 3)
+   * retried five times over fifteen minutes before being buried.
+   */
+  it('keeps the collapse id inside the header limit for a maximum-length run id', async () => {
+    const { service, apns } = await build();
+    const notifier = new ApnsRunNotifier(service);
+    const longRunId = 'run_'.padEnd(64, 'f');
+
+    await notifier.notify({
+      fleetId: FLEET,
+      deviceIds: ['d-phone'],
+      title: 't',
+      body: 'b',
+      runId: longRunId,
+      kind: 'question',
+    });
+
+    const collapseId = apns.sent[0]?.collapseId ?? '';
+    expect(`${longRunId}:question`.length).toBeGreaterThan(APNS_COLLAPSE_ID_MAX_BYTES);
+    expect(new TextEncoder().encode(collapseId).length).toBeLessThanOrEqual(
+      APNS_COLLAPSE_ID_MAX_BYTES,
+    );
+  });
+
+  /** Two kinds of one run stay two notifications, shortened or not. */
+  it('never collapses two kinds of the same run into one notice', async () => {
+    const { service, apns } = await build();
+    const notifier = new ApnsRunNotifier(service);
+    const longRunId = 'run_'.padEnd(64, 'f');
+
+    for (const kind of ['question', 'landed']) {
+      await notifier.notify({
+        fleetId: FLEET,
+        deviceIds: ['d-phone'],
+        title: 't',
+        body: 'b',
+        runId: longRunId,
+        kind,
+      });
+    }
+
+    const [question, landed] = apns.sent;
+    expect(question?.collapseId).not.toBe(landed?.collapseId);
   });
 
   /**

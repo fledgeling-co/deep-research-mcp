@@ -3,6 +3,7 @@ import {
   ALERT_EXPIRY_SECONDS,
   EMPTY_DELIVERY,
   alertPayload,
+  apnsCollapseId,
   liveActivityPayload,
   tallyDelivery,
   type LiveActivityContentState,
@@ -129,9 +130,15 @@ export class PushService {
           alert: input.alert,
         }),
         event: input.event,
-        // One collapse id per run: a superseded progress frame is worthless, and
-        // APNs keeping only the newest is exactly the behaviour wanted.
-        collapseId: input.runId,
+        // One collapse id per RUN, not per phase — the product judgement
+        // `DOS-push-transport` §9.4 left open, settled in
+        // `spec-DOS-apns-resilience` §4. A Live Activity is one surface showing
+        // one run's current state, and every update replaces that surface
+        // wholesale, so any two updates for one run are redundant by
+        // construction. The `end` sharing the id is the same argument rather
+        // than an exception: APNs keeps the newest, the end is last, and the
+        // progress it replaces is worthless.
+        collapseId: apnsCollapseId(input.runId),
         expirationSeconds:
           Math.floor(now / 1000) +
           (input.event === 'end' ? ALERT_EXPIRY_SECONDS : ACTIVITY_UPDATE_EXPIRY_SECONDS),
@@ -170,6 +177,7 @@ export class PushService {
       return {
         sent: 0,
         dead: 0,
+        rejected: 0,
         failed: 0,
         unconfigured: registrations.length,
         unaddressable: false,
@@ -195,6 +203,15 @@ export class PushService {
         await this.devices.pruneDeadPushToken(registration.token.token);
         this.logger.log(
           `pruned a dead push token for device ${registration.deviceId}: ${result.reason ?? 'no reason given'}`,
+        );
+      } else if (result.outcome === 'rejected') {
+        // NOT pruned. A rejection is about the request — an over-long collapse
+        // id, a payload too large, a bad topic — and the token is fine. Pruning
+        // one here would unsubscribe a working device because we sent it
+        // something malformed, which is A1 inverted.
+        this.logger.warn(
+          `push to device ${registration.deviceId} was rejected by APNs and will not be retried: ` +
+            `${result.reason ?? 'no reason given'}`,
         );
       } else if (result.outcome === 'failed') {
         this.logger.warn(

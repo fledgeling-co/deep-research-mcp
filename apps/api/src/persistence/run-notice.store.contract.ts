@@ -1,5 +1,6 @@
 import {
   NOTICE_CLAIM_LEASE_MS,
+  NOTICE_DEATH_REASONS,
   NOTICE_RETRY_BASE_MS,
   type NoticeDeathReason,
 } from '@dossier/contract';
@@ -195,21 +196,23 @@ export function describeRunNoticeStoreContract(label: string, harness: NoticeHar
       expect(read?.sentAt).toBe(NOW + 5);
     });
 
-    it.each([
-      ['unaddressable'],
-      ['unconfigured'],
-      ['expired'],
-      ['attempts'],
-    ] as [NoticeDeathReason][])('never claims a notice buried as %s', async (reason) => {
-      const stored = await store.append(makeNotice());
-      await store.bury(stored.id, NOW + 5, reason, 'no device holds a token');
+    // Driven from the contract's own tuple rather than a copy of it, the way
+    // `run.schemas.ts` enumerates the Mongoose field: a hand-written list is one
+    // that silently stops covering a reason the day one is added, which is the
+    // day it most needs to.
+    it.each(NOTICE_DEATH_REASONS.map((reason) => [reason] as [NoticeDeathReason]))(
+      'never claims a notice buried as %s',
+      async (reason) => {
+        const stored = await store.append(makeNotice());
+        await store.bury(stored.id, NOW + 5, reason, 'no device holds a token');
 
-      await expect(store.claimDue(NOW + 10_000_000, 10)).resolves.toHaveLength(0);
-      const [read] = await store.listByFleet(FLEET, 10);
-      // Buried, not deleted: a notice that will never arrive is a fact worth
-      // keeping, and `deadReason` is why the log line can say which fact.
-      expect(read).toMatchObject({ deadAt: NOW + 5, deadReason: reason, sentAt: null });
-    });
+        await expect(store.claimDue(NOW + 10_000_000, 10)).resolves.toHaveLength(0);
+        const [read] = await store.listByFleet(FLEET, 10);
+        // Buried, not deleted: a notice that will never arrive is a fact worth
+        // keeping, and `deadReason` is why the log line can say which fact.
+        expect(read).toMatchObject({ deadAt: NOW + 5, deadReason: reason, sentAt: null });
+      },
+    );
 
     it('claims oldest-due first, and no more than the limit', async () => {
       const newer = await store.append(makeNotice({ runId: 'newer', createdAt: NOW + 1_000 }));

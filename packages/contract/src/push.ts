@@ -106,6 +106,84 @@ export function apnsTopicFor(bundleId: string, kind: PushTokenKind): string {
 
 export type LiveActivityEvent = 'start' | 'update' | 'end';
 
+// ── the collapse id ──────────────────────────────────────────────────────────
+
+/**
+ * `apns-collapse-id` is capped at 64 bytes, and over it APNs answers
+ * `400 BadCollapseId` and drops the push.
+ *
+ * That cap was being exceeded by construction. `ApnsRunNotifier` built
+ * `` `${runId}:${kind}` `` from a run id declared `z.string().max(64)`, so a
+ * long run id produced a 73-byte header on the `question` notice — the one path
+ * a person is actually blocked on. The push never left, and the rejection came
+ * back classified as a plain failure, so the outbox retried it five times over
+ * fifteen minutes before burying it.
+ */
+export const APNS_COLLAPSE_ID_MAX_BYTES = 64;
+
+/** Hex characters of hash appended to a shortened id. */
+const COLLAPSE_ID_HASH_CHARS = 8;
+
+/** What survives the shortening: 64 − 8 hash − 1 separator. */
+const COLLAPSE_ID_KEPT_BYTES = APNS_COLLAPSE_ID_MAX_BYTES - COLLAPSE_ID_HASH_CHARS - 1;
+
+/**
+ * The one place a collapse id is built, bounded at the wire limit.
+ *
+ * Parts are joined with `:` — they are ids and enum members, neither of which
+ * contains one, so the join is unambiguous for every caller that exists.
+ *
+ * **Over the limit it truncates AND hashes.** Truncation alone would map two run
+ * ids sharing a 55-byte prefix onto one collapse id, and APNs would then show
+ * the user one notification for two different runs — the exact failure the rule
+ * "never collapse two distinct events into one" forbids, arrived at from the
+ * other direction. The hash is of the whole input, so distinctness survives the
+ * shortening.
+ *
+ * No `node:crypto`: FNV-1a is eight lines and importing a Node builtin here
+ * would make the phone's own vocabulary module Node-only for eight characters.
+ */
+export function apnsCollapseId(...parts: readonly string[]): string {
+  const joined = parts.join(':');
+  if (utf8Length(joined) <= APNS_COLLAPSE_ID_MAX_BYTES) return joined;
+  const hash = fnv1a32(joined).toString(16).padStart(COLLAPSE_ID_HASH_CHARS, '0');
+  return `${truncateToBytes(joined, COLLAPSE_ID_KEPT_BYTES)}:${hash}`;
+}
+
+function utf8Length(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
+
+/**
+ * Truncate by BYTES without splitting a character.
+ *
+ * Iterated by code point (`for…of`), so a surrogate pair is never cut in half —
+ * slicing the encoded bytes directly would produce a lone surrogate, which is an
+ * invalid UTF-8 sequence in a header.
+ */
+function truncateToBytes(value: string, maxBytes: number): string {
+  const encoder = new TextEncoder();
+  let out = '';
+  let used = 0;
+  for (const character of value) {
+    const size = encoder.encode(character).length;
+    if (used + size > maxBytes) break;
+    out += character;
+    used += size;
+  }
+  return out;
+}
+
+function fnv1a32(value: string): number {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    // `Math.imul` keeps the multiply in 32 bits; `*` would lose precision.
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
 /**
  * `apns-priority`.
  *
@@ -362,17 +440,30 @@ export function liveActivityStateForRun(run: Run, nowMillis: number): LiveActivi
 // ── what a delivery attempt actually did ─────────────────────────────────────
 
 /**
- * Four outcomes, and `dead` is the one with a consequence.
+ * Five outcomes, and two of them have a consequence.
  *
- * `dead` means APNs says this token will never work again — prune it. `failed`
- * means this attempt did not land and the token may still be good.
+ * - `dead` — APNs says this TOKEN will never work again. Prune it.
+ * - `rejected` — APNs refused the REQUEST and will refuse an identical one
+ *   identically: a bad topic, an over-long collapse id, a payload too large.
+ *   The token is fine and must not be pruned; the notice cannot be saved and
+ *   must not be retried.
+ * - `failed` — this attempt did not land and another one might. Transient.
+ *
+ * `rejected` was carved out of `failed` by `DOS-apns-resilience`, and the two
+ * are **disjoint**: `sent + dead + rejected + failed + unconfigured` equals how
+ * many tokens were tried. One bucket holding both a 503 and a `PayloadTooLarge`
+ * is what made `decideNoticeOutcome` retry a notice that could never arrive —
+ * the brief's "a `BadDeviceToken` retried with backoff is a bug that looks like
+ * resilience", one layer up.
  */
-export const PUSH_OUTCOMES = ['sent', 'dead', 'failed', 'unconfigured'] as const;
+export const PUSH_OUTCOMES = ['sent', 'dead', 'rejected', 'failed', 'unconfigured'] as const;
 export type PushOutcome = (typeof PUSH_OUTCOMES)[number];
 
 export const pushDeliverySchema = z.object({
   sent: z.number().int().min(0),
   dead: z.number().int().min(0),
+  /** Permanently refused by APNs. Disjoint from `failed`; see `PUSH_OUTCOMES`. */
+  rejected: z.number().int().min(0),
   failed: z.number().int().min(0),
   unconfigured: z.number().int().min(0),
   /**
@@ -390,6 +481,7 @@ export type PushDelivery = z.infer<typeof pushDeliverySchema>;
 export const EMPTY_DELIVERY: PushDelivery = {
   sent: 0,
   dead: 0,
+  rejected: 0,
   failed: 0,
   unconfigured: 0,
   unaddressable: true,
@@ -400,6 +492,7 @@ export function tallyDelivery(outcomes: readonly PushOutcome[]): PushDelivery {
   return {
     sent: outcomes.filter((o) => o === 'sent').length,
     dead: outcomes.filter((o) => o === 'dead').length,
+    rejected: outcomes.filter((o) => o === 'rejected').length,
     failed: outcomes.filter((o) => o === 'failed').length,
     unconfigured: outcomes.filter((o) => o === 'unconfigured').length,
     unaddressable: false,
@@ -411,6 +504,7 @@ export function mergeDelivery(a: PushDelivery, b: PushDelivery): PushDelivery {
   return {
     sent: a.sent + b.sent,
     dead: a.dead + b.dead,
+    rejected: a.rejected + b.rejected,
     failed: a.failed + b.failed,
     unconfigured: a.unconfigured + b.unconfigured,
     unaddressable: a.unaddressable && b.unaddressable,
@@ -474,7 +568,7 @@ export const NOTICE_CLAIM_LEASE_MS = NOTICE_RETRY_BASE_MS;
 export const NOTICE_MAX_AGE_MS = ALERT_EXPIRY_SECONDS * 1000;
 
 /**
- * Why a notice will never be sent. All four are recorded; none is a silent drop.
+ * Why a notice will never be sent. All five are recorded; none is a silent drop.
  *
  * - `unaddressable` — nobody in the fleet holds a matching token. **This is the
  *   revocation case:** `DELETE /v1/devices/me/push-token` removes the token, the
@@ -485,12 +579,16 @@ export const NOTICE_MAX_AGE_MS = ALERT_EXPIRY_SECONDS * 1000;
  *   fact that cannot change while the process lives. Retrying against it is a
  *   slower way of pretending it might work, which is what A7 of
  *   `DOS-push-transport` refuses.
+ * - `rejected` — every token was refused permanently or is dead. APNs has
+ *   answered, and it will answer the same way in a minute
+ *   (`DOS-apns-resilience`).
  * - `expired` — older than `NOTICE_MAX_AGE_MS`.
  * - `attempts` — `NOTICE_MAX_ATTEMPTS` reached.
  */
 export const NOTICE_DEATH_REASONS = [
   'unaddressable',
   'unconfigured',
+  'rejected',
   'expired',
   'attempts',
 ] as const;
@@ -523,6 +621,30 @@ export function decideNoticeOutcome(input: {
   if (delivery.sent > 0) return { outcome: 'sent' };
   if (delivery.unaddressable) return { outcome: 'dead', reason: 'unaddressable' };
   if (delivery.unconfigured > 0) return { outcome: 'dead', reason: 'unconfigured' };
+
+  /**
+   * Nothing arrived, somebody was addressed, and the transport is configured —
+   * so every token tried came back `dead` or `rejected` unless one came back
+   * `failed`. With no transient failure left there is nothing time can change,
+   * and the notice is dead NOW rather than five attempts and fifteen minutes
+   * from now.
+   *
+   * This is the half `DOS-notice-durability` could not build: it saw one
+   * `failed` bucket holding both a 503 and a `PayloadTooLarge`, and the brief's
+   * line for that is exact — *a `BadDeviceToken` retried with backoff is a bug
+   * that looks like resilience*. Placed after the two terminal checks and before
+   * the two bounds because it is terminal knowledge, not a bound.
+   *
+   * Something must actually have been refused. A delivery that counted nothing
+   * at all while claiming to be addressable is a state no tally produces, and if
+   * one ever arrives it falls through to the bounds and retries — the safe
+   * direction, and the one this subsystem already picks everywhere else: at
+   * worst a duplicate banner, never a lost one.
+   */
+  if (delivery.dead + delivery.rejected > 0 && delivery.failed === 0) {
+    return { outcome: 'dead', reason: 'rejected' };
+  }
+
   if (nowMillis - createdAt >= NOTICE_MAX_AGE_MS) return { outcome: 'dead', reason: 'expired' };
   if (attempts >= NOTICE_MAX_ATTEMPTS) return { outcome: 'dead', reason: 'attempts' };
 

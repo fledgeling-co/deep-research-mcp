@@ -4,12 +4,14 @@ import { describe, expect, it } from 'vitest';
 import {
   ACTIVITY_SETTLED_LINGER_SECONDS,
   ACTIVITY_STALL_DEADLINE_SECONDS,
+  APNS_COLLAPSE_ID_MAX_BYTES,
   APPLE_REFERENCE_EPOCH_SECONDS,
   MAX_TOKENS_PER_DEVICE,
   PUSH_TOKEN_KINDS,
   activityCostLine,
   activityDismissAtMillis,
   alertPayload,
+  apnsCollapseId,
   apnsPriorityFor,
   apnsPushTypeFor,
   apnsTopicFor,
@@ -32,6 +34,7 @@ import {
   NOTICE_RETRY_BASE_MS,
   decideNoticeOutcome,
   type PushDelivery,
+  type PushOutcome,
   type PushTokenKind,
 } from './push';
 import type { Run, RunState } from './lifecycle';
@@ -295,10 +298,102 @@ describe('the alert payload', () => {
   });
 });
 
+/**
+ * The collapse id, and the bound that makes the rule a wire fact.
+ *
+ * The rule — successive progress on one run collapses, two distinct events never
+ * do — was already true in the call sites. What was not true is that the header
+ * fitted, and an id APNs rejects collapses nothing at all.
+ */
+describe('the collapse id', () => {
+  const LONG_RUN_ID = 'run_'.padEnd(64, 'f'); // the schema's own ceiling
+
+  it('joins its parts and leaves a short id alone', () => {
+    expect(apnsCollapseId('run_7f3a', 'question')).toBe('run_7f3a:question');
+    expect(apnsCollapseId('budget', 'gemini', 'warn')).toBe('budget:gemini:warn');
+  });
+
+  /**
+   * The bug this exists for: a 64-character run id plus `:question` is 73 bytes,
+   * and APNs answers a 73-byte collapse id with `400 BadCollapseId` on the one
+   * notice a person is blocked on.
+   */
+  it('shortens an id that would be rejected, to exactly the limit', () => {
+    const overLong = `${LONG_RUN_ID}:question`;
+    expect(overLong.length).toBeGreaterThan(APNS_COLLAPSE_ID_MAX_BYTES);
+
+    const id = apnsCollapseId(LONG_RUN_ID, 'question');
+    expect(byteLength(id)).toBe(APNS_COLLAPSE_ID_MAX_BYTES);
+  });
+
+  it('never exceeds the limit, whatever it is given', () => {
+    for (const parts of [
+      [LONG_RUN_ID, 'question'],
+      [LONG_RUN_ID, 'landed'],
+      ['budget', 'a-provider-with-a-very-long-name'.repeat(3), 'warn'],
+      ['x'.repeat(500)],
+      ['🛰️'.repeat(40), 'question'],
+    ]) {
+      expect(byteLength(apnsCollapseId(...parts))).toBeLessThanOrEqual(
+        APNS_COLLAPSE_ID_MAX_BYTES,
+      );
+    }
+  });
+
+  /**
+   * Truncation ALONE would map two runs sharing a prefix onto one id, and the
+   * user would see one notification for two runs — "never collapse two distinct
+   * events into one", broken by the fix rather than by the bug.
+   */
+  it('keeps two ids distinct when both had to be shortened', () => {
+    const shared = 'run_'.padEnd(60, 'a');
+    const first = apnsCollapseId(`${shared}0001`, 'question');
+    const second = apnsCollapseId(`${shared}0002`, 'question');
+    expect(first).not.toBe(second);
+    expect(byteLength(first)).toBe(APNS_COLLAPSE_ID_MAX_BYTES);
+    expect(byteLength(second)).toBe(APNS_COLLAPSE_ID_MAX_BYTES);
+  });
+
+  it('keeps two kinds of the same run distinct after shortening', () => {
+    expect(apnsCollapseId(LONG_RUN_ID, 'question')).not.toBe(
+      apnsCollapseId(LONG_RUN_ID, 'landed'),
+    );
+  });
+
+  it('is deterministic, so a retry collapses onto its own earlier attempt', () => {
+    expect(apnsCollapseId(LONG_RUN_ID, 'question')).toBe(apnsCollapseId(LONG_RUN_ID, 'question'));
+  });
+
+  /**
+   * A shortened id is still valid UTF-8.
+   *
+   * Asserted by round-tripping rather than by scanning for surrogate code units:
+   * a well-formed pair contains two of those, so the scan would fail on correct
+   * output. A LONE surrogate is what would be wrong, and it survives an encode
+   * as U+FFFD — so a value that decodes back to itself had none.
+   */
+  it('does not split a multi-byte character', () => {
+    const id = apnsCollapseId('🛰️'.repeat(40), 'question');
+    expect(new TextDecoder().decode(new TextEncoder().encode(id))).toBe(id);
+    expect(byteLength(id)).toBeLessThanOrEqual(APNS_COLLAPSE_ID_MAX_BYTES);
+  });
+
+  function byteLength(value: string): number {
+    return new TextEncoder().encode(value).length;
+  }
+});
+
 describe('delivery tallies', () => {
   it('an empty attempt is unaddressable, not a failure', () => {
     const tally = tallyDelivery([]);
-    expect(tally).toEqual({ sent: 0, dead: 0, failed: 0, unconfigured: 0, unaddressable: true });
+    expect(tally).toEqual({
+      sent: 0,
+      dead: 0,
+      rejected: 0,
+      failed: 0,
+      unconfigured: 0,
+      unaddressable: true,
+    });
   });
 
   /**
@@ -309,16 +404,40 @@ describe('delivery tallies', () => {
   it('a failed attempt is addressable', () => {
     expect(tallyDelivery(['failed']).unaddressable).toBe(false);
     expect(tallyDelivery(['unconfigured']).unaddressable).toBe(false);
+    expect(tallyDelivery(['rejected']).unaddressable).toBe(false);
   });
 
   it('counts each outcome', () => {
-    expect(tallyDelivery(['sent', 'sent', 'dead', 'failed'])).toEqual({
+    expect(tallyDelivery(['sent', 'sent', 'dead', 'failed', 'rejected'])).toEqual({
       sent: 2,
       dead: 1,
+      rejected: 1,
       failed: 1,
       unconfigured: 0,
       unaddressable: false,
     });
+  });
+
+  /**
+   * `rejected` was carved out of `failed`, and the value of carving it out is
+   * that the two do not overlap: a reader can add the buckets up and get back
+   * the number of tokens tried. A flag beside `failed` would have left two
+   * readings of one number, which is the defect being fixed.
+   */
+  it('partitions the outcomes, so the buckets sum to what was tried', () => {
+    const outcomes: PushOutcome[] = [
+      'sent',
+      'dead',
+      'dead',
+      'rejected',
+      'failed',
+      'failed',
+      'unconfigured',
+    ];
+    const tally = tallyDelivery(outcomes);
+    expect(tally.sent + tally.dead + tally.rejected + tally.failed + tally.unconfigured).toBe(
+      outcomes.length,
+    );
   });
 
   it('two channels are addressable if either one was', () => {
@@ -327,6 +446,9 @@ describe('delivery tallies', () => {
     expect(mergeDelivery(nobody, somebody).unaddressable).toBe(false);
     expect(mergeDelivery(nobody, nobody).unaddressable).toBe(true);
     expect(mergeDelivery(somebody, somebody).sent).toBe(2);
+    expect(mergeDelivery(tallyDelivery(['rejected']), tallyDelivery(['rejected'])).rejected).toBe(
+      2,
+    );
   });
 });
 
@@ -462,7 +584,15 @@ describe('the notice outbox policy', () => {
   const CREATED = 1_700_000_000_000;
 
   function delivery(overrides: Partial<PushDelivery> = {}): PushDelivery {
-    return { sent: 0, dead: 0, failed: 0, unconfigured: 0, unaddressable: false, ...overrides };
+    return {
+      sent: 0,
+      dead: 0,
+      rejected: 0,
+      failed: 0,
+      unconfigured: 0,
+      unaddressable: false,
+      ...overrides,
+    };
   }
 
   function decide(
@@ -500,6 +630,37 @@ describe('the notice outbox policy', () => {
 
   it('buries a notice with no transport rather than retrying against one', () => {
     expect(decide({ unconfigured: 2 })).toEqual({ outcome: 'dead', reason: 'unconfigured' });
+  });
+
+  /**
+   * A4, and the whole of what `DOS-apns-resilience` adds to this table.
+   *
+   * Before the `rejected` bucket existed these three cases were indistinguishable
+   * from a 503, so each cost five attempts across fifteen minutes to reach a
+   * conclusion APNs had already stated on the first one.
+   */
+  it('buries a notice APNs refused outright, rather than retrying it', () => {
+    expect(decide({ rejected: 2 })).toEqual({ outcome: 'dead', reason: 'rejected' });
+  });
+
+  /** The brief's own example: a dead token retried with backoff. */
+  it('buries a notice whose every token is dead, rather than retrying it', () => {
+    expect(decide({ dead: 3 })).toEqual({ outcome: 'dead', reason: 'rejected' });
+  });
+
+  it('buries a mix of dead and rejected, since neither improves', () => {
+    expect(decide({ dead: 1, rejected: 1 })).toEqual({ outcome: 'dead', reason: 'rejected' });
+  });
+
+  /**
+   * A5: one transient failure is enough to keep the notice alive. The rule is
+   * "nothing can improve", not "something was refused" — a fleet of two phones
+   * where one token died and the other hit a 503 has a phone still worth
+   * reaching.
+   */
+  it('still retries when one failure among the rejections was transient', () => {
+    expect(decide({ dead: 2, rejected: 1, failed: 1 }).outcome).toBe('retry');
+    expect(decide({ rejected: 4, failed: 1 }).outcome).toBe('retry');
   });
 
   /**

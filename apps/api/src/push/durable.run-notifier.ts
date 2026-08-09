@@ -108,7 +108,7 @@ export class DurableRunNotifier implements RunNotifier {
       // broke. Reported as `failed` rather than `unaddressable` — we did not
       // learn that nobody holds a token, we learned nothing at all, and
       // `unaddressable` is terminal.
-      delivery = { sent: 0, dead: 0, failed: 1, unconfigured: 0, unaddressable: false };
+      delivery = { sent: 0, dead: 0, rejected: 0, failed: 1, unconfigured: 0, unaddressable: false };
     }
 
     const verdict = decideNoticeOutcome({
