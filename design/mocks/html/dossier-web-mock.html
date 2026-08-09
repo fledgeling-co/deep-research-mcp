@@ -427,6 +427,110 @@ input,textarea,select{font-family:var(--sans);font-size:13.5px;padding:9px 12px;
 <figcaption><b>Spend — empty</b><span>The empty state states the rule rather than apologising: a run appears the moment it costs anything, and a free run appears at $0.00. The basis sentence is carried here too, so the first thing a user learns about the number is where it came from.</span></figcaption>
 </figure>
 
+<!-- SPEND — where each key lives -->
+<figure>
+<div class="bw" style="max-width:860px">
+  <div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+    <div class="url">app.dossier.fledgeling.app/spend</div></div>
+  <div class="appnav"><span class="wm">dossier<span style="color:var(--proof)">.</span></span>
+    <a href="#">Research</a><a href="#">Reports</a><a href="#" class="on">Spend</a>
+    <a href="#">Devices</a><a href="#">Settings</a>
+    <span class="sp"></span>
+    <span class="chip">Subscribed</span></div>
+  <div class="pad">
+    <div class="lab" style="margin-bottom:10px">Keys &amp; budgets</div>
+
+    <div class="card" style="margin-bottom:12px">
+      <div class="between"><span style="font-weight:500">Google Gemini</span>
+        <span class="mono sm muted">sk-••••••••••••••••3f9a</span></div>
+      <div style="border-top:1px solid var(--rule);margin-top:12px;padding-top:12px">
+        <div class="between" style="align-items:baseline">
+          <span class="lab">held for cloud runs — we can read it</span>
+          <button class="btn btn-text">Revoke</button></div>
+        <p class="sm" style="margin:6px 0 0;color:var(--ink-muted)">A cloud run spends this key, under the budget you set for it.</p>
+        <p class="mono xs" style="margin:6px 0 0;color:var(--info-ink)">Read by a cloud run 3 times · last 9 Aug 14:09</p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:12px">
+      <div class="between"><span style="font-weight:500">Perplexity</span>
+        <span class="mono sm muted">pplx-••••••••••••••7c21</span></div>
+      <div style="border-top:1px solid var(--rule);margin-top:12px;padding-top:12px">
+        <div class="between" style="align-items:baseline">
+          <span class="lab">sealed in your account — we cannot read it</span>
+          <button class="btn btn-ghost">Hold for cloud runs</button></div>
+        <p class="sm" style="margin:6px 0 0;color:var(--ink-muted)">Your other devices can obtain it with your passphrase. A cloud run cannot — we cannot open it either.</p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:12px">
+      <div class="between"><span style="font-weight:500">OpenAI</span>
+        <span class="mono sm muted">sk-••••••••••••••••11ab</span></div>
+      <div style="border-top:1px solid var(--rule);margin-top:12px;padding-top:12px">
+        <div class="between" style="align-items:baseline">
+          <span class="lab">on this device</span>
+          <button class="btn btn-ghost">Hold for cloud runs</button></div>
+        <p class="sm" style="margin:6px 0 0;color:var(--ink-muted)">A cloud run cannot reach it. Runs on the Mac that holds it spend it as normal.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="between"><span style="font-weight:500">xAI</span>
+        <span class="mono sm muted">xai-••••••••••••••••9f30</span></div>
+      <div style="border-top:1px solid var(--rule);margin-top:12px;padding-top:12px">
+        <div class="between" style="align-items:baseline">
+          <span class="lab">no key set</span>
+          <span style="display:flex;gap:8px"><button class="btn btn-ghost">Hold a key again</button>
+            <button class="btn btn-text">Remove the record</button></span></div>
+        <p class="sm" style="margin:6px 0 0;color:var(--ink-muted)">Cloud runs for this provider draw on credits, or are refused.</p>
+        <p class="mono xs" style="margin:6px 0 0;color:var(--error-ink)">Revoked 9 Aug 11:02 · Revoked from your account</p>
+        <p class="sm" style="margin:6px 0 0;color:var(--ink-muted)">Rotate the key at the provider too. Deleting our copy stops us using it; it cannot undo any use that already happened.</p>
+      </div>
+    </div>
+
+    <p class="mono xs faint" style="margin:18px 0 0;line-height:1.6">Sync seals your keys so we cannot open them. Holding a key for cloud runs is the opposite, and it is a separate copy: we can read that one, because a cloud sandbox has to make the paid call with it. Turning sync on never puts a key here.</p>
+  </div>
+</div>
+<figcaption><b>Keys — where each one lives</b><span>The frame this feature exists for. Four rows, four different facts about where money can be spent from, and <b>every label says who can read the key</b> rather than only where it is. That is the whole point: <code>held-in-cloud</code> read “in the cloud” until now, and a person who had read the sync disclosure — “we store the sealed box and cannot open it” — would take the two for one thing. They are opposite postures. The Gemini row’s <b>read by a cloud run</b> line is <code>--info</code> and therefore provenance, never run status. The revoked xAI row is a fourth state and not a fifth: it renders as its own fact rather than reverting to “no key set”, because somebody who deliberately revoked a key must not be shown a screen that says nothing happened — and the sentence under it is the part a deletion cannot make true on its own. This viewport spends its one red fill <b>nowhere</b>: every control is a hairline or a text button, exactly as the budgets board already drew them, and a deposit button is not where that changes.</span></figcaption>
+</figure>
+
+<!-- SPEND — the disclosure that precedes a deposit -->
+<figure>
+<div class="bw" style="max-width:640px">
+  <div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+    <div class="url">app.dossier.fledgeling.app/spend</div></div>
+  <div class="pad">
+    <div class="card" style="background:var(--paper-shade);border-color:var(--rule-strong)">
+      <div style="font-weight:600;margin-bottom:12px">Hold this key for cloud runs</div>
+
+      <div style="display:grid;gap:10px">
+        <div><div class="sm" style="font-weight:600">We can read this key</div>
+          <div class="sm" style="color:var(--ink-muted)">A cloud run makes the paid call with it, so it is stored in a form we can open. This is the one place a key of yours leaves your machine in a form anybody but you can use.</div></div>
+        <div><div class="sm" style="font-weight:600">It is encrypted at rest, under a key held outside the database</div>
+          <div class="sm" style="color:var(--ink-muted)">Somebody who takes a copy of the database gets ciphertext. Somebody who takes the running service gets what the service can reach, which is your key — encryption at rest cannot change that.</div></div>
+        <div><div class="sm" style="font-weight:600">It pays for cloud runs, under the budget you already set</div>
+          <div class="sm" style="color:var(--ink-muted)">The per-key budget still applies and a breached budget still refuses the run. Holding a key here does not raise a ceiling.</div></div>
+        <div><div class="sm" style="font-weight:600">You can revoke it at any time</div>
+          <div class="sm" style="color:var(--ink-muted)">Revoking destroys our copy immediately. Cloud runs naming that provider are refused from that moment.</div></div>
+      </div>
+
+      <p class="sm" style="margin:12px 0 0;color:var(--ink-secondary);line-height:1.55">Sync seals your keys so we cannot open them. Holding a key for cloud runs is the opposite, and it is a separate copy: we can read that one, because a cloud sandbox has to make the paid call with it. Turning sync on never puts a key here.</p>
+
+      <div style="margin-top:14px">
+        <div class="lab" style="margin-bottom:6px">Your Google Gemini key</div>
+        <div class="mono sm" style="border:1px solid var(--rule-strong);border-radius:8px;padding:9px 12px;background:var(--paper);color:var(--ink-faint)">••••••••••••••••••••••••</div>
+      </div>
+
+      <div style="display:flex;gap:8px;margin-top:14px">
+        <button class="btn btn-ghost">Hold this key</button>
+        <button class="btn btn-text">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+<figcaption><b>The disclosure, before the field</b><span>Ordering is the design. The itemised disclosure is rendered <i>above</i> the input, in the same panel, so the key cannot be typed before what happens to it has been read — and the request carries a version of this text, so a client that has not shown the current wording cannot deposit at all. Product and wire, and neither is sufficient alone. The list is generated from one table that also drives what is stored, following the sync sheet’s precedent: a hand-written paragraph is true on the day it is written and cannot be checked against a payload. The second item is the one nobody enjoys writing and the reason the feature is honest — encryption at rest defends a database dump and not a compromise of the running service, because the service must be able to decrypt. There is no arrangement in which a server executes with your key and also cannot read it. This viewport spends its one red fill <b>nowhere</b>.</span></figcaption>
+</figure>
+
 <!-- PUBLISHED REPORT PAGE -->
 <figure>
 <div class="bw doc">

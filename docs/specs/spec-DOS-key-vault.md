@@ -292,4 +292,43 @@ vault section and disclosure), `design/mocks/html/dossier-web-mock.html` plus it
 
 ## 8. Progress
 
-Filled at the end of the build.
+**Status: In review.** Eight slices, each committed green.
+
+### What each acceptance criterion is actually backed by
+
+| # | Verified by |
+|---|---|
+| A1 | `vault.service.spec.ts` "produces a held key, and that is the only thing that does"; `vault.test.ts` proves `setProviderKeyRequestSchema` still refuses `held-in-cloud` and that `depositKeyRequestSchema` refuses a stale or absent disclosure version. Three layers enforce the version — the web route's Zod literal, the API DTO's `Equals`, and the contract schema. |
+| A2 | `keyLocationLabel` gives both states a sentence naming who can read the key; asserted in `vault.test.ts`, in the rendered band (`key-storage.render.test.tsx`), and pinned to the Swift mirror's own strings by `KeyStorageParityTests.testLocationLabelsMatchTheContract` — read out of the contract's switch rather than restated. |
+| A3 | `budgets.service.spec.ts` "refuses again once it is revoked — A3, end to end" drives deposit → run allowed → revoke → run refused with `reason: 'revoked'`, through the real stores. `vault.service.spec.ts` proves `release` refuses a revoked key distinctly from an absent one. |
+| A4 | `credits.fixtures.json` gained rows for `held-locally` and `synced` on a cloud run, both refused; `credits.test.ts` asserts no credit refusal appears beside them. |
+| A5 | `vault.service.spec.ts` "refuses the deposit and stores nothing", with a NEGATIVE CONTROL proving a configured deployment accepts — without which every case in that block would pass against a service that refused unconditionally. |
+| A6 | Asserted on the value, not only the type: `JSON.stringify(status)` contains neither the key nor its prefix, and the same on the persisted document. `toEntry` is written as an explicit mapper so a new `VaultDoc` field is a compile error rather than a silent ship. |
+| A7 | Six cases in `vault.crypto.spec.ts` — another fleet's row, another provider, a rewritten `kekId`, a different data key, a tampered box, a bumped version — with a NEGATIVE CONTROL first. |
+| A8 | `vault.service.spec.ts` "never renders as 'no key set'", and the rendered band asserts `Revoked 9 Aug` with its own action. |
+
+### Six things found by building it
+
+1. **A defect in a merged, fixture-pinned rule.** `fundingFor('held-locally', 'cloud', true)` returned `'key'`, asserted as intended, in five fixture rows. A cloud run naming a Keychain key was cleared and committed against that key's budget for money a sandbox cannot spend. Nothing had burned only because there is no cloud executor.
+2. **The Swift mirror was wrong in the other direction.** `Funding.source` took no `execution` and answered `.credits` for an absent key on a **local** run by an entitled account — our money, for a job on the user's own Mac. The cross-language table did not catch it because `CreditsTests`'s fixture struct did not decode `execution` at all, so the Swift side could not see the column that decides the answer.
+3. **The API would not have booted.** `VAULT_KEYRING` was registered with `useClass` under a comment asserting that was safe because Nest does not resolve an `Object` paramtype. It does. `UnknownDependenciesException` at startup — the identical failure `persistence.module.ts` already records about two webhook verifiers, ten lines above. Nothing in `pnpm gate` instantiates a module, so `apps/api` now has one test that builds the real application, added by the change that added providers to it.
+4. **A default parameter swallowed an explicit `undefined`.** `harness(undefined)` returned the *configured* keyring, so the whole "no KEK" block asserted the opposite of what it claimed. Fixed in the test and in `EnvVaultKeyring`'s own signature, where the same trap made a test depend on whether the machine happened to have the variable set.
+5. **`keyLocationLabel('held-in-cloud')` was "in the cloud".** Shipped copy, and the exact sentence that lets somebody who has read the sync disclosure conclude the two states share a privacy posture.
+6. **A declared-with-no-producer of my own, caught in review.** `VaultOpenResult` briefly carried a `wrong-context` reason nothing could return — GCM verifies one tag and reports one failure. Removed rather than left, since it is the shape of defect this whole item exists to close.
+
+### Deferred, and why
+
+| Child | Reason |
+|---|---|
+| The macOS deposit flow | The Mac holding plaintext and posting it is its own disclosure surface, and the macOS mock does not carry one. A mock precedes the build here, by owner instruction. |
+| The cloud executor that calls `release` | No cloud execution exists in this repo. `DOS-run-host` owns the local host; its cloud sibling is unfiled. |
+| A real KMS behind `VaultKeyringPort` | The port is the seam; a binding needs an account decision nobody has taken. |
+| KEK rotation | `kekId` travels with every wrapped data key so a rotation is a re-wrap rather than a re-encrypt, but the job itself needs an operational story. |
+| A per-release audit history | `lastReleasedAt` / `releaseCount` answers "was it used and when". A full history is a store `DOS-admin` should own. |
+
+### What could not be verified here
+
+- **`release` has no production caller.** It is tested and it is not called by anything that runs. Recorded rather than hidden: shipping the vault without it would make "we can read this key" a claim about the future, and shipping it with no caller is the same shape as the `held-in-cloud` this item fixed. The lesser fault, taken knowingly.
+- **No end-to-end run against a real server.** `apps/api` has no deployment. Every layer is tested; the wire between the web app and the API has never carried a byte.
+- **No key has ever been held under a real KEK in a real deployment.** `DOSSIER_VAULT_KEK` is unset everywhere in this repo, so the shipped default posture is "refuses every deposit and says so".
+- **`pnpm swift:gate` is RED at the integration branch and this branch does not change that.** `RunSpawnAcceptanceTests.testStoppingARunKillsALiveChildAndDoesNotBlameTheJob` fails; reproduced on a clean detached checkout of `ce172f1`, and this branch's diff touches no file under `apps/macos`. See the fleet report.
