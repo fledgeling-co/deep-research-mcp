@@ -146,3 +146,61 @@ behind it (CLAUDE.md: mention unrelated problems rather than fixing them).
   `APIError.http` frame. Phase 1 (design representation) is a genuine no-op and
   is recorded as one rather than invented.
 - `packages/mcp`, off limits this fleet.
+
+---
+
+## 9. Progress
+
+**Status: ready to merge. Not merged — the fleet stops here.**
+
+Four commits on `feature/DOS-ios-url-encoding`, in
+`.worktrees/DOS-ios-url-encoding`, each committed as it went green.
+
+| Criterion (§6) | Where it is asserted | Result |
+|---|---|---|
+| 1 · no separator reaches the network | both suites, over the final URL | met |
+| 2 · `%2F`, not `%252F` | `testAnEscapedIdentifierIsNotEscapedASecondTimeByTheAssembly` | met |
+| 3 · `run 1` escaped once | fixture row 3, both platforms | met — **this failed before** |
+| 4 · one reason, in the Mac's words | `RoutePath.segment` doc comment | met |
+| 5 · one table, three suites | `RoutePath.encodingFixtures` | met |
+| 6 · endpoint prefix preserved | `testAnEndpointServedUnderAPathKeepsItsPrefix` | met, `/api` and `/api/` |
+| 7 · `&`/`=` stay in the value | `testAQueryValueCannotBreakOutOfItsParameter` | met |
+| 8 · `packages/mcp` untouched | `git diff --stat … -- packages/mcp` | 0 lines |
+
+### Mutation evidence
+
+Both halves of the fix were reverted independently against the new tests, which
+is what makes §2 a measurement rather than a claim:
+
+| what was reverted | what went out | tests |
+|---|---|---|
+| the character set | `/v1/runs/../../v1/devices/me` | 2 fail |
+| the assembly | `/v1/runs/a%252Fb`, `run%25201` | 3 fail |
+| neither | `/v1/runs/..%2F..%2Fv1%2Fdevices%2Fme` | pass |
+
+The second row is the one that matters: it is what the one-line patch this brief
+was written to prevent would have shipped, and it passes any test of the
+encoding helper alone.
+
+### Gates
+
+| Gate | Result |
+|---|---|
+| `pnpm gate --force` | 19 successful, 19 total · **`Cached: 0 cached, 19 total`** |
+| `pnpm kit:test` | Executed 290 tests, 0 failures |
+| `pnpm typefaces:test` | Executed 21 tests, 0 failures |
+| `pnpm macos:gate` | Executed 764 tests, 0 failures |
+| `pnpm ios:gate` | Executed 75 tests, 0 failures — iPhone **and** iPad, `** TEST SUCCEEDED **` ×2 |
+| `pnpm mcp:gate` | not run — 0 diff lines under `packages/mcp` |
+
+### Lanes and deferrals
+
+- **Codex: opted out** (`external-model-clis: off`). Every review lane in-family.
+- **Design representation: a genuine no-op.** This feature draws nothing; no mock
+  describes a route (§8). Recorded rather than invented.
+- **Playwright acceptance: not applicable.** There is no browser surface. The
+  acceptance harness for this surface is XCTest, and `ios:gate` runs its suite
+  twice by construction.
+- **Nothing deferred to a child.** The one item left unchanged is `+` in query
+  values (§5), with the evidence that it is unreachable.
+- **`LEDGER.md` untouched**, per the fleet's instruction.
