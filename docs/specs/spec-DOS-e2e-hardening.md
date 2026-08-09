@@ -1,6 +1,6 @@
 # spec-DOS-e2e-hardening — the paths that are typechecked but never run
 
-**Status:** In progress · **Branch** `worktree-wf_0b55863f-43d-3` · **Base** `ai/monorepo-and-design-contract`
+**Status:** In Review · **Branch** `worktree-wf_0b55863f-43d-3` · **Base** `ai/monorepo-and-design-contract`
 **Brief:** `docs/features-to-triage/DOS-e2e-hardening.md` · **Priority** P2
 **Surfaces:** `apps/api`, `apps/web`, `apps/admin`, `.github/workflows`. No UI change, no contract change, no Swift, no `packages/mcp`.
 
@@ -121,4 +121,116 @@ cannot be breached by a diff that contains no design.
 
 ## 7. Progress
 
-See `## 8. Delivered` below, appended at the close of work.
+Delivered in six slices, each committed green. Status: **In Review** — the
+branch is rebased on `ai/monorepo-and-design-contract` and stops before the
+merge, which the orchestrator serialises.
+
+## 8. Delivered
+
+### The three defects the contracts found
+
+Worth separating from the coverage, because these are bugs that were in the tree
+and are now not.
+
+1. **`MongoLedgerStore.setLabel` threw on every call.** Mongoose 9 refuses an
+   aggregation-pipeline update without `updatePipeline: true`, so every label
+   upgrade in production would have raised `MongooseError: Cannot pass an array
+   to query updates`. The pipeline is there for a real reason — it is what keeps
+   a cancelled row's summary when a generated label lands late, without a second
+   round trip that could interleave — and it had never executed once. This is
+   the sharpest vindication of the brief: the method typechecks, reads
+   correctly, and is dead.
+2. **Eleven adapters returned Mongo's `_id` to their callers.** Every Mongo store
+   outside `run.mongo.stores.ts`. It matters beyond tidiness on two paths in
+   particular: the sync envelope goes to the merge in `@dossier/contract`, and
+   every admin response is Zod-parsed against `.strict()` schemas, which an
+   extra field fails.
+3. **`MemoryAuditLogStore` was not idempotent on the entry id, and its Mongo
+   twin was.** The one divergence running the other way. `MongoAuditLogStore`
+   upserts with `$setOnInsert` by deliberate design, because an audit write is
+   void-fired and nothing is waiting to catch a duplicate-key error. The memory
+   twin appended a second copy, so a test written against it would have encoded
+   double-logging as correct. Memory was corrected.
+
+Plus the deprecated `new: true` / `new: false` throughout, whose warning nobody
+had ever seen because nothing had ever called these methods.
+
+### Coverage, against the brief's five holes
+
+| Brief's hole | Delivered | Runs |
+|---|---|---|
+| Mongo adapters against a real MongoDB | 8 contract modules, each executed twice — memory and real `mongod`. 13 adapters. | Always (memory); on a reachable `mongod` (Mongo), and CI supplies one |
+| The 200 render of a published report | 11 route-level cases incl. the 200 with prose, CSP, cache-control, 404/410/502 | Always |
+| …its real Blob leg | `put` → `verifyBlob` → `fetchArtifactText`, 4 cases | Gated on `BLOB_READ_WRITE_TOKEN` |
+| The admin → api hop over a real network | 8 cases against a booted Nest app on an ephemeral port, through the real console client | Always |
+| Resend delivery | 3 cases: admin code, code template, export zip with attachment | Gated on `RESEND_API_KEY` **and** `RESEND_TEST_TO` |
+| A Playwright suite for `apps/admin` | 10 cases on the deny-by-default gate; green twice | Always |
+| *Open question:* CI for the apps | `.github/workflows/apps.yml` — answered yes | — |
+
+The concurrency guarantees are the ones no unit test could reach, and all held
+on the first execution against a database:
+
+- Ten commits racing a 4000-cent budget limit admit exactly four. Same for a
+  credit balance.
+- Six deliveries of one payment webhook grant exactly once.
+- Six workers crossing one notice threshold: exactly one sees the null
+  before-image that entitles it to send.
+- Six concurrent claims of one pairing code: exactly one wins.
+- Eight concurrent `recordRelease` calls total eight.
+
+### Acceptance criteria
+
+| # | Criterion | Status |
+|---|---|---|
+| 1 | Every Mongo adapter executes a real round trip under a shared contract | Met — 13 adapters, 8 families |
+| 2 | No Mongo adapter returns `_id` where its memory twin does not | Met — asserted per family |
+| 3 | The 200 of `GET /r/<slug>` is exercised | Met at route level, always; the Blob leg gated |
+| 4 | The admin → api hop runs over a real socket | Met |
+| 5 | `apps/admin` has a Playwright harness passing twice | Met |
+| 6 | CI runs the gate and the store suites against `mongo:7` | Met — and **fails** if the Mongo legs skipped |
+| 7 | Every gated leg prints why it skipped | Met — verified by running without the secrets |
+
+### Gate evidence (post-rebase)
+
+```
+pnpm exec turbo run lint typecheck build --force
+ Tasks:    19 successful, 19 total
+Cached:    0 cached, 19 total
+
+pnpm exec turbo run test --force
+ Tasks:    8 successful, 8 total
+Cached:    0 cached, 8 total
+
+pnpm --filter api test
+[mongo] reachable at mongodb://127.0.0.1:27017 — the Mongo store and restart suites will run.
+Test Suites: 41 passed, 41 total
+Tests:       706 passed, 706 total
+
+apps/admin Playwright: 10 passed, twice (ports 3254 and 3255)
+git diff --stat ai/monorepo-and-design-contract -- packages/mcp   → empty
+```
+
+### Deferred children discovered
+
+| Child | Reason |
+|---|---|
+| Contract suites for `RedisWebhookEventLog` and `RedisRedeemAttemptStore` | Their memory twins are a `Set` and a `Map`. A shared contract would assert that two different backends agree about a TTL, which is a claim about Redis rather than about our code. Both have unit tests; a real-Redis suite is its own brief. |
+| The `apps/web` Mongo stores | This item's contracts cover `apps/api`. `apps/web` reads Mongo directly through mongoose models rather than behind ports, so there is no memory twin to run a contract against — giving it one is a refactor, not a test. |
+| An `apps/admin` Playwright suite covering a signed-in session | Needs Redis, a Resend delivery and a live `apps/api` — three dependencies before the first assertion. The signed-in half of the console is driven over a real socket by `apps/api/test/admin-hop.spec.ts` instead. |
+| The Edge Runtime warning in `apps/admin/instrumentation.ts` | `lib/auth-admin.ts` imports `node:crypto` and is pulled into the Edge instrumentation bundle. Pre-existing, builds fine, and unrelated to this branch — mentioned rather than fixed. |
+
+### What could not be verified here
+
+- **The two gated legs did not run.** No Vercel Blob token and no Resend key
+  exist in this repository or this environment, and minting one is an operator
+  action a runner may not take. Both suites are written, wired into CI behind
+  repository secrets, and skip with a printed reason — which is the honest state,
+  not a passing test. **Their assertions have never executed.**
+- **The CI workflow has not run.** It is committed but no push has triggered it.
+  Its individual commands were each executed locally — the forced turbo run and
+  its `Cached: 0 cached` line, both app suites, the packages filter, the
+  Playwright suite — but the workflow as GitHub assembles it has not.
+- **Resend acceptance is not delivery.** Were the key present, the suite would
+  assert that Resend returns an id rather than an error. Whether a message
+  reaches an inbox is not observable from a test run and is not claimed.
+
