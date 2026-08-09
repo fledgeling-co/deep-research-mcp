@@ -1,4 +1,5 @@
 import Foundation
+import DossierKit
 
 /// One report, on its way out. Non-throwing and `Void`-returning **by
 /// signature**, which is what makes "reporting never blocks or fails a run" a
@@ -131,7 +132,10 @@ public final class CloudProgressTransport: ProgressTransport, @unchecked Sendabl
         let base = components.percentEncodedPath.hasSuffix("/")
             ? String(components.percentEncodedPath.dropLast())
             : components.percentEncodedPath
-        components.percentEncodedPath = "\(base)/v1/runs/\(pathSegment(report.runId))/progress"
+        // `percentEncodedPath`, not `appendingPathComponent` — the latter
+        // re-encodes the `%` of an escape already present and would send
+        // `a%252Fb`. `RoutePath.segment` records why.
+        components.percentEncodedPath = "\(base)/v1/runs/\(RoutePath.segment(report.runId))/progress"
         components.query = nil
         components.fragment = nil
 
@@ -148,17 +152,10 @@ public final class CloudProgressTransport: ProgressTransport, @unchecked Sendabl
         return request
     }
 
-    /// One path SEGMENT, which is stricter than one path.
-    ///
-    /// `.urlPathAllowed` permits `/`, so encoding a run id with it leaves a
-    /// `../` free to rewrite the route — `v1/runs/../devices/me/progress` is a
-    /// different endpoint from the one this file is about. A run id is one
-    /// segment and is encoded as one.
-    static func pathSegment(_ value: String) -> String {
-        var allowed = CharacterSet.urlPathAllowed
-        allowed.remove(charactersIn: "/")
-        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
-    }
+    /// The run id is encoded as one path SEGMENT by `RoutePath.segment`, which
+    /// is where that rule and its reason now live: the phone builds URLs for the
+    /// same routes from the same identifiers, and while each platform kept its
+    /// own copy only one of them was narrowed. `DOS-ios-url-encoding`.
 }
 
 public enum ProgressRequestError: Error, Equatable {

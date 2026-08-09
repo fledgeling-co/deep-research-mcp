@@ -150,6 +150,37 @@ final class ProgressWireTests: XCTestCase {
         XCTAssertTrue(path.hasSuffix("/progress"))
     }
 
+    /// Half of the pin. The phone asserts the same table over its own final URL
+    /// in `AppTests/NetworkingTests`, so the two surfaces cannot drift the way
+    /// they had until `DOS-ios-url-encoding`: this Mac narrowed the character
+    /// set and `apps/ios` kept `.urlPathAllowed` for months with nothing
+    /// comparing them.
+    ///
+    /// Asserted over the URL rather than over `RoutePath.segment`, because a
+    /// caller that encoded correctly and then assembled with
+    /// `appendingPathComponent` would satisfy the helper and still send
+    /// `%252F`.
+    func testTheRouteIsBuiltFromTheSharedSegmentRuleForEveryFixture() throws {
+        let endpoint = try XCTUnwrap(ProgressEndpoint.resolve("https://example.test"))
+        for fixture in RoutePath.encodingFixtures {
+            let request = try CloudProgressTransport.request(
+                for: RunProgressReport(
+                    runId: fixture.raw, members: [.init(id: "a", label: "a", state: .running)]
+                ),
+                to: endpoint, credential: "s"
+            )
+            XCTAssertEqual(
+                request.url?.absoluteString,
+                "https://example.test/v1/runs/\(fixture.encoded)/progress",
+                "\(fixture.raw): \(fixture.note)"
+            )
+            XCTAssertFalse(
+                request.url?.absoluteString.contains("%252F") ?? true,
+                "\(fixture.raw): doubly escaped — a different wrong route, not a fixed one"
+            )
+        }
+    }
+
     func testOnlyTheStatusCodesThatChangeBehaviourAreDistinguished() {
         XCTAssertEqual(CloudProgressTransport.outcome(for: 200), .delivered)
         XCTAssertEqual(CloudProgressTransport.outcome(for: 204), .delivered)
