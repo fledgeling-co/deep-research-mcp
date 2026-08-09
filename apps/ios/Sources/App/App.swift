@@ -5,6 +5,11 @@ import DossierTypefaces
 @main
 struct DossierApp: App {
     @StateObject private var router = DeepLinkRouter()
+    @StateObject private var store = AppStore(api: DossierAPI(
+        baseURL: AppConfiguration.cloudURL,
+        transport: URLSessionTransport(),
+        credentials: KeychainCredentialStore()
+    ))
 
     /// The bundled faces go in before any scene is built.
     ///
@@ -18,10 +23,29 @@ struct DossierApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView(router: router)
+            RootView(store: store, router: router)
                 // Every widget surface deep-links; this is where those links land.
                 .onOpenURL { url in router.open(url) }
         }
+    }
+}
+
+/// Where the cloud is.
+///
+/// `APPS-00` makes "bring your own hosted Dossier endpoint URL" a free path
+/// alongside pairing to your own Mac, so the base URL is configurable rather
+/// than compiled in. It is read from the Info.plist at launch and falls back to
+/// the product's own cloud; `SettingsScreen` shows which one is in use, because
+/// a person running against their own deployment should be able to see that
+/// from inside the app rather than infer it.
+enum AppConfiguration {
+    static let defaultCloud = "https://api.dossier.fledgeling.app"
+
+    static var cloudURL: URL {
+        let configured = Bundle.main.object(forInfoDictionaryKey: "DossierCloudURL") as? String
+        let candidate = configured?.trimmingCharacters(in: .whitespaces) ?? ""
+        return URL(string: candidate.isEmpty ? defaultCloud : candidate)
+            ?? URL(string: defaultCloud)!
     }
 }
 
@@ -30,16 +54,17 @@ struct DossierApp: App {
 /// Parsing is `DossierKit.DeepLink.parse`, which refuses anything it does not
 /// recognise rather than guessing — a URL handed to the app by the system is
 /// untrusted input, and anything on the device can send one.
-///
-/// The destinations themselves are the phone's tabs, which this feature does not
-/// build: `apps/ios` is a scaffold and the Fleet / Reports / Spend surfaces
-/// belong to other briefs. What is here is the routing and the record of where
-/// each link goes, so wiring a real screen to it later is a one-line change
-/// rather than a rediscovery of the URL scheme.
 @MainActor
 final class DeepLinkRouter: ObservableObject {
     @Published private(set) var destination: DeepLink?
     @Published private(set) var rejected: URL?
+
+    /// Which tab is showing. A link that names a surface selects its tab, so a
+    /// widget tap lands on the thing it depicted rather than on wherever the app
+    /// happened to be left.
+    @Published var tab: Tab = .fleet
+    /// Non-nil when a link named a specific run to open.
+    @Published var runId: String?
 
     func open(_ url: URL) {
         guard let link = DeepLink.parse(url) else {
@@ -48,6 +73,36 @@ final class DeepLinkRouter: ObservableObject {
         }
         rejected = nil
         destination = link
+        route(link)
+    }
+
+    private func route(_ link: DeepLink) {
+        switch link {
+        case let .run(id):
+            runId = id
+            tab = .fleet
+        case .budget:
+            tab = .spend
+        case let .report(id):
+            runId = nil
+            tab = .reports
+            _ = id
+        case .fleet:
+            runId = nil
+            tab = .fleet
+        case .newRun:
+            runId = nil
+            tab = .fleet
+        }
+    }
+
+    var isShowingRun: Binding<Bool> {
+        Binding(get: { self.runId != nil }, set: { if !$0 { self.runId = nil } })
+    }
+
+    func selectedRun(in store: AppStore) -> WireRun? {
+        guard let runId else { return nil }
+        return store.runs.value?.first { $0.id == runId }
     }
 
     var summary: String {
@@ -62,17 +117,5 @@ final class DeepLinkRouter: ObservableObject {
         case .fleet: return "Open the fleet"
         case .newRun: return "Start a research run"
         }
-    }
-}
-
-struct ContentView: View {
-    @ObservedObject var router: DeepLinkRouter
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Text("Dossier").font(.largeTitle.bold())
-            Text(router.summary).foregroundStyle(.secondary).multilineTextAlignment(.center)
-        }
-        .padding()
     }
 }

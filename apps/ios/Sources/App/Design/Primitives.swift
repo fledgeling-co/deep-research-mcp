@@ -338,6 +338,14 @@ struct LiveRunEvidence: Equatable {
 
 /// One line of run output, as the mock prints it:
 /// `14:14  codex-cli  done  18 findings`.
+///
+/// `time` is optional and the phone currently passes nil, which is a gap stated
+/// rather than papered over: `runMemberSchema` on the wire carries `state`,
+/// `attempt`, `resumeAt` and `detail` but **no per-member event timestamp**, and
+/// the run's single `lastProgressAt` is not one. Printing the phone's own clock
+/// beside each line would look exactly like the mock and be a fabrication on the
+/// one surface whose entire claim is that it does not guess. Adding the field is
+/// a contract change and belongs to whoever owns `lifecycle.ts`.
 struct TerminalLine: Identifiable, Equatable {
     enum Status: Equatable {
         case good(String)
@@ -347,7 +355,7 @@ struct TerminalLine: Identifiable, Equatable {
     }
 
     let id: String
-    let time: String
+    let time: String?
     let actor: String
     let status: Status
     let detail: String
@@ -370,7 +378,9 @@ struct TerminalBlock: View {
         VStack(alignment: .leading, spacing: 3) {
             ForEach(lines) { line in
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
-                    Text(line.time).foregroundStyle(theme.terminalDim)
+                    if let time = line.time {
+                        Text(time).foregroundStyle(theme.terminalDim)
+                    }
                     Text(line.actor).foregroundStyle(theme.terminalInk)
                     statusText(line.status)
                     Text(line.detail).foregroundStyle(theme.terminalDim)

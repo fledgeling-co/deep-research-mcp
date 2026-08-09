@@ -128,9 +128,14 @@ struct WireBudgetRow: Decodable, Identifiable, Equatable {
 
     /// `$41.20 / $60`, formatted by the kit so three clients cannot format one
     /// pair three ways.
+    ///
+    /// `.compact` rather than the default `.exact`, and `Money.Form`'s own doc
+    /// comment is the authority: "the macOS card writes `$41.20 / $60.00`, while
+    /// the popover, the iOS Spend tab and the medium widget all write `$41.20 /
+    /// $60`". The two forms are in the mocks and are not interchangeable.
     var pair: String {
-        guard let budget else { return Money.format(settledCents + committedCents) }
-        return Money.pair(spent: settledCents + committedCents, limit: budget.limitCents)
+        guard let budget else { return Money.format(settledCents + committedCents, .compact) }
+        return Money.pair(spent: settledCents + committedCents, limit: budget.limitCents, .compact)
     }
 }
 

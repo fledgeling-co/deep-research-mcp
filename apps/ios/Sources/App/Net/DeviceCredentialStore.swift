@@ -42,6 +42,28 @@ struct KeychainCredentialStore: CredentialStore {
         ]
     }
 
+    /// The accessibility class, named once so the test can assert the property
+    /// rather than the prose about it.
+    static let accessibility = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+
+    /// The dictionary `write` hands to `SecItemAdd`, built here rather than
+    /// inline so it is assertable.
+    ///
+    /// **The live round trip is not in the gate, and the reason is the gate.**
+    /// `apps/ios/scripts/gate.sh` builds and tests unsigned
+    /// (`CODE_SIGNING_ALLOWED=NO`), and an unsigned simulator app has no
+    /// keychain-access group — `SecItemAdd` answers `-34018`
+    /// (`errSecMissingEntitlement`) whatever the query says. So the assertion is
+    /// over this dictionary, which is where the security property actually
+    /// lives; a live round trip would have to be either always-failing or
+    /// always-skipped, and an always-skipped test reads as coverage.
+    func addQuery(for data: Data) -> [String: Any] {
+        var query = baseQuery
+        query[kSecValueData as String] = data
+        query[kSecAttrAccessible as String] = Self.accessibility
+        return query
+    }
+
     func read() -> String? {
         var query = baseQuery
         query[kSecReturnData as String] = true
@@ -65,11 +87,7 @@ struct KeychainCredentialStore: CredentialStore {
         // and the class is the security property here.
         SecItemDelete(baseQuery as CFDictionary)
 
-        var query = baseQuery
-        query[kSecValueData as String] = data
-        query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-
-        let status = SecItemAdd(query as CFDictionary, nil)
+        let status = SecItemAdd(addQuery(for: data) as CFDictionary, nil)
         guard status == errSecSuccess else { throw CredentialStoreError.keychain(status) }
     }
 
