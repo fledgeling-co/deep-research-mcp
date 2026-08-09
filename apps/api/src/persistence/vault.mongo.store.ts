@@ -5,24 +5,39 @@ import type { ProviderId } from '@dossier/contract';
 import type { VaultDoc, VaultStore } from '../vault/ports';
 import { VAULT_MODEL } from './vault.schemas';
 
+/**
+ * Held to exactly the contract `vault.memory.store.ts` satisfies, checked by
+ * `vault.store.contract.ts` run against both.
+ *
+ * `_id` is projected out of every read and every upsert, and the update is
+ * cloned before `$set`. Both are corrections this adapter needed the first time
+ * it executed a statement — the `DOS-e2e-hardening` branch — because it was
+ * written from the shape of `run.mongo.stores.ts` rather than from its
+ * reasoning, and the projection and the clone are the two parts of that file
+ * that look like noise until a suite runs.
+ */
+
+/** Never return Mongo's own key. */
+const WITHOUT_ID = { _id: 0 } as const;
+
 @Injectable()
 export class MongoVaultStore implements VaultStore {
   constructor(@InjectModel(VAULT_MODEL) private readonly model: Model<VaultDoc>) {}
 
   async listByFleet(fleetId: string): Promise<VaultDoc[]> {
-    return this.model.find({ fleetId }).lean<VaultDoc[]>().exec();
+    return this.model.find({ fleetId }, WITHOUT_ID).lean<VaultDoc[]>().exec();
   }
 
   async find(fleetId: string, provider: ProviderId): Promise<VaultDoc | null> {
-    return this.model.findOne({ fleetId, provider }).lean<VaultDoc>().exec();
+    return this.model.findOne({ fleetId, provider }, WITHOUT_ID).lean<VaultDoc>().exec();
   }
 
   async upsert(doc: VaultDoc): Promise<VaultDoc> {
     const row = await this.model
       .findOneAndUpdate(
         { fleetId: doc.fleetId, provider: doc.provider },
-        { $set: doc },
-        { new: true, upsert: true },
+        { $set: structuredClone(doc) },
+        { returnDocument: 'after', upsert: true, projection: WITHOUT_ID },
       )
       .lean<VaultDoc>()
       .exec();
@@ -56,7 +71,7 @@ export class MongoVaultStore implements VaultStore {
           $set: { lastReleasedAt: input.at, lastReleasedRunId: input.runId },
           $inc: { releaseCount: 1 },
         },
-        { new: true },
+        { returnDocument: 'after', projection: WITHOUT_ID },
       )
       .lean<VaultDoc>()
       .exec();

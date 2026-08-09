@@ -1,4 +1,4 @@
-import { createConnection, type Connection, type Model } from 'mongoose';
+import { createConnection, type Connection, type Model, type Schema } from 'mongoose';
 import type { QuestionDoc, RunDoc } from '../runs/ports';
 import type { RunNoticeDoc } from './run.mongo.stores';
 import {
@@ -43,6 +43,80 @@ export type MongoHarness = {
   clear: () => Promise<void>;
   close: () => Promise<void>;
 };
+
+/** One collection a suite wants: the model name and the schema that defines it. */
+export type ModelSpec = { name: string; schema: Schema };
+
+export type ModelHarness = {
+  connection: Connection;
+  /**
+   * The models, by the name they were registered under — the same `*_MODEL`
+   * constant `persistence.module.ts` passes to `MongooseModule.forFeature`, so
+   * a suite and the container are naming one thing.
+   */
+  models: Record<string, Model<unknown>>;
+  clear: () => Promise<void>;
+  close: () => Promise<void>;
+};
+
+/**
+ * The general form of `openMongoHarness`, for the twelve adapters
+ * `DOS-e2e-hardening` brings under a contract.
+ *
+ * Added beside the original rather than replacing it: `run.stores.mongo.spec.ts`
+ * is a green suite against a real server, and rewriting its harness to prove a
+ * point about other suites would put the one adapter this repo trusts back on
+ * the table. Both functions share the connection semantics that matter — a
+ * database per suite, indexes built before the first case, and `dropDatabase`
+ * on teardown.
+ */
+export async function openModelHarness(
+  dbName: string,
+  specs: readonly ModelSpec[],
+): Promise<ModelHarness> {
+  const connection = await createConnection(MONGO_TEST_URI, {
+    dbName,
+    serverSelectionTimeoutMS: 2000,
+  }).asPromise();
+
+  const models: Record<string, Model<unknown>> = {};
+  for (const spec of specs) {
+    models[spec.name] = connection.model(spec.name, spec.schema) as Model<unknown>;
+  }
+
+  // Explicitly, not via autoIndex's background pass. Several of these contracts
+  // assert that a repeated upsert resolves to ONE row, and that guarantee is
+  // carried by a unique index — a suite that ran before the index existed would
+  // be asserting against a collection with no such property and would pass for
+  // the wrong reason.
+  await Promise.all(Object.values(models).map((model) => model.createIndexes()));
+
+  return {
+    connection,
+    models,
+    clear: async () => {
+      await Promise.all(Object.values(models).map((model) => model.deleteMany({}).exec()));
+    },
+    close: async () => {
+      await connection.dropDatabase();
+      await connection.close();
+    },
+  };
+}
+
+/**
+ * A model from a harness, typed.
+ *
+ * The cast is contained here rather than repeated at every call site. It is
+ * sound by construction: the name indexes the same registry the schema was
+ * registered into, and an absent name throws rather than handing back an
+ * `undefined` that would surface later as a confusing null from a store.
+ */
+export function modelOf<T>(harness: ModelHarness, name: string): Model<T> {
+  const model = harness.models[name];
+  if (model === undefined) throw new Error(`the harness has no model named ${name}`);
+  return model as unknown as Model<T>;
+}
 
 /**
  * Opens a connection on a database of its own, named after the suite.
