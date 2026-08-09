@@ -136,7 +136,14 @@ async function main() {
   );
 
   await build({
-    entryPoints: [join(pkgRoot, 'src', 'index.ts'), join(pkgRoot, 'src', 'server.ts')],
+    entryPoints: [
+      join(pkgRoot, 'src', 'index.ts'),
+      join(pkgRoot, 'src', 'server.ts'),
+      // The in-process host's entry. Deliberately a THIRD bundle rather than a
+      // re-export from `server.js`: this one must not pull in `fastmcp`, and an
+      // entry point is the only thing that guarantees it does not.
+      join(pkgRoot, 'src', 'rpc.ts'),
+    ],
     outdir: dist,
     bundle: true,
     platform: 'node',

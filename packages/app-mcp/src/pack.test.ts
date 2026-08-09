@@ -140,6 +140,17 @@ describe.skipIf(SKIP)('the published tarball', () => {
     );
   });
 
+  it('keeps fastmcp out of the in-process entry point', () => {
+    // `./rpc` is what `apps/web` mounts. It is a separate bundle rather than a
+    // re-export precisely so that a host serving the tool table does not drag
+    // the whole fastmcp dependency tree into a Next.js server bundle that never
+    // starts a fastmcp server — and an entry point is the only thing that keeps
+    // that true when someone later adds an import.
+    const rpc = readFileSync(join(thePack().dir, 'dist', 'rpc.js'), 'utf8');
+    expect(rpc).not.toContain('fastmcp');
+    expect(rpc).toContain('createFetchHandler');
+  });
+
   // The one that would have caught `Dynamic require of "zod" is not supported`.
   it('runs, outside the workspace, with only its declared dependencies present', () => {
     const result = spawnSync('node', ['dist/index.js', '--version'], {
@@ -154,7 +165,10 @@ describe.skipIf(SKIP)('the published tarball', () => {
     // demanded a bug.
     expect(result.stdout).toBe('');
     expect(result.stderr.trim()).toMatch(/^dossier-app-mcp \d+\.\d+\.\d+$/);
-  });
+    // Starting a Node process is not a 5-second operation on an idle machine and
+    // is not reliably one on a busy CI box either. The default timeout made this
+    // flake under load, which is worse than a slow test.
+  }, 60_000);
 
   it('refuses to start unconfigured, naming the variable and exiting EX_CONFIG', () => {
     const result = spawnSync('node', ['dist/index.js'], {
@@ -168,7 +182,7 @@ describe.skipIf(SKIP)('the published tarball', () => {
     expect(result.stderr).toContain('DOSSIER_CLOUD_URL is required');
     // AC9: not even the absence of a credential is described with one.
     expect(result.stderr).not.toMatch(/cred_/);
-  });
+  }, 60_000);
 
   /**
    * The types, from outside.
