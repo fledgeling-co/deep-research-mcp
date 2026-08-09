@@ -143,25 +143,52 @@ rather than copied.
 
 ## 5. The omissions found
 
-Seven, all in `apps/api`, all optional by code shape — which is precisely why the
-brief's warning matters. A tool that reported these seven as *required and
-missing* would be wrong seven times in its first run.
+The brief named two. The sweep finds **fourteen**, every one verified against
+source before it was believed, and every one **optional by code shape** — which
+is exactly why the brief's warning matters. A tool that reported these as
+*required and missing* would have been wrong fourteen times in its first run and
+switched off by the end of the week.
 
-| Key | Read at | Class | Default |
+Eight of the fourteen are visible only because ownership resolves to the
+**nearest** `.env.example` (§4.3). A global "declared somewhere in the repo"
+check — which is what the first pass at this did — calls all eight clean.
+
+**`apps/api/.env.example`, 13 keys**
+
+| Key | Read at `apps/api/src/` | Shape | §4.3 only |
 |---|---|---|---|
-| `WEB_INTERNAL_URL` | `budgets/budget.notifier.ts:57` | optional | guarded; warns and returns `unconfigured` |
-| `INTERNAL_NOTIFY_SECRET` | `budgets/budget.notifier.ts:58` | optional | guarded; warns and returns `unconfigured` |
-| `PORT` | `main.ts:33` | optional | `3101` |
-| `PAIRING_ISSUE_LIMIT` | `pairing/pairing.controller.ts:37` | optional | `30` |
-| `PAIRING_REDEEM_LIMIT` | `pairing/pairing.controller.ts:38` | optional | `60` |
-| `ACCOUNT_TIME_ZONE` | `budgets/budget.notifier.ts:146` | optional | `UTC` |
-| `APNS_HOST` | `push/apns.client.ts:301` | optional | Apple's own hosts |
+| `WEB_INTERNAL_URL` | `budgets/budget.notifier.ts:57` | guarded; warns, returns `unconfigured` | |
+| `INTERNAL_NOTIFY_SECRET` | `budgets/budget.notifier.ts:58` | guarded; warns, returns `unconfigured` | |
+| `ACCOUNT_TIME_ZONE` | `budgets/budget.notifier.ts:146` | defaults to `'UTC'` | |
+| `PORT` | `main.ts:33` | defaults to `3101` | |
+| `PAIRING_ISSUE_LIMIT` | `pairing/pairing.controller.ts:37` | defaults to `30` | |
+| `PAIRING_REDEEM_LIMIT` | `pairing/pairing.controller.ts:38` | defaults to `60` | |
+| `AI_GATEWAY_API_KEY` | `ai.ts:17` | alternative to `VERCEL_OIDC_TOKEN` | ✓ |
+| `APNS_KEY_ID` | `push/apns.client.ts:279` | guarded; push off, not broken | ✓ |
+| `APNS_TEAM_ID` | `push/apns.client.ts:280` | guarded | ✓ |
+| `APNS_BUNDLE_ID` | `push/apns.client.ts:281` | guarded | ✓ |
+| `APNS_PRIVATE_KEY_B64` | `push/apns.client.ts:282` | guarded | ✓ |
+| `APNS_ENVIRONMENT` | `push/apns.client.ts:290` | compared to a literal; else sandbox | ✓ |
+| `APNS_HOST` | `push/apns.client.ts:301` | wrapped `??`; Apple's own hosts | ✓ |
 
-All seven are documented in `apps/api/.env.example` as part of this item, each
-with its default and what changes if it is set. **No code changes.** The two the
-brief names are the first two rows; the other five are the same defect the same
-scan found, and leaving them undocumented while the guard that finds them ships
-green is not an option — the gate would fail on day one.
+**`apps/web/.env.example`, 1 key**
+
+| Key | Read at | Shape | §4.3 only |
+|---|---|---|---|
+| `INTERNAL_NOTIFY_SECRET` | `apps/web/lib/budget-notices.ts:61` | guarded; the route rejects every notice | ✓ |
+
+That last row is the finding worth reading twice. The brief describes
+`INTERNAL_NOTIFY_SECRET` as "read by `apps/api`". It is read by **both** sides of
+that hop — `apps/api` signs with it, `apps/web` verifies with it, it must hold
+the same value in two separate deployments, and it was documented in neither.
+
+All fourteen are documented in this item. **No code changes**: the diff is
+`.env.example` prose plus the guard and its test.
+
+`apps/api/.env.example`'s header is amended in the same change. It claimed every
+value in it was "REQUIRED in production" — true of the eight secrets it held,
+false of the knobs added here. A canonical list that mis-states which of its own
+entries are required is a version of the defect this item exists to close.
 
 ---
 
@@ -182,34 +209,80 @@ green is not an option — the gate would fail on day one.
   at `scripts/`, a CLI over it, and a test that runs it across the whole repo.
 - **A7** The CLI exits non-zero on a finding and zero on a clean sweep.
 - **A8** `.claude/` and `.worktrees/` are never descended into.
-- **A9** The seven keys in §5 are declared in `apps/api/.env.example`, with no
-  code change and no behaviour change.
+- **A9** The fourteen keys in §5 are declared in the `.env.example` that owns
+  each, with no code change and no behaviour change.
 - **A10** `packages/mcp` has zero diff lines.
 
 ## 7. Acceptance evidence
 
 | AC | Evidence |
 |---|---|
-| A1–A5, A7, A8 | unit — `apps/web/lib/env-completeness.test.ts`, fixtures per rule plus the live repo sweep |
-| A6 | the test runs in `pnpm gate` via `apps/web`'s vitest, as `env-example.test.ts` does |
-| A9 | the repo sweep passes, which it cannot do while any of the seven is undeclared |
+| A1–A5, A7, A8 | unit — `apps/web/lib/env-completeness.test.ts`, 29 cases: a fixture repo per rule, plus the live sweep |
+| A6 | the test runs in `pnpm gate` via `apps/web`'s vitest, as `env-example.test.ts` does — `turbo run … test --force` → `24 successful, 0 cached` |
+| A9 | `node scripts/env-completeness-lint.mjs .` → `No undocumented env vars`, which it cannot say while any of the fourteen is undeclared |
 | A10 | `git diff --stat ai/monorepo-and-design-contract -- packages/mcp` empty |
 
 ## 8. Deferred children discovered
 
-1. **The reverse direction — declared and never read.** `apps/web/.env.example`
-   declares `ANTHROPIC_API_KEY`, `OP_ACCOUNT` and `OP_VAULT`, and no
-   `process.env` read in this repo names any of them. All three are real:
-   `ANTHROPIC_API_KEY` is read inside the AI SDK, and the other two by
-   `scripts/env-pull.sh`, which is shell. A declared-never-read check therefore
-   needs to see through a dependency and across languages, and a naive one would
-   fail on all three on its first run. Genuinely a different tool; not attempted
-   here.
-2. **Shell and Swift env reads are not swept.** `scripts/*.sh`, the fastlane
+1. **The reverse direction — declared and never read — and it has already
+   happened.** `apps/web/.env.example` declares `APNS_KEY_ID`, `APNS_TEAM_ID`,
+   `APNS_BUNDLE_ID`, `APNS_PRIVATE_KEY_B64` and `APNS_ENVIRONMENT`, and **no code
+   in `apps/web` reads any of them**. `DOS-push-transport` moved the push client
+   out of `apps/web` and into `apps/api/src/push/` — `budget.notifier.ts`'s own
+   docblock records the move — and the env documentation did not follow. Five
+   keys are stranded in the wrong app's file, telling a deployer to set values
+   that process will never read.
+
+   Not fixed here: this item's brief is read-never-documented, and deleting keys
+   from a deployed app's canonical env list has consequences that belong to
+   whoever owns that deploy. Documented in `apps/api` as the correct home; the
+   stale copies are left in place and named here.
+
+   The check itself is genuinely a different tool. `apps/web/.env.example` also
+   declares `ANTHROPIC_API_KEY`, `OP_ACCOUNT`, `OP_VAULT`, `SENTRY_AUTH_TOKEN`
+   and `BLOB_READ_WRITE_TOKEN`, and all five are real — read inside an SDK, or by
+   `scripts/env-pull.sh`, which is shell. A naive reverse check fails on all five
+   on its first run, so it needs to see through a dependency and across
+   languages.
+
+2. **Shell and Swift env reads are not swept.** `scripts/*.sh`, the two fastlane
    files and `apps/macos` / `apps/ios` read environment this sweep cannot see.
-   The two fastlane `.env.example` files are in the declaration set and own no
-   JS source, so they are inert today.
+   The fastlane `.env.example` files are in the declaration set and own no JS
+   source, so they are inert today.
+
 3. **`APNS_HOST` is a test hook living in deployed source.** Its own comment says
    it is "NOT a production switch", yet it sits in `apps/api/src/push/` where any
    deployment reads it. Documenting it is correct; whether a test-only override
    belongs in shipped code is a separate call and is not made here.
+
+4. **`apps/api/dist/` is checked into the working tree.** A stale compiled copy
+   of `src/`, holding its own `process.env` reads. `dist` is in the shared skip
+   list so no guard double-counts it, and a test asserts that. Whether it should
+   be in the tree at all is not this item's call.
+
+---
+
+## Progress
+
+Four commits, one per slice, each committed as it went green.
+
+| AC | How it was proved |
+|---|---|
+| A1 | `findSourceFiles` over a fixture with `.claude/`, `.worktrees/`, `node_modules/`, `dist/` and `packages/mcp/` — returns only the one real source file |
+| A2 | three fixture cases: documented-by-owner passes, documented-only-by-a-sibling-app fails, nearest-wins over an ancestor |
+| A3 | eight classification cases, including the two shapes a first pass got wrong (a wrapped `??`, a comparison against a literal) and one asserting an optional message contains neither "required" nor "breaks" |
+| A4 | platform and non-deployed counts asserted exactly (4 and 4) on a fixture; whole-word harness matching proved by `latest-run.ts` surviving beside `mongo.test-harness.ts` |
+| A5 | a read under a package with no `.env.example` → `reason: 'unowned'` |
+| A6 | `pnpm exec turbo run lint typecheck build test --force` → `Tasks: 24 successful, 24 total` / `Cached: 0 cached, 24 total` |
+| A7 | the CLI over two fixtures → exit 1 naming the key, exit 0 reporting both exclusion counts |
+| A8 | the fixture at A1 contains `.claude/` and `.worktrees/` checkouts; neither appears in the sweep |
+| A9 | `node scripts/env-completeness-lint.mjs .` → `No undocumented env vars. 251 process.env read(s) across 7 .env.example scope(s)` |
+| A10 | `git diff --stat` vs the fleet tip over `packages/mcp` — empty |
+
+**Self-check worth recording.** Adding the test file moved the sweep from 208
+reads to 251. All 43 of the difference are the test's own fixture strings, all 43
+classified out of the deployment surface, and zero leaked into findings — the
+guard swept itself and got it right.
+
+**`codex: opted out`** — `external-model-clis: off`. Spec, plan and completeness
+reviews ran in-family.
