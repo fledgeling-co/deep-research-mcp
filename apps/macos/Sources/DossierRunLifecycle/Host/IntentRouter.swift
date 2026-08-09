@@ -1,0 +1,139 @@
+import Foundation
+import AppCore
+import DossierKit
+import DossierRunners
+
+/// What the shell asked for, turned into what the engine does.
+///
+/// The shell records intent and never performs it; this is the other half of that
+/// arrangement. It is the **only** consumer of `~/.dossier/intents/`, and that
+/// matters: two consumers of one directory is a race over which of them deletes a
+/// file first.
+///
+/// ## The switch is total, and it consumes what it does not own
+///
+/// Ten kinds exist and this host acts on three. Leaving the other seven in the
+/// directory is not neutral — `IntentInbox.pending()` re-reads and re-decodes
+/// every file on every tick, so an unconsumed intent is a cost paid twelve times a
+/// minute for ever, and pressing "Set budget" a hundred times leaves a hundred
+/// files nothing will ever remove.
+///
+/// So each unhandled kind is listed explicitly with its owning feature named, and
+/// consumed. The switch being total is the guard: a `Kind` added later stops this
+/// compiling rather than being dropped in silence. When those features grow hosts
+/// they route through this one.
+public final class IntentRouter: @unchecked Sendable {
+
+    /// What happened to one intent. Returned rather than logged, so the suite can
+    /// assert the decision instead of scraping output.
+    public enum Outcome: Equatable, Sendable {
+        case startedRun(String)
+        /// The payload could not become a request. Nothing was created, so there
+        /// is no run to journal this against — see `RunHost.TickReport`.
+        case refusedRun(String)
+        case cancelledRun(String)
+        /// "Stop the run" has no answer when three are live, and guessing is how
+        /// somebody loses the wrong hour of work.
+        case stopWasAmbiguous(liveRuns: Int)
+        case stopHadNothingToStop
+        /// The person opened the app. Liveness only.
+        case noted
+        /// Consumed here, owned elsewhere.
+        case ownedElsewhere(Intent.Kind)
+    }
+
+    public struct Routing: Equatable, Sendable {
+        public let outcome: Outcome
+        public let actions: [EngineAction]
+    }
+
+    private let dispatcher: RunDispatcher
+    private let machine: @Sendable () -> StatusSnapshot.Machine
+
+    public init(
+        dispatcher: RunDispatcher,
+        machine: @escaping @Sendable () -> StatusSnapshot.Machine
+    ) {
+        self.dispatcher = dispatcher
+        self.machine = machine
+    }
+
+    public func route(_ intent: Intent) -> Routing {
+        switch intent.kind {
+        case .startResearch:
+            return start(intent)
+
+        case .stopRun:
+            return stop(intent)
+
+        case .shellDidActivate:
+            // The writer's liveness signal, and nothing more. Journalling it would
+            // put "somebody opened a window" in a run's durable history.
+            return Routing(outcome: .noted, actions: [])
+
+        // Consumed, unhandled, owner named. Each of these is a real request that
+        // this host has no code to honour, and the honest arrangement is that the
+        // feature which owns the answer grows a route here rather than a second
+        // consumer of this directory.
+        case .renameDevice:            return unowned(.renameDevice)            // DOS-pairing
+        case .setBudget:               return unowned(.setBudget)               // DOS-keys-budgets
+        case .providerKeyChanged:      return unowned(.providerKeyChanged)      // DOS-keys-budgets
+        case .loadOlderTransactions:   return unowned(.loadOlderTransactions)   // DOS-ledger
+        case .startTopUp:              return unowned(.startTopUp)              // DOS-credits
+        case .seePlans:                return unowned(.seePlans)                // DOS-auth-billing
+        }
+    }
+
+    private func unowned(_ kind: Intent.Kind) -> Routing {
+        Routing(outcome: .ownedElsewhere(kind), actions: [])
+    }
+
+    // MARK: - Start
+
+    private func start(_ intent: Intent) -> Routing {
+        switch StartRequestFactory.make(
+            from: intent.payload, intentId: intent.id, machine: machine()
+        ) {
+        case let .failure(refusal):
+            return Routing(outcome: .refusedRun(refusal.message), actions: [])
+
+        case let .success(request):
+            // `RunEngine.start` is idempotent on the intent id — the run id is
+            // derived from it — so a replayed intent resolves to a run that
+            // already exists and returns no dispatches. That is what makes
+            // "consume after the journal append" safe: the worst a crash in the
+            // gap can do is replay something that does nothing.
+            let started = dispatcher.withEngine { $0.start(request) }
+            return Routing(
+                outcome: .startedRun(started.runId),
+                actions: dispatcher.perform(started.actions)
+            )
+        }
+    }
+
+    // MARK: - Stop
+
+    private func stop(_ intent: Intent) -> Routing {
+        if let runId = intent.payload[IntentPayload.runId], !runId.isEmpty {
+            // `RunDispatcher.cancel`, never `RunEngine.cancel`: the process groups
+            // are terminated first, so a stopped run's children stop spending.
+            return Routing(outcome: .cancelledRun(runId), actions: dispatcher.cancel(runId: runId))
+        }
+
+        // The menu's ⌘. carries no run. Unfinished rather than "live" so a run
+        // waiting on a clarifying question or parked behind a rate limit still
+        // counts — those are runs a person would expect ⌘. to stop.
+        let unfinished = dispatcher.withEngine { engine in
+            engine.allRecords.filter { $0.finishedAt == nil }.map(\.id)
+        }
+        switch unfinished.count {
+        case 0:
+            return Routing(outcome: .stopHadNothingToStop, actions: [])
+        case 1:
+            let runId = unfinished[0]
+            return Routing(outcome: .cancelledRun(runId), actions: dispatcher.cancel(runId: runId))
+        default:
+            return Routing(outcome: .stopWasAmbiguous(liveRuns: unfinished.count), actions: [])
+        }
+    }
+}

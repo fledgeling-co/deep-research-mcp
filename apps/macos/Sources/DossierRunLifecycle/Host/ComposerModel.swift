@@ -1,0 +1,216 @@
+import Foundation
+import AppCore
+import DossierKit
+import DossierRunners
+
+/// The New Research composer's decisions, as values.
+///
+/// A SwiftUI body is not an oracle. Everything the composer decides — which rows
+/// exist, which are disabled and why, what the band is, whether Start can be
+/// pressed, and what the intent file says — is computed here so `swift test` can
+/// assert it without rendering anything.
+///
+/// It is a **derivation over the status file plus what the person has typed**. It
+/// holds no reference to a store, performs no work, and produces a payload rather
+/// than an action: the shell records intent and never executes it.
+public struct ComposerModel: Equatable, Sendable {
+
+    /// One row of the "Run on" control.
+    ///
+    /// Non-local machines are present, disabled, and carry the reason — DESIGN.md
+    /// §7: *"an unreachable machine is dimmed, never hidden: a fleet that silently
+    /// dropped a machine is how a user concludes the product is broken."* Hiding
+    /// the *reachable* ones would be a worse version of the same mistake.
+    public struct TargetRow: Equatable, Sendable, Identifiable {
+        public let id: String
+        public let name: String
+        public let selectable: Bool
+        /// Why not, stated. Empty only for a selectable row.
+        public let reason: String
+        /// Dimmed, never hidden.
+        public let dimmed: Bool
+
+        public init(id: String, name: String, selectable: Bool, reason: String, dimmed: Bool) {
+            self.id = id
+            self.name = name
+            self.selectable = selectable
+            self.reason = reason
+            self.dimmed = dimmed
+        }
+    }
+
+    /// The sentence a non-local row carries.
+    ///
+    /// True, short, and it names no ticket at a user. `RunDispatcher` executes
+    /// locally by design; remote dispatch belongs to `DOS-push-transport` and
+    /// `DOS-run-persistence`.
+    public static let remoteTargetReason =
+        "this Mac starts runs on itself — dispatching to another machine is not available yet"
+
+    public let runners: [StatusSnapshot.RunnerOption]
+    public let targets: [TargetRow]
+    public let tier: RunTier
+    public let question: String
+    /// What the person picked, which is not necessarily what will run — a runner
+    /// can stop being selectable between the pick and the press.
+    public let requestedRunnerId: String?
+    public let requestedTargetId: String
+    private let budgets: [StatusSnapshot.Budget]
+
+    public init(
+        snapshot: StatusSnapshot,
+        question: String = "",
+        runnerId: String? = nil,
+        tier: RunTier = .fast,
+        targetId: String = IntentPayload.thisMachine
+    ) {
+        self.runners = snapshot.runners
+        self.tier = tier
+        self.question = question
+        self.requestedRunnerId = runnerId
+        self.requestedTargetId = targetId
+        self.budgets = snapshot.budgets
+
+        var rows: [TargetRow] = [
+            TargetRow(
+                id: IntentPayload.thisMachine,
+                // The mock writes `Studio Mac — this machine`. The suffix is what
+                // tells a person which of several Macs they are sitting at.
+                name: "\(snapshot.machine.name) — this machine",
+                selectable: true,
+                reason: "",
+                dimmed: false
+            ),
+        ]
+        rows += snapshot.fleet.devices.map { device in
+            TargetRow(
+                id: device.id,
+                name: device.name,
+                selectable: false,
+                reason: Self.remoteTargetReason,
+                dimmed: true
+            )
+        }
+        self.targets = rows
+    }
+
+    // MARK: - What will actually run
+
+    /// The first row that can be used. Nil when none can.
+    public var firstSelectableRunnerId: String? {
+        runners.first(where: \.selectable)?.id
+    }
+
+    /// The runner a press would start.
+    ///
+    /// A requested runner that is no longer selectable does **not** silently fall
+    /// back to another one — the person chose an engine and quietly running a
+    /// different one is the shape `RunnerGuard` exists to refuse. It resolves to
+    /// nil, Start is disabled, and the row says why.
+    public var resolvedRunnerId: String? {
+        guard let requested = requestedRunnerId else { return firstSelectableRunnerId }
+        return runners.first { $0.id == requested && $0.selectable }?.id
+    }
+
+    private var resolvedDescriptor: RunnerDescriptor? {
+        resolvedRunnerId.flatMap(RunnerID.init(rawValue:)).map(RunnerCatalogue.descriptor(for:))
+    }
+
+    public var resolvedTargetId: String {
+        targets.first { $0.id == requestedTargetId && $0.selectable }?.id
+            ?? IntentPayload.thisMachine
+    }
+
+    // MARK: - Before you spend
+
+    /// The band. `nil` only when no runner can run, because a cost with no engine
+    /// behind it would be a number about nothing.
+    public var estimate: AppCore.CostBand? {
+        resolvedDescriptor.map { ResearchEstimate.band(tier: tier, billing: $0.billing) }
+    }
+
+    /// Why the band reads as it does, in the runner's own dated words.
+    public var estimateNote: String? {
+        resolvedDescriptor.map(ResearchEstimate.note(for:))
+    }
+
+    /// The remaining budget for the key this run would actually spend.
+    ///
+    /// Shown only for a **metered** run, and only when a budget names that
+    /// provider. A subscription CLI spends no key, so a budget line beside it
+    /// would be a number about a different pocket; and guessing which budget a
+    /// metered runner draws on — rather than matching it — would put somebody
+    /// else's remaining balance under somebody else's estimate.
+    ///
+    /// The match is on the runner's own label rather than a hardcoded provider
+    /// string, so a new metered runner needs no edit here. Where nothing matches,
+    /// the row is omitted rather than filled with the nearest number.
+    public var budgetRemaining: StatusSnapshot.Budget? {
+        guard let descriptor = resolvedDescriptor, descriptor.billing != .subscription else {
+            return nil
+        }
+        let label = descriptor.label.lowercased()
+        return budgets.first { budget in
+            let provider = budget.provider.lowercased()
+            return provider.contains(label) || label.contains(provider)
+        }
+    }
+
+    // MARK: - Whether the button can be pressed
+
+    /// Trimmed, and bounded where `packages/contract` bounds it.
+    public var trimmedQuestion: String {
+        String(
+            question.trimmingCharacters(in: .whitespacesAndNewlines)
+                .prefix(IntentPayload.maximumQuestionLength)
+        )
+    }
+
+    /// Why Start is disabled, when it is. Nil means it can be pressed.
+    ///
+    /// A reason rather than a bare boolean: a button that is grey for a cause
+    /// nobody states is the same defect as a runner row that is dimmed for one.
+    public var startBlockedReason: String? {
+        if runners.isEmpty {
+            return "This Mac has not checked which engines are installed yet."
+        }
+        if resolvedRunnerId == nil {
+            return requestedRunnerId == nil
+                ? "No runner on this Mac can start a run. Sign in to a CLI, or add a Vercel key."
+                : "That runner cannot be started right now. Choose another."
+        }
+        if trimmedQuestion.isEmpty {
+            return "Type a question first."
+        }
+        return nil
+    }
+
+    public var canStart: Bool { startBlockedReason == nil }
+
+    // MARK: - What gets written
+
+    /// The intent payload, or nil when Start could not be pressed.
+    ///
+    /// Four keys. None of them is money — see `IntentPayload`.
+    public var payload: [String: String]? {
+        guard canStart, let runner = resolvedRunnerId else { return nil }
+        return [
+            IntentPayload.question: trimmedQuestion,
+            IntentPayload.runner: runner,
+            IntentPayload.tier: tier.rawValue,
+            IntentPayload.targetId: resolvedTargetId,
+        ]
+    }
+
+    // MARK: - The accent budget, declared
+
+    /// DESIGN.md §2 allows one filled red per viewport and this screen spends it
+    /// on `Start research`. Declared as a value so the suite asserts a number
+    /// rather than a screenshot; `RunnerPicker` already declares none, which is
+    /// why its selection mark is ink.
+    public static var accentBudget: AccentBudget {
+        var budget = AccentBudget()
+        budget.declareFilledRed("Start research")
+        return budget
+    }
+}

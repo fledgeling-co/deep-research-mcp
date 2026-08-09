@@ -146,6 +146,36 @@ final class RunnerCatalogueTests: XCTestCase {
         }
     }
 
+    // MARK: - The mono name a member prints
+
+    /// Verbatim from the mock's run-in-flight block, which writes these down its
+    /// member column. Pinned for the same reason `modelLine` is.
+    func testTerminalLabelsAreTheMocksOwn() {
+        XCTAssertEqual(RunnerCatalogue.claudeOpus.terminalLabel, "claude-cli")
+        XCTAssertEqual(RunnerCatalogue.codex.terminalLabel, "codex-cli")
+        XCTAssertEqual(RunnerCatalogue.cursor.terminalLabel, "cursor-cli")
+    }
+
+    /// One CLI, one sign-in, one name — the same invariant as
+    /// `testBothClaudeRowsShareOneBinarySignature`, on the display side.
+    func testBothClaudeRowsPrintOneName() {
+        XCTAssertEqual(
+            RunnerCatalogue.claudeOpus.terminalLabel,
+            RunnerCatalogue.claudeSonnet.terminalLabel
+        )
+    }
+
+    /// The block's member column is a fixed 92pt of mono. A label that overruns
+    /// it truncates in the one place a reader is trying to tell members apart.
+    func testEveryTerminalLabelIsPresentAndFitsTheBlocksColumn() {
+        for descriptor in RunnerCatalogue.all {
+            let label = descriptor.terminalLabel
+            XCTAssertFalse(label.isEmpty, "\(descriptor.id) prints no name")
+            XCTAssertLessThanOrEqual(label.count, 12, "\(descriptor.id): \(label)")
+            XCTAssertEqual(label, label.lowercased(), "the column is mono and lower case")
+        }
+    }
+
     // MARK: - The key check never hands over a key
 
     func testAbsentVercelKeyIsTheDefault() {

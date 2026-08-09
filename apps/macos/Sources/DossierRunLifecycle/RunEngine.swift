@@ -553,12 +553,15 @@ public final class RunEngine: @unchecked Sendable {
     ///
     /// Budgets, fleet and spend are passed through from their owning features —
     /// this engine forms no opinion about a budget, which is guaranteed by there
-    /// being no code here that could.
+    /// being no code here that could. `runners` is passed through for the same
+    /// reason and by the same rule: the host probes, this publishes, and nothing
+    /// in between decides whether a binary is usable.
     public func publish(
         machine: StatusSnapshot.Machine,
         budgets: [StatusSnapshot.Budget],
         fleet: StatusSnapshot.Fleet,
-        spendThisMonth: StatusSnapshot.Spend?
+        spendThisMonth: StatusSnapshot.Spend?,
+        runners: [StatusSnapshot.RunnerOption] = []
     ) throws {
         let snapshot = writer.compose(
             records: allRecords,
@@ -567,7 +570,8 @@ public final class RunEngine: @unchecked Sendable {
             fleet: fleet,
             spendThisMonth: spendThisMonth,
             online: online,
-            now: nowMillis
+            now: nowMillis,
+            runners: runners
         )
         try writer.write(snapshot)
     }

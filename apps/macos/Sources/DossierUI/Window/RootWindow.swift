@@ -18,7 +18,13 @@ public struct RootWindow: View {
     private let sync: CloudSyncSettings
     private let keysBudgets: KeysBudgetsModel
     private let reports: ReportsSurface
-    private let onIntent: (Intent.Kind) -> Void
+    /// What the host last published. The composer's runner picker and its fleet
+    /// come from here, because the shell may not probe binaries itself.
+    private let snapshot: StatusSnapshot
+    /// Now carries a payload. `startResearch` was recorded with an empty one by
+    /// every call site in the product, which is precisely why nothing could be
+    /// started: an intent with no question is not a request.
+    private let onIntent: (Intent.Kind, [String: String]) -> Void
 
     public init(
         selection: Binding<ShellSection>,
@@ -26,13 +32,15 @@ public struct RootWindow: View {
         sync: CloudSyncSettings,
         keysBudgets: KeysBudgetsModel = KeysBudgetsModel(rows: []),
         reports: ReportsSurface = .unloaded,
-        onIntent: @escaping (Intent.Kind) -> Void
+        snapshot: StatusSnapshot = .empty,
+        onIntent: @escaping (Intent.Kind, [String: String]) -> Void
     ) {
         _selection = selection
         self.settings = settings
         self.sync = sync
         self.keysBudgets = keysBudgets
         self.reports = reports
+        self.snapshot = snapshot
         self.onIntent = onIntent
     }
 
@@ -76,6 +84,7 @@ public struct RootWindow: View {
             sync: sync,
             keysBudgets: keysBudgets,
             reports: reports,
+            snapshot: snapshot,
             onIntent: onIntent
         )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -93,11 +102,12 @@ public struct SectionDetail: View {
     private let section: ShellSection
     private let settings: ShellSettings
     private let sync: CloudSyncSettings
-    private let onIntent: (Intent.Kind) -> Void
+    private let onIntent: (Intent.Kind, [String: String]) -> Void
     private let keysBudgets: KeysBudgetsModel
     private let ledger: LedgerModel
     private let credits: CreditsModel
     private let reports: ReportsSurface
+    private let snapshot: StatusSnapshot
 
     public init(
         section: ShellSection,
@@ -107,7 +117,8 @@ public struct SectionDetail: View {
         ledger: LedgerModel = .unloaded,
         credits: CreditsModel = .unloaded,
         reports: ReportsSurface = .unloaded,
-        onIntent: @escaping (Intent.Kind) -> Void
+        snapshot: StatusSnapshot = .empty,
+        onIntent: @escaping (Intent.Kind, [String: String]) -> Void
     ) {
         self.section = section
         self.settings = settings
@@ -116,6 +127,7 @@ public struct SectionDetail: View {
         self.ledger = ledger
         self.credits = credits
         self.reports = reports
+        self.snapshot = snapshot
         self.onIntent = onIntent
     }
 
@@ -138,21 +150,30 @@ public struct SectionDetail: View {
             // draws the mock's skeleton for it. Falling through here would show
             // "No reports yet" before the library had been opened, which is the
             // claim `ReportsModel.State` exists to keep the shell from making.
-            ReportsSection(surface: reports) { onIntent(.startResearch) }
+            ReportsSection(surface: reports) { onIntent(.startResearch, [:]) }
+        } else if section == .research && snapshot.runners.contains(where: \.selectable) {
+            // The composer replaces the Welcome block once *any* engine on this
+            // Mac can actually run. The mock's own first-run frame is a runner
+            // state — its chips read "Claude Code ✓ signed in", "Cursor — not
+            // installed" — so a composer whose every row is disabled would be a
+            // worse drawing of the same fact.
+            NewResearchView(snapshot: snapshot) { payload in
+                onIntent(.startResearch, payload)
+            }
         } else if section == .keys && !keysBudgets.isEmpty {
             // The shell's empty state stands until this Mac actually holds a
             // key or a ceiling; after that the real board replaces it.
             KeysBudgetsView(
                 model: keysBudgets,
-                onSetKey: { _ in onIntent(.providerKeyChanged) },
-                onEditBudget: { _ in onIntent(.setBudget) }
+                onSetKey: { _ in onIntent(.providerKeyChanged, [:]) },
+                onEditBudget: { _ in onIntent(.setBudget, [:]) }
             )
         } else if section == .ledger && ledger.hasLoaded {
             // The shell's empty state stands until the ledger has actually been
             // read. `unloaded` is not `empty`: telling a user they have no
             // transactions when the truth is that nothing has been fetched says
             // their spending history is gone.
-            LedgerView(model: ledger) { _ in onIntent(.loadOlderTransactions) }
+            LedgerView(model: ledger) { _ in onIntent(.loadOlderTransactions, [:]) }
         } else if section == .credits && credits.hasLoaded {
             // The shell's empty state stands until the account's entitlement has
             // actually been read. `unloaded` is not `notSubscribed`: telling
@@ -160,13 +181,17 @@ public struct SectionDetail: View {
             // that we have not asked yet, is a claim we have no basis for.
             CreditsView(
                 model: credits,
-                onTopUp: { _ in onIntent(.startTopUp) },
-                onSeePlans: { onIntent(.seePlans) }
+                onTopUp: { _ in onIntent(.startTopUp, [:]) },
+                onSeePlans: { onIntent(.seePlans, [:]) }
             )
         } else if let copy = section.emptyState {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.md) {
-                    EmptyBlock(copy) { onIntent(.startResearch) }
+                    // The empty state's own action can only record an intent with
+                    // no payload, and an intent with no question is not a request.
+                    // So it takes the person to the composer rather than pretending
+                    // to start something.
+                    EmptyBlock(copy) { onIntent(.shellDidActivate, [:]) }
                     if let owner = section.ownedBy {
                         // The honest line. An empty section here is a scope
                         // boundary, not an unfinished screen, and saying which

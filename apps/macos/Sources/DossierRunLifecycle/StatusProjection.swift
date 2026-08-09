@@ -174,7 +174,8 @@ public struct StatusWriter: Sendable {
         fleet: StatusSnapshot.Fleet,
         spendThisMonth: StatusSnapshot.Spend?,
         online: Bool,
-        now: Int
+        now: Int,
+        runners: [StatusSnapshot.RunnerOption] = []
     ) -> StatusSnapshot {
         StatusSnapshot(
             updatedAt: now,
@@ -184,7 +185,8 @@ public struct StatusWriter: Sendable {
             budgets: budgets,
             fleet: fleet,
             spendThisMonth: spendThisMonth,
-            attention: records.compactMap { RunProjection.attention($0, now: now) }
+            attention: records.compactMap { RunProjection.attention($0, now: now) },
+            runners: runners
         )
     }
 }
