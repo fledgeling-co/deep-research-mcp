@@ -1,0 +1,79 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { FLEET_LINK_TAKEN_NOTE } from '@dossier/contract';
+import { FleetLinkPanel } from './fleet-link-panel';
+import styles from '../devices/devices.module.css';
+
+/**
+ * The three states of the attach panel, asserted against markup.
+ *
+ * This repo's own rule (`apps/web/vitest.config.ts`): most of the design
+ * contract is an assertion ABOUT MARKUP — which control is filled, whether a
+ * refusal renders as a bar or as a statement — and those are cheaper and far
+ * more precise here than in a browser. What needs a real request lives in
+ * `e2e/`.
+ */
+const render = (initial: 'unlinked' | 'linked' | 'owned-elsewhere'): string =>
+  renderToStaticMarkup(<FleetLinkPanel initial={initial} />);
+
+describe('the attach-machines panel', () => {
+  it('offers the action when nobody holds the fleet', () => {
+    const html = render('unlinked');
+    expect(html).toContain('Attach these machines');
+    expect(html).toContain('paired to a device id rather than to an account');
+  });
+
+  it('states the outcome, and offers nothing, once the machines are attached', () => {
+    const html = render('linked');
+    expect(html).toContain('Machines attached');
+    expect(html).not.toContain('<button');
+  });
+
+  /**
+   * A refusal that cannot be retried must not render a control that invites a
+   * retry. Pressing again can only ever fail the same way.
+   */
+  it('states the refusal and offers no control at all', () => {
+    const html = render('owned-elsewhere');
+    expect(html).toContain(FLEET_LINK_TAKEN_NOTE);
+    expect(html).not.toContain('<button');
+  });
+
+  /**
+   * DESIGN.md, checked in review: ONE proof-red filled moment per viewport.
+   * `/claim` spends it on `Claim all N`, so nothing this panel renders may carry
+   * the red fill — in any of its states.
+   */
+  it('never spends a proof-red fill in any state', () => {
+    for (const state of ['unlinked', 'linked', 'owned-elsewhere'] as const) {
+      expect(render(state)).not.toContain(styles.btnRed);
+    }
+  });
+
+  /**
+   * A breached budget is never a filled red bar, and neither is this — a fleet
+   * held by somebody else is a statement about ownership, not an alarm.
+   */
+  it('renders the refusal as a notice rather than a bar', () => {
+    const html = render('owned-elsewhere');
+    expect(html).toContain(styles.notice);
+    expect(html).toContain('role="status"');
+  });
+
+  /**
+   * `--info` marks provenance and never status (DESIGN.md §2). The attached
+   * state is a status, so it takes `chip-ok`, exactly as the nav's
+   * `Subscribed · monthly` does.
+   */
+  it('marks the attached state with chip-ok, not the info chip', () => {
+    const html = render('linked');
+    expect(html).toContain(styles.chipOk);
+    expect(html).not.toContain('chip-info');
+  });
+
+  it('says what attaching is FOR, rather than only what it does', () => {
+    // The whole product reason this item exists: budget notices could not reach
+    // an account that had never claimed a report.
+    expect(render('unlinked')).toContain('budget warnings reach you by email');
+  });
+});

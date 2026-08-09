@@ -2,10 +2,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { formatPairedDate } from '@dossier/contract';
 import { getSession } from '@/lib/auth-server';
+import { readFleetLinkState } from '@/lib/billing-link';
 import { resolveBrowserOwner } from '@/lib/devices';
 import { listClaimableReports } from '@/lib/reports/store';
 import { AppNav } from '../devices/app-nav';
 import { ClaimClient } from './claim-client';
+import { FleetLinkPanel } from './fleet-link-panel';
 import styles from '../devices/devices.module.css';
 
 export const metadata: Metadata = { title: 'Claim your reports · Dossier' };
@@ -19,7 +21,15 @@ export const dynamic = 'force-dynamic';
  * "An account is an upgrade, not a precondition" is the product's shape
  * (APPS-00 § Storage), and this page is where the upgrade actually happens: a
  * user who has been running anonymously moves the reports already stored
- * against their device id onto an account.
+ * against their device id onto an account — and, since
+ * `DOS-fleet-account-link`, attaches the machines themselves.
+ *
+ * Both halves need the same two proofs and this is the only surface in the app
+ * that holds both: the session says which account, the device credential says
+ * which fleet. They stay two controls because they are two writes with two
+ * different failure modes — a fleet can be refused while the reports claim
+ * perfectly well, since the reports belong to the device and the device
+ * credential proves it.
  *
  * Three states, and none of them is an error page:
  *
@@ -30,7 +40,9 @@ export const dynamic = 'force-dynamic';
  *   - **nothing to claim** — signed in and paired, but everything is already
  *     on the account. The mock has no frame for this and it is not optional:
  *     the second visit to a page whose whole purpose is a one-time action is
- *     the state most likely to be reached and least likely to be designed.
+ *     the state most likely to be reached and least likely to be designed. It
+ *     is also the state that most needs the link panel — a fleet with nothing
+ *     to claim is exactly the fleet whose budget notices reported nobody.
  */
 export default async function ClaimPage(): Promise<React.ReactElement> {
   const session = await getSession();
@@ -39,7 +51,13 @@ export default async function ClaimPage(): Promise<React.ReactElement> {
   const resolved = await resolveBrowserOwner();
   if (!resolved.ok) return <Missing half={resolved.status === 401 ? 'device' : 'upstream'} />;
 
-  const { reports, total } = await listClaimableReports(resolved.owner, 3);
+  const [{ reports, total }, linkState] = await Promise.all([
+    listClaimableReports(resolved.owner, 3),
+    // `null` when billing cannot answer — unconfigured, or upstream trouble. The
+    // panel is then absent rather than an error, because a page about reports
+    // must not become an error page about billing.
+    readFleetLinkState(),
+  ]);
 
   return (
     <div className={styles.page}>
@@ -69,6 +87,7 @@ export default async function ClaimPage(): Promise<React.ReactElement> {
             }))}
           />
         )}
+        {linkState === null ? null : <FleetLinkPanel initial={linkState} />}
       </main>
     </div>
   );
