@@ -13,7 +13,12 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
-import type { BillingPlatform, FleetLinkOutcome, FleetLinkState } from '@dossier/contract';
+import type {
+  BillingPlatform,
+  FleetLinkOutcome,
+  FleetLinkState,
+  FleetReleaseOutcome,
+} from '@dossier/contract';
 import {
   CallerDevice,
   DeviceCredentialGuard,
@@ -122,6 +127,32 @@ export class BillingController {
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   async linkStatus(@Body() body: LinkFleetDto): Promise<{ state: FleetLinkState }> {
     return { state: await this.billing.linkStateFor(body.fleetId, body.accountId) };
+  }
+
+  /**
+   * Detach a fleet from the account that holds it.
+   *
+   * The mirror of `link`, and the asymmetry between them is the security: the
+   * incumbent may release, the claimant may not take. Both ids arrive proven,
+   * exactly as they do for `link` — the caller is `apps/web`, the session gives
+   * the account and the browser's device credential gives the fleet — and the
+   * store puts the account id in its delete FILTER, so a caller who does not
+   * hold the fleet cannot detach it however the body is written.
+   *
+   * A refusal is a 200 carrying its `kind`, matching `link` and `checkout`: the
+   * caller is a UI with a screen for it, and a 4xx would push it into an error
+   * path that has none of that. `not-linked` is not an error at all — it is what
+   * a second press of the button means.
+   *
+   * Throttled although it sits behind a shared secret, and more tightly than the
+   * status read: this one writes, and a leaked secret should not also be an
+   * unlimited detach hammer.
+   */
+  @Post('link/release')
+  @UseGuards(InternalSignatureGuard)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async releaseLink(@Body() body: LinkFleetDto): Promise<FleetReleaseOutcome> {
+    return this.billing.releaseFleet(body.fleetId, body.accountId);
   }
 
   /**

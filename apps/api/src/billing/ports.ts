@@ -1,6 +1,7 @@
 import type {
   EntitlementSource,
   FleetLinkClaim,
+  FleetReleaseClaim,
   PlanId,
 } from '@dossier/contract';
 
@@ -55,6 +56,25 @@ export type EntitlementDoc = {
   cancelAtPeriodEnd: boolean;
   sequence: number;
   updatedAt: number;
+  /**
+   * When an account ADOPTED this fleet-bound record, or null.
+   *
+   * Set by `adoptFleetRecords`, cleared by `releaseFleetRecords`, and it exists
+   * because release has to be the exact inverse of adoption rather than an
+   * inference about it. `{fleetId, accountId}` is not that set: `apply` takes
+   * `stored?.accountId ?? event.accountId`, so a fleet-bound record whose next
+   * Apple notification carries an `appAccountToken` acquires its account from
+   * Apple and was never adopted. Un-adopting that on release would hand one
+   * person's subscription back to a fleet, where the next account to link would
+   * adopt it — the takeover `DOS-fleet-account-link` removed, arriving by a
+   * route nobody was watching.
+   *
+   * Rows written before `DOS-fleet-unlink` have no value here, and the release
+   * filter's `$ne: null` does not match a missing field. That is deliberate: a
+   * pre-existing adoption stays with the account rather than being un-adopted
+   * on a guess about how it got there.
+   */
+  adoptedAt: number | null;
 };
 
 export interface EntitlementStore {
@@ -81,8 +101,28 @@ export interface EntitlementStore {
    * Returns how many moved. A record already bound to a DIFFERENT account is
    * never re-bound — that would be one account claiming another's subscription,
    * which is the IDOR this whole flow is shaped to avoid.
+   *
+   * Stamps `adoptedAt` on everything it moves, which is what lets
+   * `releaseFleetRecords` invert exactly this and nothing else.
    */
   adoptFleetRecords(fleetId: string, accountId: string): Promise<number>;
+
+  /**
+   * Give back exactly what `adoptFleetRecords` took. Returns how many moved.
+   *
+   * The inverse, and it has to be narrow. Leaving adopted records behind would
+   * make linking an irreversible capture of other people's purchases: a
+   * subscription bought on a shared machine before that machine's fleet had any
+   * account gets adopted by whoever attaches the fleet, and a release that left
+   * it there would make that permanent while the till kept billing the person
+   * whose machine no longer works.
+   *
+   * `adoptedAt: { $ne: null }` is in the filter for the same reason
+   * `accountId: null` is in adoption's: a post-fetch check is one refactor away
+   * from releasing a record the account acquired independently of any link.
+   */
+  releaseFleetRecords(fleetId: string, accountId: string): Promise<number>;
+
 }
 
 // ── the account ↔ fleet link ─────────────────────────────────────────────────
@@ -115,6 +155,30 @@ export interface FleetLinkStore {
    * `linkedAt` records when the fleet was FIRST attached and is never moved.
    */
   link(fleetId: string, accountId: string): Promise<FleetLinkClaim>;
+
+  /**
+   * Give a fleet up. **Only the account holding it can.**
+   *
+   * The mirror of `link`, and the asymmetry between them is the whole security
+   * property: the incumbent may release, the claimant may not take. A release
+   * that deleted the row without checking who asked would be the takeover `link`
+   * refuses, in two steps rather than one — release, then link, and
+   * `recordsForFleet` reads the new account.
+   *
+   * So the caller's account id belongs in the delete FILTER rather than in a
+   * check around it. One atomic round trip, and there is no branch for a later
+   * refactor to loosen. `not-linked` means there was nothing to release, which
+   * is what a second press of the button is and is not an error;
+   * `owned-elsewhere` means somebody else holds it and nothing was touched.
+   *
+   * The row is DELETED rather than emptied. `link` claims with `$setOnInsert`,
+   * which writes only on insert, so a surviving row could never be re-claimed
+   * and the `{fleetId}` unique index would keep a second one out — a soft delete
+   * would wedge the fleet permanently unlinkable. It also gives `linkedAt` its
+   * stated meaning back: a relink is a new attachment, not a restored one.
+   */
+  release(fleetId: string, accountId: string): Promise<FleetReleaseClaim>;
+
   accountFor(fleetId: string): Promise<string | null>;
   /**
    * The other direction: every fleet an account owns.

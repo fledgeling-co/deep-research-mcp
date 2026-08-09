@@ -131,4 +131,47 @@ describe('BillingController — the account to fleet link', () => {
       expect(writes).toEqual(['flt_written']);
     });
   });
+
+  describe('releasing a fleet', () => {
+    it('lets the holder detach and refuses everybody else (B1, B2)', async () => {
+      const { controller } = controllerWith();
+      await controller.link({ fleetId: 'flt_shared', accountId: 'acct_first' });
+
+      await expect(
+        controller.releaseLink({ fleetId: 'flt_shared', accountId: 'acct_second' }),
+      ).resolves.toEqual({ kind: 'owned-elsewhere' });
+      await expect(
+        controller.linkStatus({ fleetId: 'flt_shared', accountId: 'acct_first' }),
+      ).resolves.toEqual({ state: 'linked' });
+
+      await expect(
+        controller.releaseLink({ fleetId: 'flt_shared', accountId: 'acct_first' }),
+      ).resolves.toEqual({ kind: 'released', restored: 0 });
+      await expect(
+        controller.linkStatus({ fleetId: 'flt_shared', accountId: 'acct_first' }),
+      ).resolves.toEqual({ state: 'unlinked' });
+    });
+
+    /** Both refusals are values, like `link`'s — the caller is a UI. */
+    it('reports nothing-to-detach as a value, not as an exception (B3)', async () => {
+      const { controller } = controllerWith();
+      await expect(
+        controller.releaseLink({ fleetId: 'flt_none', accountId: 'acct_luke' }),
+      ).resolves.toEqual({ kind: 'not-linked' });
+    });
+
+    /**
+     * Release is its own operation (B8). It must never reach `linkFleet` — a
+     * release routed through the linker would be the unconditional overwrite
+     * `DOS-fleet-account-link` removed, wearing a friendlier name.
+     */
+    it('never writes through the linker', async () => {
+      const { controller, billing } = controllerWith();
+      const linker = jest.spyOn(billing, 'linkFleet');
+
+      await controller.releaseLink({ fleetId: 'flt_1', accountId: 'acct_luke' });
+
+      expect(linker).not.toHaveBeenCalled();
+    });
+  });
 });

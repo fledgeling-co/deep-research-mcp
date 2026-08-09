@@ -35,6 +35,7 @@ export function makeEntitlement(overrides: Partial<EntitlementDoc> = {}): Entitl
     revokedAt: null,
     cancelAtPeriodEnd: false,
     sequence: 1,
+    adoptedAt: null,
     updatedAt: NOW,
     ...overrides,
   };
@@ -132,6 +133,63 @@ export function describeBillingStoreContract(label: string, harness: BillingHarn
     it('adopts nothing for a fleet with no records', async () => {
       expect(await store.adoptFleetRecords(OTHER_FLEET, ACCOUNT)).toBe(0);
     });
+
+    /**
+     * The stamp release depends on. Without it, release would have to infer
+     * "was adopted" from `{fleetId, accountId}`, which is a different set.
+     */
+    it('stamps what it adopts', async () => {
+      await store.upsert(makeEntitlement({ sourceKey: 'sub_f', accountId: null, fleetId: FLEET }));
+      await store.adoptFleetRecords(FLEET, ACCOUNT);
+      expect((await store.find('stripe' as EntitlementSource, 'sub_f'))?.adoptedAt).toEqual(
+        expect.any(Number),
+      );
+    });
+
+    it('gives back exactly what it adopted, and reports how many', async () => {
+      await store.upsert(makeEntitlement({ sourceKey: 'sub_f', accountId: null, fleetId: FLEET }));
+      await store.adoptFleetRecords(FLEET, ACCOUNT);
+
+      expect(await store.releaseFleetRecords(FLEET, ACCOUNT)).toBe(1);
+      const back = await store.find('stripe' as EntitlementSource, 'sub_f');
+      expect(back?.accountId).toBeNull();
+      expect(back?.adoptedAt).toBeNull();
+      // The whole point: the machines can read it again.
+      expect(await store.listForFleet(FLEET)).toHaveLength(1);
+    });
+
+    /**
+     * The case the stamp exists for, and the one an inferred filter gets wrong.
+     *
+     * `apply` sets `accountId = stored?.accountId ?? event.accountId`, so a
+     * fleet-bound record whose next Apple notification carries an
+     * `appAccountToken` acquires its account from Apple and was never adopted.
+     * Releasing it would hand that person's subscription back to the fleet for
+     * the next account to adopt — the takeover, by a route nobody watches.
+     */
+    it('leaves a record the account acquired without any link', async () => {
+      await store.upsert(
+        makeEntitlement({ sourceKey: 'sub_token', accountId: ACCOUNT, fleetId: FLEET }),
+      );
+      expect(await store.releaseFleetRecords(FLEET, ACCOUNT)).toBe(0);
+      expect((await store.find('stripe' as EntitlementSource, 'sub_token'))?.accountId).toBe(
+        ACCOUNT,
+      );
+    });
+
+    /** Another account's adopted record is not this account's to give away. */
+    it('never releases a record adopted by a different account', async () => {
+      await store.upsert(makeEntitlement({ sourceKey: 'sub_f', accountId: null, fleetId: FLEET }));
+      await store.adoptFleetRecords(FLEET, OTHER_ACCOUNT);
+      expect(await store.releaseFleetRecords(FLEET, ACCOUNT)).toBe(0);
+      expect((await store.find('stripe' as EntitlementSource, 'sub_f'))?.accountId).toBe(
+        OTHER_ACCOUNT,
+      );
+    });
+
+    it('releases nothing for a fleet with no records', async () => {
+      expect(await store.releaseFleetRecords(OTHER_FLEET, ACCOUNT)).toBe(0);
+    });
   });
 
   describe(`FleetLinkStore contract — ${label}`, () => {
@@ -180,6 +238,54 @@ export function describeBillingStoreContract(label: string, harness: BillingHarn
 
     it('returns no fleets for an account with none', async () => {
       expect(await store.fleetsForAccount(OTHER_ACCOUNT)).toEqual([]);
+    });
+
+    /**
+     * The asymmetry, asserted as one case because it is one property: the
+     * incumbent may release, the claimant may not take.
+     *
+     * The claimant's refusal is the load-bearing half. A release that deleted
+     * the row without checking who asked would be the takeover `link` refuses,
+     * reached in two steps — release, then link — and `recordsForFleet` reads
+     * `accountFor`, so the payer would keep paying and lose cloud exactly as
+     * before `DOS-fleet-account-link`.
+     */
+    it('lets the holder release and refuses the claimant', async () => {
+      await store.link(FLEET, ACCOUNT);
+
+      expect(await store.release(FLEET, OTHER_ACCOUNT)).toBe('owned-elsewhere');
+      expect(await store.accountFor(FLEET)).toBe(ACCOUNT);
+
+      expect(await store.release(FLEET, ACCOUNT)).toBe('released');
+      expect(await store.accountFor(FLEET)).toBeNull();
+      expect(await store.fleetsForAccount(ACCOUNT)).toEqual([]);
+    });
+
+    /** A second press is 'there is nothing to detach', which is not an error. */
+    it('reports not-linked rather than failing on a fleet nobody holds', async () => {
+      expect(await store.release(FLEET, ACCOUNT)).toBe('not-linked');
+      await store.link(FLEET, ACCOUNT);
+      expect(await store.release(FLEET, ACCOUNT)).toBe('released');
+      expect(await store.release(FLEET, ACCOUNT)).toBe('not-linked');
+    });
+
+    /**
+     * `linkedAt` records when a fleet was FIRST attached, so a release-then-
+     * relink has to read as a NEW attachment rather than a restored one. The row
+     * is deleted for this reason and one other: `link` writes with
+     * `$setOnInsert`, so an emptied row could never be re-claimed and the fleet
+     * would be wedged unlinkable.
+     */
+    it('makes a relink a new attachment, and lets a different account take it', async () => {
+      expect(await store.link(FLEET, ACCOUNT)).toBe('linked');
+      await store.release(FLEET, ACCOUNT);
+
+      // Not 'already-linked': there is nothing left to be already linked to.
+      expect(await store.link(FLEET, OTHER_ACCOUNT)).toBe('linked');
+      expect(await store.accountFor(FLEET)).toBe(OTHER_ACCOUNT);
+
+      // And the original holder is now the one refused.
+      expect(await store.link(FLEET, ACCOUNT)).toBe('owned-elsewhere');
     });
   });
 }
