@@ -279,13 +279,32 @@ export function describeBillingStoreContract(label: string, harness: BillingHarn
       plantUnstamped = stores.plantUnstamped;
     });
 
-    const legacy = () => {
-      const { adoptedAt: _dropped, ...withoutStamp } = makeEntitlement({
+    /**
+     * The same row a pre-`adoptedAt` version of this app would have written.
+     *
+     * Every field named rather than spread-minus-one, so a field added to
+     * `EntitlementDoc` fails this compile instead of quietly arriving on a
+     * document that is supposed to predate it.
+     */
+    const legacy = (): Omit<EntitlementDoc, 'adoptedAt'> => {
+      const doc = makeEntitlement({
         sourceKey: 'sub_legacy',
         accountId: ACCOUNT,
         fleetId: FLEET,
       });
-      return withoutStamp;
+      return {
+        source: doc.source,
+        sourceKey: doc.sourceKey,
+        accountId: doc.accountId,
+        fleetId: doc.fleetId,
+        planId: doc.planId,
+        currentPeriodEnd: doc.currentPeriodEnd,
+        graceUntil: doc.graceUntil,
+        revokedAt: doc.revokedAt,
+        cancelAtPeriodEnd: doc.cancelAtPeriodEnd,
+        sequence: doc.sequence,
+        updatedAt: doc.updatedAt,
+      };
     };
 
     it('counts a row written before the stamp existed', async () => {
