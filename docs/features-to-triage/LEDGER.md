@@ -92,6 +92,40 @@ It also corrected the brief: **"free right now" was too generous.** `codex` and
 `eve` are `.unconfirmed` and draw the tier band, so a `codex` run reserves 300
 cents the day this ships.
 
+## Round 6 — what round 5 deferred
+
+Same rule as round 5: work named in a runner's report is work nobody schedules
+until it has a brief and an id. Every claim below was checked against the tree
+before it was written down — one reported item (`apps/api/dist` checked in) turned
+out to be false and is recorded as out of scope inside `DOS-source-hygiene` so
+nobody re-files it.
+
+| ID | Feature | Brief | Surface | Pri | Status | Deferred by |
+|---|---|---|---|---|---|---|
+| DOS-macos-credential | The Mac has no device credential | [brief](DOS-macos-credential.md) | macos | **P0** | To triage | DOS-macos-progress, DOS-macos-settings-wires, DOS-app-mcp-publish |
+| DOS-mac-unrendered-states | Three producers with no renderer, and a refusal that cannot happen | [brief](DOS-mac-unrendered-states.md) | macos | P1 | To triage | DOS-run-host, DOS-spend-commit, DOS-macos-progress |
+| DOS-delivery-observability | Nobody is told when a notification dies | [brief](DOS-delivery-observability.md) | api | P1 | To triage | DOS-notice-durability, DOS-apns-resilience |
+| DOS-ios-url-encoding | A path separator survives encoding on the phone | [brief](DOS-ios-url-encoding.md) | ios | P1 | To triage | DOS-macos-progress |
+| DOS-source-hygiene | Three small things, each found in passing | [brief](DOS-source-hygiene.md) | api · tooling | P2 | To triage | DOS-env-completeness, DOS-notice-durability |
+| DOS-admin-fleet-detach | The detach a user cannot do for themselves | [brief](DOS-admin-fleet-detach.md) | admin · api | P2 | To triage | DOS-fleet-unlink |
+
+**`DOS-macos-credential` is the one that unblocks others.** Three shipped
+features are dormant at the same missing part: progress reporting, agent mode and
+the vault deposit each have a seam cut and waiting for a credential `DOS-pairing`
+never landed a Mac-side reader for.
+
+**`DOS-mac-unrendered-states` carries the sharpest finding of round 5:**
+`budgetLimits` defaults to `{ [] }`, so nothing on the Mac produces a limit and
+**no run can be refused for money in the product at all**. The whole
+refuse-before-spend path is unreachable, which is why `DOS-spend-commit` could
+only prove it at unit level.
+
+**Ordering.** `DOS-macos-credential` first — three items become testable once it
+lands. `DOS-mac-unrendered-states` and `DOS-macos-credential` both touch the Mac
+but different layers (Settings and the host); keep them apart anyway, since the
+last two macOS items only avoided collision by explicit file discipline. The rest
+are mutually independent.
+
 ### Blocked on something a machine here cannot supply
 
 These have **no brief and no id, deliberately**. Each is blocked on an operator
