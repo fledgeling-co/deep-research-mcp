@@ -56,16 +56,29 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.dossier.ios
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
-        TARGETED_DEVICE_FAMILY: "1"
+        # iPhone AND iPad. DESIGN.md §10 treats iPadOS as its own surface with a
+        # three-column structure, and `dossier-ipados-mock.html` draws it — so
+        # shipping iPhone-only would have left that mock describing nothing,
+        # while shipping family "1" onto an iPad is the scaled-up phone the
+        # section exists to prevent. `PadRootView` is the other half.
+        TARGETED_DEVICE_FAMILY: "1,2"
         INFOPLIST_KEY_CFBundleDisplayName: Dossier
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        # The phone stays portrait: at 393pt a landscape research app is a
+        # keyboard and two lines of prose.
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        # The iPad is **landscape primary** — three columns do not fit 834pt of
+        # portrait width — and portrait is supported rather than forbidden,
+        # because the mock draws the portrait collapse as a real state.
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown"
         # Without this the app can render a Live Activity's views and never be
         # allowed to start one.
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
         # Privacy usage strings: declare an NS*UsageDescription ONLY for
         # capabilities the app actually exercises (App Store requirement).
+        # There is none here on purpose — the pairing screen displays a QR and
+        # accepts a typed code rather than opening the camera.
     info:
       path: Signing/Info-App.plist
       properties:
@@ -97,7 +110,11 @@ targets:
         PRODUCT_NAME: DossierWidgetsExtension
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
-        TARGETED_DEVICE_FAMILY: "1"
+        # Follows the host app to "1,2". An extension embedded in an app that
+        # installs on iPad must itself be installable there, and a widget that
+        # exists on the phone and not on the tablet is a surface that silently
+        # disappears when somebody picks up the bigger device.
+        TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES
         INFOPLIST_KEY_CFBundleDisplayName: Dossier
     info:

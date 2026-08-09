@@ -135,12 +135,26 @@ public enum KeyMask {
 /// adding it later is not a breaking wire change.
 ///
 /// Read by `Funding.source(for:)`, which is the whole of "credits are spent only
-/// when no key of yours covers the run": a key of **either** kind means the key
+/// when no key of yours covers the run": a key of **any** kind means the key
 /// pays, and only `absent` reaches the balance.
+///
+/// **`synced` was missing until `DOS-ios-shell` needed to decode a budgets
+/// response.** `keyStorageStateSchema` in `packages/contract` has carried four
+/// states since `DOS-cloud-sync` — a key sealed into the account with the user's
+/// passphrase is neither on one machine nor in our custody — and this mirror had
+/// three. Nothing failed on the Mac, which never decodes that field from the
+/// wire; on the phone the whole `GET /v1/budgets` response failed to decode the
+/// moment any one provider's key was synced, taking every other provider's
+/// budget down with it. `KeyStorageParityTests` now pins the two lists together
+/// so the next addition cannot drift the same way.
 public enum KeyStorageState: String, Codable, Sendable, CaseIterable {
     case absent
     case heldLocally = "held-locally"
     case heldInCloud = "held-in-cloud"
+    /// Sealed in the account with the user's own passphrase. Only a device that
+    /// holds the passphrase can open it — which is why a surface that shows this
+    /// state says where the key is rather than showing one.
+    case synced
 }
 
 // MARK: - Position

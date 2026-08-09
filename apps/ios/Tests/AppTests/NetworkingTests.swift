@@ -1,0 +1,283 @@
+import XCTest
+import DossierKit
+@testable import Dossier
+
+/// A transport that answers from a script and records what it was asked.
+final class RecordingTransport: Transport, @unchecked Sendable {
+    private(set) var requests: [URLRequest] = []
+    var status = 200
+    var body = Data("{}".utf8)
+    var thrown: (any Error)?
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        requests.append(request)
+        if let thrown { throw thrown }
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil
+        )!
+        return (body, response)
+    }
+}
+
+/// The client, driven without a network.
+///
+/// Authorisation on every route is "does this row belong to the caller's fleet",
+/// and the fleet id comes from the credential — so a request built without the
+/// header is not an unauthorised request, it is a request against somebody
+/// else's idea of who is asking. These tests are what make "applied at exactly
+/// one site" a fact rather than an intention.
+final class NetworkingTests: XCTestCase {
+
+    private let base = URL(string: "https://api.example.test")!
+
+    private func api(credential: String? = "cred-abc",
+                     transport: RecordingTransport) -> DossierAPI {
+        DossierAPI(baseURL: base, transport: transport,
+                   credentials: InMemoryCredentialStore(seed: credential))
+    }
+
+    func testEveryAuthenticatedRouteCarriesTheBearerCredential() async throws {
+        let transport = RecordingTransport()
+        let client = api(transport: transport)
+
+        transport.body = Data(#"{"fleetId":"f","devices":[],"cloud":{"available":true,"unavailableReason":null,"costBand":{"lowUsd":1,"highUsd":3}},"now":0}"#.utf8)
+        _ = try await client.fleet()
+
+        transport.body = Data(#"{"runs":[],"now":0}"#.utf8)
+        _ = try await client.runs()
+
+        transport.body = Data(#"{"rows":[],"now":0}"#.utf8)
+        _ = try await client.budgets()
+
+        XCTAssertEqual(transport.requests.count, 3)
+        for request in transport.requests {
+            XCTAssertEqual(
+                request.value(forHTTPHeaderField: "Authorization"), "Bearer cred-abc",
+                "\(request.url?.path ?? "?") went out unauthenticated"
+            )
+        }
+    }
+
+    /// Redemption is the one call made without a credential — it is what creates
+    /// one — and it must not carry a stale header from a previous pairing.
+    func testRedeemingIsTheOnlyUnauthenticatedCall() async throws {
+        let transport = RecordingTransport()
+        transport.body = Data(#"{"ok":false,"reason":"unknown","message":"no"}"#.utf8)
+        _ = try await api(transport: transport).redeem(code: "K7M4QP92X", name: "Phone", kind: .ios)
+        XCTAssertNil(transport.requests.first?.value(forHTTPHeaderField: "Authorization"))
+    }
+
+    func testAnUnpairedPhoneDoesNotSpendARoundTripToLearnItIsUnpaired() async {
+        let transport = RecordingTransport()
+        let client = api(credential: nil, transport: transport)
+        do {
+            _ = try await client.fleet()
+            XCTFail("an unpaired client made a request")
+        } catch let error as APIError {
+            XCTAssertEqual(error, .notPaired)
+        } catch {
+            XCTFail("\(error)")
+        }
+        XCTAssertTrue(transport.requests.isEmpty)
+        XCTAssertFalse(client.isPaired)
+    }
+
+    func testARejectedCredentialIsDistinctFromNeverHavingOne() async {
+        let transport = RecordingTransport()
+        transport.status = 401
+        await assertThrows(.credentialRejected) { _ = try await self.api(transport: transport).fleet() }
+
+        transport.status = 403
+        await assertThrows(.credentialRejected) { _ = try await self.api(transport: transport).fleet() }
+    }
+
+    /// The status is read BEFORE the body. A failing serverless endpoint answers
+    /// with an HTML error page, and parsing first throws a decode error that has
+    /// already discarded the real status.
+    func testANonSuccessStatusIsNeverParsedAsSuccess() async {
+        let transport = RecordingTransport()
+        transport.status = 500
+        transport.body = Data("<html><body>Internal Server Error</body></html>".utf8)
+        await assertThrows(.http(500)) { _ = try await self.api(transport: transport).runs() }
+    }
+
+    func testAMalformedBodyIsADecodeErrorRatherThanACrash() async {
+        let transport = RecordingTransport()
+        transport.body = Data(#"{"runs":"not an array"}"#.utf8)
+        do {
+            _ = try await api(transport: transport).runs()
+            XCTFail("a malformed body decoded")
+        } catch let error as APIError {
+            guard case .malformed = error else { return XCTFail("\(error)") }
+        } catch {
+            XCTFail("\(error)")
+        }
+    }
+
+    /// Offline is a state the app draws, not an error it reports — the mock's
+    /// own frame says "paused, not failed".
+    func testTheOfflineFamilyOfURLErrorsBecomesOffline() {
+        let offline: [URLError.Code] = [
+            .notConnectedToInternet, .networkConnectionLost, .cannotFindHost,
+            .cannotConnectToHost, .dnsLookupFailed, .timedOut, .dataNotAllowed,
+        ]
+        for code in offline {
+            XCTAssertEqual(DossierAPI.classify(URLError(code)), .offline, "\(code)")
+        }
+        // The negative control: not everything is offline, or the state would
+        // mean nothing.
+        XCTAssertNotEqual(DossierAPI.classify(URLError(.badServerResponse)), .offline)
+    }
+
+    /// A hung upstream must not become a screen that spins for ever.
+    func testEveryRequestCarriesATimeout() async throws {
+        let transport = RecordingTransport()
+        transport.body = Data(#"{"runs":[],"now":0}"#.utf8)
+        _ = try await api(transport: transport).runs()
+        XCTAssertEqual(transport.requests.first?.timeoutInterval, DossierAPI.timeout)
+        XCTAssertLessThanOrEqual(DossierAPI.timeout, 30)
+    }
+
+    /// A refusal is a 200 carrying `ok: false`, because the mocks draw refusals
+    /// as first-class screens with a reason and a way out.
+    func testARefusedRunIsASuccessfulResponseWithAReason() async throws {
+        let transport = RecordingTransport()
+        transport.body = Data(#"{"ok":false,"reason":"budget","message":"The OpenAI budget is spent."}"#.utf8)
+        let result = try await api(transport: transport)
+            .startRun(question: "q", targetId: "cloud", tier: .fast, skipInterview: false)
+        guard case let .refused(_, message) = result else {
+            return XCTFail("a refusal decoded as a start")
+        }
+        XCTAssertEqual(message, "The OpenAI budget is spent.")
+    }
+
+    /// And the refusal keeps its identity all the way to the screen.
+    ///
+    /// Folding it into `.malformed` would have told a person their app cannot
+    /// read the server when what happened is that a budget said no — a decode
+    /// failure and a refusal need different words and different next steps.
+    func testARefusalReachesTheScreenAsARefusalRatherThanADecodeFailure() async {
+        let transport = RecordingTransport()
+        transport.body = Data(#"{"ok":false,"reason":"budget","message":"The OpenAI budget is spent."}"#.utf8)
+        let store = await AppStore(api: api(transport: transport))
+        let result = await store.startRun(question: "q", targetId: "cloud",
+                                          tier: .fast, skipInterview: false)
+        guard case let .failure(error) = result else { return XCTFail("a refusal started a run") }
+        XCTAssertEqual(error, .refused("The OpenAI budget is spent."))
+        XCTAssertEqual(error.message, "The OpenAI budget is spent.")
+    }
+
+    /// The wire carries `synced`, and the phone must be able to read a budgets
+    /// response containing one. It could not until `DOS-ios-shell`: a missing
+    /// case in a `Decodable` enum fails the whole response, so one synced key
+    /// emptied the entire spend screen.
+    func testABudgetsResponseWithASyncedKeyDecodes() async throws {
+        let transport = RecordingTransport()
+        transport.body = Data(#"""
+        {"rows":[{"provider":"gemini","providerLabel":"Gemini","consoleUrl":"https://x",
+        "optionalNote":null,"keyState":"synced","maskedKey":"AI••••3f9a",
+        "budget":{"limitCents":6000,"period":"calendar-month","warnThreshold":0.8},
+        "settledCents":4120,"committedCents":0,"periodStart":0,"periodEnd":0,
+        "periodLabel":"Aug","periodResetLabel":"resets 1 Sep","notice":{"periodStart":0,
+        "warnedAt":null,"breachedAt":null}}],"now":0}
+        """#.utf8)
+        let rows = try await api(transport: transport).budgets().rows
+        XCTAssertEqual(rows.first?.keyState, .synced)
+        XCTAssertEqual(rows.first?.pair, "$41.20 / $60")
+        XCTAssertEqual(rows.first?.position.meter, .inkFill)
+    }
+
+    private func assertThrows(_ expected: APIError,
+                              _ block: () async throws -> Void,
+                              file: StaticString = #filePath, line: UInt = #line) async {
+        do {
+            try await block()
+            XCTFail("expected \(expected)", file: file, line: line)
+        } catch let error as APIError {
+            XCTAssertEqual(error, expected, file: file, line: line)
+        } catch {
+            XCTFail("\(error)", file: file, line: line)
+        }
+    }
+}
+
+/// The credential is the whole of this device's authority over a fleet, so
+/// where it lives and how it is protected are both assertions.
+final class CredentialStoreTests: XCTestCase {
+
+    /// The security property, asserted over the dictionary the store actually
+    /// hands to `SecItemAdd`.
+    ///
+    /// **A live round trip cannot run in this gate**, and that is a fact about
+    /// the gate rather than about the code: `apps/ios/scripts/gate.sh` builds
+    /// and tests unsigned, an unsigned simulator app holds no keychain-access
+    /// group, and `SecItemAdd` answers `-34018` (`errSecMissingEntitlement`)
+    /// whatever the query contains. The choice was between asserting the query
+    /// and writing a test that is always skipped; an always-skipped test reads
+    /// as coverage and is worse than an honest one. The live path is named in
+    /// the feature's report as unverified.
+    func testTheStoredItemIsThisDeviceOnlyAndReadableWhileLocked() throws {
+        let store = KeychainCredentialStore(service: "app.dossier.ios.tests",
+                                            account: "credential")
+        let query = store.addQuery(for: Data("cred-abc".utf8))
+
+        XCTAssertEqual(query[kSecClass as String] as? String, kSecClassGenericPassword as String)
+        XCTAssertEqual(query[kSecAttrService as String] as? String, "app.dossier.ios.tests")
+        XCTAssertEqual(query[kSecAttrAccount as String] as? String, "credential")
+        XCTAssertEqual(query[kSecValueData as String] as? Data, Data("cred-abc".utf8))
+
+        // *After first unlock* because a widget reload runs with the device
+        // locked; *this device only* because a credential that rides an iCloud
+        // backup to a second phone is a credential on a device that never
+        // paired.
+        XCTAssertEqual(
+            query[kSecAttrAccessible as String] as? String,
+            kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
+        )
+        // The negative control: the two classes this must NOT be. `WhenUnlocked`
+        // would break the widget; the non-`ThisDeviceOnly` variants sync.
+        XCTAssertNotEqual(
+            query[kSecAttrAccessible as String] as? String,
+            kSecAttrAccessibleWhenUnlocked as String
+        )
+        XCTAssertNotEqual(
+            query[kSecAttrAccessible as String] as? String,
+            kSecAttrAccessibleAfterFirstUnlock as String
+        )
+    }
+
+    /// The default scoping: a future sibling target must not be able to read
+    /// this one's credential.
+    func testTheItemIsScopedToThisBundle() {
+        let store = KeychainCredentialStore()
+        let service = store.addQuery(for: Data())[kSecAttrService as String] as? String
+        XCTAssertEqual(service, Bundle.main.bundleIdentifier)
+    }
+
+    func testTheInMemoryDoubleBehavesLikeTheRealOne() throws {
+        let store = InMemoryCredentialStore()
+        XCTAssertNil(store.read())
+        try store.write("a")
+        XCTAssertEqual(store.read(), "a")
+        store.clear()
+        store.clear()
+        XCTAssertNil(store.read())
+        XCTAssertEqual(store.writeCount, 1)
+    }
+}
+
+/// The seam `DOS-push-transport` will close.
+final class PushSeamTests: XCTestCase {
+
+    /// A registrar that returned nothing would make an unbuilt transport
+    /// indistinguishable from a working one, and the first person to notice
+    /// would be a user whose clarifying question never arrived.
+    func testTheAbsentTransportStatesItselfRatherThanFailingSilently() async {
+        let registration = await UnregisteredPush().register()
+        guard case let .unavailable(reason) = registration else {
+            return XCTFail("push reported itself as registered")
+        }
+        XCTAssertTrue(reason.contains("DOS-push-transport"))
+        XCTAssertTrue(reason.contains("opened"))
+    }
+}
