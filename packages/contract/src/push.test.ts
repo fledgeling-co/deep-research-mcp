@@ -633,6 +633,37 @@ describe('the notice outbox policy', () => {
   });
 
   /**
+   * A4, and the whole of what `DOS-apns-resilience` adds to this table.
+   *
+   * Before the `rejected` bucket existed these three cases were indistinguishable
+   * from a 503, so each cost five attempts across fifteen minutes to reach a
+   * conclusion APNs had already stated on the first one.
+   */
+  it('buries a notice APNs refused outright, rather than retrying it', () => {
+    expect(decide({ rejected: 2 })).toEqual({ outcome: 'dead', reason: 'rejected' });
+  });
+
+  /** The brief's own example: a dead token retried with backoff. */
+  it('buries a notice whose every token is dead, rather than retrying it', () => {
+    expect(decide({ dead: 3 })).toEqual({ outcome: 'dead', reason: 'rejected' });
+  });
+
+  it('buries a mix of dead and rejected, since neither improves', () => {
+    expect(decide({ dead: 1, rejected: 1 })).toEqual({ outcome: 'dead', reason: 'rejected' });
+  });
+
+  /**
+   * A5: one transient failure is enough to keep the notice alive. The rule is
+   * "nothing can improve", not "something was refused" — a fleet of two phones
+   * where one token died and the other hit a 503 has a phone still worth
+   * reaching.
+   */
+  it('still retries when one failure among the rejections was transient', () => {
+    expect(decide({ dead: 2, rejected: 1, failed: 1 }).outcome).toBe('retry');
+    expect(decide({ rejected: 4, failed: 1 }).outcome).toBe('retry');
+  });
+
+  /**
    * The horizon is the alert's own `apns-expiration`. A notice older than that
    * would be discarded by APNs on arrival, so retrying it is retrying something
    * that cannot land — which is exactly the "retried forever" bug wearing a

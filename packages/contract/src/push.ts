@@ -568,7 +568,7 @@ export const NOTICE_CLAIM_LEASE_MS = NOTICE_RETRY_BASE_MS;
 export const NOTICE_MAX_AGE_MS = ALERT_EXPIRY_SECONDS * 1000;
 
 /**
- * Why a notice will never be sent. All four are recorded; none is a silent drop.
+ * Why a notice will never be sent. All five are recorded; none is a silent drop.
  *
  * - `unaddressable` — nobody in the fleet holds a matching token. **This is the
  *   revocation case:** `DELETE /v1/devices/me/push-token` removes the token, the
@@ -579,12 +579,16 @@ export const NOTICE_MAX_AGE_MS = ALERT_EXPIRY_SECONDS * 1000;
  *   fact that cannot change while the process lives. Retrying against it is a
  *   slower way of pretending it might work, which is what A7 of
  *   `DOS-push-transport` refuses.
+ * - `rejected` — every token was refused permanently or is dead. APNs has
+ *   answered, and it will answer the same way in a minute
+ *   (`DOS-apns-resilience`).
  * - `expired` — older than `NOTICE_MAX_AGE_MS`.
  * - `attempts` — `NOTICE_MAX_ATTEMPTS` reached.
  */
 export const NOTICE_DEATH_REASONS = [
   'unaddressable',
   'unconfigured',
+  'rejected',
   'expired',
   'attempts',
 ] as const;
@@ -617,6 +621,30 @@ export function decideNoticeOutcome(input: {
   if (delivery.sent > 0) return { outcome: 'sent' };
   if (delivery.unaddressable) return { outcome: 'dead', reason: 'unaddressable' };
   if (delivery.unconfigured > 0) return { outcome: 'dead', reason: 'unconfigured' };
+
+  /**
+   * Nothing arrived, somebody was addressed, and the transport is configured —
+   * so every token tried came back `dead` or `rejected` unless one came back
+   * `failed`. With no transient failure left there is nothing time can change,
+   * and the notice is dead NOW rather than five attempts and fifteen minutes
+   * from now.
+   *
+   * This is the half `DOS-notice-durability` could not build: it saw one
+   * `failed` bucket holding both a 503 and a `PayloadTooLarge`, and the brief's
+   * line for that is exact — *a `BadDeviceToken` retried with backoff is a bug
+   * that looks like resilience*. Placed after the two terminal checks and before
+   * the two bounds because it is terminal knowledge, not a bound.
+   *
+   * Something must actually have been refused. A delivery that counted nothing
+   * at all while claiming to be addressable is a state no tally produces, and if
+   * one ever arrives it falls through to the bounds and retries — the safe
+   * direction, and the one this subsystem already picks everywhere else: at
+   * worst a duplicate banner, never a lost one.
+   */
+  if (delivery.dead + delivery.rejected > 0 && delivery.failed === 0) {
+    return { outcome: 'dead', reason: 'rejected' };
+  }
+
   if (nowMillis - createdAt >= NOTICE_MAX_AGE_MS) return { outcome: 'dead', reason: 'expired' };
   if (attempts >= NOTICE_MAX_ATTEMPTS) return { outcome: 'dead', reason: 'attempts' };
 
