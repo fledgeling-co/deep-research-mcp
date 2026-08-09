@@ -4,6 +4,11 @@
 module.exports = {
   testEnvironment: 'node',
   roots: ['<rootDir>/src', '<rootDir>/test'],
+  // Probes for a real MongoDB once, before any worker forks, and publishes the
+  // answer on process.env so the Mongo suites can decide at collection time
+  // whether to register or skip — and say which, out loud. See the file, and
+  // spec-DOS-run-persistence D5.
+  globalSetup: '<rootDir>/test/mongo-available.setup.js',
   transform: {
     '^.+\\.ts$': [
       '@swc/jest',

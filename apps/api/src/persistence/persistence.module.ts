@@ -51,6 +51,15 @@ import {
 } from './memory.stores';
 import { MemoryBudgetStore, MemoryUsageStore } from './budget.memory.stores';
 import { MemoryQuestionStore, MemoryRunStore, RecordingRunNotifier } from './run.memory.stores';
+import { MongoQuestionStore, MongoRunNotifier, MongoRunStore } from './run.mongo.stores';
+import {
+  QUESTION_MODEL,
+  RUN_MODEL,
+  RUN_NOTICE_MODEL,
+  questionSchema,
+  runNoticeSchema,
+  runSchema,
+} from './run.schemas';
 import { MemoryCreditStore, UnconnectedCreditPayments } from './credit.memory.stores';
 import { MongoCreditStore } from './credit.mongo.store';
 import { CREDIT_MODEL, creditSchema } from './credit.schemas';
@@ -120,14 +129,6 @@ export class PersistenceModule {
     const providers: Provider[] = [
       { provide: ACCOUNT_ZONE, useClass: ConfiguredAccountZone },
       { provide: BUDGET_NOTIFIER, useClass: HttpBudgetNotifier },
-      // Runs are in memory in every configuration for now: the persistent store
-      // is `DOS-cloud-sync`'s, and the Mac — which is where a run actually
-      // executes — keeps its own durable journal in `~/.dossier/runs/` and does
-      // not depend on this one. Stated here rather than left to be discovered,
-      // because a cloud run's progress does NOT survive an API restart yet.
-      { provide: RUN_STORE, useClass: MemoryRunStore },
-      { provide: QUESTION_STORE, useClass: MemoryQuestionStore },
-      { provide: RUN_NOTIFIER, useClass: RecordingRunNotifier },
       // The two verifiers and the checkout adapter are stateless and identical
       // in every configuration — they fail closed on missing secrets rather than
       // having a development variant, because a webhook verifier with a
@@ -170,6 +171,9 @@ export class PersistenceModule {
           { name: CREDIT_MODEL, schema: creditSchema },
           { name: SUSPENSION_MODEL, schema: suspensionSchema },
           { name: ADMIN_AUDIT_MODEL, schema: adminAuditSchema },
+          { name: RUN_MODEL, schema: runSchema },
+          { name: QUESTION_MODEL, schema: questionSchema },
+          { name: RUN_NOTICE_MODEL, schema: runNoticeSchema },
         ]),
       );
       providers.push(
@@ -184,6 +188,23 @@ export class PersistenceModule {
         { provide: CREDIT_STORE, useClass: MongoCreditStore },
         { provide: SUSPENSION_STORE, useClass: MongoSuspensionStore },
         { provide: AUDIT_LOG_STORE, useClass: MongoAuditLogStore },
+        // The run row is the join key for three durable collections that hold
+        // money: `usage.openRuns[]`, the `ledger` entry and the credit
+        // reservation are all keyed by a run id, and all three were already
+        // Mongo-backed while the run itself was not. A restart between
+        // `POST /v1/runs` (which mints the id) and `POST /v1/budgets/commit`
+        // (which spends against it) therefore left a reservation keyed to a run
+        // that existed nowhere — `settle` finds no open commitment, logs, and
+        // does nothing, so the reservation shrinks that period's budget for a
+        // run that never happened. The asymmetry was the defect, not the
+        // forgetting (DOS-run-persistence).
+        { provide: RUN_STORE, useClass: MongoRunStore },
+        { provide: QUESTION_STORE, useClass: MongoQuestionStore },
+        // Records the notice; does not send it. The transport is
+        // `DOS-push-transport`, and a notice is an event rather than something
+        // recoverable from run state, so the intent is written down where a
+        // drain can find it instead of being lost with the process.
+        { provide: RUN_NOTIFIER, useClass: MongoRunNotifier },
       );
     } else {
       logger.warn('MONGODB_URI is unset — pairing state is in memory and will not survive a restart.');
@@ -219,6 +240,21 @@ export class PersistenceModule {
         // the process is not one.
         { provide: SUSPENSION_STORE, useClass: MemorySuspensionStore },
         { provide: AUDIT_LOG_STORE, useClass: MemoryAuditLogStore },
+        // In memory a restart loses every in-flight run — the same
+        // "reported complete, work gone" failure the recovery engine exists to
+        // prevent, moved one layer out. Production already fails at boot
+        // without MONGODB_URI, above, which is what keeps that hypothetical.
+        //
+        // On the free tier it is not even a degradation: a Mac talking to a
+        // phone on the same LAN has no server at all, and the Mac — which is
+        // where a run actually executes — keeps its own durable journal in
+        // `~/.dossier/runs/` and does not depend on this one.
+        { provide: RUN_STORE, useClass: MemoryRunStore },
+        { provide: QUESTION_STORE, useClass: MemoryQuestionStore },
+        // Records the intent to notify into a process-local array, which is
+        // also what makes "the question reached the origin device" assertable
+        // in a test. A restart forgets a notice that was owed.
+        { provide: RUN_NOTIFIER, useClass: RecordingRunNotifier },
       );
     }
 
