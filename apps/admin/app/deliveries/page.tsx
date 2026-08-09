@@ -104,7 +104,7 @@ export default async function DeliveriesPage(): Promise<React.ReactElement> {
                 </div>
               </div>
               {health.overdue > 0 && (
-                <p className={styles.statNote}>
+                <p className={styles.cardNote}>
                   An overdue notice is one the drain has not reached. A few mean a sweep is in
                   flight; a number that keeps climbing means the sweeper is not running, which the
                   burial counts cannot show — a notice never attempted is never buried either.

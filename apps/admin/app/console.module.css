@@ -410,6 +410,15 @@
   margin: 0;
 }
 
+/* A note that explains the tiles above it, rather than labelling one of them.
+   Separated from `.statNote` so it does not sit flush against the last tile
+   once the grid has collapsed to a single column. */
+.cardNote {
+  font-size: var(--text-12-5);
+  color: var(--ink-muted);
+  margin: var(--space-4) 0 0;
+}
+
 /* ── grids ─────────────────────────────────────────────────────────────── */
 
 .stats {
@@ -444,5 +453,30 @@
 
   .rowRight {
     text-align: left;
+  }
+
+  /* The nav is a single row of links plus the acting admin's address, and on a
+     narrow screen it ran past the viewport — by 12px with two links, and by
+     rather more once `DOS-delivery-observability` added a third. Wrapping is the
+     smallest fix that holds for both, and for the fourth link after this one.
+
+     The address truncates rather than pushing: WHICH admin is signed in matters
+     less on a phone than being able to read the page, and the full value stays
+     available as the element's own text. */
+  .nav {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+
+  .navLinks {
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .navActor {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }

@@ -5,6 +5,7 @@ import type { INestApplication } from '@nestjs/common';
 import { AppModule } from '../src/app.module';
 import {
   fetchAuditFeed,
+  fetchDeliveryHealth,
   fetchSubjectView,
   reinstateSubject,
   suspendSubject,
@@ -132,6 +133,35 @@ describe('the admin console over a real socket', () => {
     expect(again.before).toBe('suspended');
     expect(again.suspension?.reason).toBe('second');
     await reinstateSubject({ subject: SUBJECT, actor: ACTOR });
+  });
+
+  /**
+   * The delivery view across the wire, and the claim its whole design rests on.
+   *
+   * `DOS-delivery-observability` argues that the operator view needs no tenant
+   * identifier, because every actionable death reason is a fact about the
+   * deployment. `deliveryHealthSchema.strict()` is what turns that argument into
+   * something a version skew cannot quietly break: a future API that started
+   * sending a fleet id would fail this parse rather than render one into a
+   * support console. Reaching the assertions below means it did not.
+   */
+  it('reads the delivery health across the wire, and it carries no tenant', async () => {
+    const health = await fetchDeliveryHealth({ actor: ACTOR });
+
+    expect(typeof health.readAt).toBe('number');
+    expect(health.windowMillis).toBeGreaterThan(0);
+    expect(Array.isArray(health.dead)).toBe(true);
+    expect(Array.isArray(health.recent)).toBe(true);
+    expect(JSON.stringify(health)).not.toContain('fleet');
+  });
+
+  it('refuses an unsigned delivery-health call', async () => {
+    const response = await fetch(`${baseUrl}/v1/admin/deliveries`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ actor: ACTOR }),
+    });
+    expect(response.status).toBe(401);
   });
 
   /**
