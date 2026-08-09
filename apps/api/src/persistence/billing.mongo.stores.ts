@@ -13,6 +13,9 @@ import { ENTITLEMENT_MODEL, FLEET_LINK_MODEL } from './billing.schemas';
 
 type FleetLinkDoc = { fleetId: string; accountId: string; linkedAt: number };
 
+/** Never return Mongo's own key; every read here is Zod-parsed at a boundary. */
+const WITHOUT_ID = { _id: 0 } as const;
+
 @Injectable()
 export class MongoEntitlementStore implements EntitlementStore {
   constructor(@InjectModel(ENTITLEMENT_MODEL) private readonly model: Model<EntitlementDoc>) {}
@@ -28,8 +31,8 @@ export class MongoEntitlementStore implements EntitlementStore {
     const row = await this.model
       .findOneAndUpdate(
         { source: doc.source, sourceKey: doc.sourceKey },
-        { $set: doc },
-        { new: true, upsert: true },
+        { $set: structuredClone(doc) },
+        { returnDocument: 'after', upsert: true, projection: WITHOUT_ID },
       )
       .lean<EntitlementDoc>()
       .exec();
@@ -37,15 +40,15 @@ export class MongoEntitlementStore implements EntitlementStore {
   }
 
   async find(source: EntitlementSource, sourceKey: string): Promise<EntitlementDoc | null> {
-    return this.model.findOne({ source, sourceKey }).lean<EntitlementDoc>().exec();
+    return this.model.findOne({ source, sourceKey }, WITHOUT_ID).lean<EntitlementDoc>().exec();
   }
 
   async listForAccount(accountId: string): Promise<EntitlementDoc[]> {
-    return this.model.find({ accountId }).lean<EntitlementDoc[]>().exec();
+    return this.model.find({ accountId }, WITHOUT_ID).lean<EntitlementDoc[]>().exec();
   }
 
   async listForFleet(fleetId: string): Promise<EntitlementDoc[]> {
-    return this.model.find({ fleetId, accountId: null }).lean<EntitlementDoc[]>().exec();
+    return this.model.find({ fleetId, accountId: null }, WITHOUT_ID).lean<EntitlementDoc[]>().exec();
   }
 
   /**
@@ -78,12 +81,12 @@ export class MongoFleetLinkStore implements FleetLinkStore {
   }
 
   async accountFor(fleetId: string): Promise<string | null> {
-    const row = await this.model.findOne({ fleetId }).lean<FleetLinkDoc>().exec();
+    const row = await this.model.findOne({ fleetId }, WITHOUT_ID).lean<FleetLinkDoc>().exec();
     return row?.accountId ?? null;
   }
 
   async fleetsForAccount(accountId: string): Promise<string[]> {
-    const rows = await this.model.find({ accountId }).lean<FleetLinkDoc[]>().exec();
+    const rows = await this.model.find({ accountId }, WITHOUT_ID).lean<FleetLinkDoc[]>().exec();
     return rows.map((row) => row.fleetId);
   }
 }

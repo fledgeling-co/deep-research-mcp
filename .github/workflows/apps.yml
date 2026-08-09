@@ -1,0 +1,214 @@
+name: Apps
+
+# The brief's open question — *"whether CI exists at all for the apps"* — asked
+# for a decision to be recorded rather than left implicit. This is the answer:
+# it does now, and it is push- and PR-triggered rather than release-only.
+#
+# That is the opposite of `release.yml`, deliberately. The engine's pipeline is
+# tag-triggered because publishing on every push is how a broken version ships
+# at 2am. Nothing here publishes anything, so the reasoning does not carry over
+# — and the apps have the property the engine does not: a suite whose most
+# valuable half only runs when a database is present.
+on:
+  push:
+    branches: ['**']
+    # `packages/mcp` has its own npm lockfile, its own node_modules and its own
+    # release-only pipeline by design, and this fleet may not modify it. A
+    # workspace job triggering on its paths would be running the wrong gate over
+    # the wrong package manager.
+    paths-ignore:
+      - 'packages/mcp/**'
+      - 'design/**'
+      - 'docs/**'
+      - '**/*.md'
+  pull_request:
+    paths-ignore:
+      - 'packages/mcp/**'
+      - 'design/**'
+      - 'docs/**'
+      - '**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A second push to the same branch cancels the first. These jobs stand up a
+# database; leaving superseded runs alive costs minutes and proves nothing.
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: lint · typecheck · build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # `--force`, and the `Cached:` line is CHECKED rather than trusted.
+      #
+      # This repository's own recorded failure: `pnpm gate` reports every task
+      # successful while replaying a fully cached run, which across a merge
+      # proves nothing at all. A CI job that inherited a warm cache and reported
+      # green would be the same lie with a bigger audience — so the run is
+      # forced, and then the summary is grepped to prove the force took.
+      - name: Run the gate, forced
+        run: |
+          set -o pipefail
+          pnpm exec turbo run lint typecheck build --force 2>&1 | tee gate.log
+
+      - name: Prove nothing was replayed from cache
+        run: |
+          if ! grep -qE 'Cached:[[:space:]]+0 cached' gate.log; then
+            echo "::error::The gate replayed cached tasks. Its green means nothing."
+            grep -E 'Cached:' gate.log || echo "no Cached: line at all"
+            exit 1
+          fi
+          grep -E 'Cached:' gate.log
+
+  test:
+    name: tests, against a real MongoDB
+    runs-on: ubuntu-latest
+
+    # The point of this job. `DOS-e2e-hardening` exists because thirteen Mongo
+    # adapters typechecked and had never executed a statement; a CI run without
+    # a database would skip every one of those suites and report green, which is
+    # the exact shape the item was filed to remove.
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Read by `apps/api/test/mongo-available.setup.js`, whose probe decides at
+      # collection time whether the Mongo legs register or skip.
+      MONGODB_TEST_URI: mongodb://127.0.0.1:27017
+      REDIS_URL: redis://127.0.0.1:6379
+      # Absent from a fork's runs, and present on the trunk once an operator
+      # sets them. The suites that need them skip out loud either way — see
+      # `apps/web/test/credential-gates.ts`.
+      BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      RESEND_TEST_TO: ${{ secrets.RESEND_TEST_TO }}
+      RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The workspace packages the apps import must exist before anything reads
+      # them. Turbo's `test` task declares `dependsOn: ["^build"]`, but the two
+      # app suites are invoked directly below so that their output is legible
+      # per-app rather than interleaved — which means the dependency has to be
+      # satisfied here instead of inferred.
+      #
+      # This is also the stale-artifact hazard in its cheapest form: a run
+      # against an unbuilt `dossier-app-mcp` fails in `apps/web` naming a file
+      # nobody touched.
+      - name: Build the workspace packages the apps import
+        run: pnpm exec turbo run build --filter='./packages/*' --force
+
+      - name: apps/api
+        run: pnpm --filter api test 2>&1 | tee api-test.log
+
+      # A skipped Mongo leg is not a pass. The harness prints one line either
+      # way; this turns the wrong one into a failed job rather than a green tick
+      # over thirteen adapters that did not run.
+      - name: Prove the Mongo suites actually ran
+        run: |
+          if grep -q '\[mongo\] NOT reachable' api-test.log; then
+            echo "::error::The Mongo suites SKIPPED. The durable adapters were not exercised."
+            exit 1
+          fi
+          grep '\[mongo\]' api-test.log
+
+      - name: apps/web
+        run: pnpm --filter web test
+
+      - name: apps/admin
+        run: pnpm --filter admin test
+
+      - name: the other workspace packages
+        run: pnpm exec turbo run test --filter='./packages/*' --force
+
+      # Surfaces which gated legs were skipped, in the job summary rather than
+      # only in a log nobody opens. An operator reading a green run learns which
+      # credentials would have bought more coverage.
+      - name: Report what was gated out
+        if: always()
+        run: |
+          {
+            echo '### Credential-gated suites'
+            echo
+            if [ -n "${BLOB_READ_WRITE_TOKEN}" ]; then
+              echo '- Blob round trip: **ran**'
+            else
+              echo '- Blob round trip: **skipped** — `BLOB_READ_WRITE_TOKEN` is not set'
+            fi
+            if [ -n "${RESEND_API_KEY}" ] && [ -n "${RESEND_TEST_TO}" ]; then
+              echo '- Resend delivery: **ran**'
+            else
+              echo '- Resend delivery: **skipped** — `RESEND_API_KEY` and `RESEND_TEST_TO` are needed, and both'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  e2e:
+    name: apps/admin Playwright
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm exec turbo run build --filter='./packages/*' --force
+
+      # Chromium only. The suite asserts the proxy's deny-by-default gate, which
+      # is server-side behaviour — running it in three engines would triple the
+      # minutes to re-check one redirect.
+      - run: pnpm --filter admin exec playwright install --with-deps chromium
+
+      - run: pnpm --filter admin test:e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: admin-playwright-report
+          path: apps/admin/playwright-report/
+          retention-days: 7

@@ -5,6 +5,26 @@ import type { Cents, LedgerCharge, RunLabel } from '@dossier/contract';
 import type { LedgerDoc, LedgerPageQuery, LedgerStore } from '../ledger/ports';
 import { LEDGER_MODEL } from './ledger.schemas';
 
+/**
+ * The durable ledger.
+ *
+ * Held to the contract `ledger.store.contract.ts` runs against this and
+ * `MemoryLedgerStore`. It failed that contract in four ways the first time it
+ * executed a statement, on the `DOS-e2e-hardening` branch — one of them fatal:
+ *
+ * **`setLabel` threw on every call.** Mongoose 9 refuses an aggregation-pipeline
+ * update unless `updatePipeline: true` is set, so every label upgrade in
+ * production would have raised `MongooseError: Cannot pass an array to query
+ * updates`. The code typechecks, reads correctly, and had never run.
+ *
+ * The other three are the ones every adapter in this repo had: `_id` returned to
+ * the caller, the caller's own object handed to an update mongoose casts in
+ * place, and the deprecated `new: true`.
+ */
+
+/** Never return Mongo's own key. */
+const WITHOUT_ID = { _id: 0 } as const;
+
 @Injectable()
 export class MongoLedgerStore implements LedgerStore {
   constructor(@InjectModel(LEDGER_MODEL) private readonly model: Model<LedgerDoc>) {}
@@ -21,8 +41,8 @@ export class MongoLedgerStore implements LedgerStore {
     const row = await this.model
       .findOneAndUpdate(
         { fleetId: doc.fleetId, entryId: doc.entryId },
-        { $setOnInsert: doc },
-        { new: true, upsert: true },
+        { $setOnInsert: structuredClone(doc) },
+        { returnDocument: 'after', upsert: true, projection: WITHOUT_ID },
       )
       .lean<LedgerDoc>()
       .exec();
@@ -30,7 +50,7 @@ export class MongoLedgerStore implements LedgerStore {
   }
 
   async find(fleetId: string, entryId: string): Promise<LedgerDoc | null> {
-    return this.model.findOne({ fleetId, entryId }).lean<LedgerDoc>().exec();
+    return this.model.findOne({ fleetId, entryId }, WITHOUT_ID).lean<LedgerDoc>().exec();
   }
 
   async settle(input: {
@@ -45,8 +65,14 @@ export class MongoLedgerStore implements LedgerStore {
         // could reach a purchase would rewrite money that arrived as though it
         // were money that was spent.
         { fleetId: input.fleetId, entryId: input.runId, kind: 'run' },
-        { $set: { state: 'settled', amountCents: input.amountCents, charges: input.charges } },
-        { new: true },
+        {
+          $set: {
+            state: 'settled',
+            amountCents: input.amountCents,
+            charges: structuredClone(input.charges),
+          },
+        },
+        { returnDocument: 'after', projection: WITHOUT_ID },
       )
       .lean<LedgerDoc>()
       .exec();
@@ -64,7 +90,7 @@ export class MongoLedgerStore implements LedgerStore {
       .findOneAndUpdate(
         { fleetId: input.fleetId, entryId: input.runId, kind: 'run' },
         { $set: { state: 'cancelled', summary: input.summary } },
-        { new: true },
+        { returnDocument: 'after', projection: WITHOUT_ID },
       )
       .lean<LedgerDoc>()
       .exec();
@@ -83,6 +109,10 @@ export class MongoLedgerStore implements LedgerStore {
    * overwriting "Cancelled after 4 minutes…" leaves the amount reading as a
    * billing error. A pipeline update is what lets one field be conditional
    * without a second round trip that could interleave.
+   *
+   * `updatePipeline: true` is required by mongoose 9 for a pipeline update and
+   * is not optional decoration: without it this method throws on every call,
+   * which is what it did until a suite first executed it.
    */
   async setLabel(input: {
     fleetId: string;
@@ -109,7 +139,11 @@ export class MongoLedgerStore implements LedgerStore {
             },
           },
         ],
-        { new: true },
+        {
+          returnDocument: 'after',
+          projection: WITHOUT_ID,
+          updatePipeline: true,
+        },
       )
       .lean<LedgerDoc>()
       .exec();
@@ -142,7 +176,7 @@ export class MongoLedgerStore implements LedgerStore {
           };
 
     return this.model
-      .find(filter)
+      .find(filter, WITHOUT_ID)
       .sort({ at: -1, entryId: -1 })
       .limit(query.limit)
       .lean<LedgerDoc[]>()

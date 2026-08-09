@@ -3,12 +3,13 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "dev": "next dev --port 3102",
+    "dev": "next dev --port ${PORT:-3102}",
     "build": "next build",
-    "start": "next start --port 3102",
+    "start": "next start --port ${PORT:-3102}",
     "lint": "eslint .",
     "typecheck": "tsgo --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@dossier/contract": "workspace:*",
@@ -23,6 +24,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@playwright/test": "latest",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",

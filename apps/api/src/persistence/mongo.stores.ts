@@ -19,6 +19,15 @@ export const REDIS_CLIENT = Symbol('RedisClient');
 
 type PairingCodeRow = Omit<PairingCodeDoc, 'expiresAt'> & { expiresAt: Date };
 
+/**
+ * Never return Mongo's own key.
+ *
+ * The push-token sub-schema already carries `_id: false` (DOS-push-transport);
+ * this is the top-level half of the same reasoning, added when these adapters
+ * first executed a statement under `DOS-e2e-hardening`.
+ */
+const WITHOUT_ID = { _id: 0 } as const;
+
 function toCodeDoc(row: PairingCodeRow): PairingCodeDoc {
   return { ...row, expiresAt: row.expiresAt.getTime() };
 }
@@ -32,12 +41,12 @@ export class MongoPairingCodeStore implements PairingCodeStore {
   }
 
   async findByCodeId(fleetId: string, codeId: string): Promise<PairingCodeDoc | null> {
-    const row = await this.model.findOne({ fleetId, codeId }).lean<PairingCodeRow>().exec();
+    const row = await this.model.findOne({ fleetId, codeId }, WITHOUT_ID).lean<PairingCodeRow>().exec();
     return row === null ? null : toCodeDoc(row);
   }
 
   async findByHmac(codeHmac: string): Promise<PairingCodeDoc | null> {
-    const row = await this.model.findOne({ codeHmac }).lean<PairingCodeRow>().exec();
+    const row = await this.model.findOne({ codeHmac }, WITHOUT_ID).lean<PairingCodeRow>().exec();
     return row === null ? null : toCodeDoc(row);
   }
 
@@ -51,7 +60,11 @@ export class MongoPairingCodeStore implements PairingCodeStore {
    */
   async claim(codeHmac: string, consumedAt: number): Promise<PairingCodeDoc | null> {
     const row = await this.model
-      .findOneAndUpdate({ codeHmac, consumedAt: null }, { $set: { consumedAt } }, { new: true })
+      .findOneAndUpdate(
+        { codeHmac, consumedAt: null },
+        { $set: { consumedAt } },
+        { returnDocument: 'after', projection: WITHOUT_ID },
+      )
       .lean<PairingCodeRow>()
       .exec();
     return row === null ? null : toCodeDoc(row);
@@ -73,29 +86,37 @@ export class MongoDeviceStore implements DeviceStore {
   }
 
   async findById(fleetId: string, id: string): Promise<DeviceDoc | null> {
-    return this.model.findOne({ fleetId, id }).lean<DeviceDoc>().exec();
+    return this.model.findOne({ fleetId, id }, WITHOUT_ID).lean<DeviceDoc>().exec();
   }
 
   async listByFleet(fleetId: string): Promise<DeviceDoc[]> {
     // No reachability filter, and there must never be one: A3 is that an
     // unreachable machine is listed and dimmed rather than dropped.
-    return this.model.find({ fleetId }).sort({ pairedAt: 1 }).lean<DeviceDoc[]>().exec();
+    return this.model.find({ fleetId }, WITHOUT_ID).sort({ pairedAt: 1 }).lean<DeviceDoc[]>().exec();
   }
 
   async findByCredentialHmac(credentialHmac: string): Promise<DeviceDoc | null> {
-    return this.model.findOne({ credentialHmac }).lean<DeviceDoc>().exec();
+    return this.model.findOne({ credentialHmac }, WITHOUT_ID).lean<DeviceDoc>().exec();
   }
 
   async rename(fleetId: string, id: string, name: string): Promise<DeviceDoc | null> {
     return this.model
-      .findOneAndUpdate({ fleetId, id }, { $set: { name } }, { new: true })
+      .findOneAndUpdate(
+        { fleetId, id },
+        { $set: { name } },
+        { returnDocument: 'after', projection: WITHOUT_ID },
+      )
       .lean<DeviceDoc>()
       .exec();
   }
 
   async heartbeat(fleetId: string, id: string, patch: HeartbeatPatch): Promise<DeviceDoc | null> {
     return this.model
-      .findOneAndUpdate({ fleetId, id }, { $set: patch }, { new: true })
+      .findOneAndUpdate(
+        { fleetId, id },
+        { $set: patch },
+        { returnDocument: 'after', projection: WITHOUT_ID },
+      )
       .lean<DeviceDoc>()
       .exec();
   }
@@ -136,7 +157,7 @@ export class MongoDeviceStore implements DeviceStore {
       .findOneAndUpdate(
         { fleetId, id },
         { $push: { pushTokens: { $each: [token], $slice: -MAX_TOKENS_PER_DEVICE } } },
-        { new: true },
+        { returnDocument: 'after', projection: WITHOUT_ID },
       )
       .lean<DeviceDoc>()
       .exec();

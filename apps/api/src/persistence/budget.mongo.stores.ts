@@ -11,24 +11,39 @@ import type {
 } from '../budgets/ports';
 import { BUDGET_MODEL, USAGE_MODEL } from './budget.schemas';
 
+/**
+ * The durable budget and usage stores.
+ *
+ * Held to the contract `budget.stores.contract.ts` runs against these and their
+ * memory twins. The contract's two load-bearing cases are concurrency ones —
+ * ten runs racing a limit that fits four, and six workers racing one notice
+ * latch — and both passed here on the first execution, which is the part of
+ * this adapter that was right and could not previously be shown to be.
+ *
+ * What was wrong is what was wrong everywhere: `_id` returned to the caller.
+ */
+
+/** Never return Mongo's own key. */
+const WITHOUT_ID = { _id: 0 } as const;
+
 @Injectable()
 export class MongoBudgetStore implements BudgetStore {
   constructor(@InjectModel(BUDGET_MODEL) private readonly model: Model<BudgetDoc>) {}
 
   async listByFleet(fleetId: string): Promise<BudgetDoc[]> {
-    return this.model.find({ fleetId }).lean<BudgetDoc[]>().exec();
+    return this.model.find({ fleetId }, WITHOUT_ID).lean<BudgetDoc[]>().exec();
   }
 
   async find(fleetId: string, provider: ProviderId): Promise<BudgetDoc | null> {
-    return this.model.findOne({ fleetId, provider }).lean<BudgetDoc>().exec();
+    return this.model.findOne({ fleetId, provider }, WITHOUT_ID).lean<BudgetDoc>().exec();
   }
 
   async upsert(doc: BudgetDoc): Promise<BudgetDoc> {
     const row = await this.model
       .findOneAndUpdate(
         { fleetId: doc.fleetId, provider: doc.provider },
-        { $set: doc },
-        { new: true, upsert: true },
+        { $set: structuredClone(doc) },
+        { returnDocument: 'after', upsert: true, projection: WITHOUT_ID },
       )
       .lean<BudgetDoc>()
       .exec();
@@ -54,11 +69,14 @@ export class MongoUsageStore implements UsageStore {
     // every budgets read, on a route the clients poll, is five times the
     // latency for no benefit.
     const clauses = [...periodStarts].map(([provider, periodStart]) => ({ provider, periodStart }));
-    return this.model.find({ fleetId, $or: clauses }).lean<UsageDoc[]>().exec();
+    return this.model.find({ fleetId, $or: clauses }, WITHOUT_ID).lean<UsageDoc[]>().exec();
   }
 
   async find(fleetId: string, provider: ProviderId, periodStart: number): Promise<UsageDoc | null> {
-    return this.model.findOne({ fleetId, provider, periodStart }).lean<UsageDoc>().exec();
+    return this.model
+      .findOne({ fleetId, provider, periodStart }, WITHOUT_ID)
+      .lean<UsageDoc>()
+      .exec();
   }
 
   /**
@@ -127,7 +145,7 @@ export class MongoUsageStore implements UsageStore {
           $inc: { committedCents: input.cents },
           $push: { openRuns: { runId: input.runId, cents: input.cents } },
         },
-        { new: true },
+        { returnDocument: 'after', projection: WITHOUT_ID },
       )
       .lean<UsageDoc>()
       .exec();
@@ -137,7 +155,7 @@ export class MongoUsageStore implements UsageStore {
     // The update matched nothing: either this run already holds a commitment,
     // or the reservation no longer fits. Re-read to say which — the two need
     // different answers and a caller cannot act on "the update matched nothing".
-    const current = await this.model.findOne(key).lean<UsageDoc>().exec();
+    const current = await this.model.findOne(key, WITHOUT_ID).lean<UsageDoc>().exec();
     const doc: UsageDoc = current ?? {
       ...key,
       settledCents: 0,
@@ -167,7 +185,7 @@ export class MongoUsageStore implements UsageStore {
     actualCents: number;
   }): Promise<UsageDoc | null> {
     const key = { fleetId: input.fleetId, provider: input.provider, periodStart: input.periodStart };
-    const current = await this.model.findOne(key).lean<UsageDoc>().exec();
+    const current = await this.model.findOne(key, WITHOUT_ID).lean<UsageDoc>().exec();
     const open = current?.openRuns.find((r) => r.runId === input.runId);
     if (current === null || open === undefined) return null;
 
@@ -178,7 +196,7 @@ export class MongoUsageStore implements UsageStore {
           $inc: { committedCents: -open.cents, settledCents: input.actualCents },
           $pull: { openRuns: { runId: input.runId } },
         },
-        { new: true },
+        { returnDocument: 'after', projection: WITHOUT_ID },
       )
       .lean<UsageDoc>()
       .exec();
@@ -187,7 +205,8 @@ export class MongoUsageStore implements UsageStore {
   /**
    * Set the latches and return the row as it was BEFORE the write.
    *
-   * `new: false` is the whole mechanism. Two workers crossing the same
+   * `returnDocument: 'before'` is the whole mechanism. Two workers crossing the
+   * same
    * threshold both decide a notice is owed; the one whose update actually
    * changed a null latch is the one that sees a null in the before-image, and
    * only that one sends. This is what makes "exactly one email" a property of
@@ -215,7 +234,11 @@ export class MongoUsageStore implements UsageStore {
     // ambiguous when only one of the two was actually unset.
     if (set.warnedAt !== undefined) {
       const before = await this.model
-        .findOneAndUpdate({ ...key, warnedAt: null }, { $set: { warnedAt: set.warnedAt } }, { new: false })
+        .findOneAndUpdate(
+          { ...key, warnedAt: null },
+          { $set: { warnedAt: set.warnedAt } },
+          { returnDocument: 'before', projection: WITHOUT_ID },
+        )
         .lean<UsageDoc>()
         .exec();
       // A null document means the filter did not match: the latch was already set.
@@ -223,7 +246,11 @@ export class MongoUsageStore implements UsageStore {
     }
     if (set.breachedAt !== undefined) {
       const before = await this.model
-        .findOneAndUpdate({ ...key, breachedAt: null }, { $set: { breachedAt: set.breachedAt } }, { new: false })
+        .findOneAndUpdate(
+          { ...key, breachedAt: null },
+          { $set: { breachedAt: set.breachedAt } },
+          { returnDocument: 'before', projection: WITHOUT_ID },
+        )
         .lean<UsageDoc>()
         .exec();
       breachedAtBefore = before === null ? await this.readLatch(key, 'breachedAt') : null;
