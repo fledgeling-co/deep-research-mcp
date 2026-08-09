@@ -34,8 +34,16 @@ export function availabilityOf(report: AvailabilityInput, now: Date): ReportAvai
   return { state: 'published', status: 200, readable: true };
 }
 
-/** Days an unclaimed, account-less report is held. Spec A4 — a mechanism with a
- *  stated default, awaiting the owner's product call. One env var, not a code change. */
+/**
+ * Days an unclaimed, account-less report is held. Spec A4.
+ *
+ * **180 is a stated default, not a settled product call** — it is recorded as
+ * such in `docs/decisions/DR-0001-anonymous-report-retention.md`, which is
+ * Provisional pending APPS-00 open question 3. Changing it is one env var and no
+ * deploy of new code; because expiry is evaluated at read time rather than
+ * stamped at publication, a change applies to already-published reports in both
+ * directions. Read the record before changing the number.
+ */
 export function anonymousRetentionDays(): number {
   const raw = process.env.REPORT_ANON_RETENTION_DAYS;
   if (!raw) return 180;
