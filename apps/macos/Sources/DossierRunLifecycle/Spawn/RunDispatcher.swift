@@ -211,6 +211,19 @@ public final class RunDispatcher: @unchecked Sendable {
         return live["\(runId)/\(memberId)"]?.child?.isRunning ?? false
     }
 
+    /// Exclusive access to the engine.
+    ///
+    /// `RunEngine` is not thread-safe, and this dispatcher is what made it
+    /// concurrent — a spawner's handlers arrive on background queues. So it owns
+    /// the lock, and anyone who needs to read a record or publish a status file
+    /// while children are running comes through here. Reaching for the engine
+    /// directly instead is a data race that appears only under load.
+    public func withEngine<T>(_ body: (RunEngine) throws -> T) rethrows -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return try body(engine)
+    }
+
     // MARK: - One dispatch
 
     private func dispatch(runId: String, memberId: String) -> [EngineAction] {
