@@ -75,6 +75,30 @@ public struct Intent: Codable, Equatable, Sendable, Identifiable {
         /// Ask to open the plans page. Recorded rather than opened here, so the
         /// shell keeps its one rule: controls record intents, never execute.
         case seePlans
+        /// Ask to attach this fleet to an account, on the web.
+        ///
+        /// The Mac cannot link — it holds a device credential and has no account
+        /// session (`DOS-fleet-account-link` §8) — so this is `seePlans`'s shape
+        /// exactly: it records that somebody pressed the button and the host is
+        /// what opens the page. Offered only where `FleetLinkState.offersAttach`
+        /// is true, because pressing it against `owned-elsewhere` could only fail
+        /// the same way twice.
+        case attachFleet
+        /// Deposit a provider key into the cloud vault so a cloud run can spend
+        /// that provider account. Payload: `provider`, `acknowledgedDisclosure`.
+        ///
+        /// **The key is not in the payload and there is no payload key it could
+        /// occupy.** It is already in this Mac's Keychain and the host reads it
+        /// from there — the same rule `providerKeyChanged` states one case up,
+        /// and it matters more here, because this is the one action in the whole
+        /// product whose purpose is to send a key somewhere it can be read.
+        ///
+        /// `acknowledgedDisclosure` records which text the person read. The
+        /// server refuses a stale version, so a Mac whose sheet has fallen behind
+        /// is refused rather than accepted on the host's say-so.
+        case depositKey
+        /// Destroy the cloud copy of a provider key. Payload: `provider`.
+        case revokeKey
     }
 }
 
@@ -108,6 +132,20 @@ public enum IntentPayload {
 
     /// Which run to stop. Absent is only unambiguous when exactly one is live.
     public static let runId = "runId"
+
+    // MARK: depositKey / revokeKey
+
+    /// The provider id — `"gemini"`. `StatusSnapshot.VaultEntry.id`.
+    public static let provider = "provider"
+
+    /// The disclosure version the person actually read, as an integer string.
+    ///
+    /// There is no key beside this one for the key material, and that absence is
+    /// the design: `IntentPayload` is the complete list of what an intent file
+    /// may carry, so "a provider key cannot reach `intent.json`" is a property of
+    /// this enum rather than a habit at each call site. `VaultDepositTests`
+    /// asserts the list exhaustively for exactly that reason.
+    public static let acknowledgedDisclosure = "acknowledgedDisclosure"
 
     // MARK: values
 

@@ -57,6 +57,97 @@ final class StatusSnapshotCompatibilityTests: XCTestCase {
         XCTAssertFalse(snapshot.online, "a present field is still read")
     }
 
+    // MARK: - DOS-macos-settings-wires: `account` and `vault`
+
+    /// The shape every build before the Settings wires wrote: no `account` and
+    /// no `vault`. That is every installed copy on the day this ships, so this
+    /// is the ordinary case rather than the edge one.
+    func testAStatusFileWithNoAccountOrVaultKeysKeepsEverythingElse() throws {
+        let snapshot = try decode(#"""
+        {
+          "version": 1,
+          "updatedAt": 1700000000000,
+          "online": true,
+          "machine": { "id": "m1", "name": "Studio Mac", "keyed": true },
+          "runs": [],
+          "budgets": [
+            { "id": "gemini", "provider": "Gemini", "spent": 6.2, "limit": 25, "period": "Aug" }
+          ],
+          "fleet": { "devices": [
+            { "id": "d1", "name": "Loft MacBook Pro", "reachability": "reachable", "detail": "2 keys" }
+          ] },
+          "spendThisMonth": { "spent": 6.2, "limit": 25, "keyCount": 1 },
+          "attention": [],
+          "runners": []
+        }
+        """#)
+
+        XCTAssertNil(snapshot.account, "an absent account is unreported, not unlinked")
+        XCTAssertEqual(snapshot.vault, .unreported)
+        XCTAssertEqual(snapshot.budgets.count, 1, "the budgets must survive the missing keys")
+        XCTAssertEqual(snapshot.fleet.devices.count, 1)
+        XCTAssertEqual(snapshot.spendThisMonth?.keyCount, 1)
+    }
+
+    /// A vault block written by a newer host with a state this build does not
+    /// know would throw on a plain `Decodable` enum — and `StatusReader`
+    /// degrades any throw to `.empty`, so one unknown string would blank the
+    /// budgets, the fleet and the spend. This is `DOS-ios-shell`'s bug, in the
+    /// field this feature adds.
+    func testAnUnknownVaultStateDoesNotBlankTheWholeSnapshot() throws {
+        let snapshot = try decode(#"""
+        {
+          "version": 1, "updatedAt": 1, "online": true,
+          "machine": { "id": "m1", "name": "Studio Mac", "keyed": true },
+          "runs": [], "budgets": [], "fleet": { "devices": [] },
+          "vault": { "entries": [
+            { "id": "gemini", "provider": "Gemini", "state": "quarantined", "detail": "x" }
+          ], "acceptingDeposits": true }
+        }
+        """#)
+        XCTAssertEqual(snapshot.machine.name, "Studio Mac", "one unknown state emptied the snapshot")
+        XCTAssertEqual(snapshot.vault.entries.map(\.state), [.unrecognised], "stated, not guessed at")
+        XCTAssertEqual(snapshot.vault.acceptingDeposits, true, "the rest of the block still read")
+    }
+
+    /// `acceptingDeposits` absent means "not told", which the row must not draw
+    /// as a refusal.
+    func testAVaultBlockWithNoAcceptingFlagIsUnknownRatherThanRefusing() throws {
+        let snapshot = try decode(#"""
+        {
+          "version": 1, "updatedAt": 1, "online": true,
+          "machine": { "id": "m1", "name": "Studio Mac", "keyed": true },
+          "runs": [], "budgets": [], "fleet": { "devices": [] },
+          "vault": { "entries": [] }
+        }
+        """#)
+        XCTAssertNil(snapshot.vault.acceptingDeposits)
+        XCTAssertNil(snapshot.vault.unavailableReason)
+    }
+
+    func testAKnownVaultBlockDecodesInFull() throws {
+        let snapshot = try decode(#"""
+        {
+          "version": 1, "updatedAt": 1, "online": true,
+          "machine": { "id": "m1", "name": "Studio Mac", "keyed": true },
+          "runs": [], "budgets": [], "fleet": { "devices": [] },
+          "account": "owned-elsewhere",
+          "vault": {
+            "entries": [
+              { "id": "gemini", "provider": "Gemini", "state": "held", "detail": "Held · last used 2 hours ago" },
+              { "id": "openai", "provider": "OpenAI", "state": "revoked", "detail": "Revoked 12 Aug" }
+            ],
+            "acceptingDeposits": false,
+            "unavailableReason": "no vault key configured"
+          }
+        }
+        """#)
+        XCTAssertEqual(snapshot.account, .ownedElsewhere, "the kebab-case wire spelling decodes")
+        XCTAssertEqual(snapshot.vault.entries.map(\.state), [.held, .revoked])
+        XCTAssertEqual(snapshot.vault.acceptingDeposits, false)
+        XCTAssertEqual(snapshot.vault.unavailableReason, "no vault key configured")
+    }
+
     /// Only the version is required. A document that does not say what it is
     /// cannot be read at all, and guessing is worse than refusing.
     func testAStatusFileWithOnlyAVersionDecodesToTheEmptyState() throws {

@@ -24,7 +24,7 @@
   --rule:rgba(23,24,26,.10); --rule-strong:rgba(23,24,26,.22);
   --ok:#1F7A4D; --ok-wash:#E8F3ED;
   --warn:#9A6A15; --warn-wash:#F8F0DD; --warn-ink:#7C540C;
-  --error:#B3261E; --error-wash:#F9E9E7;
+  --error:#B3261E; --error-wash:#F9E9E7; --error-ink:#94180F;
   --info:#2B5A9E; --info-wash:#E9EFF8;
   --sans:"Bricolage Grotesque","Albert Sans",ui-sans-serif,system-ui,sans-serif;
   --mono:"Space Mono",ui-monospace,Menlo,monospace;
@@ -222,6 +222,7 @@ input[type=text],input[type=password],textarea,select{
   <a href="#credits">Credits</a>
   <a href="#settings">Settings</a>
   <a href="#cloudsync">Cloud sync</a>
+  <a href="#vault">Key vault</a>
   <div class="grp">States</div>
   <a href="#firstrun">First run</a>
   <a href="#blocked">Budget blocked</a>
@@ -746,7 +747,7 @@ input[type=text],input[type=password],textarea,select{
 
 <!-- ══════════════════════════════ SETTINGS ═══════════════════════════════ -->
 <section id="settings">
-  <div class="shead"><h2>Settings</h2><p>Cloud sync, skill install, the custom endpoint, and the agent-mode toggle.</p></div>
+  <div class="shead"><h2>Settings</h2><p>Cloud sync, the account this fleet belongs to, agent mode, skill install, the custom endpoint, and appearance.</p></div>
   <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
     <span class="sm" style="font-weight:500;margin-left:6px">Settings</span></div>
     <div style="padding:14px 24px 22px" class="stack">
@@ -756,6 +757,19 @@ input[type=text],input[type=password],textarea,select{
           <div class="mono xs faint" style="margin-top:7px">Last synced 14:21 · 5 items · keys sealed on this Mac</div></span>
         <span class="chip chip-ok">On</span>
         <button class="btn btn-ghost xs">Turn off</button>
+      </div>
+      <div class="row">
+        <span class="grow"><div style="font-weight:500">Account</div>
+          <div class="sm muted">These machines are not attached to an account. Attach them on the web to sync and to get budget warnings by email.</div></span>
+        <span class="chip">Not attached</span>
+        <button class="btn btn-ghost xs">Attach on the web…</button>
+      </div>
+      <div class="row">
+        <span class="grow"><div style="font-weight:500">Agent mode</div>
+          <div class="sm muted">Runs a local MCP server so an agent on this Mac can start research, read reports and see budgets. Loopback only — nothing on your network can reach it.</div>
+          <div class="mono xs faint" style="margin-top:7px">http://127.0.0.1:8788/mcp · dossier-app-mcp@0.1.0</div></span>
+        <span class="chip chip-ok">Listening</span>
+        <button class="btn btn-ghost xs">Copy config</button>
       </div>
       <div class="row">
         <span class="grow"><div style="font-weight:500">Keep running when the window is closed</div>
@@ -861,6 +875,90 @@ input[type=text],input[type=password],textarea,select{
           <div class="wrap"><button class="btn btn-ghost">Stop syncing</button>
             <button class="btn btn-ghost">Stop and remove from my account</button>
             <button class="btn btn-text">Cancel</button></div>
+        </div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════ KEY VAULT ═════════════════════════════════ -->
+<section id="vault">
+  <div class="shead"><h2>Key vault — deposit for cloud runs</h2><p>The Settings row, the sheet that must precede a deposit, and revoking.</p></div>
+
+  <p class="note">This is the one place a key of yours leaves this Mac in a form somebody else can use, so the sheet says exactly that in its first line rather than burying it under the encryption. The list is <span class="mono xs">VAULT_DISCLOSURE</span> in <span class="mono xs">packages/contract</span>, rendered rather than re-typed — a claim that drifts from what the server does is a failing test in two languages, not a copy review. The confirm is this viewport’s one red fill; revoking is ghost, because a person removing their own key needs no encouragement and no alarm. Deposit is offered only for a key this Mac already holds: there is no field here to paste a key into, so this screen cannot become a second place a key is entered.</p>
+
+  <div class="gsub" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start">
+    <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+      <span class="sm" style="font-weight:500;margin-left:6px">Deposit your Gemini key for cloud runs</span></div>
+      <div style="padding:20px 24px 22px">
+        <div class="lab" style="margin-bottom:10px">What depositing this key means</div>
+        <div class="row" style="padding:9px 0"><span class="grow">
+          <div class="sm" style="font-weight:500">We can read this key</div>
+          <div class="xs muted">A cloud run makes the paid call with it, so it is stored in a form we can open. This is the one place a key of yours leaves your machine in a form anybody but you can use.</div></span></div>
+        <div class="row" style="padding:9px 0"><span class="grow">
+          <div class="sm" style="font-weight:500">It is encrypted at rest, under a key held outside the database</div>
+          <div class="xs muted">Somebody who takes a copy of the database gets ciphertext. Somebody who takes the running service gets what the service can reach, which is your key — encryption at rest cannot change that.</div></span></div>
+        <div class="row" style="padding:9px 0"><span class="grow">
+          <div class="sm" style="font-weight:500">It pays for cloud runs, under the budget you already set</div>
+          <div class="xs muted">The per-key budget still applies and a breached budget still refuses the run. Holding a key here does not raise a ceiling.</div></span>
+          <span class="chip">$25 / Aug</span></div>
+        <div class="row" style="padding:9px 0"><span class="grow">
+          <div class="sm" style="font-weight:500">You can revoke it at any time</div>
+          <div class="xs muted">Revoking destroys our copy immediately. Cloud runs naming that provider are refused from that moment.</div></span></div>
+
+        <div class="lab" style="margin:16px 0 8px">How this differs from sync</div>
+        <p class="sm" style="margin:0 0 14px;color:var(--warn-ink);background:var(--warn-wash);border:1px solid var(--warn);border-radius:8px;padding:9px 11px">⚠ Sync seals your keys so we cannot open them. Holding a key for cloud runs is the opposite, and it is a separate copy: we can read that one, because a cloud sandbox has to make the paid call with it. Turning sync on never puts a key here.</p>
+
+        <div class="row" style="padding:9px 0;border-bottom:none"><span class="grow">
+          <div class="sm" style="font-weight:500">The key being deposited</div>
+          <div class="xs muted">The one already in this Mac’s Keychain. Nothing is typed here.</div></span>
+          <span class="chip mono">AIza••••••••••••3f2a</span></div>
+
+        <div class="wrap" style="margin-top:14px"><button class="btn btn-red">Deposit this key</button>
+          <button class="btn btn-text">Not now</button></div>
+        <p class="mono xs faint" style="margin:12px 0 0">Nothing is sent until you press that button.</p>
+      </div></div>
+
+    <div class="stack">
+      <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+        <span class="sm" style="font-weight:500;margin-left:6px">Settings — keys for cloud runs</span></div>
+        <div style="padding:14px 24px 18px">
+          <div class="row"><span class="grow"><div style="font-weight:500">Keys for cloud runs</div>
+            <div class="sm muted">A cloud run spends your provider account only for a key you have deposited. Local runs never need one.</div></span></div>
+          <div class="row" style="padding:9px 0"><span class="grow">
+            <div class="sm" style="font-weight:500">Gemini</div>
+            <div class="mono xs faint">Held for cloud runs · last used 2 hours ago</div></span>
+            <span class="chip chip-ok">Held</span>
+            <button class="btn btn-ghost xs">Revoke…</button></div>
+          <div class="row" style="padding:9px 0"><span class="grow">
+            <div class="sm" style="font-weight:500">Perplexity</div>
+            <div class="mono xs faint">On this Mac only · cloud runs will ask for credits</div></span>
+            <span class="chip">Not deposited</span>
+            <button class="btn btn-ghost xs">Deposit…</button></div>
+          <div class="row" style="padding:9px 0;border-bottom:none"><span class="grow">
+            <div class="sm" style="font-weight:500">OpenAI</div>
+            <div class="mono xs faint">Revoked 12 Aug · our copy was destroyed</div></span>
+            <span class="chip chip-warn">Revoked</span>
+            <button class="btn btn-ghost xs">Deposit…</button></div>
+        </div></div>
+
+      <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+        <span class="sm" style="font-weight:500;margin-left:6px">Revoke your Gemini key</span></div>
+        <div style="padding:18px 24px 20px">
+          <div style="font-weight:500;margin-bottom:5px">Destroy our copy of this key?</div>
+          <p class="sm muted" style="margin:0 0 12px">Cloud runs naming Gemini are refused from that moment. The key stays in this Mac’s Keychain and local runs go on working.</p>
+          <p class="sm" style="margin:0 0 14px;color:var(--warn-ink);background:var(--warn-wash);border:1px solid var(--warn);border-radius:8px;padding:9px 11px">⚠ Rotate the key at the provider too. Deleting our copy stops us using it; it cannot undo any use that already happened.</p>
+          <div class="wrap"><button class="btn btn-ghost">Revoke it</button>
+            <button class="btn btn-text">Cancel</button></div>
+        </div></div>
+
+      <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+        <span class="sm" style="font-weight:500;margin-left:6px">Settings — deposit refused</span></div>
+        <div style="padding:14px 24px 18px">
+          <div class="row" style="border-bottom:none">
+            <span class="grow"><div class="sm" style="font-weight:500">Perplexity</div>
+              <div class="sm" style="margin-top:7px;color:var(--error-ink);background:var(--error-wash);border:1px solid var(--error);border-radius:8px;padding:8px 10px">✕ This deployment cannot hold keys — it has no vault key configured. Nothing was sent and nothing was stored.</div></span>
+            <span class="chip chip-err">Refused</span>
+          </div>
         </div></div>
     </div>
   </div>

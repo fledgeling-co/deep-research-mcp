@@ -1,5 +1,6 @@
 import SwiftUI
 import AppCore
+import DossierRunLifecycle
 import DossierTypefaces
 import DossierUI
 
@@ -64,9 +65,35 @@ struct DossierApp: App {
         // existing at all (R2).
         Settings {
             ThemedContainer(preference: store.settings.appearance) {
-                SettingsView(settings: store.settings, sync: store.cloudSync)
+                SettingsView(
+                    settings: store.settings,
+                    sync: store.cloudSync,
+                    account: store.snapshot.account,
+                    vault: store.snapshot.vault,
+                    agentMode: AgentModeStatus.resolve(store.agentMode),
+                    agentSourceLabel: nil,
+                    agentDiagnostic: store.agentDiagnostic,
+                    onIntent: { store.record($0, payload: $1) },
+                    onAgentModeChange: { _ in store.applyAgentMode() },
+                    onCopyAgentConfig: { store.copyAgentConfig() }
+                )
             }
-            .frame(width: 620, height: 420)
+            .frame(width: 620, height: 460)
+        }
+    }
+}
+
+/// `DossierUI` draws views and does not import `DossierRunLifecycle`, which is
+/// the target that spawns processes. The two enums are therefore separate and
+/// this is the seam between them — one switch, in the app that already depends
+/// on both, rather than a UI target that can reach a process spawner.
+enum AgentModeStatus {
+    static func resolve(_ state: AppMCPHostController.Presentation) -> AgentModeRow.Status {
+        switch state {
+        case .off: .off
+        case .starting: .starting
+        case let .listening(endpoint): .listening(endpoint: endpoint)
+        case let .unavailable(reason): .unavailable(reason: reason)
         }
     }
 }

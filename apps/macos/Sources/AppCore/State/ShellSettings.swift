@@ -61,7 +61,17 @@ public final class ShellSettings {
         public static let keepRunning = "shell.keepRunningWhenWindowClosed"
         public static let appearance = "shell.appearance"
         public static let endpoint = "shell.endpointURL"
+        public static let agentMode = "shell.agentModeEnabled"
     }
+
+    /// Defaults to **off**, unlike every other switch here.
+    ///
+    /// Turning it on opens a listening socket and starts a Node process that can
+    /// spend money on the person's behalf. Loopback-bound and token-gated, but a
+    /// capability that arrives without anybody asking for it is not one somebody
+    /// consented to — and the two switches that default on (`keepRunning`, and
+    /// the appearance follow) open nothing.
+    public static let agentModeDefault = false
 
     /// Defaults to **on**: the app must be running to accept a job dispatched from
     /// a paired phone, and the mock's own Settings row shows it on.
@@ -77,6 +87,18 @@ public final class ShellSettings {
     public var keepRunningWhenWindowClosed: Bool {
         get { store.bool(forKey: Key.keepRunning) ?? Self.keepRunningDefault }
         set { store.set(newValue, forKey: Key.keepRunning) }
+    }
+
+    /// Whether this Mac hosts `dossier-app-mcp` on loopback for a local agent.
+    ///
+    /// A preference, deliberately — not a command. The Settings toggle writes
+    /// this and reads published state; `AppMCPHostController` is what starts and
+    /// stops the process. A toggle that spawned directly would be a control that
+    /// can hang on somebody else's binary, which is the one thing `ShellStore`'s
+    /// whole arrangement exists to prevent.
+    public var agentModeEnabled: Bool {
+        get { store.bool(forKey: Key.agentMode) ?? Self.agentModeDefault }
+        set { store.set(newValue, forKey: Key.agentMode) }
     }
 
     public var appearance: AppearancePreference {

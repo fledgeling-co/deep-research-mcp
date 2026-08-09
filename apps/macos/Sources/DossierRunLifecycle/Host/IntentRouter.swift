@@ -12,7 +12,7 @@ import DossierRunners
 ///
 /// ## The switch is total, and it consumes what it does not own
 ///
-/// Ten kinds exist and this host acts on three. Leaving the other seven in the
+/// Thirteen kinds exist and this host acts on three. Leaving the other ten in the
 /// directory is not neutral — `IntentInbox.pending()` re-reads and re-decodes
 /// every file on every tick, so an unconsumed intent is a cost paid twelve times a
 /// minute for ever, and pressing "Set budget" a hundred times leaves a hundred
@@ -81,6 +81,9 @@ public final class IntentRouter: @unchecked Sendable {
         case .loadOlderTransactions:   return unowned(.loadOlderTransactions)   // DOS-ledger
         case .startTopUp:              return unowned(.startTopUp)              // DOS-credits
         case .seePlans:                return unowned(.seePlans)                // DOS-auth-billing
+        case .attachFleet:             return unowned(.attachFleet)             // DOS-fleet-account-link
+        case .depositKey:              return unowned(.depositKey)              // DOS-key-vault
+        case .revokeKey:               return unowned(.revokeKey)               // DOS-key-vault
         }
     }
 

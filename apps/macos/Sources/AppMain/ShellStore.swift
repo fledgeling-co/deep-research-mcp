@@ -37,6 +37,7 @@ final class ShellStore: ObservableObject {
     private let library: ReportLibrary
     private let now: () -> Date
     private var timer: AnyCancellable?
+    private var terminationObserver: NSObjectProtocol?
 
     /// The process that actually does the work.
     ///
@@ -52,6 +53,21 @@ final class ShellStore: ObservableObject {
     /// through the two files.
     private let ticker: HostTicker
 
+    /// The local `dossier-app-mcp` server, when the person has asked for one.
+    ///
+    /// Owned here for `ticker`'s reason and in `ticker`'s position: the shell
+    /// still reads `status.json` and writes intents, and this is a separate
+    /// object that happens to share the process. The Settings toggle writes a
+    /// preference; `apply()` is what reconciles it.
+    private let agentHost: AppMCPHostController
+
+    /// What the agent-mode row draws.
+    @Published private(set) var agentMode: AppMCPHostController.Presentation = .off
+    /// The last line the local server printed. Diagnostics from a listening
+    /// server, never the output of an executing run — so the row shows it as
+    /// mono faint and not as the dark terminal block.
+    @Published private(set) var agentDiagnostic: String?
+
     /// Five seconds, matching lifeline's cadence; the 30-second freshness window is
     /// six missed ticks, which is long enough not to flicker and short enough that a
     /// dead writer is visible within half a minute.
@@ -64,6 +80,7 @@ final class ShellStore: ObservableObject {
         settings: ShellSettings = ShellSettings(store: UserDefaultsKeyValueStore()),
         cloudSync: CloudSyncSettings = CloudSyncSettings(store: UserDefaultsKeyValueStore()),
         host: RunHost = RunHost(dispatcher: RunDispatcher(engine: RunEngine())),
+        agentHost: AppMCPHostController? = nil,
         now: @escaping () -> Date = { Date() }
     ) {
         self.reader = reader
@@ -73,6 +90,22 @@ final class ShellStore: ObservableObject {
         self.cloudSync = cloudSync
         self.now = now
         self.ticker = HostTicker(host: host)
+        self.agentHost = agentHost ?? AppMCPHostController(
+            supervisor: AppMCPHostSupervisor(spawner: SystemProcessSpawner()),
+            settings: settings,
+            // **This Mac has no device credential store yet.** `DOS-pairing`
+            // owns where one would live and has not landed a Mac-side reader, so
+            // this returns nil and the row shows the planner's own sentence:
+            // "This Mac has no device credential yet. Pair it first; the server
+            // speaks to the deployment as this device."
+            //
+            // A seam rather than a stub. Everything on this side of it is real —
+            // the toggle, the reconcile, the plan, the spawn, the stop at quit —
+            // and the day pairing writes a credential, this closure returns one
+            // and nothing else changes. Inventing a credential here would have
+            // meant inventing the storage contract pairing is going to define.
+            hostSettings: { nil }
+        )
         let load = reader.load()
         popover = PopoverModel.make(from: load, now: now())
         menuBarState = MenuBarState.resolve(load.snapshot)
@@ -88,6 +121,23 @@ final class ShellStore: ObservableObject {
         // once, so the first read below sees the truth rather than a stale file
         // or none at all.
         ticker.start()
+        agentHost.observe { [weak self] state in
+            Task { @MainActor in
+                self?.agentMode = state
+                self?.agentDiagnostic = self?.agentHost.lastOutputLine
+            }
+        }
+        agentHost.apply()
+        // Quitting is not the same as closing a window, and with "keep running
+        // when the window is closed" on — the default — `stop()` may never be
+        // reached any other way. Observed here rather than in
+        // `ShellAppDelegate`, which holds no reference to this object and is
+        // deliberately the app's lifecycle policy and nothing else.
+        terminationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.agentHost.stop()
+        }
         refresh()
         timer = Timer.publish(every: Self.pollInterval, on: .main, in: .common)
             .autoconnect()
@@ -96,8 +146,44 @@ final class ShellStore: ObservableObject {
 
     func stop() {
         ticker.stop()
+        // Before the timer, and unconditionally. A Node process left holding
+        // port 8788 makes the next launch fail to bind, for a reason that looks
+        // nothing like the cause.
+        agentHost.stop()
         timer?.cancel()
         timer = nil
+        if let terminationObserver {
+            NotificationCenter.default.removeObserver(terminationObserver)
+            self.terminationObserver = nil
+        }
+    }
+
+    /// The Settings toggle wrote the preference; this reconciles what is running
+    /// with it. Idempotent, so pressing it twice is not two servers.
+    func applyAgentMode() {
+        agentHost.apply()
+        agentMode = agentHost.state
+    }
+
+    /// The MCP client entry for this machine's server, on the pasteboard.
+    ///
+    /// Offered only while listening, because a snippet naming an endpoint that
+    /// is not answering is a support ticket. Never carries the device
+    /// credential — that is the deployment secret and an agent has no use for
+    /// one.
+    func copyAgentConfig() {
+        guard case let .listening(endpoint) = agentMode else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(
+            """
+            {
+              "mcpServers": {
+                "dossier-app": { "type": "http", "url": "\(endpoint)" }
+              }
+            }
+            """,
+            forType: .string
+        )
     }
 
     func refresh() {

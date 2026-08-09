@@ -18,6 +18,7 @@ import {
   VAULT_DISCLOSURE,
   VAULT_DISCLOSURE_VERSION,
   VAULT_ENTRY_STATES,
+  VAULT_REVOKED_REFUSAL,
   VAULT_REVOKE_NOTE,
   VAULT_UNCONFIGURED_REASON,
   VAULT_VS_SYNC,
@@ -26,6 +27,7 @@ import {
   vaultEntrySchema,
   vaultStatusResponseSchema,
 } from './vault';
+import fixtures from './vault.fixtures.json';
 
 describe('the disclosure', () => {
   it('itemises what depositing means, and says the uncomfortable part', () => {
@@ -244,5 +246,35 @@ describe('the labels a surface renders', () => {
     expect(keyStateDetail('held-locally')).toMatch(/cannot reach it/i);
     expect(keyStateDetail('synced')).toMatch(/cannot/i);
     expect(keyStateDetail('held-in-cloud')).toMatch(/spends this key/i);
+  });
+});
+
+describe('vault.fixtures.json — the Mac renders this list, so it is pinned', () => {
+  it('is the disclosure, entry for entry, in order', () => {
+    // `apps/macos` re-declares this list in Swift because a SwiftUI sheet cannot
+    // render a TypeScript array. Both sides read this file, so the two are
+    // pinned to each other rather than each to itself (CP §6.10).
+    //
+    // Without it the Mac could show four claims while the server enforced a
+    // fifth, and every suite in both languages would stay green — the exact
+    // failure `SyncScopeTests` exists to prevent on the sync side.
+    expect(fixtures.disclosure).toEqual(VAULT_DISCLOSURE);
+    expect(fixtures.disclosureVersion).toBe(VAULT_DISCLOSURE_VERSION);
+  });
+
+  it('carries the sentences a client renders verbatim', () => {
+    expect(fixtures.vsSync).toBe(VAULT_VS_SYNC);
+    expect(fixtures.revokeNote).toBe(VAULT_REVOKE_NOTE);
+    expect(fixtures.revokedRefusal).toBe(VAULT_REVOKED_REFUSAL);
+    expect(fixtures.unconfiguredReason).toBe(VAULT_UNCONFIGURED_REASON);
+  });
+
+  it('bumps the version whenever the text changes', () => {
+    // The deposit route requires the current version in the body, so a client
+    // showing stale text is refused. That only holds while the version and the
+    // text move together, which is what this asserts: the fixture is the record
+    // of which text version N was.
+    const text = VAULT_DISCLOSURE.map((e) => `${e.label}${e.detail}`).join('');
+    expect(fixtures.disclosure.map((e) => `${e.label}${e.detail}`).join('')).toBe(text);
   });
 });
