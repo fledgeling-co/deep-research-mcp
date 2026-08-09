@@ -109,3 +109,91 @@ final class ReportViewTests: XCTestCase {
         XCTAssertEqual(SkeletonList.rows.count, 3, "the mock's own three placeholder rows")
     }
 }
+
+/// A layout smoke test, and deliberately only that.
+///
+/// This repo's convention is that a SwiftUI body is not an oracle — every
+/// decision is asserted against the model instead, and these tests keep to it.
+/// But no view in this app has ever been laid out by a test, so nothing has
+/// proved these two screens survive layout at all: a `ForEach` over colliding
+/// ids, a `Text` concatenation that faults, or a frame that resolves to zero
+/// are all invisible to a decision test and to the compiler both.
+///
+/// So this asserts exactly one thing per state — that it lays out with a real
+/// size — and asserts nothing about what it says.
+final class ReportViewLayoutTests: XCTestCase {
+
+    private func report(_ slug: String, title: String = "Vector DB memory claims") -> StoredReport {
+        StoredReport(
+            slug: slug, title: title,
+            summary: "Five vendors publish memory figures at 10M vectors.",
+            publishedAt: Date(timeIntervalSince1970: 1_754_611_200),
+            domainCount: 23, sourceCount: 41, panel: ["gemini", "claude"],
+            citationsCheckedAt: Date(timeIntervalSince1970: 1_754_611_200),
+            sources: [
+                .init(n: 4, label: "Independent benchmark", kind: "benchmark", live: true),
+                .init(n: 7, label: "Vendor documentation", kind: "Primary · self", live: false),
+            ],
+            url: "https://dossier.fledgeling.app/r/abc"
+        )
+    }
+
+    @MainActor
+    private func layout(_ view: some View, file: StaticString = #filePath, line: UInt = #line) {
+        let host = NSHostingView(
+            rootView: view.theme(
+                Theme(
+                    scheme: .light,
+                    appearance: VibrancyPolicy.resolve(reduceTransparency: false, increaseContrast: false),
+                    motion: MotionPolicy.resolve(reduceMotion: false)
+                )
+            )
+        )
+        host.frame = NSRect(x: 0, y: 0, width: 960, height: 620)
+        host.layoutSubtreeIfNeeded()
+        let size = host.fittingSize
+        XCTAssertGreaterThan(size.width + size.height, 0, "the view laid out to nothing", file: file, line: line)
+    }
+
+    @MainActor
+    func testEveryListStateLaysOut() {
+        let listing = ReportLibrary.Listing(
+            reports: [report("AbCdEfGhIjKlMnOpQrStUv"), report("ZzYyXxWwVvUuTtSsRrQqPp")],
+            skipped: 0
+        )
+        for model: ReportsModel in [
+            .unloaded,
+            ReportsModel(listing: .none),
+            ReportsModel(listing: ReportLibrary.Listing(reports: [], skipped: 2)),
+            ReportsModel(listing: listing),
+            ReportsModel(listing: listing, isOffline: true),
+            ReportsModel(listing: listing, onDevice: { _ in false }),
+        ] {
+            layout(ReportsView(model: model, onOpen: { _ in }, onStartResearch: {}))
+        }
+    }
+
+    @MainActor
+    func testBothReaderStatesLayOutIncludingTheDisabledCopyControl() {
+        // Two reports and two bodies: one on device with an inline citation, one
+        // that is not — plus a URL that failed the scheme guard, which is the
+        // path that renders a disabled control rather than no control.
+        let onDevice = ReportReaderModel(
+            report: report("AbCdEfGhIjKlMnOpQrStUv"),
+            distilled: Data("Only two appear outside the docs[4][11].\n\nAnd they disagree.".utf8)
+        )
+        var hostile = report("ZzYyXxWwVvUuTtSsRrQqPp")
+        hostile = StoredReport(
+            slug: hostile.slug, title: hostile.title, summary: hostile.summary,
+            publishedAt: hostile.publishedAt, domainCount: hostile.domainCount,
+            sourceCount: hostile.sourceCount, panel: [], citationsCheckedAt: nil,
+            sources: [], url: "javascript:alert(1)"
+        )
+        let notOnDevice = ReportReaderModel(report: hostile, distilled: nil)
+        XCTAssertNil(notOnDevice.url)
+
+        for model in [onDevice, notOnDevice] {
+            layout(ReportReaderView(model: model, onBack: {}, onDownload: { _ in }, onCopyURL: { _ in }))
+        }
+    }
+}
