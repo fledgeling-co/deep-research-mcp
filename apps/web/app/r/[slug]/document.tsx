@@ -48,6 +48,11 @@ function Shell({
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
+        {/* The slug IS the access control, so a search index would remove it
+            rather than weaken it. Recorded at
+            docs/decisions/DR-0002-report-pages-are-noindex.md; the header half
+            of the same decision is in next.config.ts, for the download routes
+            that cannot carry a meta tag. */}
         {noindex ? <meta name="robots" content="noindex" /> : null}
         {/*
           Self-hosted, and on this page that is a privacy property rather than a

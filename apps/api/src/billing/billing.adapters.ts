@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { CloudEntitlement, Entitlements } from '../pairing/ports';
 import { SuspensionService } from '../admin/suspension.service';
-import type { Checkout, CheckoutSession } from './ports';
+import type { Checkout, CheckoutSession, PortalSession, PortalSessions } from './ports';
 import { BillingService } from './billing.service';
 import { PLAN_IDS, planDescriptor, type PlanId } from '@dossier/contract';
 
@@ -112,6 +112,73 @@ export class StripeCheckout implements Checkout {
   }
 }
 
+/**
+ * Stripe's billing portal, over the REST API for the same reason the checkout
+ * is: no new dependency, and therefore no lockfile change on a branch that has
+ * to rebase onto a shared integration branch.
+ *
+ * **Two calls, because we store a subscription and the portal wants a
+ * customer.** `EntitlementDoc.sourceKey` is Stripe's `sub_…`; the webhook
+ * verifier never captured the customer, and adding it would mean a new stored
+ * field plus a back-fill for every existing row. Reading the subscription for
+ * its `customer` costs one request on a button press, cannot go stale, and
+ * changes no stored shape.
+ *
+ * `return_url` goes through the same origin allowlist the checkout's does. A
+ * well-formed URL is still an open redirect, and the page a user lands on after
+ * cancelling a subscription is a bad place to have one (CP §4 A01).
+ */
+@Injectable()
+export class StripeBillingPortal implements PortalSessions {
+  private readonly logger = new Logger(StripeBillingPortal.name);
+
+  async create(input: { subscriptionId: string; returnUrl: string }): Promise<PortalSession> {
+    const secret = process.env.STRIPE_SECRET_KEY;
+    if (secret === undefined) throw new Error('Stripe is not configured');
+    const returnUrl = assertAllowedReturnUrl(input.returnUrl);
+
+    const customer = await this.customerFor(input.subscriptionId, secret);
+
+    const response = await fetch('https://api.stripe.com/v1/billing_portal/sessions', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${secret}`,
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ customer, return_url: returnUrl }),
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    if (!response.ok) {
+      // The status, never the body: a Stripe error body echoes the request,
+      // which on this endpoint carries the customer id (CP §4 A09).
+      this.logger.error(`Stripe billing portal failed with ${response.status}`);
+      throw new Error('Could not open the billing portal');
+    }
+
+    const url = readSessionUrl(await response.json());
+    if (url === null) throw new Error('Stripe returned no billing portal URL');
+    return { url };
+  }
+
+  private async customerFor(subscriptionId: string, secret: string): Promise<string> {
+    const response = await fetch(
+      `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
+      {
+        headers: { authorization: `Bearer ${secret}` },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (!response.ok) {
+      this.logger.error(`Stripe subscription read failed with ${response.status}`);
+      throw new Error('Could not open the billing portal');
+    }
+    const customer = readCustomerId(await response.json());
+    if (customer === null) throw new Error('Stripe subscription carried no customer');
+    return customer;
+  }
+}
+
 function priceIdFor(planId: PlanId): string | undefined {
   // `STRIPE_PRICE_MONTHLY` and siblings. Derived from the plan id so a new tier
   // cannot be half-configured under a name nobody reads.
@@ -148,4 +215,20 @@ function readSessionUrl(body: unknown): string | null {
   if (typeof body !== 'object' || body === null) return null;
   const url = (body as { url?: unknown }).url;
   return typeof url === 'string' && url.startsWith('https://') ? url : null;
+}
+
+/**
+ * Stripe returns `customer` as an id string, or as the expanded object when the
+ * caller asked for it. We do not ask, but reading both costs one line and means
+ * a future `expand` on this call cannot silently break the portal.
+ */
+export function readCustomerId(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const customer = (body as { customer?: unknown }).customer;
+  if (typeof customer === 'string') return customer.length > 0 ? customer : null;
+  if (typeof customer === 'object' && customer !== null) {
+    const id = (customer as { id?: unknown }).id;
+    return typeof id === 'string' && id.length > 0 ? id : null;
+  }
+  return null;
 }

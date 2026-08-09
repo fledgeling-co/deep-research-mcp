@@ -52,6 +52,7 @@ const nextConfig: NextConfig = {
         // way to say it there. Same reasoning as the page's own meta tag: the
         // 128-bit slug IS the access control (AC4), so "readable by whoever
         // holds the link" is the product and "findable by search" is not.
+        // Recorded at docs/decisions/DR-0002-report-pages-are-noindex.md.
         { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
       ] },
     ];

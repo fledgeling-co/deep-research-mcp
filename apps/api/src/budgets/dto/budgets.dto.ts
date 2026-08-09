@@ -13,14 +13,14 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
-  BUDGET_PERIODS,
   MAX_LIMIT_CENTS,
   MIN_WARN_THRESHOLD,
   PROVIDER_IDS,
   RUN_EXECUTIONS,
-  type BudgetPeriod,
+  SELECTABLE_BUDGET_PERIODS,
   type ProviderId,
   type RunExecution,
+  type SelectableBudgetPeriod,
 } from '@dossier/contract';
 import { LedgerEngineDto, LedgerPanelDto, RunLabelDto } from '../../ledger/dto/ledger.dto';
 
@@ -45,9 +45,18 @@ export class SetBudgetDto {
   @Max(MAX_LIMIT_CENTS)
   limitCents!: number;
 
+  /**
+   * The SELECTABLE periods, not every period the wire can carry.
+   *
+   * Validating against `BUDGET_PERIODS` here accepted `rolling-30d`, stored it,
+   * and then returned `rowsFor()` — which calls `periodWindow` on every stored
+   * period and throws for that one. One schema-valid request left the whole
+   * fleet's budgets board answering 500 on every client until the row was
+   * deleted, and the delete answered 500 on its way out too.
+   */
   @IsOptional()
-  @IsIn([...BUDGET_PERIODS])
-  period?: BudgetPeriod;
+  @IsIn([...SELECTABLE_BUDGET_PERIODS])
+  period?: SelectableBudgetPeriod;
 
   /** Below a half the warning is noise; at 1 it is not a warning, it is the breach. */
   @IsOptional()

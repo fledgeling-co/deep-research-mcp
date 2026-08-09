@@ -1,11 +1,14 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   CLOUD_UNAVAILABLE_NOTE,
+  accessUntil,
+  isEntitledStatus,
   linkStateFrom,
   mergeEntitlementRecord,
   purchaseOffer,
   reconcile,
   statusChip,
+  statusOf,
   type BillingPlatform,
   type CloudAccess,
   type EntitlementRecord,
@@ -20,12 +23,14 @@ import {
   CHECKOUT,
   ENTITLEMENT_STORE,
   FLEET_LINK_STORE,
+  PORTAL_SESSIONS,
   WEBHOOK_EVENT_LOG,
   type BillingEvent,
   type Checkout,
   type EntitlementDoc,
   type EntitlementStore,
   type FleetLinkStore,
+  type PortalSessions,
   type WebhookEventLog,
 } from './ports';
 
@@ -79,6 +84,7 @@ export class BillingService {
     @Inject(FLEET_LINK_STORE) private readonly links: FleetLinkStore,
     @Inject(WEBHOOK_EVENT_LOG) private readonly events: WebhookEventLog,
     @Inject(CHECKOUT) private readonly checkout: Checkout,
+    @Inject(PORTAL_SESSIONS) private readonly portal: PortalSessions,
   ) {}
 
   /**
@@ -267,6 +273,57 @@ export class BillingService {
     const session = await this.checkout.create({
       accountId: input.accountId,
       planId: input.planId,
+      returnUrl: input.returnUrl,
+    });
+    return { ok: true, url: session.url };
+  }
+
+  /**
+   * Open the billing portal for a subscription bought on the web.
+   *
+   * The mirror image of `startCheckout`, and it refuses in the mirror-image
+   * cases: that one will not sell to the entitled, this one will not manage for
+   * the unentitled. Both answer a refusal as `ok: false` rather than an error,
+   * because the caller is a UI with a screen for it (matching `POST /v1/runs`).
+   *
+   * **An Apple-sourced entitlement is refused rather than redirected.** Stripe's
+   * portal cannot cancel an App Store subscription, and sending someone there to
+   * find their subscription missing is worse than saying where it lives. The
+   * refusal carries `manage-elsewhere`'s own note, which is that sentence.
+   *
+   * The subscription id comes from the stored record, never from the caller.
+   */
+  async startPortal(input: {
+    accountId: string;
+    returnUrl: string;
+    now: number;
+  }): Promise<{ ok: true; url: string } | { ok: false; reason: string }> {
+    const view = await this.viewForAccount(input.accountId, 'web', input.now);
+    if (view.offer.kind === 'offer') {
+      return { ok: false, reason: 'There is no subscription on this account to manage.' };
+    }
+    if (view.offer.manageAt !== 'stripe-portal') {
+      return { ok: false, reason: view.offer.note };
+    }
+
+    // `Entitlement` deliberately carries no `sourceKey` — it is what a UI may
+    // render, and a subscription id is not that. So the doc backing it is found
+    // the way `reconcile` found it: among this account's Stripe records, the
+    // entitling one whose access runs longest. When `manageAt` is
+    // `stripe-portal` the record reconcile picked IS Stripe-sourced, so ranking
+    // the Stripe subset the same way lands on the same row.
+    const docs = await this.entitlements.listForAccount(input.accountId);
+    const live = docs
+      .filter((doc) => doc.source === 'stripe' && isEntitledStatus(statusOf(toRecord(doc), input.now)))
+      .sort((left, right) => accessUntil(toRecord(right)) - accessUntil(toRecord(left)));
+
+    const subscription = live[0];
+    if (subscription === undefined) {
+      return { ok: false, reason: 'There is no subscription on this account to manage.' };
+    }
+
+    const session = await this.portal.create({
+      subscriptionId: subscription.sourceKey,
       returnUrl: input.returnUrl,
     });
     return { ok: true, url: session.url };

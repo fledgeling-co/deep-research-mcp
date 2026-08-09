@@ -661,6 +661,31 @@ input,textarea,select{font-family:var(--sans);font-size:13.5px;padding:9px 12px;
 <figcaption><b>Pricing · pairing · claiming anonymous reports</b><span>An account is an upgrade, not a precondition: reports are stored against a device id from the first run and can be claimed later. The App Store's higher price is disclosed on the web page rather than hidden from web buyers.</span></figcaption>
 </figure>
 
+<!-- PRICING, ALREADY SUBSCRIBED -->
+<figure>
+<div class="g3">
+  <div class="bw"><div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+    <div class="url">/pricing · subscribed on the web</div></div>
+    <div class="pad">
+      <div class="lab" style="margin-bottom:12px">Cloud runs</div>
+      <span class="chip chip-ok">Subscribed · monthly</span>
+      <p class="sm" style="margin:11px 0 14px;color:var(--ink-secondary)">One subscription covers every device on your fleet. Buying again here would be the same entitlement twice.</p>
+      <button class="btn btn-ghost" style="width:100%">Manage subscription</button>
+      <p class="xs faint" style="margin:12px 0 0;line-height:1.55">Opens Stripe's billing portal, where the subscription actually lives — cancel, change plan, update the card, download invoices.</p>
+    </div></div>
+
+  <div class="bw"><div class="bbar"><div class="lights"><i></i><i></i><i></i></div>
+    <div class="url">/pricing · subscribed on the App Store</div></div>
+    <div class="pad">
+      <div class="lab" style="margin-bottom:12px">Cloud runs</div>
+      <span class="chip chip-ok">Subscribed · monthly</span>
+      <p class="sm" style="margin:11px 0 14px;color:var(--ink-secondary)">Subscribed on the App Store. Manage it in your Apple account settings — it already covers this device.</p>
+      <p class="mono xs faint" style="margin:0;line-height:1.6">Settings › Apple Account › Subscriptions, on your iPhone or iPad.</p>
+    </div></div>
+</div>
+<figcaption><b>Pricing, when there is nothing to sell</b><span>The plan list is <b>absent</b>, not disabled — an entitled reader has nothing to choose between, and a greyed-out Subscribe button would be a control whose only job is to say no. What replaces it depends on which till holds the subscription, and only one of them can be deep-linked: Stripe has a portal we can open, and Apple does not, so the App Store state states where to go rather than offering a button that cannot work. <b>Manage subscription</b> is ink, never the accent — this viewport spends no red fill at all, for the same reason the credits gate spends none: managing something you already bought is even less of an upsell than seeing plans.</span></figcaption>
+</figure>
+
 <!-- STATES -->
 <figure>
 <div class="g3">

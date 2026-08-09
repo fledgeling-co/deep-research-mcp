@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import fixtures from './budget.fixtures.json';
 import {
+  BUDGET_PERIODS,
   DEFAULT_WARN_THRESHOLD,
   MASKED_KEY_WIDTH,
   MAX_LIMIT_CENTS,
   PROVIDERS,
   PROVIDER_IDS,
+  SELECTABLE_BUDGET_PERIODS,
   UnsupportedPeriodError,
   applyNotices,
+  budgetPeriodSchema,
   budgetPositionOf,
   budgetRowSchema,
   commitRequestSchema,
@@ -481,6 +484,23 @@ describe('the wire', () => {
     const parsed = setBudgetRequestSchema.parse({ limitCents: 6000 });
     expect(parsed.period).toBe('calendar-month');
     expect(parsed.warnThreshold).toBe(DEFAULT_WARN_THRESHOLD);
+  });
+
+  it('refuses a period it could not then render, rather than storing a row that 500s every read', () => {
+    // The bug this closes: these two validated, were stored, and then every
+    // later `rowsFor()` called `periodWindow` on them and threw — one
+    // schema-valid request bricked a fleet's whole budgets board.
+    expect(setBudgetRequestSchema.safeParse({ limitCents: 6000, period: 'rolling-30d' }).success).toBe(false);
+    expect(setBudgetRequestSchema.safeParse({ limitCents: 6000, period: 'provider-cycle' }).success).toBe(false);
+    expect(setBudgetRequestSchema.safeParse({ limitCents: 6000, period: 'calendar-month' }).success).toBe(true);
+  });
+
+  it('keeps all three periods on the DECODE vocabulary, which is a different set', () => {
+    // Narrowing this would make a shipped Swift client fail to decode the whole
+    // budgets response the day a second period ships, not just that one row.
+    expect([...BUDGET_PERIODS]).toEqual(['calendar-month', 'rolling-30d', 'provider-cycle']);
+    expect(budgetPeriodSchema.safeParse('rolling-30d').success).toBe(true);
+    expect([...SELECTABLE_BUDGET_PERIODS]).toEqual(['calendar-month']);
   });
 
   it('requires a run id on a commit, so a retry cannot double-reserve', () => {

@@ -11,11 +11,12 @@ import {
   CHECKOUT,
   ENTITLEMENT_STORE,
   FLEET_LINK_STORE,
+  PORTAL_SESSIONS,
   STRIPE_WEBHOOKS,
   WEBHOOK_EVENT_LOG,
 } from '../billing/ports';
 import { HmacStripeWebhooks, JwsAppleWebhooks } from '../billing/billing.webhooks';
-import { StripeCheckout } from '../billing/billing.adapters';
+import { StripeBillingPortal, StripeCheckout } from '../billing/billing.adapters';
 import {
   MemoryEntitlementStore,
   MemoryFleetLinkStore,
@@ -159,6 +160,7 @@ export class PersistenceModule {
       { provide: STRIPE_WEBHOOKS, useFactory: () => new HmacStripeWebhooks() },
       { provide: APPLE_WEBHOOKS, useFactory: () => new JwsAppleWebhooks() },
       { provide: CHECKOUT, useClass: StripeCheckout },
+      { provide: PORTAL_SESSIONS, useClass: StripeBillingPortal },
       // No payment provider until `DOS-auth-billing` lands. This one refuses
       // and states why; it does NOT grant credits, and there is deliberately no
       // development shortcut that does (BP §26).
@@ -317,6 +319,7 @@ export class PersistenceModule {
         STRIPE_WEBHOOKS,
         APPLE_WEBHOOKS,
         CHECKOUT,
+        PORTAL_SESSIONS,
         BUDGET_STORE,
         USAGE_STORE,
         ACCOUNT_ZONE,

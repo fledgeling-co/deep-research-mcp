@@ -198,6 +198,36 @@ export const budgetPeriodSchema = z.enum(BUDGET_PERIODS);
 export type BudgetPeriod = z.infer<typeof budgetPeriodSchema>;
 
 /**
+ * The periods a **write** may choose, which is not the same set as the periods
+ * the wire can carry — and conflating the two was a reachable 500.
+ *
+ * `BUDGET_PERIODS` above is the **decode vocabulary**: every value any client
+ * must be able to read. It keeps all three deliberately (`spec-DOS-keys-budgets.md`
+ * §3.2) because `packages/dossier-kit`'s `BudgetPeriod` is a Swift `Codable`
+ * enum with raw values — a shipped Mac or iOS app meeting a period its enum
+ * lacks fails to decode the ENTIRE budgets response, not just that row. Naming
+ * all three now is what keeps a future second period a partial degradation
+ * (`BudgetPeriods.window` returns nil and the shell already renders "the period
+ * resets") rather than a blank screen.
+ *
+ * This constant is the **selectable set**, and until a period picker exists it
+ * holds one value. Before it existed, `PUT /v1/budgets/:provider` validated
+ * against `BUDGET_PERIODS`, accepted `rolling-30d`, stored it, and then returned
+ * the whole board — which calls `periodWindow` on every stored period and
+ * throws for that one. One schema-valid request left a fleet's budgets board
+ * answering 500 on every client, and on the support console, until the row was
+ * deleted.
+ *
+ * Adding a period is this line plus a surface to select it on. `periodWindow`
+ * still throws for anything it cannot label, because §3.2 is right that a silent
+ * monthly fallback hides the gap; closing the write door is what makes the throw
+ * unreachable rather than making it lenient.
+ */
+export const SELECTABLE_BUDGET_PERIODS = ['calendar-month'] as const;
+export const selectableBudgetPeriodSchema = z.enum(SELECTABLE_BUDGET_PERIODS);
+export type SelectableBudgetPeriod = z.infer<typeof selectableBudgetPeriodSchema>;
+
+/**
  * The window a budget's spend is counted over, half-open: `[start, end)`.
  *
  * Half-open matters at exactly one instant a month and it matters absolutely: a
@@ -786,7 +816,9 @@ export type BudgetsResponse = z.infer<typeof budgetsResponseSchema>;
 export const setBudgetRequestSchema = z
   .object({
     limitCents: centsSchema.max(MAX_LIMIT_CENTS),
-    period: budgetPeriodSchema.default('calendar-month'),
+    // The SELECTABLE set, not the decode vocabulary — a request may only choose
+    // a period `periodWindow` can label. See SELECTABLE_BUDGET_PERIODS.
+    period: selectableBudgetPeriodSchema.default('calendar-month'),
     warnThreshold: warnThresholdSchema,
   })
   .strict();
