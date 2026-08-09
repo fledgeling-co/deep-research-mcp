@@ -266,6 +266,47 @@ final class ComposerModelTests: XCTestCase {
         XCTAssertNil(model.budgetRemaining)
     }
 
+    /// The regression this row was written for.
+    ///
+    /// `Providers.descriptor(.vercel).label` is **"Vercel AI Gateway"** — the name
+    /// the budget vocabulary actually uses — and the old substring match tested
+    /// `"vercel ai sdk"` against it in both directions. Neither contains the
+    /// other, so the one number a person checks before spending was absent for
+    /// the only metered runner in the catalogue.
+    ///
+    /// The suite did not catch it because every fixture said `"Vercel"`, which
+    /// the substring test does match. A fixture written to the implementation
+    /// rather than to the real vocabulary agrees with the bug.
+    func testTheMeteredRunnerFindsABudgetNamedAsProvidersNamesIt() {
+        let model = ComposerModel(
+            snapshot: snapshot(
+                runners: everyRunnerReady,
+                budgets: [
+                    .init(
+                        id: "v",
+                        provider: Providers.descriptor(.vercel).label,
+                        spent: 5, limit: 20, period: "Aug"
+                    ),
+                ]
+            ),
+            question: "q", runnerId: RunnerID.vercelAISDK.rawValue
+        )
+        XCTAssertEqual(model.budgetRemaining?.id, "v")
+    }
+
+    /// Structural: the switch is total, so a runner added later cannot draw on
+    /// no budget by omission — it stops the build instead.
+    func testOnlyTheMeteredRunnerDrawsOnAProviderKey() {
+        for runner in RunnerID.allCases {
+            let provider = RunnerFunding.provider(for: runner)
+            if runner == .vercelAISDK {
+                XCTAssertEqual(provider, .vercel, "\(runner.rawValue)")
+            } else {
+                XCTAssertNil(provider, "\(runner.rawValue) spends a subscription, not a key")
+            }
+        }
+    }
+
     /// Structural: the type the card renders has no member that yields one
     /// figure, so no call site can harden the band into a quote.
     func testNothingOnThisScreenCanProduceASingleFigure() {
