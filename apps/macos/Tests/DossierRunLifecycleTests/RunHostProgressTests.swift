@@ -74,7 +74,7 @@ final class RunHostProgressTests: XCTestCase {
         let resolved = endpoint ?? self.endpoint
         return RunProgressReporter(
             endpoint: { endpoint == nil ? resolved : endpoint },
-            credential: { credential },
+            credential: DeviceCredential.stub(credential),
             transport: transport
         )
     }
@@ -214,7 +214,7 @@ final class RunHostProgressTests: XCTestCase {
         let dispatcher = makeDispatcher()
         let reporter = RunProgressReporter(
             endpoint: { ProgressEndpoint.resolve("not a url") },
-            credential: { "device-credential" },
+            credential: DeviceCredential.stub("device-credential"),
             transport: transport
         )
         let host = makeHost(dispatcher, progress: reporter)
@@ -288,7 +288,62 @@ final class RunHostProgressTests: XCTestCase {
         XCTAssertEqual(transport.reports.count, 1)
     }
 
-    // MARK: - A4 — best-effort, proved on the run rather than on the report
+    // MARK: - DOS-macos-credential — one verdict, and it destroys nothing
+
+    /// The 401 handler is still this reporter's. What changed is where the
+    /// verdict is kept, so agent mode and the vault row read the same one instead
+    /// of each forming their own.
+    func testTheRejectionIsVisibleToEverySeamAndKeepsTheCredential() throws {
+        transport.defaultOutcome = .unauthorised
+        let credential = DeviceCredential.stub("device-credential")
+        let dispatcher = makeDispatcher()
+        let host = makeHost(
+            dispatcher,
+            progress: RunProgressReporter(
+                endpoint: { self.endpoint }, credential: credential, transport: transport
+            )
+        )
+
+        XCTAssertFalse(credential.isRejected)
+        try writeStartIntent()
+        _ = tick(host)
+
+        XCTAssertTrue(credential.isRejected, "the other two seams read this, not a private Bool")
+        XCTAssertNil(credential.current)
+        // And the bytes are still there: a bad minute upstream must not force a
+        // re-pair that needs somebody present to read a code aloud.
+        XCTAssertEqual(credential.state, .rejected)
+        credential.clear()
+        XCTAssertEqual(credential.state, .absent)
+    }
+
+    /// A Mac paired after launch does not have to be relaunched — the credential
+    /// is read at send time, not captured at construction.
+    func testACredentialThatArrivesAfterLaunchIsPickedUpOnTheNextTick() throws {
+        let credential = DeviceCredential.stub(nil)
+        let dispatcher = makeDispatcher()
+        let host = makeHost(
+            dispatcher,
+            progress: RunProgressReporter(
+                endpoint: { self.endpoint }, credential: credential, transport: transport
+            )
+        )
+
+        try writeStartIntent()
+        let dormant = tick(host)
+        XCTAssertEqual(dormant.progressReportsSent, 0)
+        XCTAssertEqual(dormant.progressReportsSuppressed, ["This Mac is not paired with a fleet."])
+
+        try credential.adopt("dev_arrived-later")
+
+        // The run is deliberately still live. A run that settled while this Mac
+        // was unpaired is adopted silently by the ledger — rule 2, and the right
+        // answer: nobody wants a burst of history posted the moment a Mac pairs.
+        let live = tick(host, advancing: 5)
+        XCTAssertEqual(live.progressReportsSent, 1)
+        XCTAssertEqual(transport.credentials, ["dev_arrived-later"])
+    }
+
 
     func testATransportThatHangsDoesNotHangTheTick() throws {
         transport.stalls = true
@@ -334,7 +389,7 @@ final class RunHostProgressTests: XCTestCase {
         let dispatcher = makeDispatcher()
         let reporter = RunProgressReporter(
             endpoint: { self.endpoint },
-            credential: { "device-credential" },
+            credential: DeviceCredential.stub("device-credential"),
             transport: transport,
             limiter: ProgressRateLimiter(ceiling: 1, window: 60)
         )
@@ -359,7 +414,7 @@ final class RunHostProgressTests: XCTestCase {
         let dispatcher = makeDispatcher()
         let reporter = RunProgressReporter(
             endpoint: { self.endpoint },
-            credential: { "device-credential" },
+            credential: DeviceCredential.stub("device-credential"),
             transport: transport,
             limiter: ProgressRateLimiter(ceiling: 1, window: 60)
         )
@@ -415,7 +470,7 @@ final class RunHostProgressTests: XCTestCase {
         let dispatcher = makeDispatcher()
         let reporter = RunProgressReporter(
             endpoint: { self.endpoint },
-            credential: { "device-credential" },
+            credential: DeviceCredential.stub("device-credential"),
             transport: transport
         )
         let host = makeHost(dispatcher, progress: reporter)

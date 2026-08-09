@@ -9,19 +9,18 @@ import AppCore
 /// (`ProgressRateLimiter`), and how it goes (`ProgressTransport`) — and adds the
 /// only thing that needs all three: what to do with the answer.
 ///
-/// ## It is dormant, and that is the honest state rather than a stub
+/// ## The credential is read, not held
 ///
-/// This Mac has no cloud device credential. `grep -rn 'URLSession'
-/// apps/macos/Sources` returns four comments and no calls; `ReportLibrary` says
-/// it outright, and `DOS-fleet-account-link` deferred its Settings row because
-/// "the row needs a networking path `DOS-macos-shell` owns".
+/// `DeviceCredential` is the one reader for this Mac (`DOS-macos-credential`),
+/// and it is read at send time rather than captured, so a Mac paired after launch
+/// does not have to be relaunched. With no credential nothing is sent, nothing is
+/// queued and nothing is an error; the suppression is counted and named. That is
+/// the same arrangement `RunHost`'s budget ceilings have — *"with no limits
+/// supplied, nothing can be refused"*.
 ///
-/// So the credential is a supplied closure whose truthful answer today is `nil`,
-/// exactly as `RunHost` takes its budget ceilings — *"with no limits supplied,
-/// nothing can be refused"*. With no credential nothing is sent, nothing is
-/// queued and nothing is an error; the suppression is counted and named. The
-/// reporter is truthful before the credential exists rather than the credential
-/// being invented so the reporter has something to send.
+/// The 401 policy below is this type's, and `DeviceCredential` is only where the
+/// verdict is kept so agent mode and the vault row see the same one. There is
+/// still exactly one handler.
 public final class RunProgressReporter: @unchecked Sendable {
 
     /// What one reporting pass did. Counts and reasons rather than a Bool: a
@@ -45,18 +44,17 @@ public final class RunProgressReporter: @unchecked Sendable {
     private let limiter: ProgressRateLimiter
     private let transport: any ProgressTransport
     private let endpoint: @Sendable () -> URL?
-    private let credential: @Sendable () -> String?
+    /// The one reader. It also keeps the rejection verdict this type decides —
+    /// a rejected credential does not become valid by being retried, and
+    /// retrying one every five seconds is a client attacking its own server.
+    private let credential: DeviceCredential
 
     private let lock = NSRecursiveLock()
-    /// Set once a credential has been rejected. A rejected credential does not
-    /// become valid by being retried, and retrying one every five seconds is a
-    /// client attacking its own server.
-    private var credentialRejected = false
     private var pendingErrors: [String] = []
 
     public init(
         endpoint: @escaping @Sendable () -> URL?,
-        credential: @escaping @Sendable () -> String?,
+        credential: DeviceCredential,
         transport: any ProgressTransport = CloudProgressTransport(),
         ledger: ProgressLedger = ProgressLedger(),
         limiter: ProgressRateLimiter = ProgressRateLimiter()
@@ -70,13 +68,15 @@ public final class RunProgressReporter: @unchecked Sendable {
 
     /// The one the host builds when nobody supplies another.
     ///
-    /// The closures read at call time, so constructing this touches nothing —
-    /// `RunHost` is built in an initialiser and must not acquire a settings store
-    /// or a network session there. `UserDefaults` rather than `ShellSettings`
-    /// because the latter is not `Sendable`; the key and the default are still
-    /// `ShellSettings`', so a change to the endpoint field reaches here.
+    /// The endpoint closure reads at call time, so constructing this touches
+    /// nothing — `RunHost` is built in an initialiser and must not acquire a
+    /// settings store or a network session there. `UserDefaults` rather than
+    /// `ShellSettings` because the latter is not `Sendable`; the key and the
+    /// default are still `ShellSettings`', so a change to the endpoint field
+    /// reaches here.
     public static func cloud(
-        transport: any ProgressTransport = CloudProgressTransport()
+        transport: any ProgressTransport = CloudProgressTransport(),
+        credential: DeviceCredential = .shared
     ) -> RunProgressReporter {
         RunProgressReporter(
             endpoint: {
@@ -85,8 +85,7 @@ public final class RunProgressReporter: @unchecked Sendable {
                         ?? ShellSettings.endpointDefault
                 )
             },
-            // Nothing on this Mac produces one yet. Deferred child §12.1.
-            credential: { nil },
+            credential: credential,
             transport: transport
         )
     }
@@ -100,13 +99,13 @@ public final class RunProgressReporter: @unchecked Sendable {
     public func report(records: [RunRecord], now: Date) -> Summary {
         var summary = Summary()
 
-        guard !isCredentialRejected else {
-            return finish(summary, withReason: "The fleet rejected this Mac's credential.")
+        guard !credential.isRejected else {
+            return finish(summary, withReason: DeviceCredential.rejectedMessage)
         }
         guard let endpoint = endpoint() else {
             return finish(summary, withReason: "No usable endpoint is configured.")
         }
-        guard let credential = credential() else {
+        guard let bearer = credential.current else {
             return finish(summary, withReason: "This Mac is not paired with a fleet.")
         }
 
@@ -131,7 +130,7 @@ public final class RunProgressReporter: @unchecked Sendable {
             }
             summary.sent += 1
             lock.withLock { ledger.recordSent(report) }
-            transport.send(report, to: endpoint, credential: credential) { [weak self] outcome in
+            transport.send(report, to: endpoint, credential: bearer) { [weak self] outcome in
                 self?.received(outcome, for: report.runId)
             }
         }
@@ -157,16 +156,15 @@ public final class RunProgressReporter: @unchecked Sendable {
             // 404 every five seconds for an hour is the failure this prevents.
             lock.withLock { ledger.disown(runId) }
         case .unauthorised:
-            lock.withLock {
-                credentialRejected = true
-                pendingErrors.append("The fleet rejected this Mac's credential.")
-            }
+            // Taken OUTSIDE this type's lock, deliberately: `DeviceCredential`
+            // holds one of its own, and two locks acquired in two orders across
+            // two queues is the deadlock this arrangement is one line away from.
+            credential.reject()
+            lock.withLock { pendingErrors.append(DeviceCredential.rejectedMessage) }
         case let .failed(reason):
             lock.withLock { pendingErrors.append("Run \(runId): \(reason)") }
         }
     }
-
-    private var isCredentialRejected: Bool { lock.withLock { credentialRejected } }
 
     private func drainErrors() -> [String] {
         lock.withLock {

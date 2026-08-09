@@ -326,4 +326,17 @@ public final class DeviceCredential: @unchecked Sendable {
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
     }
+
+    /// A credential held in memory and nowhere else, for tests and previews.
+    ///
+    /// Never used by the app — the only construction sites are test targets — and
+    /// it exists so a suite can say "this Mac is paired" without a Keychain,
+    /// exactly as `InMemorySecretBackend` lets one say "this Mac has a key".
+    public static func stub(_ credential: String?) -> DeviceCredential {
+        let backend = InMemorySecretBackend()
+        if let credential, !credential.isEmpty {
+            try? backend.set(credential, account: DeviceCredentialStore.credentialAccount)
+        }
+        return DeviceCredential(store: DeviceCredentialStore(backend: backend))
+    }
 }
