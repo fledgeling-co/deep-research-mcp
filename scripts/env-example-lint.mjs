@@ -26,8 +26,14 @@ import { pathToFileURL } from 'node:url';
  * a sweep that walked them would lint other agents' in-progress edits, make this
  * test's result depend on who else is working, and report the same file up to
  * eight times.
+ *
+ * Exported because `env-completeness-lint.mjs` walks the same tree for the
+ * opposite defect and must skip exactly the same directories. Two copies of this
+ * list would drift, and the entry that would silently stop mattering is one of
+ * the two above — the failure being a gate whose result depends on which other
+ * agents happen to be running.
  */
-const SKIP_DIRS = new Set([
+export const SKIP_DIRS = new Set([
   'node_modules',
   '.git',
   '.claude',
