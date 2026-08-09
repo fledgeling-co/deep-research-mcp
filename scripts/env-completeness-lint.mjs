@@ -266,12 +266,15 @@ function describeFallback(expression) {
  * had moved to the bracket form, which is the worst possible way for a guard to
  * be wrong.
  */
-export function findEnvReads(root) {
+export function findEnvReads(root, sources) {
   const reads = [];
+  const files =
+    sources ??
+    findSourceFiles(root).map((file) => ({ file, text: readFileSync(join(root, file), 'utf8') }));
 
-  for (const file of findSourceFiles(root)) {
+  for (const { file, text } of files) {
     const language = languageOf(file);
-    const lines = readFileSync(join(root, file), 'utf8').split(/\r?\n/);
+    const lines = text.split(/\r?\n/);
     const found =
       language === 'shell'
         ? shellReads(lines)
@@ -447,6 +450,20 @@ function swiftReads(lines) {
  */
 export function declaredKeysByDir(root) {
   const byDir = new Map();
+  for (const [dir, declarations] of declarationsByDir(root)) {
+    byDir.set(dir, new Set(declarations.map((d) => d.key)));
+  }
+  return byDir;
+}
+
+/**
+ * The same walk, keeping each declaration's line and its `consumed-by:` note.
+ *
+ * The reverse direction needs both: the line so a finding can be opened, and the
+ * note so a key nothing names can still be legitimate.
+ */
+export function declarationsByDir(root) {
+  const byDir = new Map();
 
   const walk = (dir) => {
     let entries;
@@ -460,18 +477,78 @@ export function declaredKeysByDir(root) {
         if (SKIP_DIRS.has(entry.name)) continue;
         walk(join(dir, entry.name));
       } else if (entry.name === '.env.example') {
-        const keys = new Set();
-        for (const line of readFileSync(join(dir, entry.name), 'utf8').split(/\r?\n/)) {
-          const match = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(line);
-          if (match !== null) keys.add(match[1]);
-        }
-        byDir.set(relative(root, dir), keys);
+        byDir.set(relative(root, dir), parseEnvExample(readFileSync(join(dir, entry.name), 'utf8')));
       }
     }
   };
 
   walk(root);
   return byDir;
+}
+
+/**
+ * `KEY=` declarations, each carrying the `consumed-by:` note that covers it.
+ *
+ * The note lives in the comment block above the key, which is where a deployer
+ * reading this file for that key is already looking. That placement is the
+ * point: an exemption list inside this script would tell the guard why a key is
+ * alive and tell the person filling the value in nothing at all, and it would
+ * rot the first time the key moved.
+ *
+ * A note covers the whole uninterrupted RUN of keys beneath it, because that is
+ * how these files are written — one comment block, then the group of keys it
+ * describes. `STRIPE_PRICE_MONTHLY / _QUARTERLY / _ANNUAL` are three lines under
+ * one explanation, and demanding a comment between each of them to satisfy a
+ * lint is the lint dictating prose. A blank line or a new comment block ends the
+ * run, so a note cannot leak down the rest of the file.
+ */
+export function parseEnvExample(text) {
+  const declarations = [];
+  let blockNote;
+  let previousWasComment = false;
+
+  for (const [index, line] of text.split(/\r?\n/).entries()) {
+    const comment = /^\s*#\s?(.*)$/.exec(line);
+    if (comment !== null) {
+      if (!previousWasComment) blockNote = undefined;
+      const note = /consumed-by:\s*(.+)$/i.exec(comment[1]);
+      if (note !== null) blockNote = note[1].trim();
+      previousWasComment = true;
+      continue;
+    }
+    previousWasComment = false;
+
+    const declaration = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(line);
+    if (declaration !== null) {
+      declarations.push({ key: declaration[1], line: index + 1, consumedBy: blockNote });
+      continue;
+    }
+
+    // A blank line, or anything else, ends the run the note covers.
+    blockNote = undefined;
+  }
+
+  return declarations;
+}
+
+/**
+ * The app a declaration belongs to, which is the scope its keys must be used in.
+ *
+ * Ownership is deliberately asymmetric between the two directions. A READ must
+ * be documented in the NEAREST `.env.example` above it, because the question is
+ * where a deployer of that unit will look. A DECLARATION is alive if anything in
+ * the same app refers to it, because the question is whether the value is dead —
+ * and `DEVELOPMENT_TEAM`, declared in `apps/macos/fastlane/.env.example` and
+ * read by `apps/macos/scripts/sign.sh`, is not dead. Any wider and the direction
+ * stops working: the five push keys stranded in `apps/web/.env.example` are read
+ * by `apps/api`, and a repo-wide "is it read anywhere" check calls all five fine.
+ */
+export function appScopeOf(dir) {
+  const parts = dir.split(/[\\/]/);
+  if ((parts[0] === 'apps' || parts[0] === 'packages') && parts.length >= 2) {
+    return `${parts[0]}/${parts[1]}`;
+  }
+  return dir;
 }
 
 /**
@@ -495,14 +572,82 @@ export function ownerFor(file, dirs) {
 }
 
 /**
+ * Keys a `.env.example` declares that nothing in its app refers to.
+ *
+ * ## Why this asks a looser question than the forward direction
+ *
+ * The forward direction parses the access — `process.env.X`, `${X}`,
+ * `ENV.fetch("X")` — because it points at a file and a line and says *this read*
+ * is undocumented. Precision there is the whole value, and a false positive is a
+ * wrong failure.
+ *
+ * This direction asks whether a documented value is DEAD, and precision about
+ * the access form is exactly the wrong tool for it. Five idioms in this repo
+ * read a key without the key ever appearing beside `process.env`:
+ *
+ *     requireEnv('ADMIN_API_SECRET')            apps/admin/lib/api-admin.ts
+ *     const V = 'DOSSIER_CLOUD_URL'; env[V]     packages/app-mcp/src/config.ts
+ *     config.get('PAIRING_HMAC_SECRET')         apps/api/src/pairing/pairing.secrets.ts
+ *     process.env[`STRIPE_PRICE_${plan}`]       apps/api/src/billing/billing.adapters.ts
+ *     the provider SDK reading its own key      ANTHROPIC_API_KEY
+ *
+ * A parser that understood four of those would confidently report the fifth key
+ * as dead and invite someone to delete a value a deploy needs. So the test is
+ * whether the key's NAME occurs anywhere in the app's deployment-surface source.
+ * The asymmetry is deliberate: a false negative here costs a stale line in a
+ * file, and a false positive costs a production outage.
+ *
+ * Test and fixture files are not evidence, for a reason this guard demonstrated
+ * on itself: `env-completeness.test.ts` names `APNS_KEY_ID` in a fixture, and
+ * counting that would have let the guard's own suite certify as live one of the
+ * exact stranded keys the guard exists to find.
+ */
+export function findUnreadDeclarations(root, sources) {
+  const findings = [];
+
+  for (const [dir, declarations] of declarationsByDir(root)) {
+    if (UNSWEPT_ROOTS.some((r) => dir === r || dir.startsWith(`${r}/`))) continue;
+
+    const scope = appScopeOf(dir);
+    const inScope = sources.filter(
+      ({ file }) => (scope === '' || file.startsWith(`${scope}/`)) && !isNonDeployed(file),
+    );
+
+    for (const declaration of declarations) {
+      if (declaration.consumedBy !== undefined) continue;
+      const mention = new RegExp(`\\b${declaration.key}\\b`);
+      if (inScope.some(({ text }) => mention.test(text))) continue;
+      findings.push({ ...declaration, file: join(dir, '.env.example'), scope });
+    }
+  }
+
+  return findings;
+}
+
+/** The one-line human form of an unread declaration. */
+export function describeUnread(finding) {
+  return (
+    `${finding.file}:${finding.line}: ${finding.key} is declared and nothing in ` +
+    `${finding.scope === '' ? 'the repo' : finding.scope} refers to it. Delete it, or — if ` +
+    `something outside this app's source consumes it — say what, in a ` +
+    `"# consumed-by: …" comment directly above the key.`
+  );
+}
+
+/**
  * The reads that are never documented, plus the counts of what was excluded.
  *
  * Findings carry the classification so the message can tell a reader how to
  * document the key — never so that an optional one is described as required.
  */
 export function lintEnvCompleteness(root) {
+  const sources = findSourceFiles(root).map((file) => ({
+    file,
+    text: readFileSync(join(root, file), 'utf8'),
+  }));
+
   const dirs = declaredKeysByDir(root);
-  const reads = findEnvReads(root);
+  const reads = findEnvReads(root, sources);
 
   const findings = [];
   const excluded = { platform: 0, 'non-deployed': 0 };
@@ -523,14 +668,20 @@ export function lintEnvCompleteness(root) {
 
     // One finding per key per owning file. The same key read on six lines is
     // one thing to document, and six copies of it buries the other findings.
-    const dedupe = `${owner} ${read.key}`;
+    const dedupe = `${owner} ${read.key}`;
     if (seen.has(dedupe)) continue;
     seen.add(dedupe);
 
     findings.push({ ...read, owner, reason: 'undeclared' });
   }
 
-  return { findings, excluded, reads: reads.length, files: dirs.size };
+  return {
+    findings,
+    unread: findUnreadDeclarations(root, sources),
+    excluded,
+    reads: reads.length,
+    files: dirs.size,
+  };
 }
 
 /** The one-line human form of a finding. Optional is never called required. */
@@ -554,19 +705,28 @@ const invokedDirectly =
 
 if (invokedDirectly) {
   const root = process.argv[2] ?? process.cwd();
-  const { findings, excluded, reads, files } = lintEnvCompleteness(root);
+  const { findings, unread, excluded, reads, files } = lintEnvCompleteness(root);
 
+  // One report, both directions. They are the same defect seen from two sides —
+  // the canonical list and the code disagreeing about what this repo needs — and
+  // splitting them across two scripts is how one of them stops being run.
   for (const finding of findings) {
     console.error(describeFinding(finding));
   }
+  for (const finding of unread) {
+    console.error(describeUnread(finding));
+  }
 
   const swept =
-    `${reads} process.env read(s) across ${files} .env.example scope(s); ` +
-    `${excluded.platform} platform-provided and ${excluded['non-deployed']} outside the deployment surface, both excluded.`;
+    `${reads} env read(s) across ${files} .env.example scope(s), in TypeScript, shell, Swift ` +
+    `and Ruby; ${excluded.platform} platform-provided and ${excluded['non-deployed']} outside ` +
+    `the deployment surface, both excluded.`;
 
-  if (findings.length > 0) {
-    console.error(`\n${findings.length} undocumented env var(s). ${swept}`);
+  if (findings.length > 0 || unread.length > 0) {
+    console.error(
+      `\n${findings.length} undocumented env var(s) and ${unread.length} declared but unread. ${swept}`,
+    );
     process.exit(1);
   }
-  console.log(`No undocumented env vars. ${swept}`);
+  console.log(`No undocumented env vars and none declared unread. ${swept}`);
 }

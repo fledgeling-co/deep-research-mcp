@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   classifyRead,
   classifyShellRead,
+  describeUnread,
   declaredKeysByDir,
   describeFinding,
   findEnvReads,
@@ -389,6 +390,120 @@ describe('declarations', () => {
   });
 });
 
+/**
+ * The other direction: declared, and nothing reads it.
+ *
+ * `env-example-lint.mjs` fails on a key declared twice; the sweep above fails on
+ * a key read and never declared. This one fails on the third case — a key
+ * documented for a deployer to set that no code has looked at since it moved.
+ */
+describe('declared and never read', () => {
+  const unreadKeys = (root: string) => lintEnvCompleteness(root).unread.map((f) => f.key);
+
+  it('flags a key nothing in its app refers to', () => {
+    const root = fixture({
+      'apps/web/.env.example': 'LIVE=\nSTRANDED=\n',
+      'apps/web/lib/a.ts': 'use(process.env.LIVE);\n',
+    });
+    expect(unreadKeys(root)).toEqual(['STRANDED']);
+    expect(describeUnread(lintEnvCompleteness(root).unread[0])).toContain('nothing in apps/web');
+  });
+
+  it('accepts any mention, not only a process.env access', () => {
+    // Five idioms in this repo read a key without it appearing beside
+    // `process.env`. A parser that understood four would report the fifth as
+    // dead and invite someone to delete a value a deploy needs.
+    const root = fixture({
+      'apps/web/.env.example': 'VIA_HELPER=\nVIA_CONSTANT=\nVIA_CONFIG=\n',
+      'apps/web/lib/a.ts': [
+        "const secret = requireEnv('VIA_HELPER');",
+        "const NAME = 'VIA_CONSTANT';",
+        "const other = config.get('VIA_CONFIG');",
+      ].join('\n'),
+    });
+    expect(unreadKeys(root)).toEqual([]);
+  });
+
+  it('is scoped to the app — a read in ANOTHER app does not keep it alive', () => {
+    // The real case: DOS-push-transport moved the push client to apps/api and
+    // left five APNs keys in apps/web's file. A repo-wide "is it read anywhere"
+    // check calls all five fine, which is why this direction is app-scoped.
+    const root = fixture({
+      'apps/web/.env.example': 'APNS_KEY_ID=\n',
+      'apps/api/.env.example': 'APNS_KEY_ID=\n',
+      'apps/api/src/push.ts': 'use(process.env.APNS_KEY_ID);\n',
+    });
+    expect(unreadKeys(root)).toEqual(['APNS_KEY_ID']);
+  });
+
+  it('counts a read anywhere in the same app, not only beside the .env.example', () => {
+    // DEVELOPMENT_TEAM is declared in apps/macos/fastlane/.env.example and read
+    // by apps/macos/scripts/sign.sh, two directories away. It is not dead.
+    const root = fixture({
+      'apps/macos/fastlane/.env.example': 'DEVELOPMENT_TEAM=\n',
+      'apps/macos/fastlane/Fastfile': 'lane :beta do\nend\n',
+      'apps/macos/sign.sh': ': "${DEVELOPMENT_TEAM:?export it first}"\n',
+    });
+    expect(unreadKeys(root)).toEqual([]);
+  });
+
+  it('does not treat a test fixture as evidence — the guard blinded itself once', () => {
+    // env-completeness.test.ts names APNS_KEY_ID in a fixture. Counting that
+    // would let this suite certify as live one of the stranded keys it exists
+    // to find.
+    const root = fixture({
+      'apps/web/.env.example': 'STRANDED=\n',
+      'apps/web/lib/a.test.ts': "expect(keysOf(root)).toEqual(['STRANDED']);\n",
+    });
+    expect(unreadKeys(root)).toEqual(['STRANDED']);
+  });
+
+  it('exempts a key whose comment block says what consumes it', () => {
+    const root = fixture({
+      'apps/web/.env.example': [
+        '# consumed-by: @vercel/blob, which reads it from the environment itself',
+        'BLOB_READ_WRITE_TOKEN=',
+        '',
+        'UNEXPLAINED=',
+      ].join('\n'),
+    });
+    expect(unreadKeys(root)).toEqual(['UNEXPLAINED']);
+  });
+
+  it('lets one note cover the run of keys it describes, and no further', () => {
+    // STRIPE_PRICE_MONTHLY / _QUARTERLY / _ANNUAL are three lines under one
+    // explanation. Demanding a comment between each is the lint dictating prose.
+    const root = fixture({
+      'apps/api/.env.example': [
+        '# consumed-by: billing.adapters.ts, which builds the name from the plan id',
+        'STRIPE_PRICE_MONTHLY=',
+        'STRIPE_PRICE_QUARTERLY=',
+        'STRIPE_PRICE_ANNUAL=',
+        '',
+        '# A different thing entirely.',
+        'NOT_COVERED=',
+      ].join('\n'),
+    });
+    expect(unreadKeys(root)).toEqual(['NOT_COVERED']);
+  });
+
+  it('never reaches into packages/mcp, which has its own gate', () => {
+    const root = fixture({
+      'packages/mcp/.env.example': 'ENGINE_ONLY=\n',
+      'apps/web/.env.example': '',
+    });
+    expect(unreadKeys(root)).toEqual([]);
+  });
+
+  it('reads a declaration the sibling rule recognises, and no other line', () => {
+    const root = fixture({
+      'apps/web/.env.example': '# COMMENTED_OUT=\nREAL=x=y\n',
+      'apps/web/lib/a.ts': 'const nothing = 1;\n',
+    });
+    expect(unreadKeys(root)).toEqual(['REAL']);
+  });
+});
+
 describe('the CLI', () => {
   const run = (root: string) => {
     try {
@@ -418,8 +533,20 @@ describe('the CLI', () => {
     });
     const { status, out } = run(root);
     expect(status).toBe(0);
-    expect(out).toContain('No undocumented env vars');
+    expect(out).toContain('No undocumented env vars and none declared unread');
     expect(out).toContain('1 platform-provided and 1 outside the deployment surface');
+  });
+
+  it('prints both directions in one report and fails on either', () => {
+    const root = fixture({
+      'apps/api/.env.example': 'STRANDED=\n',
+      'apps/api/src/a.ts': 'use(process.env.UNDOCUMENTED);\n',
+    });
+    const { status, out } = run(root);
+    expect(status).toBe(1);
+    expect(out).toContain('UNDOCUMENTED');
+    expect(out).toContain('STRANDED');
+    expect(out).toContain('1 undocumented env var(s) and 1 declared but unread');
   });
 });
 
@@ -432,6 +559,11 @@ describe('the repo itself', () => {
 
   it('documents every env var it reads', () => {
     const readable = lintEnvCompleteness(REPO_ROOT).findings.map(describeFinding).join('\n');
+    expect(readable).toBe('');
+  });
+
+  it('reads every env var it documents, or says what else consumes it', () => {
+    const readable = lintEnvCompleteness(REPO_ROOT).unread.map(describeUnread).join('\n');
     expect(readable).toBe('');
   });
 });
