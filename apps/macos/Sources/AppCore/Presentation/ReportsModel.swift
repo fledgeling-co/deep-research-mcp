@@ -137,7 +137,9 @@ public struct ReportsModel: Equatable, Sendable {
         count == 1 ? "1 domain" : "\(count) domains"
     }
 
-    private static func words(_ value: String, fallback: String) -> String {
+    /// Internal rather than private: the reader states the same fallback for the
+    /// same reason, and two spellings of "never blank" is how one of them drifts.
+    static func words(_ value: String, fallback: String) -> String {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? fallback : trimmed
     }
