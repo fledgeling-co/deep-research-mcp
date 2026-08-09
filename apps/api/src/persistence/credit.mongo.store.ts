@@ -10,6 +10,9 @@ import type {
 } from '../credits/ports';
 import { CREDIT_MODEL } from './credit.schemas';
 
+/** Never return Mongo's own key; the balance is Zod-parsed at the boundary. */
+const WITHOUT_ID = { _id: 0 } as const;
+
 /**
  * The credit balance in Mongo.
  *
@@ -24,7 +27,7 @@ export class MongoCreditStore implements CreditStore {
   constructor(@InjectModel(CREDIT_MODEL) private readonly model: Model<CreditDoc>) {}
 
   async find(fleetId: string): Promise<CreditDoc | null> {
-    return this.model.findOne({ fleetId }).lean<CreditDoc>().exec();
+    return this.model.findOne({ fleetId }, WITHOUT_ID).lean<CreditDoc>().exec();
   }
 
   /**
@@ -46,7 +49,7 @@ export class MongoCreditStore implements CreditStore {
           $inc: { grantedCents: input.cents },
           $push: { appliedPayments: input.purchaseId },
         },
-        { new: true },
+        { returnDocument: 'after', projection: WITHOUT_ID },
       )
       .lean<CreditDoc>()
       .exec();
@@ -87,7 +90,7 @@ export class MongoCreditStore implements CreditStore {
           $inc: { committedCents: input.cents },
           $push: { openRuns: { runId: input.runId, cents: input.cents } },
         },
-        { new: true },
+        { returnDocument: 'after', projection: WITHOUT_ID },
       )
       .lean<CreditDoc>()
       .exec();
@@ -117,7 +120,7 @@ export class MongoCreditStore implements CreditStore {
     runId: string;
     actualCents: Cents;
   }): Promise<CreditDoc | null> {
-    const current = await this.model.findOne({ fleetId: input.fleetId }).lean<CreditDoc>().exec();
+    const current = await this.model.findOne({ fleetId: input.fleetId }, WITHOUT_ID).lean<CreditDoc>().exec();
     const open = current?.openRuns.find((run) => run.runId === input.runId);
     if (current === null || open === undefined) return null;
 
@@ -128,7 +131,7 @@ export class MongoCreditStore implements CreditStore {
           $inc: { settledCents: input.actualCents, committedCents: -open.cents },
           $pull: { openRuns: { runId: input.runId } },
         },
-        { new: true },
+        { returnDocument: 'after', projection: WITHOUT_ID },
       )
       .lean<CreditDoc>()
       .exec();
@@ -162,7 +165,7 @@ export class MongoCreditStore implements CreditStore {
   }
 
   private async readOrEmpty(fleetId: string): Promise<CreditDoc> {
-    const current = await this.model.findOne({ fleetId }).lean<CreditDoc>().exec();
+    const current = await this.model.findOne({ fleetId }, WITHOUT_ID).lean<CreditDoc>().exec();
     return (
       current ?? {
         fleetId,
