@@ -1,0 +1,401 @@
+/**
+ * The other half of the `.env.example` guard.
+ *
+ * `env-example-lint.mjs` fails on a key declared **twice**. It cannot see one
+ * declared **zero** times, and the omission is the more expensive defect: a
+ * duplicate is ambiguous, an omission is invisible. A value that lives only in
+ * one engineer's shell is a deploy that works on one machine.
+ *
+ * This sweeps `process.env` **reads** and reconciles each against the
+ * `.env.example` that owns it. Same shape as its sibling, deliberately: one
+ * implementation here, a CLI at the bottom, and a test that imports these
+ * functions and runs them over the whole repo.
+ *
+ *   - `node scripts/env-completeness-lint.mjs`, the CLI.
+ *   - `apps/web/lib/env-completeness.test.ts`, which runs it in the gate.
+ *
+ * ## What this checks, and what it deliberately does not
+ *
+ * It checks **documentation**, never **presence**. It reads source files and
+ * `.env.example` files; it never inspects `process.env` at runtime and never
+ * asks whether a value is set.
+ *
+ * That distinction is the whole design. `MONGODB_URI` and `REDIS_URL` are absent
+ * by design on the free tier — both are documented, and both being unset is
+ * correct. A guard that reported "MONGODB_URI is required and missing" on a
+ * developer's machine would be switched off inside a week, and rightly. This one
+ * cannot produce that sentence, because it never looks at an environment.
+ */
+
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { SKIP_DIRS } from './env-example-lint.mjs';
+
+/** Sources that can contain a `process.env` read. */
+const SOURCE_EXTENSIONS = /\.(?:m|c)?[jt]sx?$/;
+
+/**
+ * Values the runtime provides. Never `.env.example` material.
+ *
+ * A `.env.example` listing `PATH` is noise, and noise is how a guard stops being
+ * read. `VERCEL*` and `npm_*` are prefixes because both platforms inject a whole
+ * family (`VERCEL_OIDC_TOKEN`, `VERCEL_ENV`, `npm_package_version`, …).
+ */
+const PLATFORM_KEYS = new Set(['NODE_ENV', 'CI', 'PATH', 'HOME', 'TZ', 'NEXT_RUNTIME']);
+const PLATFORM_PREFIXES = ['VERCEL', 'npm_', 'TURBO_', 'GITHUB_'];
+
+/**
+ * Sources outside the deployment surface.
+ *
+ * `.env.example` documents what a **deployment** needs. `E2E_API_PORT` and
+ * `DOSSIER_MONGO_TEST_URI` are harness knobs — demanding they be documented as
+ * deployed environment is the same over-reach as demanding an optional var be
+ * documented as required, and ends the same way.
+ *
+ * These reads are still collected and counted; §counts on the CLI prints them,
+ * because a guard that quietly drops findings is one nobody can audit.
+ */
+const NON_DEPLOYED_SEGMENTS = new Set(['e2e', 'test', 'tests', '__tests__', 'scripts', 'fixtures']);
+const NON_DEPLOYED_FILE = /(?:^|[.\/])(?:playwright|vitest|jest|next|eslint|tailwind|postcss|turbo)\.config\./;
+
+/**
+ * Basename words that mark a file as harness rather than deployment.
+ *
+ * Split on `.` and `-` so `mongo.test-harness.ts` is caught. It lives in `src/`
+ * and compiles into `dist/`, but its own docblock says what it is: `describe` /
+ * `describe.skip` machinery that only a test imports. Whole-word matching is the
+ * point — a deployed `latest-run.ts` must not be swept out by a substring match
+ * on "test".
+ */
+const HARNESS_WORDS = new Set([
+  'test',
+  'tests',
+  'spec',
+  'specs',
+  'fixture',
+  'fixtures',
+  'mock',
+  'mocks',
+  'harness',
+]);
+
+/**
+ * `packages/mcp` is the published engine: off limits to this fleet, with its own
+ * gate and its own env conventions. A finding inside it would be one this repo's
+ * app gate may not fix. Its `.env.example` stays in the declaration set, which is
+ * harmless — `ownerFor` means the engine's file can never satisfy an app's read.
+ */
+const UNSWEPT_ROOTS = ['packages/mcp'];
+
+/** Every source file under `root`, repo-relative, sorted. */
+export function findSourceFiles(root) {
+  const found = [];
+
+  const walk = (dir) => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      // An unreadable directory is not an undocumented env var. Skipping it
+      // keeps the guard from failing a run for a reason unrelated to env.
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (SKIP_DIRS.has(entry.name)) continue;
+        walk(join(dir, entry.name));
+      } else if (SOURCE_EXTENSIONS.test(entry.name)) {
+        found.push(relative(root, join(dir, entry.name)));
+      }
+    }
+  };
+
+  walk(root);
+  return found.filter((file) => !UNSWEPT_ROOTS.some((r) => file.startsWith(`${r}/`))).sort();
+}
+
+function isPlatformKey(key) {
+  return PLATFORM_KEYS.has(key) || PLATFORM_PREFIXES.some((p) => key.startsWith(p));
+}
+
+function isNonDeployed(file) {
+  const parts = file.split(/[\\/]/);
+  if (parts.slice(0, -1).some((p) => NON_DEPLOYED_SEGMENTS.has(p))) return true;
+  const basename = parts[parts.length - 1];
+  if (NON_DEPLOYED_FILE.test(basename)) return true;
+  return basename
+    .split('.')
+    .slice(0, -1)
+    .flatMap((part) => part.split('-'))
+    .some((word) => HARNESS_WORDS.has(word));
+}
+
+/**
+ * Required or optional, read from the shape of the code around the read.
+ *
+ * **The verdict is exact; this label is a hint.** Whether a key is declared is
+ * decided by parsing and cannot be wrong. Whether it is required is a heuristic
+ * over source text, and a misread produces a slightly-wrong sentence in a
+ * message — never a wrong pass or a wrong fail. That asymmetry is what makes a
+ * heuristic acceptable here at all.
+ *
+ * Two forms are recognised, because both appear in this repo:
+ *
+ *   const port = Number(process.env.PORT ?? 3101);        // inline fallback
+ *
+ *   const url = process.env.WEB_INTERNAL_URL;             // assigned, then
+ *   if (url === undefined) return { outcome: 'unset' };   // guarded below
+ *
+ * Plus two shapes that a first pass got wrong, both real code in this repo. A
+ * `??` whose fallback wraps onto the next line looked required, and so did a
+ * comparison against a literal — `process.env.APNS_ENVIRONMENT === 'production'
+ * ? 'production' : 'sandbox'` has an else branch and is plainly optional. Both
+ * misreads named a var "required" that has a perfectly good default, which is
+ * exactly the sentence §the module docblock says this guard must never produce.
+ */
+export function classifyRead(lines, index, key) {
+  const line = lines[index];
+  const access = `process\\.env(?:\\.${key}|\\[\\s*['"\`]${key}['"\`]\\s*\\])`;
+
+  const inline = new RegExp(`${access}\\s*(?:\\?\\?|\\|\\|)\\s*([^;,)\\n]+)`).exec(line);
+  if (inline !== null) {
+    return { classification: 'optional', shape: describeFallback(inline[1].trim()) };
+  }
+
+  // `process.env.X ??` with the fallback wrapped onto the following line.
+  if (new RegExp(`${access}\\s*(?:\\?\\?|\\|\\|)\\s*$`).test(line)) {
+    const next = (lines[index + 1] ?? '').trim();
+    return { classification: 'optional', shape: describeFallback(next.replace(/[;,]$/, '')) };
+  }
+
+  // Compared against a literal: the code is testing the value, not requiring it,
+  // and the comparison's other branch is the default.
+  if (new RegExp(`${access}\\s*[!=]==?\\s*['"\`]`).test(line)) {
+    return {
+      classification: 'optional',
+      shape: 'compared against a literal, so an unset value takes the other branch',
+    };
+  }
+
+  // An assignment whose binding is guarded within the next few lines. Six is
+  // enough for the `const a = …; const b = …; if (a === undefined || b === …)`
+  // shape this repo actually uses, and short enough that an unrelated later
+  // guard on a same-named variable is not swept in.
+  const assigned = new RegExp(
+    `(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*${access}\\s*;?\\s*$`,
+  ).exec(line);
+  if (assigned !== null) {
+    const binding = assigned[1];
+    const guard = new RegExp(
+      `(?:${binding}\\s*(?:===?|!==?)\\s*(?:undefined|null)|(?:===?|!==?)\\s*${binding}\\b|!\\s*${binding}\\b|${binding}\\s*(?:\\?\\?|\\|\\|)|typeof\\s+${binding})`,
+    );
+    for (const next of lines.slice(index + 1, index + 7)) {
+      if (guard.test(next)) {
+        return { classification: 'optional', shape: 'guarded, and the code degrades when it is unset' };
+      }
+    }
+  }
+
+  return { classification: 'required', shape: undefined };
+}
+
+/**
+ * A fallback expression, said the way a reader needs to hear it.
+ *
+ * Three cases, because quoting the raw source is only useful in one of them:
+ *
+ *   - The fallback is another `process.env` read. The var then has no default at
+ *     all, it has an *alternative*, and calling the other variable a "default"
+ *     sends someone looking for a value that does not exist.
+ *   - The fallback is short and self-contained. Quote it — `defaults to 3101` is
+ *     the whole answer, and it turns documenting the key into a ten-second edit.
+ *   - The fallback is a wrapped multi-line expression. Quoting a fragment of it
+ *     produces `defaults to (environment === 'production'` — an unbalanced paren
+ *     that reads as a bug in the guard. Say it has one and let the file:line do
+ *     the rest.
+ */
+function describeFallback(expression) {
+  const other = /process\.env\.([A-Za-z_][A-Za-z0-9_]*)/.exec(expression);
+  if (other !== null) return `falls back to another env var, ${other[1]}`;
+
+  const balanced =
+    expression.length > 0 &&
+    expression.length <= 32 &&
+    [...expression].filter((c) => c === '(').length ===
+      [...expression].filter((c) => c === ')').length;
+
+  return balanced ? `defaults to ${expression}` : 'has a fallback in the code';
+}
+
+/**
+ * Every `process.env` read under `root`.
+ *
+ * Both access forms are matched: `process.env.KEY` and `process.env['KEY']`. A
+ * sweep that only understood the dot form would report clean on a codebase that
+ * had moved to the bracket form, which is the worst possible way for a guard to
+ * be wrong.
+ */
+export function findEnvReads(root) {
+  const reads = [];
+
+  for (const file of findSourceFiles(root)) {
+    const lines = readFileSync(join(root, file), 'utf8').split(/\r?\n/);
+    lines.forEach((line, index) => {
+      const seen = new Set();
+      const matches = [
+        ...line.matchAll(/process\.env\.([A-Za-z_][A-Za-z0-9_]*)/g),
+        ...line.matchAll(/process\.env\[\s*['"`]([A-Za-z_][A-Za-z0-9_]*)['"`]\s*\]/g),
+      ];
+      for (const match of matches) {
+        const key = match[1];
+        // One line reading the same key twice is one read, not two findings.
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        const excluded = isPlatformKey(key)
+          ? 'platform'
+          : isNonDeployed(file)
+            ? 'non-deployed'
+            : undefined;
+
+        reads.push({ key, file, line: index + 1, excluded, ...classifyRead(lines, index, key) });
+      }
+    });
+  }
+
+  return reads;
+}
+
+/**
+ * Each directory holding an `.env.example`, mapped to the keys it declares.
+ *
+ * The declaration rule is the sibling's, so the two guards agree on what a
+ * declaration is: only `^KEY=` counts. A commented `# JWT_SECRET=` is
+ * documentation, and an `=` inside a value is not a second key.
+ */
+export function declaredKeysByDir(root) {
+  const byDir = new Map();
+
+  const walk = (dir) => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (SKIP_DIRS.has(entry.name)) continue;
+        walk(join(dir, entry.name));
+      } else if (entry.name === '.env.example') {
+        const keys = new Set();
+        for (const line of readFileSync(join(dir, entry.name), 'utf8').split(/\r?\n/)) {
+          const match = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(line);
+          if (match !== null) keys.add(match[1]);
+        }
+        byDir.set(relative(root, dir), keys);
+      }
+    }
+  };
+
+  walk(root);
+  return byDir;
+}
+
+/**
+ * The `.env.example` that owns a file: the nearest one at or above it.
+ *
+ * Nearest rather than any, because a key documented in `apps/web`'s file does
+ * not help `apps/api`'s deploy. A global "declared somewhere" check would have
+ * called `INTERNAL_BILLING_SECRET` satisfied while the api's own file was
+ * missing it — and that is the exact class of defect this guard exists for.
+ */
+export function ownerFor(file, dirs) {
+  let dir = dirname(file);
+  for (;;) {
+    const key = dir === '.' ? '' : dir;
+    if (dirs.has(key)) return key;
+    if (dir === '.' || dir === '' || !dir.includes(sep)) {
+      return dirs.has('') ? '' : undefined;
+    }
+    dir = dirname(dir);
+  }
+}
+
+/**
+ * The reads that are never documented, plus the counts of what was excluded.
+ *
+ * Findings carry the classification so the message can tell a reader how to
+ * document the key — never so that an optional one is described as required.
+ */
+export function lintEnvCompleteness(root) {
+  const dirs = declaredKeysByDir(root);
+  const reads = findEnvReads(root);
+
+  const findings = [];
+  const excluded = { platform: 0, 'non-deployed': 0 };
+  const seen = new Set();
+
+  for (const read of reads) {
+    if (read.excluded !== undefined) {
+      excluded[read.excluded] += 1;
+      continue;
+    }
+
+    const owner = ownerFor(read.file, dirs);
+    if (owner === undefined) {
+      findings.push({ ...read, owner: undefined, reason: 'unowned' });
+      continue;
+    }
+    if (dirs.get(owner).has(read.key)) continue;
+
+    // One finding per key per owning file. The same key read on six lines is
+    // one thing to document, and six copies of it buries the other findings.
+    const dedupe = `${owner} ${read.key}`;
+    if (seen.has(dedupe)) continue;
+    seen.add(dedupe);
+
+    findings.push({ ...read, owner, reason: 'undeclared' });
+  }
+
+  return { findings, excluded, reads: reads.length, files: dirs.size };
+}
+
+/** The one-line human form of a finding. Optional is never called required. */
+export function describeFinding(finding) {
+  const where = `${finding.file}:${finding.line}`;
+  if (finding.reason === 'unowned') {
+    return `${where}: ${finding.key} is read from a directory with no .env.example above it — there is nowhere to document it`;
+  }
+  const target = join(finding.owner, '.env.example');
+  if (finding.classification === 'optional') {
+    return `${where}: ${finding.key} is read (optional — ${finding.shape}) and is declared in no ${target}. Declare it as optional with its default, so a deployer knows the knob exists.`;
+  }
+  return `${where}: ${finding.key} is read with no fallback and is declared in no ${target}. A deploy without it breaks.`;
+}
+
+// ── CLI ──────────────────────────────────────────────────────────────────────
+
+// Importing this module must not run the sweep — the test imports it.
+const invokedDirectly =
+  process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (invokedDirectly) {
+  const root = process.argv[2] ?? process.cwd();
+  const { findings, excluded, reads, files } = lintEnvCompleteness(root);
+
+  for (const finding of findings) {
+    console.error(describeFinding(finding));
+  }
+
+  const swept =
+    `${reads} process.env read(s) across ${files} .env.example scope(s); ` +
+    `${excluded.platform} platform-provided and ${excluded['non-deployed']} outside the deployment surface, both excluded.`;
+
+  if (findings.length > 0) {
+    console.error(`\n${findings.length} undocumented env var(s). ${swept}`);
+    process.exit(1);
+  }
+  console.log(`No undocumented env vars. ${swept}`);
+}
