@@ -2,7 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
-import { NOTICE_CLAIM_LEASE_MS, type NoticeDeathReason } from '@dossier/contract';
+import {
+  NOTICE_CLAIM_LEASE_MS,
+  NOTICE_DEATH_REASONS,
+  capNoticeError,
+  noticeDeathSeverity,
+  type DeliveryHealth,
+  type NoticeChannel,
+  type NoticeDeathReason,
+} from '@dossier/contract';
 import type {
   NewRunNotice,
   QuestionDoc,
@@ -11,7 +19,9 @@ import type {
   RunNotice,
   RunNoticeStore,
   RunStore,
+  StoredActivityPayload,
 } from '../runs/ports';
+import { buildStoredNotice, tallyDeaths } from './run-notice.shape';
 import { QUESTION_MODEL, RUN_MODEL, RUN_NOTICE_MODEL } from './run.schemas';
 
 /**
@@ -167,8 +177,7 @@ export class MongoRunNoticeStore implements RunNoticeStore {
   constructor(@InjectModel(RUN_NOTICE_MODEL) private readonly model: Model<RunNoticeDoc>) {}
 
   async append(notice: NewRunNotice): Promise<RunNotice> {
-    const row: RunNotice = {
-      ...detach(notice),
+    const row = buildStoredNotice(detach(notice), {
       id: randomUUID(),
       // Born claimed — see `MemoryRunNoticeStore.append`. A drain sweeping
       // between the append and the inline send must not find this row due.
@@ -178,7 +187,28 @@ export class MongoRunNoticeStore implements RunNoticeStore {
       deadAt: null,
       deadReason: null,
       lastError: null,
-    };
+    });
+
+    // The supersede, BEFORE the insert. An Activity is a snapshot and the older
+    // one is redundant the moment a newer exists — the same judgement
+    // `apnsCollapseId(runId)` already makes on the wire (ports.ts `append`).
+    //
+    // Ordered before rather than after so a reader between the two operations
+    // sees the old row or the new one, never neither. The reverse order has a
+    // window in which this run has no pending Activity at all, and a drain
+    // sweeping in it would find nothing to send.
+    if (row.channel === 'activity') {
+      await this.model
+        .deleteMany({
+          channel: 'activity',
+          fleetId: row.fleetId,
+          runId: row.runId,
+          sentAt: null,
+          deadAt: null,
+        })
+        .exec();
+    }
+
     await this.model.create(row);
     return row;
   }
@@ -207,10 +237,13 @@ export class MongoRunNoticeStore implements RunNoticeStore {
           },
           { sort: { nextAttemptAt: 1 }, returnDocument: 'after', projection: WITHOUT_ID },
         )
-        .lean<RunNotice>()
+        .lean<LeanNotice>()
         .exec();
       if (row === null) break;
-      claimed.push(row);
+      // Normalised on the way out, like every other read here: a row appended
+      // before this feature has no `channel` and `.lean()` applies no default,
+      // so the sender's exhaustive switch would meet an undefined one.
+      claimed.push(normaliseNotice(row));
     }
     return claimed;
   }
@@ -235,12 +268,198 @@ export class MongoRunNoticeStore implements RunNoticeStore {
   }
 
   async listByFleet(fleetId: string, limit: number): Promise<RunNotice[]> {
-    return this.model
+    const rows = await this.model
       .find({ fleetId }, WITHOUT_ID)
       .sort({ createdAt: -1 })
       .limit(limit)
-      .lean<RunNotice[]>()
+      .lean<LeanNotice[]>()
       .exec();
+    return rows.map(normaliseNotice);
+  }
+
+  /**
+   * The operator view's numbers, in four bounded queries.
+   *
+   * Three counts and one `$group`, rather than reading a day of burials and
+   * counting them here: the group's output cannot exceed channels × reasons,
+   * which is fifteen rows, and the counts return integers (CP §6.14). Only the
+   * actionable sample reads documents, and it is limited.
+   *
+   * Every filter that mentions `channel` has to survive a row written before
+   * this feature existed, and `.lean()` and `.aggregate()` both bypass Mongoose,
+   * so the schema default never runs on a read. `$ifNull` supplies it in the
+   * aggregate and `normaliseNotice` supplies it everywhere else — a row from the
+   * old outbox IS a run notice, because that was the only thing it could hold.
+   */
+  async health(input: {
+    sinceMillis: number;
+    nowMillis: number;
+    limit: number;
+  }): Promise<DeliveryHealth> {
+    const pendingFilter = { sentAt: null, deadAt: null } as const;
+    const buriedFilter = {
+      deadAt: { $gte: input.sinceMillis },
+      deadReason: { $ne: null },
+    } as const;
+
+    const [pending, overdue, sent, groups, recent] = await Promise.all([
+      this.model.countDocuments(pendingFilter).exec(),
+      this.model
+        .countDocuments({ ...pendingFilter, nextAttemptAt: { $lte: input.nowMillis } })
+        .exec(),
+      this.model.countDocuments({ sentAt: { $gte: input.sinceMillis } }).exec(),
+      this.model
+        .aggregate<{ _id: { channel: NoticeChannel; reason: NoticeDeathReason }; count: number }>([
+          { $match: buriedFilter },
+          {
+            $group: {
+              _id: {
+                channel: { $ifNull: ['$channel', 'run'] },
+                reason: '$deadReason',
+              },
+              count: { $sum: 1 },
+            },
+          },
+        ])
+        .exec(),
+      this.model
+        .find(
+          {
+            ...buriedFilter,
+            // The sample is the ACTIONABLE tail only, filtered in the query
+            // rather than after it, so the limit does not spend itself on the
+            // expected burials — which are the most common kind by far and the
+            // ones nobody is going to chase (spec §7).
+            deadReason: { $nin: EXPECTED_DEATH_REASONS, $ne: null },
+          },
+          WITHOUT_ID,
+        )
+        .sort({ deadAt: -1 })
+        .limit(input.limit)
+        .lean<LeanNotice[]>()
+        .exec(),
+    ]);
+
+    return {
+      readAt: input.nowMillis,
+      windowMillis: input.nowMillis - input.sinceMillis,
+      pending,
+      overdue,
+      sent,
+      dead: tallyDeaths(
+        groups.map((g) => ({ channel: g._id.channel, reason: g._id.reason, count: g.count })),
+      ),
+      recent: recent.flatMap((row) => {
+        const notice = normaliseNotice(row);
+        if (notice.deadReason === null || notice.deadAt === null) return [];
+        return [
+          {
+            channel: notice.channel,
+            kind: notice.kind,
+            reason: notice.deadReason,
+            attempts: notice.attempts,
+            deadAt: notice.deadAt,
+            lastError: capNoticeError(notice.lastError),
+          },
+        ];
+      }),
+    };
+  }
+}
+
+/** The reasons the sample deliberately leaves out. Derived, never retyped. */
+const EXPECTED_DEATH_REASONS = NOTICE_DEATH_REASONS.filter(
+  (reason) => noticeDeathSeverity(reason) === 'expected',
+);
+
+/**
+ * A notice as `.lean()` actually returns it.
+ *
+ * Wider than `RunNotice` in exactly the places a pre-`DOS-delivery-observability`
+ * document is narrower, because `.lean()` returns the raw BSON and Mongoose
+ * applies no schema default to it. Typing the read as `RunNotice` would be a
+ * claim the database has not made.
+ */
+type LeanNotice = {
+  id: string;
+  fleetId: string;
+  kind: string;
+  createdAt: number;
+  attempts: number;
+  nextAttemptAt: number;
+  sentAt: number | null;
+  deadAt: number | null;
+  deadReason: NoticeDeathReason | null;
+  lastError: string | null;
+  channel?: NoticeChannel;
+  runId?: string | null;
+  title?: string;
+  body?: string;
+  deviceIds?: string[] | null;
+  payload?: unknown;
+};
+
+/**
+ * One raw row, narrowed to the union the rest of the app reads.
+ *
+ * The payload is cast rather than parsed here, and that is deliberate: this
+ * store's job is to return the row, and the one payload whose shape can actually
+ * break a send — an Activity's content state — is validated by `NoticeSender`
+ * against the contract's own schema immediately before it is used, where a
+ * failure has somewhere to go (a request that can never be built is a permanent
+ * rejection, not a retry).
+ */
+function normaliseNotice(row: LeanNotice): RunNotice {
+  const base = {
+    id: row.id,
+    fleetId: row.fleetId,
+    kind: row.kind,
+    createdAt: row.createdAt,
+    attempts: row.attempts,
+    nextAttemptAt: row.nextAttemptAt,
+    sentAt: row.sentAt,
+    deadAt: row.deadAt,
+    deadReason: row.deadReason,
+    lastError: row.lastError,
+  };
+  const title = row.title ?? '';
+  const body = row.body ?? '';
+
+  switch (row.channel) {
+    case 'budget':
+      return {
+        ...base,
+        channel: 'budget',
+        runId: null,
+        title,
+        body,
+        deviceIds: null,
+        payload: (row.payload ?? { provider: '' }) as { provider: string },
+      };
+    case 'activity':
+      return {
+        ...base,
+        channel: 'activity',
+        runId: row.runId ?? '',
+        title,
+        body,
+        deviceIds: null,
+        payload: (row.payload ?? null) as StoredActivityPayload,
+      };
+    default:
+      // `undefined` lands here with `'run'`, which is what a row from the old
+      // outbox is. `deviceIds` defaults to the empty list rather than to null,
+      // because a run notice has always carried its real list and `null` on this
+      // channel would mean the whole fleet.
+      return {
+        ...base,
+        channel: 'run',
+        runId: row.runId ?? '',
+        title,
+        body,
+        deviceIds: row.deviceIds ?? [],
+        payload: null,
+      };
   }
 }
 

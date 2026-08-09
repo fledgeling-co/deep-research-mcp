@@ -1,4 +1,5 @@
 import {
+  MAX_NOTICE_ERROR_CHARS,
   NOTICE_CLAIM_LEASE_MS,
   NOTICE_DEATH_REASONS,
   NOTICE_RETRY_BASE_MS,
@@ -33,14 +34,70 @@ const FLEET = 'fleet-a';
 const OTHER_FLEET = 'fleet-b';
 const NOW = 1_700_000_000_000;
 
-export function makeNotice(overrides: Partial<NewRunNotice> = {}): NewRunNotice {
+/**
+ * The three producers' inputs, named so a case can say which one it means.
+ *
+ * `NewRunNotice` is a discriminated union since
+ * `DOS-delivery-observability`, and `Partial<union>` distributes into something
+ * no builder can satisfy — so each builder is typed to its own arm. That is also
+ * what makes an over-written override a compile error rather than a row with a
+ * `provider` on the run channel.
+ */
+type NewRunAlert = Extract<NewRunNotice, { channel: 'run' }>;
+type NewBudgetAlert = Extract<NewRunNotice, { channel: 'budget' }>;
+type NewActivityNotice = Extract<NewRunNotice, { channel: 'activity' }>;
+
+export function makeNotice(overrides: Partial<NewRunAlert> = {}): NewRunAlert {
   return {
+    channel: 'run',
     fleetId: FLEET,
     runId: 'run_1',
     kind: 'question',
     title: 'A question about your research',
     body: 'Should self-hosted deployments be in scope?',
     deviceIds: ['device-mac-1', 'device-iphone-1'],
+    createdAt: NOW,
+    ...overrides,
+  };
+}
+
+export function makeBudgetNotice(overrides: Partial<NewBudgetAlert> = {}): NewBudgetAlert {
+  return {
+    channel: 'budget',
+    fleetId: FLEET,
+    kind: 'breach',
+    title: 'openai budget breached',
+    body: 'Spending on openai has passed the limit you set.',
+    payload: { provider: 'openai' },
+    createdAt: NOW,
+    ...overrides,
+  };
+}
+
+export function makeActivityNotice(overrides: Partial<NewActivityNotice> = {}): NewActivityNotice {
+  return {
+    channel: 'activity',
+    fleetId: FLEET,
+    runId: 'run_1',
+    kind: 'update',
+    payload: {
+      state: {
+        runId: 'run_1',
+        title: 'A run',
+        machine: 'studio',
+        elapsed: 42,
+        startedAt: 700_000_000,
+        running: 1,
+        done: 2,
+        retrying: 0,
+        costLine: null,
+        terminalNote: null,
+        isLive: true,
+      },
+      event: 'update',
+      staleAtMillis: NOW + 60_000,
+      dismissAtMillis: null,
+    },
     createdAt: NOW,
     ...overrides,
   };
@@ -247,6 +304,213 @@ export function describeRunNoticeStoreContract(label: string, harness: NoticeHar
       await expect(store.markSent('nope', NOW)).resolves.toBeUndefined();
       await expect(store.reschedule('nope', NOW, null)).resolves.toBeUndefined();
       await expect(store.bury('nope', NOW, 'attempts', null)).resolves.toBeUndefined();
+    });
+    // ── three channels, one outbox (DOS-delivery-observability) ─────────────
+
+    /**
+     * A budget notice is fleet-wide, and the row has to be able to SAY that.
+     *
+     * `PushService.alertDevices` documents the rule this protects: omitting the
+     * device list addresses the whole fleet, `[]` addresses nobody, "and the two
+     * must never collapse into each other". A store that helpfully defaulted a
+     * missing list to `[]` would turn every budget breach into a notice sent to
+     * no one — silently, and on the path where somebody is spending money.
+     */
+    it('stores a budget notice with no run and no device list', async () => {
+      const stored = await store.append(makeBudgetNotice());
+
+      expect(stored.channel).toBe('budget');
+      expect(stored.runId).toBeNull();
+      expect(stored.deviceIds).toBeNull();
+      expect(stored.payload).toEqual({ provider: 'openai' });
+    });
+
+    it('stores an activity notice with its whole content state', async () => {
+      const stored = await store.append(makeActivityNotice());
+
+      expect(stored.channel).toBe('activity');
+      expect(stored.deviceIds).toBeNull();
+      expect(stored.payload).toEqual(makeActivityNotice().payload);
+    });
+
+    it('claims all three channels through one drain query', async () => {
+      const run = await store.append(makeNotice());
+      const budget = await store.append(makeBudgetNotice());
+      const activity = await store.append(makeActivityNotice());
+      for (const id of [run.id, budget.id, activity.id]) await store.reschedule(id, NOW, null);
+
+      const claimed = await store.claimDue(NOW, 10);
+      expect(claimed.map((n) => n.channel).sort()).toEqual(['activity', 'budget', 'run']);
+    });
+
+    /**
+     * An Activity supersedes; an alert stacks.
+     *
+     * The payload is a SNAPSHOT, so a queue of stale ones is durability making
+     * the product worse — a retry four minutes late paints old progress over a
+     * run that has since finished. The key is the one `apnsCollapseId(runId)`
+     * already collapses on, so the outbox and the wire agree about what is
+     * redundant.
+     */
+    it('supersedes an unsent activity notice for the same run', async () => {
+      await store.append(makeActivityNotice());
+      const second = await store.append(
+        makeActivityNotice({
+          payload: {
+            ...makeActivityNotice().payload,
+            state: { ...makeActivityNotice().payload.state, done: 9 },
+            event: 'end',
+          },
+        }),
+      );
+
+      const pending = await store.listByFleet(FLEET, 10);
+      expect(pending).toHaveLength(1);
+      expect(pending[0]?.id).toBe(second.id);
+      expect(pending[0]?.channel === 'activity' && pending[0].payload.event).toBe('end');
+    });
+
+    it('supersedes nothing that is sent, buried, or another run', async () => {
+      const sent = await store.append(makeActivityNotice({ runId: 'run_sent' }));
+      await store.markSent(sent.id, NOW);
+      const buried = await store.append(makeActivityNotice({ runId: 'run_dead' }));
+      await store.bury(buried.id, NOW, 'attempts', null);
+      const otherRun = await store.append(makeActivityNotice({ runId: 'run_other' }));
+      const otherFleet = await store.append(makeActivityNotice({ fleetId: OTHER_FLEET }));
+
+      await store.append(makeActivityNotice());
+
+      const mine = await store.listByFleet(FLEET, 10);
+      expect(mine.map((n) => n.id)).toContain(sent.id);
+      expect(mine.map((n) => n.id)).toContain(buried.id);
+      expect(mine.map((n) => n.id)).toContain(otherRun.id);
+      expect((await store.listByFleet(OTHER_FLEET, 10)).map((n) => n.id)).toContain(
+        otherFleet.id,
+      );
+    });
+
+    // An alert is an EVENT. Two of them are two things that happened, and the
+    // supersede must not have quietly generalised to every channel.
+    it('stacks two run notices for one run rather than superseding', async () => {
+      await store.append(makeNotice());
+      await store.append(makeNotice());
+      expect(await store.listByFleet(FLEET, 10)).toHaveLength(2);
+    });
+
+    // ── the operator view ──────────────────────────────────────────────────
+
+    it('reports the outbox depth, and how much of it the drain has not reached', async () => {
+      const due = await store.append(makeNotice({ runId: 'due' }));
+      await store.reschedule(due.id, NOW - 1_000, null);
+      await store.append(makeNotice({ runId: 'leased' }));
+      const delivered = await store.append(makeNotice({ runId: 'sent' }));
+      await store.markSent(delivered.id, NOW);
+
+      const health = await store.health({ sinceMillis: NOW - 1_000, nowMillis: NOW, limit: 10 });
+
+      expect(health.pending).toBe(2);
+      // Only the one whose next attempt has passed. The leased row is a notice
+      // in flight, not a backlog.
+      expect(health.overdue).toBe(1);
+      expect(health.sent).toBe(1);
+      expect(health.readAt).toBe(NOW);
+    });
+
+    it('groups burials by channel and reason, in the order the contract declares', async () => {
+      const first = await store.append(makeNotice({ runId: 'a' }));
+      const second = await store.append(makeNotice({ runId: 'b' }));
+      const budget = await store.append(makeBudgetNotice());
+      await store.bury(first.id, NOW, 'rejected', 'BadCollapseId');
+      await store.bury(second.id, NOW, 'rejected', 'BadCollapseId');
+      await store.bury(budget.id, NOW, 'unaddressable', null);
+
+      const health = await store.health({ sinceMillis: NOW - 1_000, nowMillis: NOW, limit: 10 });
+
+      expect(health.dead).toEqual([
+        { channel: 'run', reason: 'rejected', count: 2 },
+        { channel: 'budget', reason: 'unaddressable', count: 1 },
+      ]);
+    });
+
+    it('leaves a burial older than the window out of the counts', async () => {
+      const old = await store.append(makeNotice());
+      await store.bury(old.id, NOW - 10_000, 'attempts', null);
+
+      const health = await store.health({ sinceMillis: NOW - 1_000, nowMillis: NOW, limit: 10 });
+      expect(health.dead).toEqual([]);
+      expect(health.recent).toEqual([]);
+    });
+
+    /**
+     * The sample is the ACTIONABLE tail only.
+     *
+     * `unaddressable` is the revoke rule working — a phone signed out — and it is
+     * the most common burial there is. Letting it into a bounded sample would
+     * spend the whole limit on the one reason nobody is going to chase, which is
+     * how "recorded" fails to become "told" a second time.
+     */
+    it('samples only the actionable burials, newest first', async () => {
+      const expected = await store.append(makeNotice({ runId: 'revoked' }));
+      await store.bury(expected.id, NOW, 'unaddressable', null);
+      const older = await store.append(makeNotice({ runId: 'older' }));
+      await store.bury(older.id, NOW - 500, 'attempts', 'ECONNRESET');
+      const newer = await store.append(makeBudgetNotice());
+      await store.bury(newer.id, NOW - 100, 'unconfigured', null);
+
+      const health = await store.health({ sinceMillis: NOW - 1_000, nowMillis: NOW, limit: 10 });
+
+      expect(health.recent.map((n) => n.reason)).toEqual(['unconfigured', 'attempts']);
+      expect(health.recent[0]).toMatchObject({ channel: 'budget', kind: 'breach', attempts: 1 });
+      expect(health.recent[1]?.lastError).toBe('ECONNRESET');
+    });
+
+    it('honours the sample limit', async () => {
+      for (const runId of ['a', 'b', 'c']) {
+        const row = await store.append(makeNotice({ runId }));
+        await store.bury(row.id, NOW, 'rejected', null);
+      }
+      const health = await store.health({ sinceMillis: NOW - 1_000, nowMillis: NOW, limit: 2 });
+      expect(health.recent).toHaveLength(2);
+      // The grouped counts are NOT limited — a limit on the sample must not
+      // become a limit on the arithmetic.
+      expect(health.dead).toEqual([{ channel: 'run', reason: 'rejected', count: 3 }]);
+    });
+
+    /**
+     * The view is read by an operator console, and it carries nothing that
+     * identifies a tenant (spec §6, A12). Asserted by serialising the whole
+     * response and looking for the distinctive ids that went in — a field added
+     * later fails here rather than shipping quietly.
+     */
+    it('reports no fleet id, run id or address anywhere in the view', async () => {
+      const row = await store.append(
+        makeNotice({ fleetId: 'fleet-distinctive', runId: 'run-distinctive' }),
+      );
+      await store.bury(row.id, NOW, 'rejected', 'no token here');
+
+      const serialised = JSON.stringify(
+        await store.health({ sinceMillis: NOW - 1_000, nowMillis: NOW, limit: 10 }),
+      );
+
+      expect(serialised).not.toContain('fleet-distinctive');
+      expect(serialised).not.toContain('run-distinctive');
+      expect(serialised).not.toContain('device-mac-1');
+    });
+
+    it('caps a very long transport error rather than passing it through', async () => {
+      const row = await store.append(makeNotice());
+      await store.bury(row.id, NOW, 'attempts', 'x'.repeat(5_000));
+
+      const health = await store.health({ sinceMillis: NOW - 1_000, nowMillis: NOW, limit: 10 });
+      expect(health.recent[0]?.lastError?.length).toBeLessThanOrEqual(
+        MAX_NOTICE_ERROR_CHARS + 1,
+      );
+    });
+
+    it('answers an empty outbox with zeroes rather than with nothing', async () => {
+      const health = await store.health({ sinceMillis: NOW - 1_000, nowMillis: NOW, limit: 10 });
+      expect(health).toMatchObject({ pending: 0, overdue: 0, sent: 0, dead: [], recent: [] });
+      expect(health.windowMillis).toBe(1_000);
     });
   });
 }

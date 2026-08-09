@@ -719,6 +719,16 @@ export const MAX_DEAD_NOTICES_RETURNED = 20;
  */
 export const MAX_NOTICE_ERROR_CHARS = 200;
 
+/**
+ * Applied in the STORE rather than at the edge, so both adapters cap identically
+ * — `run-notice.store.contract.ts` compares their output, and a cap applied on
+ * one side of that comparison would read as the two stores disagreeing.
+ */
+export function capNoticeError(error: string | null): string | null {
+  if (error === null) return null;
+  return error.length <= MAX_NOTICE_ERROR_CHARS ? error : `${error.slice(0, MAX_NOTICE_ERROR_CHARS)}…`;
+}
+
 export const deadNoticeTallySchema = z.object({
   channel: z.enum(NOTICE_CHANNELS),
   reason: z.enum(NOTICE_DEATH_REASONS),

@@ -2,6 +2,7 @@ import { Schema } from 'mongoose';
 import {
   FAILURE_CLASSES,
   MEMBER_STATES,
+  NOTICE_CHANNELS,
   NOTICE_DEATH_REASONS,
   RUN_STATES,
   RUN_TIERS,
@@ -190,16 +191,49 @@ questionSchema.index({ fleetId: 1, runId: 1, answeredAt: 1, askedAt: 1 });
  * lead with `fleetId`, and an index that does would not serve it. Replaced by
  * `{ sentAt, deadAt, nextAttemptAt }`, which is the claim's filter and then its
  * sort, exactly. `{ fleetId, createdAt }` remains for `listByFleet`.
+ *
+ * ## What `DOS-delivery-observability` added, and why nothing had to migrate
+ *
+ * Three producers now share this one outbox instead of one producer having it
+ * and the other two losing a delivery whenever the process died. Every change
+ * below is **additive or a relaxation**, so no existing document is rewritten
+ * and no backfill runs:
+ *
+ * - **`channel`,** defaulted to `run`. A row written before this feature IS a
+ *   run notice, and Mongoose applies a default for a missing path on read.
+ * - **`runId` and `deviceIds` relaxed to nullable.** Relaxing `required`
+ *   validation affects new writes only. `deviceIds: null` means *the whole
+ *   fleet* and `[]` means *nobody* — `PushService.alertDevices` states that the
+ *   two must never collapse into each other, so the row has to be able to say
+ *   both, and a budget notice says `null`.
+ * - **`title` and `body` defaulted to empty.** An Activity carries a content
+ *   state, not two strings.
+ * - **`payload`, as `Mixed`.** Deliberately unschematised: the three channels
+ *   carry different shapes, and a sub-schema with every field optional would
+ *   round-trip a budget payload as `{ provider, state: null, event: null, … }`
+ *   while `MemoryRunNoticeStore.structuredClone` returns `{ provider }` —
+ *   which would break the one property `run-notice.store.contract.ts` exists to
+ *   assert, that the two adapters are interchangeable. `Mixed` stores what it
+ *   was given and returns it. The safety that moves out of the schema is put
+ *   back where it can act: `NoticeSender` parses an activity payload against
+ *   the contract's own `liveActivityContentStateSchema` before sending, and a
+ *   row it cannot parse is a request that can never be built.
+ * - **`{ deadAt: -1 }`,** the one new index, for the operator view's filter and
+ *   its sort.
  */
 export const runNoticeSchema = new Schema(
   {
     id: { type: String, required: true },
     fleetId: { type: String, required: true, index: true },
-    runId: { type: String, required: true },
+    channel: { type: String, required: true, enum: [...NOTICE_CHANNELS], default: 'run' },
+    runId: { type: String, default: null },
     kind: { type: String, required: true },
-    title: { type: String, required: true },
-    body: { type: String, required: true },
-    deviceIds: { type: [String], default: [] },
+    title: { type: String, default: '' },
+    body: { type: String, default: '' },
+    /** `null` is the whole fleet; `[]` is nobody. Never conflate them. */
+    deviceIds: { type: [String], default: null },
+    /** Channel-shaped, and unschematised on purpose — see the block above. */
+    payload: { type: Schema.Types.Mixed, default: null },
     createdAt: { type: Number, required: true },
     attempts: { type: Number, required: true, min: 0, default: 0 },
     nextAttemptAt: { type: Number, required: true },
@@ -209,9 +243,13 @@ export const runNoticeSchema = new Schema(
     deadReason: { type: String, enum: [...NOTICE_DEATH_REASONS, null], default: null },
     lastError: { type: String, default: null },
   },
-  { collection: 'run_notices', versionKey: false, id: false },
+  { collection: 'run_notices', versionKey: false, id: false, minimize: false },
 );
 
 runNoticeSchema.index({ id: 1 }, { unique: true });
 runNoticeSchema.index({ sentAt: 1, deadAt: 1, nextAttemptAt: 1 });
 runNoticeSchema.index({ fleetId: 1, createdAt: -1 });
+/** The operator view: buried inside a window, newest first. */
+runNoticeSchema.index({ deadAt: -1 });
+/** The supersede: an unsent activity row for one run (`append`, spec §4). */
+runNoticeSchema.index({ channel: 1, fleetId: 1, runId: 1, sentAt: 1, deadAt: 1 });
