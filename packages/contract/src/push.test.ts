@@ -33,6 +33,13 @@ import {
   NOTICE_MAX_ATTEMPTS,
   NOTICE_RETRY_BASE_MS,
   decideNoticeOutcome,
+  DELIVERY_HEALTH_WINDOW_MS,
+  NOTICE_CHANNELS,
+  NOTICE_DEATH_REASONS,
+  deliveryHealthSchema,
+  noticeDeathSeverity,
+  tallyDeathSeverity,
+  type DeliveryHealth,
   type PushDelivery,
   type PushOutcome,
   type PushTokenKind,
@@ -708,5 +715,72 @@ describe('the notice outbox policy', () => {
   it('leases a claim for exactly one retry interval', () => {
     expect(NOTICE_CLAIM_LEASE_MS).toBe(NOTICE_RETRY_BASE_MS);
     expect(NOTICE_MAX_AGE_MS).toBe(ALERT_EXPIRY_SECONDS * 1000);
+  });
+});
+
+describe('a dead notice, weighed (DOS-delivery-observability)', () => {
+  it('calls only the revoke case expected', () => {
+    expect(noticeDeathSeverity('unaddressable')).toBe('expected');
+  });
+
+  it('calls every other reason actionable, exhaustively over the tuple', () => {
+    const actionable = NOTICE_DEATH_REASONS.filter((r) => r !== 'unaddressable');
+    // Exhaustive over the tuple rather than a written-out list: a sixth reason
+    // added to the contract lands here as a real case rather than silently
+    // dropping out of the sweep, which is the defect `DOS-apns-resilience`
+    // found in the store contract's hand-written copy of these same strings.
+    expect(actionable.length).toBe(NOTICE_DEATH_REASONS.length - 1);
+    for (const reason of actionable) {
+      expect(noticeDeathSeverity(reason)).toBe('actionable');
+    }
+  });
+
+  it('sorts a tally into the two totals', () => {
+    const { expected, actionable } = tallyDeathSeverity([
+      { channel: 'run', reason: 'unaddressable', count: 12 },
+      { channel: 'activity', reason: 'unaddressable', count: 3 },
+      { channel: 'budget', reason: 'unconfigured', count: 4 },
+      { channel: 'run', reason: 'rejected', count: 1 },
+      { channel: 'run', reason: 'attempts', count: 2 },
+      { channel: 'run', reason: 'expired', count: 5 },
+    ]);
+    expect(expected).toBe(15);
+    expect(actionable).toBe(12);
+  });
+
+  it('totals an empty tally to nothing rather than to a guess', () => {
+    expect(tallyDeathSeverity([])).toEqual({ expected: 0, actionable: 0 });
+  });
+
+  it('names three channels and no more', () => {
+    expect([...NOTICE_CHANNELS]).toEqual(['run', 'budget', 'activity']);
+  });
+
+  it('accepts a health view that carries no tenant identifier', () => {
+    const view: DeliveryHealth = {
+      readAt: 1_700_000_000_000,
+      windowMillis: DELIVERY_HEALTH_WINDOW_MS,
+      pending: 2,
+      overdue: 1,
+      sent: 40,
+      dead: [{ channel: 'run', reason: 'rejected', count: 1 }],
+      recent: [
+        {
+          channel: 'run',
+          kind: 'finished',
+          reason: 'rejected',
+          attempts: 1,
+          deadAt: 1_699_999_000_000,
+          lastError: 'BadCollapseId',
+        },
+      ],
+    };
+    // `.strict()` is the assertion: the schema has no field a fleet id, a run id
+    // or an address could occupy, so a future widening fails here rather than
+    // quietly shipping one to the console (spec §6, A12).
+    expect(deliveryHealthSchema.strict().safeParse(view).success).toBe(true);
+    expect(
+      deliveryHealthSchema.strict().safeParse({ ...view, fleetId: 'fleet_1' }).success,
+    ).toBe(false);
   });
 });
