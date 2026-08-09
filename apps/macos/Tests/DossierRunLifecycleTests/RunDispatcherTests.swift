@@ -338,6 +338,50 @@ final class RunDispatcherTests: XCTestCase {
         XCTAssertEqual(text.split(separator: "\n").count, 50)
     }
 
+    func testAMemberAlreadyExecutingIsNotDispatchedTwice() throws {
+        let engine = makeEngine()
+        let (runId, actions) = start(engine)
+        let dispatcher = makeDispatcher(engine)
+        dispatcher.perform(actions)
+        XCTAssertEqual(spawner.invocations.count, 1)
+
+        // The same action replayed — a duplicated tick, a resumed run, a caller
+        // that performed a list twice. Two children against one provider is a
+        // second charge, not a second log line.
+        dispatcher.perform([.dispatch(runId: runId, memberId: "claudeOpus")])
+        XCTAssertEqual(spawner.invocations.count, 1)
+    }
+
+    func testASettlementThatHappensAfterPerformReturnedStillReachesTheCaller() throws {
+        let engine = makeEngine()
+        let (runId, actions) = start(engine)
+        let delivered = DeliveredActions()
+        let dispatcher = RunDispatcher(
+            engine: engine, spawner: spawner, transcript: RunTranscript(paths: storePaths),
+            probe: { [self] in probeCount += 1; return [status(RunnerCatalogue.claudeOpus, .ready)] },
+            ambientEnvironment: ["PATH": "/usr/bin"],
+            clock: { self.now }, progressInterval: 5, terminateGrace: 0,
+            deliver: { delivered.append($0) }
+        )
+        dispatcher.perform(actions)
+
+        spawner.emit("18 findings · 14 domains", channel: .standardOutput)
+        spawner.finish(ProcessExit(code: 0))
+
+        // A child exits on a background queue long after `perform` returned. The
+        // "Report ready" notice has no return path, and a run that landed while
+        // nobody was looking must still be able to say so.
+        let notices = delivered.actions.compactMap { action -> RunNotice? in
+            if case let .notify(_, notice) = action { return notice }
+            return nil
+        }
+        XCTAssertEqual(notices.first?.kind, .landed)
+        XCTAssertTrue(delivered.actions.contains { action in
+            if case let .settled(id, state) = action { return id == runId && state == .done }
+            return false
+        })
+    }
+
     // MARK: - Cancelling
 
     func testCancellingTerminatesTheGroupAndDoesNotFailTheRun() throws {
@@ -432,5 +476,19 @@ final class FakeSpawner: ProcessSpawning, @unchecked Sendable {
         children.last?.reap()
         lock.unlock()
         handler?(exit)
+    }
+}
+
+final class DeliveredActions: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [EngineAction] = []
+
+    func append(_ actions: [EngineAction]) {
+        lock.lock(); stored += actions; lock.unlock()
+    }
+
+    var actions: [EngineAction] {
+        lock.lock(); defer { lock.unlock() }
+        return stored
     }
 }

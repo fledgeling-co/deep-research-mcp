@@ -104,6 +104,7 @@ public final class RunDispatcher: @unchecked Sendable {
     private let clock: @Sendable () -> Date
     private let progressInterval: TimeInterval
     private let terminateGrace: TimeInterval
+    private let deliver: @Sendable ([EngineAction]) -> Void
 
     private let lock = NSRecursiveLock()
     private var live: [String: LiveMember] = [:]
@@ -129,7 +130,8 @@ public final class RunDispatcher: @unchecked Sendable {
         sleepDetector: SleepDetector = SleepDetector(),
         clock: @escaping @Sendable () -> Date = { Date() },
         progressInterval: TimeInterval = RunDispatcher.defaultProgressInterval,
-        terminateGrace: TimeInterval = 5
+        terminateGrace: TimeInterval = 5,
+        deliver: @escaping @Sendable ([EngineAction]) -> Void = { _ in }
     ) {
         self.engine = engine
         self.spawner = spawner
@@ -141,6 +143,7 @@ public final class RunDispatcher: @unchecked Sendable {
         self.clock = clock
         self.progressInterval = progressInterval
         self.terminateGrace = terminateGrace
+        self.deliver = deliver
     }
 
     // MARK: - Performing
@@ -227,6 +230,14 @@ public final class RunDispatcher: @unchecked Sendable {
     // MARK: - One dispatch
 
     private func dispatch(runId: String, memberId: String) -> [EngineAction] {
+        // A member that already has a live child of ours is not dispatched again.
+        //
+        // `dispatchesReady` returns only pending, retrying and parked members, so
+        // this should be unreachable — but "should be unreachable" is how a run
+        // ends up with two children against one provider, and the cost of that is
+        // a second charge rather than a second log line. The guard is one lookup.
+        if live["\(runId)/\(memberId)"]?.child?.isRunning == true { return [] }
+
         guard let record = engine.record(runId),
               let member = record.members.first(where: { $0.id == memberId }) else { return [] }
 
@@ -241,6 +252,13 @@ public final class RunDispatcher: @unchecked Sendable {
         // The pre-spend guard, at process time rather than at plan time (CP §6.14).
         // A run parked behind a rate limit for an hour is chosen with one picture
         // of the machine and started with another.
+        //
+        // `selectedWhen` is empty because nothing records what the picker showed
+        // — the composer that would is not built. The consequence is only in the
+        // copy: a refusal reads "Claude cannot run this" rather than "Claude
+        // stopped being usable between choosing it and starting". Passing a
+        // fabricated snapshot to get the better sentence would be claiming to
+        // know something this process does not.
         let decision = RunnerGuard.decide(
             chosen: plan.runner,
             selectedWhen: [],
@@ -408,10 +426,10 @@ public final class RunDispatcher: @unchecked Sendable {
         guard !member.cancelled else { return }
 
         if exit.succeeded {
-            _ = engine.succeeded(
+            deliver(engine.succeeded(
                 runId: runId, memberId: memberId,
                 detail: member.lastLine.map(Self.trim) ?? "done — the runner exited 0 with no output"
-            )
+            ))
             return
         }
 
@@ -420,7 +438,7 @@ public final class RunDispatcher: @unchecked Sendable {
         // itself is impossible"* — so a `SIGKILL` is transient by its default
         // branch and `unknown option --effort` is permanent by a pattern that was
         // already there.
-        _ = engine.failed(
+        deliver(engine.failed(
             runId: runId, memberId: memberId,
             evidence: FailureEvidence(
                 exitCode: exit.code,
@@ -433,6 +451,6 @@ public final class RunDispatcher: @unchecked Sendable {
             // re-poll with, so recovery always re-dispatches — which is precisely
             // the case the money rule refuses when spend is committed.
             phase: .dispatching
-        )
+        ))
     }
 }

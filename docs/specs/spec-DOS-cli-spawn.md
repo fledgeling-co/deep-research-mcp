@@ -256,6 +256,16 @@ record → `StatusWriter` → `status.json` → `StatusReader` → a
 `StatusSnapshot.Run` whose `lines` contain the child's output. No mock in the
 chain.
 
+**Both cancel tests were rewritten after they passed while proving nothing.** The
+first spawned `/bin/sleep` with eve's `-p` flag, which `sleep` rejects — the
+child had already exited before the cancel arrived, and the assertion that
+nothing was running afterwards was satisfied by a process that never ran. The
+second waited for streamed output first, and then failed for a better reason:
+macOS `yes` repeats only its **first** argument, so the marker it streams back is
+eve's own `-p`. That is now what the test looks for, which is a stronger check
+than a marker of our own choosing — it is an argument this dispatcher composed
+reaching a real process and coming back out of it.
+
 ## 8. Design rules this feature can break, and does not
 
 It draws no pixels, but it feeds three that do.
@@ -268,6 +278,39 @@ It draws no pixels, but it feeds three that do.
 - **A retrying member is a warning.** A killed child returns `.transient` and
   becomes `memberRetrying`, which the projection deliberately does not raise as
   attention.
+
+## 8a. Four defects found while building this, three of them mine
+
+Recorded because each one passed review before a test disagreed.
+
+1. **A weakly-captured dispatcher loses a child's exit.** The handlers first read
+   `[weak self]`, which is the reflex. A dispatcher released while a child is
+   still running then silently drops that child's exit: the member stays
+   `running`, the run stalls fifteen minutes later, and a completed report is
+   reported as lost work — the defect this whole feature exists to prevent,
+   reintroduced by a memory-management habit. Captured strongly, with the reason
+   written at the capture.
+
+2. **Asynchronous settlements had nowhere to go.** A child exits long after
+   `perform` returned, and the `Report ready` notice its settlement produces was
+   being discarded by `_ =`. A run that landed while nobody was looking would
+   have notified nobody. There is now a `deliver` sink; its default still drops
+   them, because this repo has no notifier yet — but it is a parameter rather
+   than a silence.
+
+3. **Nothing stopped a second spawn for a member already executing.**
+   `dispatchesReady` should make it unreachable, and "should be unreachable" is
+   how a run ends up with two children against one provider. The cost of that is
+   a second charge, and the guard is one lookup.
+
+4. **Two cancel tests passed while proving nothing** — see §7.
+
+**And one finding outside this branch, left alone.** `RunRecord.replay` sets
+`Member.failure` on `memberFailed` but not on `memberRetrying`, although the
+event carries the class either way. A retrying member therefore reports a nil
+failure class. Nothing user-visible depends on it — the detail line reads
+`transient, attempt 2 of 30` — and the record belongs to `DOS-run-lifecycle`, so
+it is flagged rather than fixed (CP §5, diff-scope discipline).
 
 ## 9. Deferred children
 
