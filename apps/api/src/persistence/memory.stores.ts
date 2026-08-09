@@ -1,4 +1,5 @@
-import { MAX_REDEEM_ATTEMPTS, REDEEM_LOCKOUT_MS } from '@dossier/contract';
+import { MAX_REDEEM_ATTEMPTS, MAX_TOKENS_PER_DEVICE, REDEEM_LOCKOUT_MS } from '@dossier/contract';
+import type { DevicePushToken, PushTokenKind } from '@dossier/contract';
 import type {
   AttemptState,
   DeviceDoc,
@@ -175,5 +176,63 @@ export class MemoryDeviceStore implements DeviceStore {
     let n = 0;
     for (const doc of this.byId.values()) if (doc.fleetId === fleetId) n += 1;
     return Promise.resolve(n);
+  }
+
+  // ── push registration ──────────────────────────────────────────────────────
+
+  registerPushToken(
+    fleetId: string,
+    id: string,
+    token: DevicePushToken,
+  ): Promise<number | null> {
+    const doc = this.byId.get(id);
+    if (doc === undefined || doc.fleetId !== fleetId) return Promise.resolve(null);
+
+    // Replace by token, so a phone re-registering on launch does not grow a row
+    // per launch, and a token that moved to a new run updates in place.
+    const kept = (doc.pushTokens ?? []).filter((t) => t.token !== token.token);
+    kept.push(token);
+    // Oldest evicted, so the live run's token is the last thing to go.
+    doc.pushTokens = kept.slice(-MAX_TOKENS_PER_DEVICE);
+    return Promise.resolve(doc.pushTokens.length);
+  }
+
+  revokePushToken(fleetId: string, id: string, token: string): Promise<boolean> {
+    const doc = this.byId.get(id);
+    if (doc === undefined || doc.fleetId !== fleetId) return Promise.resolve(false);
+    const before = doc.pushTokens?.length ?? 0;
+    doc.pushTokens = (doc.pushTokens ?? []).filter((t) => t.token !== token);
+    return Promise.resolve(doc.pushTokens.length !== before);
+  }
+
+  pruneDeadPushToken(token: string): Promise<boolean> {
+    let removed = false;
+    for (const doc of this.byId.values()) {
+      const before = doc.pushTokens?.length ?? 0;
+      if (before === 0) continue;
+      doc.pushTokens = (doc.pushTokens ?? []).filter((t) => t.token !== token);
+      if (doc.pushTokens.length !== before) removed = true;
+    }
+    return Promise.resolve(removed);
+  }
+
+  listPushTokens(
+    fleetId: string,
+    filter: { deviceIds?: string[]; kinds?: PushTokenKind[]; runId?: string },
+  ): Promise<{ deviceId: string; token: DevicePushToken }[]> {
+    const wanted = filter.deviceIds === undefined ? null : new Set(filter.deviceIds);
+    const kinds = filter.kinds === undefined ? null : new Set(filter.kinds);
+    const out: { deviceId: string; token: DevicePushToken }[] = [];
+
+    for (const doc of this.byId.values()) {
+      if (doc.fleetId !== fleetId) continue;
+      if (wanted !== null && !wanted.has(doc.id)) continue;
+      for (const token of doc.pushTokens ?? []) {
+        if (kinds !== null && !kinds.has(token.kind)) continue;
+        if (filter.runId !== undefined && token.runId !== filter.runId) continue;
+        out.push({ deviceId: doc.id, token: { ...token } });
+      }
+    }
+    return Promise.resolve(out);
   }
 }

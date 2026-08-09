@@ -1,5 +1,10 @@
 import { createPrivateKey, generateKeyPairSync, createPublicKey, verify } from 'node:crypto';
-import { createServer, type Http2Server, type IncomingHttpHeaders } from 'node:http2';
+import {
+  createServer,
+  type Http2Server,
+  type IncomingHttpHeaders,
+  type ServerHttp2Stream,
+} from 'node:http2';
 import { alertPayload, liveActivityContentState, liveActivityPayload } from '@dossier/contract';
 import { ApnsClient, classify } from './apns.client';
 
@@ -26,7 +31,7 @@ const HEX_TOKEN = 'a1b2c3d4'.repeat(8); // 64 hex characters
 
 /** A real P-256 key, generated per run — no secret is committed. */
 function makeKey(): { pem: string; b64: string; publicKey: ReturnType<typeof createPublicKey> } {
-  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
   return {
     pem,
@@ -49,7 +54,7 @@ class StubApns {
     server.on('connection', () => {
       this.connections += 1;
     });
-    server.on('stream', (stream, headers) => {
+    server.on('stream', (stream: ServerHttp2Stream, headers: IncomingHttpHeaders) => {
       let body = '';
       stream.setEncoding('utf8');
       stream.on('data', (chunk: string) => {

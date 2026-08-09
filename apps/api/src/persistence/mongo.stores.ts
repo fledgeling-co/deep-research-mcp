@@ -2,7 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type Redis from 'ioredis';
-import { MAX_REDEEM_ATTEMPTS, REDEEM_LOCKOUT_MS } from '@dossier/contract';
+import { MAX_REDEEM_ATTEMPTS, MAX_TOKENS_PER_DEVICE, REDEEM_LOCKOUT_MS } from '@dossier/contract';
+import type { DevicePushToken, PushTokenKind } from '@dossier/contract';
 import type {
   AttemptState,
   DeviceDoc,
@@ -106,6 +107,81 @@ export class MongoDeviceStore implements DeviceStore {
 
   async countByFleet(fleetId: string): Promise<number> {
     return this.model.countDocuments({ fleetId }).exec();
+  }
+
+  // ── push registration ──────────────────────────────────────────────────────
+
+  /**
+   * Two updates, in this order, and the order is what makes it idempotent.
+   *
+   * `$pull` then `$push` rather than `$addToSet`: the same token can come back
+   * with a different `runId` or a refreshed `registeredAt`, and `$addToSet`
+   * compares whole sub-documents, so it would store both. Pulling first means a
+   * re-registration replaces rather than accumulates.
+   *
+   * `$slice: -MAX` on the push caps the array in the same operation that grows
+   * it, so there is no window in which it is over the cap — and it evicts from
+   * the FRONT, so the newest token (the live run's) is the last to go.
+   */
+  async registerPushToken(
+    fleetId: string,
+    id: string,
+    token: DevicePushToken,
+  ): Promise<number | null> {
+    await this.model
+      .updateOne({ fleetId, id }, { $pull: { pushTokens: { token: token.token } } })
+      .exec();
+
+    const doc = await this.model
+      .findOneAndUpdate(
+        { fleetId, id },
+        { $push: { pushTokens: { $each: [token], $slice: -MAX_TOKENS_PER_DEVICE } } },
+        { new: true },
+      )
+      .lean<DeviceDoc>()
+      .exec();
+
+    return doc === null ? null : (doc.pushTokens?.length ?? 0);
+  }
+
+  async revokePushToken(fleetId: string, id: string, token: string): Promise<boolean> {
+    const result = await this.model
+      .updateOne({ fleetId, id }, { $pull: { pushTokens: { token } } })
+      .exec();
+    return result.modifiedCount === 1;
+  }
+
+  /** Unscoped by fleet, deliberately — see the port's doc comment. */
+  async pruneDeadPushToken(token: string): Promise<boolean> {
+    const result = await this.model
+      .updateMany({ 'pushTokens.token': token }, { $pull: { pushTokens: { token } } })
+      .exec();
+    return result.modifiedCount > 0;
+  }
+
+  async listPushTokens(
+    fleetId: string,
+    filter: { deviceIds?: string[]; kinds?: PushTokenKind[]; runId?: string },
+  ): Promise<{ deviceId: string; token: DevicePushToken }[]> {
+    // Fleet in the QUERY, never a filter applied afterwards (CP §4 A01).
+    const query: Record<string, unknown> = { fleetId };
+    if (filter.deviceIds !== undefined) query.id = { $in: filter.deviceIds };
+
+    const docs = await this.model.find(query).select('id pushTokens').lean<DeviceDoc[]>().exec();
+
+    // The per-token predicate runs here rather than as a projection: Mongo's
+    // positional operators return one matching element, and a device can hold
+    // several tokens of one kind.
+    const kinds = filter.kinds === undefined ? null : new Set(filter.kinds);
+    const out: { deviceId: string; token: DevicePushToken }[] = [];
+    for (const doc of docs) {
+      for (const token of doc.pushTokens ?? []) {
+        if (kinds !== null && !kinds.has(token.kind)) continue;
+        if (filter.runId !== undefined && token.runId !== filter.runId) continue;
+        out.push({ deviceId: doc.id, token });
+      }
+    }
+    return out;
   }
 }
 

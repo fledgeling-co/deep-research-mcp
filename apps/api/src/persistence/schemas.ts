@@ -47,6 +47,33 @@ export const deviceSchema = new Schema(
     keyCount: { type: Number, default: 0 },
     signedInRunners: { type: Number, default: 0 },
     runningCount: { type: Number, default: 0 },
+    // Push registrations (DOS-push-transport). On the device rather than in
+    // their own collection so unpairing revokes them: `remove()` deletes this
+    // document, and a separate collection would be a second lifecycle whose
+    // failure mode is a token outliving the pairing it was granted under.
+    //
+    // `_id: false` on the sub-schema. Mongoose mints an ObjectId per array
+    // element by default, which would make `$pull` by whole sub-document
+    // unreliable and put a meaningless id in a lean read.
+    pushTokens: {
+      type: [
+        new Schema(
+          {
+            kind: {
+              type: String,
+              required: true,
+              enum: ['alert', 'liveActivityStart', 'liveActivityUpdate'],
+            },
+            token: { type: String, required: true },
+            runId: { type: String, default: null },
+            environment: { type: String, required: true, enum: ['sandbox', 'production'] },
+            registeredAt: { type: Number, required: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
   },
   { collection: 'devices', versionKey: false },
 );
@@ -54,3 +81,9 @@ export const deviceSchema = new Schema(
 // Every device read is `{ fleetId, id }`; the compound index matches the query
 // the access-control rule requires rather than the one a handler might drift to.
 deviceSchema.index({ fleetId: 1, id: 1 }, { unique: true });
+
+// `pruneDeadPushToken` looks a token up across fleets — the one device write
+// that is not fleet-scoped, because APNs hands back a token rather than a
+// tenant. Without this index that prune is a collection scan on the path a
+// dead token takes, which is every send to a phone that has been reinstalled.
+deviceSchema.index({ 'pushTokens.token': 1 });

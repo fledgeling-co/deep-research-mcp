@@ -3,10 +3,13 @@ import {
   decideDispatch,
   formatDeviceDetail,
   isReachable,
+  type ApnsEnvironment,
   type CloudEntry,
   type Device,
+  type DevicePushToken,
   type DispatchDecision,
   type Fleet,
+  type PushTokenKind,
 } from '@dossier/contract';
 import {
   DEVICE_STORE,
@@ -133,6 +136,43 @@ export class DevicesService {
   async canTakeWorkCount(fleetId: string, now: number): Promise<number> {
     const docs = await this.devices.listByFleet(fleetId);
     return docs.filter((d) => d.kind === 'mac' && isReachable(d.lastSeenAt, now)).length;
+  }
+
+  // ── push registration (DOS-push-transport) ───────────────────────────────
+
+  /**
+   * Register a push token for ONE device — the caller's own.
+   *
+   * The caller's id comes from the credential and is never taken from the body:
+   * a phone registering a token against a Mac's id would redirect that Mac's
+   * notices to itself. This is the same rule `heartbeat` enforces and for a
+   * closely related reason.
+   *
+   * Returns the resulting count, never the tokens. No read path on this service
+   * returns a token.
+   */
+  async registerPushToken(
+    fleetId: string,
+    deviceId: string,
+    input: { kind: PushTokenKind; token: string; runId: string | null; environment: ApnsEnvironment },
+    now: number,
+  ): Promise<{ tokens: number } | null> {
+    const token: DevicePushToken = {
+      kind: input.kind,
+      token: input.token,
+      // A run id on anything but a per-Activity token is meaningless, and
+      // carrying one would make `listPushTokens({ runId })` return device tokens
+      // that have nothing to do with that Activity.
+      runId: input.kind === 'liveActivityUpdate' ? input.runId : null,
+      environment: input.environment,
+      registeredAt: now,
+    };
+    const count = await this.devices.registerPushToken(fleetId, deviceId, token);
+    return count === null ? null : { tokens: count };
+  }
+
+  async revokePushToken(fleetId: string, deviceId: string, token: string): Promise<boolean> {
+    return this.devices.revokePushToken(fleetId, deviceId, token);
   }
 }
 

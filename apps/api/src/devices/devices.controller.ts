@@ -19,6 +19,7 @@ import {
   type DeviceIdentity,
 } from '../auth/device-credential.guard';
 import { DispatchPreflightDto, HeartbeatDto, RenameDeviceDto } from '../pairing/dto/pairing.dto';
+import { RegisterPushTokenDto, RevokePushTokenDto } from './dto/push.dto';
 import { DevicesService } from './devices.service';
 
 /**
@@ -101,6 +102,67 @@ export class DevicesController {
   ): Promise<DispatchDecision> {
     const identity = required(caller);
     return this.devices.preflight(identity.fleetId, body.targetId, Date.now());
+  }
+
+  /**
+   * Register this device for push (DOS-push-transport).
+   *
+   * `me`, not `:id`, and that is the security property rather than a URL style:
+   * there is no id in this route for a caller to choose. A phone registering a
+   * token against a Mac's id would redirect that Mac's clarifying questions and
+   * budget warnings to itself, and the shape that prevents it is not having the
+   * parameter at all.
+   *
+   * A phone re-registers on every launch and an Activity mints a token per run,
+   * so the ceiling is higher than rename's and well under heartbeat's.
+   *
+   * Returns a count. The token is never echoed — no read path on this API
+   * returns one.
+   */
+  @Post('devices/me/push-token')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async registerPushToken(
+    @Body() body: RegisterPushTokenDto,
+    @CallerDevice() caller: DeviceIdentity | null,
+  ): Promise<{ tokens: number }> {
+    const identity = required(caller);
+    const result = await this.devices.registerPushToken(
+      identity.fleetId,
+      identity.deviceId,
+      {
+        kind: body.kind,
+        token: body.token,
+        runId: body.runId ?? null,
+        environment: body.environment,
+      },
+      Date.now(),
+    );
+    if (result === null) throw new NotFoundException('That device is not in your fleet');
+    return result;
+  }
+
+  /**
+   * Revoke one of this device's tokens.
+   *
+   * 200 whether or not it was there. A revocation whose outcome is "it was
+   * already gone" has achieved what the caller asked for, and answering 404
+   * would turn an idempotent retry into an error the client has to special-case.
+   */
+  @Delete('devices/me/push-token')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async revokePushToken(
+    @Body() body: RevokePushTokenDto,
+    @CallerDevice() caller: DeviceIdentity | null,
+  ): Promise<{ revoked: boolean }> {
+    const identity = required(caller);
+    const revoked = await this.devices.revokePushToken(
+      identity.fleetId,
+      identity.deviceId,
+      body.token,
+    );
+    return { revoked };
   }
 }
 

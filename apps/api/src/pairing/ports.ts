@@ -1,4 +1,4 @@
-import type { CloudAccess, DeviceKind } from '@dossier/contract';
+import type { CloudAccess, DeviceKind, DevicePushToken, PushTokenKind } from '@dossier/contract';
 
 /**
  * The storage ports.
@@ -99,6 +99,19 @@ export type DeviceDoc = {
   keyCount: number;
   signedInRunners: number;
   runningCount: number;
+  /**
+   * Where a push goes.
+   *
+   * A field on the device rather than its own collection, for one reason with
+   * a consequence: **unpairing must revoke it**, and `remove()` already deletes
+   * this document. A separate collection would be a second lifecycle to keep in
+   * step, and the way that fails is a token that outlives the pairing it was
+   * granted under.
+   *
+   * Optional so every existing document — and every test that builds one — is
+   * still a valid `DeviceDoc`. Readers treat absent as empty.
+   */
+  pushTokens?: DevicePushToken[];
 };
 
 export type HeartbeatPatch = {
@@ -131,6 +144,48 @@ export interface DeviceStore {
   remove(fleetId: string, id: string): Promise<boolean>;
 
   countByFleet(fleetId: string): Promise<number>;
+
+  // ── push registration (DOS-push-transport) ─────────────────────────────────
+
+  /**
+   * Register a token against ONE device, idempotently.
+   *
+   * Idempotent on the token itself: a phone re-registers on every launch, and an
+   * append-only list would grow one row per launch until the cap evicted the
+   * live run's token. Replacing by token also means a token whose `runId`
+   * changed — the same Activity token cannot serve two runs — updates rather
+   * than duplicating.
+   *
+   * Returns how many tokens the device holds afterwards. Never the tokens
+   * themselves: no read path returns a token, which is what keeps "a token is
+   * never echoed" checkable rather than promised.
+   */
+  registerPushToken(fleetId: string, id: string, token: DevicePushToken): Promise<number | null>;
+
+  /** Explicit revocation — the phone knows the token is gone. */
+  revokePushToken(fleetId: string, id: string, token: string): Promise<boolean>;
+
+  /**
+   * Remove a token APNs has declared dead, wherever it is.
+   *
+   * Deliberately NOT scoped by fleet, and it is the only device write that is
+   * not. The scope rule exists so a caller cannot reach another tenant's data
+   * with an id it chose; here the id is a value **APNs returned** about a token
+   * it was given, and the device holding it is what has to be found. Requiring a
+   * fleet would mean the sender knowing which device it was pushing to at prune
+   * time, which is exactly the bookkeeping that goes wrong.
+   */
+  pruneDeadPushToken(token: string): Promise<boolean>;
+
+  /**
+   * Every token in a fleet that matches, with the device that holds it.
+   *
+   * Fleet-scoped in the query, like every other read.
+   */
+  listPushTokens(
+    fleetId: string,
+    filter: { deviceIds?: string[]; kinds?: PushTokenKind[]; runId?: string },
+  ): Promise<{ deviceId: string; token: DevicePushToken }[]>;
 }
 
 // ── entitlement ──────────────────────────────────────────────────────────────
