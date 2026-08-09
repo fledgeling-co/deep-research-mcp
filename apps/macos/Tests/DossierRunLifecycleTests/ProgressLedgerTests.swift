@@ -41,13 +41,26 @@ final class ProgressLedgerTests: XCTestCase {
         )
     }
 
+    /// One reporting pass that actually delivered: what was owed, marked sent.
+    ///
+    /// The ledger's whole split is owed-versus-sent, so a test that only asked
+    /// what was owed would never notice a report that is owed for ever.
+    @discardableResult
+    private func delivered(
+        _ ledger: ProgressLedger, _ records: [RunRecord], now: Int
+    ) -> [RunProgressReport] {
+        let owed = ledger.reports(for: records, now: now)
+        owed.forEach(ledger.recordSent)
+        return owed
+    }
+
     // MARK: - A1 / A2 — a change is reported, and nothing else is
 
     func testAMemberThatAdvancesProducesOneReportCarryingTheWholePanel() {
         let ledger = ProgressLedger()
         let first = record(members: [member("claudeOpus", .running), member("codex", .pending)])
 
-        let initial = ledger.reports(for: [first], now: t0)
+        let initial = delivered(ledger, [first], now: t0)
         XCTAssertEqual(initial.count, 1, "a run never reported is reported")
         XCTAssertEqual(initial.first?.members.count, 2)
 
@@ -65,9 +78,9 @@ final class ProgressLedgerTests: XCTestCase {
         let ledger = ProgressLedger()
         let live = record(members: [member("claudeOpus", .running)])
 
-        XCTAssertEqual(ledger.reports(for: [live], now: t0).count, 1)
-        XCTAssertEqual(ledger.reports(for: [live], now: t0 + 5_000).count, 0)
-        XCTAssertEqual(ledger.reports(for: [live], now: t0 + 10_000).count, 0)
+        XCTAssertEqual(delivered(ledger, [live], now: t0).count, 1)
+        XCTAssertEqual(delivered(ledger, [live], now: t0 + 5_000).count, 0)
+        XCTAssertEqual(delivered(ledger, [live], now: t0 + 10_000).count, 0)
     }
 
     func testEveryReportedFieldCanTriggerAReport() {
@@ -85,9 +98,9 @@ final class ProgressLedgerTests: XCTestCase {
         for (field, changed) in cases {
             let ledger = ProgressLedger()
             let base = record(members: [member("m", .running)])
-            XCTAssertEqual(ledger.reports(for: [base], now: t0).count, 1)
+            XCTAssertEqual(delivered(ledger, [base], now: t0).count, 1)
             XCTAssertEqual(
-                ledger.reports(for: [record(members: [changed])], now: t0 + 5_000).count, 1,
+                delivered(ledger, [record(members: [changed])], now: t0 + 5_000).count, 1,
                 "a change to \(field) must be reportable"
             )
         }
@@ -136,14 +149,14 @@ final class ProgressLedgerTests: XCTestCase {
     func testADisownedRunIsNeverReportedAgainHoweverMuchItChanges() {
         let ledger = ProgressLedger()
         let live = record(members: [member("m", .running)])
-        XCTAssertEqual(ledger.reports(for: [live], now: t0).count, 1)
+        XCTAssertEqual(delivered(ledger, [live], now: t0).count, 1)
 
         ledger.disown("run-1")
 
         for step in 1...5 {
             let moved = record(members: [member("m", .running, detail: "step \(step)")])
             XCTAssertEqual(
-                ledger.reports(for: [moved], now: t0 + step * 5_000).count, 0,
+                delivered(ledger, [moved], now: t0 + step * 5_000).count, 0,
                 "a run the cloud does not have must not be posted every five seconds"
             )
         }
@@ -156,10 +169,10 @@ final class ProgressLedgerTests: XCTestCase {
         // `ProgressDto` requires at least one member, so a report with none
         // would be a guaranteed 400.
         let ledger = ProgressLedger()
-        XCTAssertEqual(ledger.reports(for: [record(members: [])], now: t0).count, 0)
+        XCTAssertEqual(delivered(ledger, [record(members: [])], now: t0).count, 0)
 
         let arrived = record(members: [member("m", .pending)])
-        XCTAssertEqual(ledger.reports(for: [arrived], now: t0 + 5_000).count, 1)
+        XCTAssertEqual(delivered(ledger, [arrived], now: t0 + 5_000).count, 1)
     }
 
     func testALabelAndDetailAreTruncatedToWhatTheRouteAccepts() {
@@ -189,12 +202,46 @@ final class ProgressLedgerTests: XCTestCase {
     func testMemoryOfARunThatLeftTheJournalIsReleased() {
         let ledger = ProgressLedger()
         let gone = record(id: "gone", members: [member("m", .running)])
-        XCTAssertEqual(ledger.reports(for: [gone], now: t0).count, 1)
+        XCTAssertEqual(delivered(ledger, [gone], now: t0).count, 1)
 
-        _ = ledger.reports(for: [], now: t0 + 5_000)
+        _ = delivered(ledger, [], now: t0 + 5_000)
 
         // Re-reported rather than silently remembered: it is a run this ledger
         // no longer knows, which is the honest state after it was pruned.
-        XCTAssertEqual(ledger.reports(for: [gone], now: t0 + 10_000).count, 1)
+        XCTAssertEqual(delivered(ledger, [gone], now: t0 + 10_000).count, 1)
+    }
+
+    // MARK: - Owed is not sent
+
+    func testAReportThatWasNeverSentIsStillOwedOnTheNextPass() {
+        // The rate limiter can hold one back, and the ledger must not have
+        // already congratulated itself. A run that settled on the tick the
+        // ceiling was full would otherwise never report the terminal members
+        // that end its Live Activity — the exact failure this feature exists to
+        // remove, reintroduced one layer down.
+        let ledger = ProgressLedger()
+        let settling = record(members: [member("m", .done)], finishedAt: t0)
+
+        // Seen live first, so it is not adopted as history.
+        delivered(ledger, [record(members: [member("m", .running)])], now: t0 - 5_000)
+
+        XCTAssertEqual(ledger.reports(for: [settling], now: t0).count, 1)
+        XCTAssertEqual(
+            ledger.reports(for: [settling], now: t0 + 5_000).count, 1,
+            "a report nobody sent is still owed"
+        )
+
+        delivered(ledger, [settling], now: t0 + 10_000)
+        XCTAssertEqual(ledger.reports(for: [settling], now: t0 + 15_000).count, 0)
+    }
+
+    func testRecordingASendForADisownedRunChangesNothing() {
+        let ledger = ProgressLedger()
+        let live = record(members: [member("m", .running)])
+        let owed = ledger.reports(for: [live], now: t0)
+        ledger.disown("run-1")
+        owed.forEach(ledger.recordSent)
+
+        XCTAssertEqual(ledger.reports(for: [live], now: t0 + 5_000).count, 0)
     }
 }

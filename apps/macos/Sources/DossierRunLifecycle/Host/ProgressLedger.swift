@@ -36,6 +36,13 @@ public final class ProgressLedger {
 
     /// The reports owed for these records, now.
     ///
+    /// **Owed, not sent.** Nothing here is remembered as reported — that is
+    /// `recordSent` — and the split is load-bearing. A report the rate limiter
+    /// holds back has not been said, and a ledger that recorded it at the point
+    /// of decision would forget it for ever: a run that settled on the tick the
+    /// ceiling was full would never report its terminal members, and the Live
+    /// Activity this feature exists to end would never end.
+    ///
     /// Three rules, in order:
     ///
     /// 1. A disowned run yields nothing, ever.
@@ -46,8 +53,8 @@ public final class ProgressLedger {
     ///    the product has been used. It is the same judgement
     ///    `ActivityLifecycle.directive` makes: a run that had already settled
     ///    before the host ever saw it needs nothing done about it.
-    /// 3. Otherwise, a member set that differs from the last one reported is
-    ///    sent whole. Whole rather than incremental so that a dropped report
+    /// 3. Otherwise, a member set that differs from the last one **sent** is
+    ///    owed whole. Whole rather than incremental so that a dropped report
     ///    costs freshness and never correctness — the server merges by member id.
     public func reports(for records: [RunRecord], now: Int) -> [RunProgressReport] {
         var owed: [RunProgressReport] = []
@@ -68,7 +75,6 @@ public final class ProgressLedger {
             }
 
             guard reported[record.id] != members else { continue }
-            reported[record.id] = members
             owed.append(RunProgressReport(runId: record.id, members: members))
         }
 
@@ -76,6 +82,18 @@ public final class ProgressLedger {
         // report would grow this map for the life of the process.
         reported = reported.filter { live.contains($0.key) }
         return owed
+    }
+
+    /// This report went out. Recorded on **send**, not on delivery.
+    ///
+    /// A report that left and came back 500 is not re-sent on a loop:
+    /// `DOS-push-transport` §9.3 refused a retry queue for this class, and a
+    /// report re-sent every five seconds until it succeeds is that queue with no
+    /// bound. The next change reports whole, which is what makes losing one cost
+    /// freshness rather than truth.
+    public func recordSent(_ report: RunProgressReport) {
+        guard !disowned.contains(report.runId) else { return }
+        reported[report.runId] = report.members
     }
 
     /// Whether a run can still change on its own.

@@ -30,7 +30,11 @@ import DossierRunners
 /// 2. **Advance the engine** through `RunDispatcher.tick`, which detects a sleep
 ///    first (so a Mac that slept for eight hours does not wake and settle every
 ///    live run `stalled`), then ticks, then performs.
-/// 3. **Publish.** Last, so the file describes the state after this tick's work
+/// 3. **Report forward progress** to the fleet, if this Mac can. After the
+///    engine advanced, so what the phone hears is the state this tick produced;
+///    before the publish, because the publish can fail and a status file that
+///    could not be written is no reason for a phone to hear nothing.
+/// 4. **Publish.** Last, so the file describes the state after this tick's work
 ///    rather than the state before it.
 public final class RunHost: @unchecked Sendable {
 
@@ -43,6 +47,15 @@ public final class RunHost: @unchecked Sendable {
         /// Set when the status file could not be written. The tick still did its
         /// work; the shell simply cannot see it yet.
         public var publishError: String?
+
+        /// How many progress reports left this Mac on this tick.
+        public var progressReportsSent: Int = 0
+        /// Why reports were withheld — no credential, no endpoint, the route's
+        /// ceiling. Distinct from an error: nothing went wrong.
+        public var progressReportsSuppressed: [String] = []
+        /// Reports that went out and came back badly. Carried the same way
+        /// `publishError` is: the tick still did its work.
+        public var progressReportErrors: [String] = []
 
         /// The refusals a person would want to see. Nothing surfaces them yet —
         /// the composer validates before writing, so a refusal here means a stale
@@ -68,6 +81,17 @@ public final class RunHost: @unchecked Sendable {
     private let spendThisMonth: @Sendable () -> StatusSnapshot.Spend?
     private let budgetLimits: @Sendable () -> [BudgetLimit]
     private let timeZone: TimeZone
+
+    /// How this Mac tells the fleet a member advanced.
+    ///
+    /// It lives here rather than in the shell because `ShellStore` reads
+    /// `status.json` and writes intents and can do nothing else — that rule is
+    /// what makes a wedged UI unable to damage a run in flight, and its whole
+    /// value is that it has no exceptions. It lives here rather than in
+    /// `RunEngine` because the engine returns actions and never performs them,
+    /// which is what lets the recovery loop be asserted with no subprocess, no
+    /// network and no clock.
+    private let progress: RunProgressReporter?
 
     /// Budgets, the fleet and the month's spend are **supplied**, not computed.
     ///
@@ -99,7 +123,8 @@ public final class RunHost: @unchecked Sendable {
         fleet: @escaping @Sendable () -> StatusSnapshot.Fleet = { .empty },
         spendThisMonth: @escaping @Sendable () -> StatusSnapshot.Spend? = { nil },
         budgetLimits: @escaping @Sendable () -> [BudgetLimit] = { [] },
-        timeZone: TimeZone = .current
+        timeZone: TimeZone = .current,
+        progress: RunProgressReporter? = RunProgressReporter.cloud()
     ) {
         self.dispatcher = dispatcher
         self.inbox = inbox
@@ -111,6 +136,7 @@ public final class RunHost: @unchecked Sendable {
         self.spendThisMonth = spendThisMonth
         self.budgetLimits = budgetLimits
         self.timeZone = timeZone
+        self.progress = progress
         self.router = IntentRouter(dispatcher: dispatcher, machine: machine)
     }
 
@@ -169,6 +195,19 @@ public final class RunHost: @unchecked Sendable {
         }
 
         report.actions += dispatcher.tick(now: at)
+
+        // Best-effort, and structurally so: `report(records:now:)` hands each
+        // report to a transport that resumes a task and returns, so a dead
+        // network is a quiet Live Activity rather than a slow tick. There is no
+        // error channel back into the run — what came back badly is counted here
+        // and the runs carry on regardless.
+        if let progress {
+            let summary = progress.report(records: dispatcher.withEngine { $0.allRecords }, now: at)
+            report.progressReportsSent = summary.sent
+            report.progressReportsSuppressed = summary.suppressed
+            report.progressReportErrors = summary.errors
+        }
+
         report.publishError = publish(now: at)
         return report
     }
