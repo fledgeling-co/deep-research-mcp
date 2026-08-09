@@ -4,7 +4,9 @@ import { BUDGET_NOTIFIER } from '../src/budgets/ports';
 import { RUN_ACTIVITY_NOTIFIER, RUN_NOTICE_STORE, RUN_NOTIFIER } from '../src/runs/ports';
 import { ApnsRunNotifier } from '../src/push/apns.run-notifier';
 import { PushAndEmailBudgetNotifier } from '../src/push/budget.push-notifier';
+import { DurableActivityNotifier } from '../src/push/durable.activity-notifier';
 import { DurableRunNotifier } from '../src/push/durable.run-notifier';
+import { NoticeOutbox } from '../src/push/notice.outbox';
 import { NoticeDrain } from '../src/push/notice.drain';
 import { RUN_NOTICE_SENDER } from '../src/push/ports';
 import { PushService } from '../src/push/push.service';
@@ -79,14 +81,48 @@ describe('AppModule', () => {
     const transport = app.get<ApnsRunNotifier>(RUN_NOTICE_SENDER);
     expect(transport).toBeInstanceOf(ApnsRunNotifier);
 
-    // The Live Activity port and the outbox's sender are the same object, and
-    // both are the same object the class token resolves to. Two `useClass`
-    // bindings would make these three different instances.
-    expect(app.get(RUN_ACTIVITY_NOTIFIER)).toBe(transport);
+    // The outbox's sender is the same object the class token resolves to. Two
+    // `useClass` bindings would make these different instances, and therefore
+    // two `PushService`s and two HTTP/2 sessions.
     expect(app.get(ApnsRunNotifier)).toBe(transport);
 
-    // And `RUN_NOTIFIER` is the one wrapper, not a second one.
+    // Both run ports are wrappers now — `DOS-delivery-observability` moved the
+    // Live Activity onto the outbox too, so `RUN_ACTIVITY_NOTIFIER` is no longer
+    // the transport itself. What has to stay true is what this case was written
+    // for: everything still reaches ONE transport.
     expect(app.get(RUN_NOTIFIER)).toBe(app.get(DurableRunNotifier));
+    expect(app.get(RUN_ACTIVITY_NOTIFIER)).toBe(app.get(DurableActivityNotifier));
+
+    await app.close();
+  });
+
+  /**
+   * The brief's own first requirement, made structural: *one outbox, not three*.
+   *
+   * Three producers — run alerts, budget alerts and Live Activity updates — and
+   * one `NoticeOutbox` between all of them and the wire. Asserted on object
+   * identity for the same reason the case above is: a second outbox would give
+   * `decideNoticeOutcome` a second caller with its own opinion about what is
+   * dead, and every unit test would still pass.
+   */
+  it('puts all three producers through ONE outbox', async () => {
+    const app = await boot();
+
+    const outbox = app.get(NoticeOutbox);
+    expect(outbox).toBeInstanceOf(NoticeOutbox);
+
+    // Each adapter holds the outbox rather than a store and a sender of its own.
+    // Reached through the private field on purpose: the alternative is a getter
+    // that exists only for a test, and what is being asserted here is the wiring
+    // rather than an API.
+    const held = (subject: object): unknown => (subject as { outbox: unknown }).outbox;
+    expect(held(app.get(DurableRunNotifier))).toBe(outbox);
+    expect(held(app.get(DurableActivityNotifier))).toBe(outbox);
+    expect(held(app.get(BUDGET_NOTIFIER))).toBe(outbox);
+
+    // And the drain settles through the same one, so the inline path and the
+    // drained path cannot become two implementations of "send and mark".
+    expect((app.get(NoticeDrain) as unknown as { outbox: unknown }).outbox).toBe(outbox);
 
     await app.close();
   });

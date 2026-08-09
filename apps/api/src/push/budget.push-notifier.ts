@@ -1,9 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { apnsCollapseId, mergeDelivery, tallyDelivery, type PushDelivery } from '@dossier/contract';
+import { mergeDelivery, tallyDelivery, type PushDelivery } from '@dossier/contract';
 import type { BudgetNotification, BudgetNotifierPort } from '../budgets/ports';
 import { HttpBudgetNotifier } from '../budgets/budget.notifier';
 import { FLEET_LINK_STORE, type FleetLinkStore } from '../billing/ports';
-import { PushService } from './push.service';
+import { NoticeOutbox } from './notice.outbox';
 
 /**
  * A budget notice, over both channels, each addressed the way it can be.
@@ -29,7 +29,7 @@ export class PushAndEmailBudgetNotifier implements BudgetNotifierPort {
   private readonly logger = new Logger(PushAndEmailBudgetNotifier.name);
 
   constructor(
-    private readonly push: PushService,
+    private readonly outbox: NoticeOutbox,
     private readonly email: HttpBudgetNotifier,
     @Inject(FLEET_LINK_STORE) private readonly links: FleetLinkStore,
   ) {}
@@ -76,21 +76,37 @@ export class PushAndEmailBudgetNotifier implements BudgetNotifierPort {
     }
   }
 
+  /**
+   * The push leg, through the outbox rather than straight at the transport.
+   *
+   * `DOS-apns-resilience` §8.1 filed the gap this closes: a budget notice got
+   * the transport's three attempts over seconds and none of the store-and-
+   * forward that run notices got, so a process that died mid-send lost a breach
+   * outright — on the one path where somebody is spending money.
+   *
+   * The **email leg is deliberately NOT stored** (spec §5). The outbox retries a
+   * whole notice, and a retried budget notice would re-send an email that
+   * already arrived; a duplicate breach email is a worse defect than a missed
+   * one, because the person has already been told and the second copy reads as a
+   * second breach. `decideNoticeOutcome` is also a function of a `PushDelivery`
+   * whose vocabulary is APNs' — an email outcome folded into it would make "APNs
+   * refused" and "SMTP refused" one reason.
+   *
+   * What comes back is the INLINE attempt's delivery, which is what keeps
+   * `mergeDelivery` below meaning what it always meant. A later retry by the
+   * drain is invisible here, and correctly so: `unaddressable` is a statement
+   * about this moment.
+   */
   private async pushNotice(notification: BudgetNotification): Promise<PushDelivery> {
     try {
-      return await this.push.alertDevices({
+      return await this.outbox.enqueue({
+        channel: 'budget',
         fleetId: notification.fleetId,
-        // Every device in the fleet. A budget belongs to the fleet rather than
-        // to the machine that happened to configure it, and the brief puts the
-        // position "on all three clients, not only where it was configured".
+        kind: notification.kind,
         title: notification.title,
         body: notification.body,
-        data: { kind: `budget:${notification.kind}`, provider: notification.provider },
-        // One live notice per provider per kind: a warn that re-fires as spend
-        // creeps up replaces its banner rather than stacking, and a warn never
-        // replaces a breach. Bounded at the header's 64 bytes by the builder —
-        // a provider name is not length-checked anywhere on the way here.
-        collapseId: apnsCollapseId('budget', notification.provider, notification.kind),
+        payload: { provider: notification.provider },
+        createdAt: Date.now(),
       });
     } catch (error) {
       this.logger.warn(`budget notice push failed: ${describe(error)}`);

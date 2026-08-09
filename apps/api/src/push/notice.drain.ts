@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { RUN_NOTICE_STORE, type RunNoticeStore } from '../runs/ports';
-import { DurableRunNotifier } from './durable.run-notifier';
+import { NoticeOutbox } from './notice.outbox';
 
 /**
  * The drain a restart picks up.
@@ -21,8 +21,10 @@ import { DurableRunNotifier } from './durable.run-notifier';
  *
  * It holds no policy. Which notices are due is the store's atomic claim; what to
  * do with a delivery is `decideNoticeOutcome` in the contract; how to send one
- * and write the verdict is `DurableRunNotifier.settle`, shared with the inline
- * path so the two cannot diverge. What is left here is a loop and a bound, and
+ * and write the verdict is `NoticeOutbox.settle`, shared with the inline path so
+ * the two cannot diverge. One drain therefore covers all three producers — run
+ * alerts, budget alerts and Live Activity updates — because they are one queue
+ * (`DOS-delivery-observability`). What is left here is a loop and a bound, and
  * that is the whole of it.
  *
  * ## Two instances, and why there is no lock
@@ -57,7 +59,7 @@ export class NoticeDrain {
 
   constructor(
     @Inject(RUN_NOTICE_STORE) private readonly notices: RunNoticeStore,
-    private readonly notifier: DurableRunNotifier,
+    private readonly outbox: NoticeOutbox,
   ) {}
 
   @Interval(NOTICE_DRAIN_INTERVAL_MS)
@@ -85,7 +87,7 @@ export class NoticeDrain {
     for (const notice of claimed) {
       // `settle` swallows its own failures — see its comment. One notice that
       // cannot be settled must not abandon the rest of the batch.
-      await this.notifier.settle(notice, nowMillis);
+      await this.outbox.settle(notice, nowMillis);
     }
     return claimed.length;
   }

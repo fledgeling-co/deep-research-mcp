@@ -5,8 +5,10 @@ import { RUN_ACTIVITY_NOTIFIER, RUN_NOTIFIER } from '../runs/ports';
 import { ApnsClient } from './apns.client';
 import { ApnsRunNotifier } from './apns.run-notifier';
 import { PushAndEmailBudgetNotifier } from './budget.push-notifier';
+import { DurableActivityNotifier } from './durable.activity-notifier';
 import { DurableRunNotifier } from './durable.run-notifier';
 import { NoticeDrain } from './notice.drain';
+import { NoticeOutbox } from './notice.outbox';
 import { RUN_NOTICE_SENDER } from './ports';
 import { PushService } from './push.service';
 
@@ -47,6 +49,23 @@ import { PushService } from './push.service';
  *
  * `RUN_NOTIFIER` has exactly one provider, which is the brief's first
  * requirement made structural rather than promised.
+ *
+ * ## One OUTBOX, three producers (DOS-delivery-observability)
+ *
+ * `RUN_ACTIVITY_NOTIFIER` now resolves to `DurableActivityNotifier` and the
+ * budget notifier records through the same `NoticeOutbox`, so all three
+ * producers store-and-forward through one queue, one drain and one death policy
+ * instead of one having durability and two losing a delivery whenever the
+ * process died.
+ *
+ * The `useExisting` rule is doing more work again and is unchanged.
+ * `ApnsRunNotifier` is still constructed exactly once and is still the only
+ * thing that touches APNs: it is reached as `RUN_NOTICE_SENDER`, and everything
+ * else — the run adapter, the activity adapter, the budget notifier, the drain —
+ * reaches it through `NoticeOutbox`, which holds that one instance. Two
+ * `useClass` bindings would build two `ApnsRunNotifier`s, therefore two
+ * `PushService`s, therefore two HTTP/2 sessions to APNs, which for a class that
+ * holds a connection is a resource leak dressed as wiring.
  */
 @Global()
 @Module({
@@ -56,9 +75,11 @@ import { PushService } from './push.service';
     HttpBudgetNotifier,
     ApnsRunNotifier,
     { provide: RUN_NOTICE_SENDER, useExisting: ApnsRunNotifier },
-    { provide: RUN_ACTIVITY_NOTIFIER, useExisting: ApnsRunNotifier },
+    NoticeOutbox,
     DurableRunNotifier,
     { provide: RUN_NOTIFIER, useExisting: DurableRunNotifier },
+    DurableActivityNotifier,
+    { provide: RUN_ACTIVITY_NOTIFIER, useExisting: DurableActivityNotifier },
     NoticeDrain,
     { provide: BUDGET_NOTIFIER, useClass: PushAndEmailBudgetNotifier },
   ],

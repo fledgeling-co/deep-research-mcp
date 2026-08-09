@@ -9,7 +9,10 @@ import type { DeviceDoc } from '../pairing/ports';
 import type { ApnsClient, ApnsRequest, ApnsResult } from './apns.client';
 import { ApnsRunNotifier } from './apns.run-notifier';
 import { PushAndEmailBudgetNotifier } from './budget.push-notifier';
+import { NoticeDrain } from './notice.drain';
+import { NoticeOutbox } from './notice.outbox';
 import { PushService } from './push.service';
+import { MemoryRunNoticeStore } from '../persistence/run.memory.stores';
 import type { EmailDelivery, HttpBudgetNotifier } from '../budgets/budget.notifier';
 import { MemoryFleetLinkStore } from '../persistence/billing.memory.stores';
 
@@ -464,12 +467,21 @@ describe('PushAndEmailBudgetNotifier (A2)', () => {
     // actually decides it is what makes the case mean something.
     const links = new MemoryFleetLinkStore();
     if (options.linkedTo !== undefined) await links.link(FLEET, options.linkedTo);
+    // The push leg now goes through the outbox rather than straight at the
+    // transport (`DOS-delivery-observability`), so the notifier is built over a
+    // real one. Every assertion below still reads the fake APNs client — which
+    // is the point: routing a budget notice through store-and-forward must not
+    // change what lands on the wire.
+    const notices = new MemoryRunNoticeStore();
+    const outbox = new NoticeOutbox(notices, new ApnsRunNotifier(built.service));
     return {
       ...built,
       email,
       links,
+      notices,
+      drain: new NoticeDrain(notices, outbox),
       notifier: new PushAndEmailBudgetNotifier(
-        built.service,
+        outbox,
         email as unknown as HttpBudgetNotifier,
         links,
       ),
@@ -507,6 +519,39 @@ describe('PushAndEmailBudgetNotifier (A2)', () => {
     const payload = apns.sent[0]?.payload as Record<string, unknown>;
     expect(payload.kind).toBe('budget:warn');
     expect(payload.provider).toBe('gemini');
+  });
+
+  /**
+   * A8: the email leg is sent once and never replayed.
+   *
+   * The outbox retries a whole notice, so the temptation is to put both channels
+   * in it. A retried budget notice would then re-send an email that already
+   * arrived — and a duplicate breach email is a worse defect than a missed one,
+   * because the person has already been told and the second copy reads as a
+   * second breach. Only the push leg is stored (spec §5), and this is the case
+   * that says so: the push fails, the drain retries it, the email count does not
+   * move.
+   */
+  it('retries only the push when a budget notice is drained, never the email', async () => {
+    const { notifier: subject, apns, email, notices, drain } = await notifier();
+    email.result = { outcome: 'sent', emailed: 1 };
+    for (const t of [PHONE_ALERT, MAC_ALERT]) {
+      apns.outcomes.set(t, { outcome: 'failed', reason: 'ServiceUnavailable', status: 503 });
+    }
+
+    await subject.send(NOTICE);
+    expect(email.calls).toBe(1);
+    const sentInline = apns.sent.length;
+
+    const [owed] = await notices.listByFleet(FLEET, 10);
+    expect(owed).toMatchObject({ channel: 'budget', sentAt: null, deadAt: null });
+
+    apns.outcomes.clear();
+    await expect(drain.drainOnce(owed?.nextAttemptAt ?? 0)).resolves.toBe(1);
+
+    // The push went out again; the email did not.
+    expect(apns.sent.length).toBeGreaterThan(sentInline);
+    expect(email.calls).toBe(1);
   });
 
   it('still says nobody was reached when both channels have nobody', async () => {
