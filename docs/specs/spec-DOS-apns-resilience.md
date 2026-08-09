@@ -228,3 +228,94 @@ invented.
 - **D6** — a Live Activity collapses per run; an alert per run and kind. §4.
 - **D7** — an over-long collapse id is truncated **and hashed**, never truncated
   alone. §4.
+
+---
+
+## 10. Delivered
+
+Six commits, each committed as it went green, on `feature/DOS-apns-resilience`.
+
+| Slice | What landed |
+|---|---|
+| 1 | `rejected` as a fifth `PushOutcome` and a fifth `PushDelivery` counter |
+| 2 | `apnsCollapseId`, bounded at 64 bytes by truncate-and-hash |
+| 3 | `decideNoticeOutcome` buries a notice nothing can save |
+| 4 | `apnsRetryClass`, `nextTransientRetry`, and the bounded loop in `ApnsClient` |
+| 5 | The call sites: collapse ids built once, `rejected` read and never pruned |
+| 6 | A4 asserted across the seam, in `DurableRunNotifier.settle` |
+
+### What the build found that the spec did not predict
+
+**The collapse-id bug and the retry bug are the same bug.** The spec argued them
+as two pieces because the brief names two. They meet: a 64-character run id
+produces a 73-byte `apns-collapse-id`, APNs answers `400 BadCollapseId`, and
+before slice 1 that permanent rejection was a plain `failed` — so the outbox
+spent five attempts across fifteen minutes rediscovering it. Neither half fixes
+it alone. The bound stops it being sent; the classification stops it being
+retried.
+
+**A fourth way the gates lie, beyond the three ORCHESTRATOR.md records.**
+`pnpm gate` is `turbo run lint typecheck build` — **it runs no tests at all.**
+`--force` and a `Cached: 0 cached` line prove only that lint, typecheck and build
+were genuinely executed. The test-inclusive form is `pnpm gate:all`'s inner
+command, `pnpm exec turbo run lint typecheck build test --force`, which is what
+`DOS-push-transport` reported against and what this item verified with.
+
+**And a fifth, which is a flake rather than a design.** On one forced run
+`api:test` reported `211 skipped, 675 passed` and the gate still exited 0: the
+suite probes Mongo with a 2-second server-selection timeout, and under five
+parallel turbo test tasks that probe timed out against a Mongo that was in fact
+running. A green gate can therefore mean the durable adapter was never exercised.
+The suite says so in its own output — `[mongo] NOT reachable … SKIPPING` — so the
+line to grep is that one, not the task count.
+
+**`NOTICE_DEATH_REASONS` had one honest reader and one copy.** `run.schemas.ts`
+enumerates the Mongoose field from the contract's tuple, so the new reason needed
+no migration. `run-notice.store.contract.ts` had hand-written the same four
+strings, so its "never claims a buried notice" sweep would have silently stopped
+covering the fifth. It now derives from the tuple.
+
+## 11. Verified, and how
+
+- `pnpm exec turbo run lint typecheck build test --force` — **24/24 successful,
+  `Cached: 0 cached, 24 total`, exit 0**, no `FULL TURBO` line. Re-run with the
+  real exit code captured directly rather than after a pipe, because in zsh the
+  array is `pipestatus` and `$?` after a pipeline is `tail`'s.
+- `api` — **886 passed, 886 total, 0 skipped**, with
+  `[mongo] reachable … the Mongo store and restart suites will run`, so the
+  amended store-contract sweep ran against **both** adapters rather than the
+  memory one alone.
+- `@dossier/contract` — 16 files, 615 tests.
+- `apns.client.spec.ts` — 67 tests, driven against a real `node:http2` server:
+  `[503, 200]` sends twice and reports `sent`; six 503s send exactly
+  `TRANSIENT_MAX_ATTEMPTS`; `429`, `410` and each permanent rejection send once;
+  the re-mint plus two 503s still reaches a 200 in four requests.
+- `packages/mcp` — **0 diff lines**, verified with `git diff --numstat`.
+- `pnpm-lock.yaml` — untouched; `pnpm install --frozen-lockfile` in the fresh
+  worktree left it unmodified.
+- No file under `apps/ios`, `apps/macos`, `packages/dossier-kit` or `design/` is
+  touched, so the Swift and iOS gates cover nothing this branch changed. This is
+  a claim about the diff, checked with `--name-only`, not an assumption.
+- `external-model-clis: off` — codex: opted out. Every review pass ran in-family.
+
+## 12. Not verified, and stated
+
+- **That a real APNs behaves as its documentation says.** Every status in
+  `apnsRetryClass` is read from Apple's *Handling notification responses from
+  APNs* table and exercised against a local stub that returns those statuses on
+  demand. Whether Apple's servers actually answer a 73-byte collapse id with
+  `BadCollapseId`, or a real outage with 503 rather than a reset, needs the Team
+  ID and provisioned App ID `DOS-push-transport` §8 already recorded as missing.
+- **`TRANSIENT_RETRY_DEADLINE_MS` end-to-end.** The deadline is asserted as
+  arithmetic in `nextTransientRetry`, which is where the decision lives, but no
+  test holds a socket open for fifteen seconds to watch the client honour it. The
+  loop reads the same function the tests do; what is unproven is the wiring, not
+  the bound.
+- **The shortened-id hash at scale.** FNV-1a over 32 bits is checked for
+  determinism and for keeping specific colliding-prefix cases distinct. It is not
+  a cryptographic hash and no collision search was run; nothing reads a collapse
+  id back, so a collision would merge two notifications rather than leak
+  anything (§8.3).
+- **Whether one retry is enough for the paths with no outbox.** A budget notice
+  and a Live Activity update now survive a blip and still lose an outage, which
+  is §8.1 and is deliberately not fixed here.
