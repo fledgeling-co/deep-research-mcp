@@ -1,6 +1,6 @@
 # spec-DOS-env-hygiene — four defects found in passing
 
-**Status:** Ready for Work
+**Status:** In Review
 **Surface:** web · api
 **Priority:** P2
 **Brief:** `docs/features-to-triage/DOS-env-hygiene.md`
@@ -314,3 +314,55 @@ is even less of an upsell than seeing plans.
    window arithmetic is built here.
 3. **The owner's retention answer.** DR-0001 is provisional until APPS-00 Q3 is
    answered. Nothing is blocked by it; the mechanism ships either way.
+
+---
+
+## Progress
+
+Five commits, one per slice, each committed as it went green.
+
+| AC | How it was proved |
+|---|---|
+| A1.1 | `node scripts/env-example-lint.mjs .` → `7 .env.example file(s), no duplicate keys.` |
+| A1.2 | `apps/web/lib/env-example.test.ts`, 5 cases — the repo sweep, plus a planted duplicate and two decoys (`# KEY=`, an `=` inside a value) |
+| A1.3 | the CLI over a fixture with a planted duplicate → `app/.env.example: JWT_SECRET is declared 2 times, on lines 1, 3` and `CLI_EXIT=1` |
+| A2.1–A2.4 | the three records exist; `availability.ts`, `next.config.ts` and `document.tsx` each cite one by path |
+| A2.5 | `apps/web/lib/reports/reports.test.ts` still asserts the 180 default, untouched and green |
+| A3.1 | `apps/api/src/budgets/dto/budgets.dto.spec.ts` — both periods fail `SetBudgetDto` validation on the `period` property, which the global `ValidationPipe` (`main.ts:23`) answers as 400 |
+| A3.2, A3.3 | `packages/contract/src/budget.test.ts` — the request schema refuses both; `BUDGET_PERIODS` still reads all three and `budgetPeriodSchema` still accepts `rolling-30d` |
+| A3.4 | the pre-existing `periodWindow` throw cases are unchanged and green; `pnpm kit:test` → `Executed 275 tests`, exit 0, no Swift diff |
+| A4.1 | `billing.service.spec.ts` (portal opened on the stored `sub_1`), `billing.adapters.spec.ts` (subscription → customer → portal), `pricing-client.test.tsx` (the control renders) |
+| A4.2 | `pricing-client.test.tsx` — the Apple variant renders no `<button>` at all, and `billing.service.spec.ts` refuses it server-side too |
+| A4.3 | `apps/web/app/api/billing/portal/route.test.ts` — 401, 403 and 503 each with `fetch` asserted **not** called |
+| A4.4 | same file — the signed body is exactly `{accountId: <session>, returnUrl}` with a 64-hex signature; there is no request body a caller could put an account in |
+| A4.5 | `billing.adapters.spec.ts` — an off-allowlist `returnUrl` throws **before** `fetch` is called |
+| A4.6 | `billing.service.spec.ts` — three refusal cases, each `ok: false` with the portal never called |
+| A4.7 | `pricing-client.test.tsx` — the entitled markup contains `btnGhost` and not `btnRed`; the offer state still contains `btnRed` |
+
+### Gates
+
+```
+pnpm exec turbo run lint typecheck build test --force
+ Tasks:    24 successful, 24 total
+Cached:    0 cached, 24 total
+GATE_EXIT=0
+```
+
+`@dossier/contract` 576, `api` 427, `web` 258 (was 232), `admin` 51,
+`dossier-app-mcp` 241 + 1 skipped. `pnpm kit:test` → `Executed 275 tests`,
+exit 0. `packages/mcp` has **0 diff lines** and its gate was not run, by design.
+Swift and iOS gates were not run: no file under `apps/macos`, `apps/ios`,
+`packages/typefaces` or `packages/dossier-kit` is in the diff.
+
+`codex: opted out` — `external-model-clis: off`.
+
+### Two decisions worth re-reading before this merges
+
+- **D3 took neither branch of the brief's binary**, because neither survives:
+  `provider-cycle` cannot be implemented without a billing anchor we do not
+  hold, and removing the periods reverses `spec-DOS-keys-budgets.md` §3.2 for a
+  reason that is load-bearing on the Swift clients. §5 has the argument.
+- **D2 records a Provisional decision rather than making one.** The retention
+  number is the owner's, and DR-0001 says so rather than dressing a default as a
+  choice. `noindex` was already decided and is recorded as Accepted.
+
