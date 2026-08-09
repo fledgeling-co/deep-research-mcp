@@ -55,7 +55,22 @@ public struct Palette: Sendable {
 
     /// DESIGN.md folded `--ink-faint` into `--ink-muted` in the light scheme: the two
     /// were within one percent of each other and the distinction did no work.
-    public var inkFaint: TokenColor { scheme == .light ? Self.hex("#63676D") : Self.hex("#7C8085") }
+    ///
+    /// **The dark value never received the 8 August dark repair, and this is the
+    /// second token in this file to have missed it.** It read `#7C8085` — the
+    /// value that repair replaced, and one of the two named causes of the 141
+    /// contrast failures the first dark render found. On dark `--paper-shade` it
+    /// measures **4.29** and on `--paper-deep` 3.95; `#8A8E94` measures 5.17 and
+    /// 4.77. DESIGN.md §2, `packages/design-tokens/src/tokens.mjs` and
+    /// `DossierKit.WidgetPalette` have all carried `#8A8E94` since the repair, so
+    /// this file was the last holdout and disagreed with every other statement of
+    /// the same token.
+    ///
+    /// Found by `ReportContrastTests`, which measures the pairs a screen actually
+    /// paints rather than the pairs the palette advertises. `PaletteFidelityTests`
+    /// did not catch it because it asserts transcription against DESIGN.md's
+    /// *light* block and only checks the dark scheme's distinctness.
+    public var inkFaint: TokenColor { scheme == .light ? Self.hex("#63676D") : Self.hex("#8A8E94") }
 
     // MARK: - Proof red — THE accent
 
