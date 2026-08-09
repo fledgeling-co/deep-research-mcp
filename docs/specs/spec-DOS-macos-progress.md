@@ -242,3 +242,102 @@ the Mac's run surface. The mocks draw none, so none is built (§8).
   asserts the encoded bytes against the DTO's whitelist, which is the same
   fixture-pinning discipline `push.fixtures.json` uses, but it is not a live
   request. Compilation is not a delivery.
+
+---
+
+## 14. Delivered
+
+Six slices on `feature/DOS-macos-progress`, each committed as it went green.
+
+| Slice | What landed |
+|---|---|
+| 1 | `RunProgressReport` + `ProgressLedger` — the values and the delta |
+| 2 | `ProgressRateLimiter` — the route's own ceiling, held on this side |
+| 3 | `ProgressTransport`, `RecordingProgressTransport`, `CloudProgressTransport`, `ProgressEndpoint` |
+| 4 | `RunProgressReporter` and the one call in `RunHost.tick` that gives it all a caller |
+| 5 | iOS: the absent-source guard, `LiveActivityTicker`, and its wiring in `App.swift` |
+| 6 | This note |
+
+`ShellStore.swift` was not edited. The reporter is a defaulted `RunHost`
+parameter, so the shell's construction site compiles unchanged and its
+read-status/write-intents rule keeps having no exceptions.
+
+### What the build found that this spec did not predict
+
+**The ledger recorded a report at the point it was decided, not sent.** So a
+report the rate limiter held back was forgotten for ever — and the case that
+breaks is the one this whole feature exists for: a run that settles on a tick
+where the ceiling is full never reports its terminal members, so the Live
+Activity never ends. The ledger now splits owed from sent (`recordSent`), and
+"a report nobody sent is still owed" is a test.
+
+**A delta is not enough to prevent a burst; it prevents a *repeat*.** On a cold
+start the ledger remembers nothing, so every run in the journal — including
+hundreds of finished ones — is a change. A run that had already settled when the
+process first sees it is adopted silently, which is the same judgement
+`ActivityLifecycle.directive` makes about an Activity for a run that ended before
+the host existed.
+
+**Wiring the phone's driver required fixing it, not just calling it.** The App
+Group is unprovisioned, so the reader answers `.absent` and the snapshot is
+`.never` — and `ActivityLifecycle.directive`'s orphan rule ends an active
+Activity whose run is not in the snapshot. A timer here would not have been
+inert; it would have ended every Activity on the tick after it started. That is
+now asserted directly (`testTheOrphanRuleIsWhatTheGuardIsProtectingAgainst`)
+rather than argued in a comment.
+
+**`clearFailure` had to be computed, not stored.** Derived from the *previous*
+report it flips back to false on the tick after a recovery, which manufactures a
+report describing nothing. Derived from the current member (`failure == nil`) it
+is idempotent, and `Member` can then compare by synthesised equality — which is
+what makes a field added to the route automatically a field that can trigger a
+report.
+
+**A run id is one path segment, and `.urlPathAllowed` permits `/`.** The phone's
+own `DossierAPI.percentEncoded` has the same gap; it is left alone rather than
+fixed here, because it is a sibling's surface. Noted rather than swallowed.
+
+**A data race the first draft had.** The ledger is read on the tick's thread and
+written on whichever queue the transport answers on. Found by audit, closed with
+the reporter's recursive lock, and asserted through behaviour with a transport
+that answers off-queue.
+
+### Verified, and how
+
+- `pnpm exec turbo run lint typecheck build test --force` — **24 successful,
+  24 total; `Cached: 0 cached, 24 total`.** The count read off the `Cached:`
+  line rather than the task count, because a fully replayed run also says 24.
+- `pnpm macos:gate` — **`Executed 709 tests, with 0 failures`**, grepped rather
+  than read off swift-testing's green zero, then **BUILD SUCCEEDED**.
+- `pnpm kit:test` — **285** XCTest cases.
+- `pnpm typefaces:test` — **21**.
+- `pnpm ios:gate` — xcodegen, unsigned simulator build, widget extension
+  embedded, then **70 tests on an iPhone and 70 on an iPad**, `** TEST
+  SUCCEEDED **`.
+- A10 re-run by name on both sides rather than assumed:
+  `LiveActivityWireTests.testEveryTerminalNoteMatchesTheSettlementHeadline`
+  passed, and `push.test.ts`'s terminal-note case passed.
+- `packages/mcp` — **0 diff lines** against the integration branch
+  (`git diff --stat ai/monorepo-and-design-contract...HEAD -- packages/mcp`).
+- `docs/features-to-triage/LEDGER.md` — not edited; the id was pre-allocated.
+
+New tests this feature adds: 44 macOS (13 ledger, 6 rate limiter, 11 wire, 14
+host) and 10 iOS.
+
+### Not verified, and stated
+
+Everything §13 said could not be, and one thing it did not:
+
+- **No request has ever been made.** This Mac has no credential, so
+  `CloudProgressTransport.send` has never run against a server — only its
+  request-building and its status-code mapping are asserted. The transport is
+  proved to the same depth `apps/api`'s APNs client was before it met a real
+  APNs, and no further.
+- **`LiveActivityTicker` has never reconciled anything.** It runs, and the
+  driver's guard returns before any directive is applied, because the App Group
+  is unprovisioned. The loop is proved to be a no-op; it is not proved to do
+  anything.
+- **The route has never seen this encoder's output.** A8 pins the key set
+  against the DTO by hand. A fixture both languages read — the discipline
+  `push.fixtures.json` uses — would be stronger, and is the obvious next step if
+  the shape ever changes.
