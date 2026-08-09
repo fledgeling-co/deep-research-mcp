@@ -11,7 +11,21 @@
     "the composer states cannot produce. See `runsEstimate`.",
     "",
     "`funding` covers the routing rule the brief turns on: credits are spent only",
-    "`funding` covers the routing rule the brief turns on: credits are spent only where no key of the user's covers the run AND the run executes in our cloud."
+    "where no key of the user's covers the run AND the run executes in our cloud.",
+    "",
+    "DOS-key-vault rewrote five of these rows. Every one used `held-locally` on a",
+    "CLOUD run and expected the key to pay, which was the shipped assumption this",
+    "item reversed: a key in a Mac's Keychain is not reachable from a Vercel",
+    "Sandbox. The rows are about budget and credit arithmetic rather than about",
+    "where a key sits, so each keeps its subject and takes `held-in-cloud`, which",
+    "is the state that is genuinely reachable and now has a producer.",
+    "",
+    "The row named 'a LOCAL run by an entitled account' exists because the Swift",
+    "mirror was wrong and no row caught it. `Funding.source` took no execution",
+    "parameter and answered `.credits` for an absent key on a local run — our",
+    "money for a job on the user's own Mac. Local, absent and entitled never",
+    "appeared together in one row, so the table agreed with both sides while they",
+    "disagreed with each other."
   ],
   "balances": [
     {
@@ -123,7 +137,7 @@
       "standings": [
         {
           "provider": "gemini",
-          "keyState": "held-locally",
+          "keyState": "held-in-cloud",
           "limitCents": 6000,
           "settledCents": 4120,
           "committedCents": 0
@@ -181,7 +195,7 @@
       "standings": [
         {
           "provider": "gemini",
-          "keyState": "held-locally",
+          "keyState": "held-in-cloud",
           "limitCents": 6000,
           "settledCents": 0,
           "committedCents": 0
@@ -225,7 +239,7 @@
       "standings": [
         {
           "provider": "openai",
-          "keyState": "held-locally",
+          "keyState": "held-in-cloud",
           "limitCents": 2500,
           "settledCents": 2500,
           "committedCents": 0
@@ -355,7 +369,7 @@
       "standings": [
         {
           "provider": "gemini",
-          "keyState": "held-locally",
+          "keyState": "held-in-cloud",
           "limitCents": 6000,
           "settledCents": 0,
           "committedCents": 0
@@ -384,7 +398,7 @@
       "standings": [
         {
           "provider": "openai",
-          "keyState": "held-locally",
+          "keyState": "held-in-cloud",
           "limitCents": 2500,
           "settledCents": 2500,
           "committedCents": 0
@@ -461,6 +475,152 @@
       ],
       "message": "This run needs a key or a subscription",
       "refusalMessage": "Perplexity has no key stored for cloud runs, and credits need a cloud subscription, because they spend our provider accounts rather than yours."
+    },
+    {
+      "name": "a cloud run whose key is only on a Mac is refused, never paid around with credits",
+      "execution": "cloud",
+      "estimate": {
+        "lowUsd": 1,
+        "highUsd": 3
+      },
+      "requested": [
+        "gemini"
+      ],
+      "entitled": true,
+      "creditAvailableCents": 10000,
+      "creditCommittedCents": 0,
+      "standings": [
+        {
+          "provider": "gemini",
+          "keyState": "held-locally",
+          "limitCents": 6000,
+          "settledCents": 0,
+          "committedCents": 0
+        }
+      ],
+      "ok": false,
+      "refusalKinds": [
+        "key-unreachable"
+      ],
+      "message": "This run needs a key the cloud can reach",
+      "refusalMessage": "Your Google Gemini key is on a Mac, and a cloud run cannot reach it. Hold it for cloud runs, or run this on the Mac that has it."
+    },
+    {
+      "name": "a sealed key is not a cloud key — the server cannot open it",
+      "execution": "cloud",
+      "estimate": {
+        "lowUsd": 1,
+        "highUsd": 3
+      },
+      "requested": [
+        "perplexity"
+      ],
+      "entitled": true,
+      "creditAvailableCents": 10000,
+      "creditCommittedCents": 0,
+      "standings": [
+        {
+          "provider": "perplexity",
+          "keyState": "synced",
+          "limitCents": null,
+          "settledCents": 0,
+          "committedCents": 0
+        }
+      ],
+      "ok": false,
+      "refusalKinds": [
+        "key-unreachable"
+      ],
+      "message": "This run needs a key the cloud can reach",
+      "refusalMessage": "Your Perplexity key is sealed in your account, and we cannot open it. Hold it for cloud runs, or run this on a Mac that has unlocked it."
+    },
+    {
+      "name": "a revoked key is refused before credits step in",
+      "execution": "cloud",
+      "estimate": {
+        "lowUsd": 1,
+        "highUsd": 3
+      },
+      "requested": [
+        "openai"
+      ],
+      "entitled": true,
+      "creditAvailableCents": 10000,
+      "creditCommittedCents": 0,
+      "revoked": [
+        "openai"
+      ],
+      "standings": [
+        {
+          "provider": "openai",
+          "keyState": "held-locally",
+          "limitCents": null,
+          "settledCents": 0,
+          "committedCents": 0
+        }
+      ],
+      "ok": false,
+      "refusalKinds": [
+        "key-unreachable"
+      ],
+      "message": "This run names a key you revoked",
+      "refusalMessage": "OpenAI was revoked, so a cloud run cannot use it. Deposit again, or remove it from your account to use credits instead."
+    },
+    {
+      "name": "a LOCAL run by an entitled account with no key recorded is still the user’s own money",
+      "execution": "local",
+      "estimate": {
+        "lowUsd": 1,
+        "highUsd": 3
+      },
+      "requested": [
+        "xai"
+      ],
+      "entitled": true,
+      "creditAvailableCents": 10000,
+      "creditCommittedCents": 0,
+      "standings": [
+        {
+          "provider": "xai",
+          "keyState": "absent",
+          "limitCents": null,
+          "settledCents": 0,
+          "committedCents": 0
+        }
+      ],
+      "ok": true,
+      "sources": {
+        "xai": "key"
+      },
+      "creditCents": 0
+    },
+    {
+      "name": "a local run on a key held only on that Mac is untouched by the reachability rule",
+      "execution": "local",
+      "estimate": {
+        "lowUsd": 1,
+        "highUsd": 3
+      },
+      "requested": [
+        "gemini"
+      ],
+      "entitled": true,
+      "creditAvailableCents": 10000,
+      "creditCommittedCents": 0,
+      "standings": [
+        {
+          "provider": "gemini",
+          "keyState": "held-locally",
+          "limitCents": 6000,
+          "settledCents": 4120,
+          "committedCents": 0
+        }
+      ],
+      "ok": true,
+      "sources": {
+        "gemini": "key"
+      },
+      "creditCents": 0
     }
   ]
 }

@@ -375,6 +375,63 @@ export type FundingSource = z.infer<typeof fundingSourceSchema>;
  * So `key` means "the user's own provider account pays" and `credits` means
  * "ours does". It is about whose money moves.
  */
+/**
+ * Can the thing that will execute this run actually reach this key?
+ *
+ * **The question `fundingFor` used to ask was "is there a key", and for a cloud
+ * run that is the wrong question.** Two of the four states record a key that
+ * exists and that a Vercel Sandbox cannot obtain:
+ *
+ * - `held-locally` — it is in a Mac's Keychain. The sandbox is not that Mac.
+ * - `synced` — it is sealed with a passphrase that never left that Mac, so the
+ *   server holds a box it cannot open. `DOS-cloud-sync` built it that way on
+ *   purpose and `sync-crypto.ts` says so.
+ *
+ * Only `held-in-cloud` is reachable from the cloud, which is the entire reason
+ * that state exists and now has a producer (`vault.ts`).
+ *
+ * For a `local` run every non-`absent` state is reachable: the run executes on
+ * the user's own Mac, which holds its own key whether or not this service was
+ * ever told about it. `absent` is reachable there too, for the same reason —
+ * the record is what we were told, not what exists — which is why the caller
+ * still routes `absent` + `local` to `key`.
+ */
+export function isKeyReachable(state: KeyStorageState, execution: RunExecution): boolean {
+  if (execution === 'local') return true;
+  switch (state) {
+    case 'held-in-cloud':
+      return true;
+    case 'held-locally':
+    case 'synced':
+    case 'absent':
+      return false;
+    default: {
+      const _exhaustive: never = state;
+      return _exhaustive;
+    }
+  }
+}
+
+/**
+ * A cloud run naming a key that exists and cannot be reached from the cloud.
+ *
+ * Distinct from `isUnfundable`, which is about having no key at all. Here the
+ * user HAS a key and reasonably believes it is what pays — it is simply
+ * somewhere the sandbox cannot get to.
+ *
+ * **Refused rather than routed to credits, deliberately.** Credits exist
+ * because we front the spend where the user has no key; drawing them here would
+ * spend our money on behalf of somebody who thinks their own key is paying,
+ * which is the same override `decideFunding` already refuses for a breached
+ * budget. The honest answer names both ways out.
+ */
+export function isKeyStranded(
+  keyState: KeyStorageState,
+  execution: RunExecution,
+): boolean {
+  return execution === 'cloud' && keyState !== 'absent' && !isKeyReachable(keyState, execution);
+}
+
 export function fundingFor(
   keyState: KeyStorageState,
   execution: RunExecution,
@@ -428,6 +485,27 @@ export const creditGateRefusalSchema = z.object({
 export type CreditGateRefusal = z.infer<typeof creditGateRefusalSchema>;
 
 /**
+ * A cloud run naming a key the cloud cannot reach.
+ *
+ * Two ways that happens and they need different sentences, so the reason is
+ * carried rather than inferred:
+ *
+ * - `stranded` — the key exists somewhere the sandbox is not. A Keychain on a
+ *   Mac, or a sealed box we cannot open.
+ * - `revoked` — the key was in the vault and its ciphertext was destroyed.
+ *
+ * `keyState` travels with it because the sentence differs again between "on
+ * this Mac" and "sealed in your account", and a client reconstructing that from
+ * a code would be the second copy of a rule this package exists to hold once.
+ */
+export const keyUnreachableRefusalSchema = z.object({
+  providers: z.array(providerSchema).min(1).max(16),
+  reason: z.enum(['stranded', 'revoked']),
+  message: z.string().max(400),
+});
+export type KeyUnreachableRefusal = z.infer<typeof keyUnreachableRefusalSchema>;
+
+/**
  * Every way a run can be refused, in one list.
  *
  * A union rather than three parallel arrays: the caller renders whatever it is
@@ -439,11 +517,16 @@ export type CreditGateRefusal = z.infer<typeof creditGateRefusalSchema>;
  * a **cloud** run naming a provider with no key, on an account with no
  * subscription. Nobody can fund that — there is no key for us to use and no
  * entitlement to spend against — and the honest answer names both ways out.
+ *
+ * The `key-unreachable` arm is its near neighbour and is not the same thing: a
+ * key EXISTS and the cloud cannot get to it. Credits deliberately do not step
+ * in, because the user has a key and believes it is paying (`isKeyStranded`).
  */
 export const fundingRefusalSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('budget'), refusal: z.custom<SpendRefusal>() }),
   z.object({ kind: z.literal('credits'), refusal: creditRefusalSchema }),
   z.object({ kind: z.literal('not-subscribed'), refusal: creditGateRefusalSchema }),
+  z.object({ kind: z.literal('key-unreachable'), refusal: keyUnreachableRefusalSchema }),
 ]);
 export type FundingRefusal = z.infer<typeof fundingRefusalSchema>;
 
@@ -463,6 +546,8 @@ export function fundingRefusalMessage(refusal: FundingRefusal): string {
       return refusal.refusal.message;
     case 'not-subscribed':
       return refusal.refusal.message;
+    case 'key-unreachable':
+      return refusal.refusal.message;
     default: {
       const _exhaustive: never = refusal;
       return _exhaustive;
@@ -478,6 +563,7 @@ export function fundingRefusalProviders(refusal: FundingRefusal): ProviderId[] {
     case 'credits':
       return refusal.refusal.providers;
     case 'not-subscribed':
+    case 'key-unreachable':
       return refusal.refusal.providers;
     default: {
       const _exhaustive: never = refusal;
@@ -527,6 +613,15 @@ export function decideFunding(input: {
   standings: ProviderStanding[];
   /** Per provider, from the budget rows. A provider absent here has no key. */
   keyStates: Partial<Record<ProviderId, KeyStorageState>>;
+  /**
+   * Providers whose vaulted key was revoked.
+   *
+   * A vault fact rather than a storage-location one, which is why it arrives
+   * beside `keyStates` instead of as a fifth `KeyStorageState`. Collapsing it
+   * into the enum would make "where is this key" and "was it withdrawn" the
+   * same question, and they are not — a revoked key can still be on a Mac.
+   */
+  revoked?: ProviderId[];
   credits: CreditStanding;
   estimate: CostBand;
   requested: ProviderId[];
@@ -540,11 +635,26 @@ export function decideFunding(input: {
   // one provider twice must reserve once.
   const unique = [...new Set(input.requested)];
   const execution = input.execution ?? 'local';
+  const revoked = new Set(input.revoked ?? []);
   const keyed: ProviderId[] = [];
   const credited: ProviderId[] = [];
   const unfundable: ProviderId[] = [];
+  const stranded: ProviderId[] = [];
+  const withdrawn: ProviderId[] = [];
   for (const provider of unique) {
     const state = input.keyStates[provider] ?? 'absent';
+    // Revocation is checked before anything else, because it is the one fact
+    // that outranks the record: a provider whose vaulted key was destroyed may
+    // still read `held-locally` from a Mac, and a cloud run must not be told
+    // that Mac's key will pay.
+    if (execution === 'cloud' && revoked.has(provider)) {
+      withdrawn.push(provider);
+      continue;
+    }
+    if (isKeyStranded(state, execution)) {
+      stranded.push(provider);
+      continue;
+    }
     if (isUnfundable(state, execution, input.credits.entitled)) {
       unfundable.push(provider);
       continue;
@@ -555,6 +665,28 @@ export function decideFunding(input: {
   }
 
   const refusals: FundingRefusal[] = [];
+
+  if (stranded.length > 0) {
+    refusals.push({
+      kind: 'key-unreachable',
+      refusal: {
+        providers: stranded,
+        reason: 'stranded',
+        message: strandedMessage(stranded, input.keyStates),
+      },
+    });
+  }
+
+  if (withdrawn.length > 0) {
+    refusals.push({
+      kind: 'key-unreachable',
+      refusal: {
+        providers: withdrawn,
+        reason: 'revoked',
+        message: `${namesOf(withdrawn)} ${withdrawn.length === 1 ? 'was' : 'were'} revoked, so a cloud run cannot use ${withdrawn.length === 1 ? 'it' : 'them'}. Deposit again, or remove ${withdrawn.length === 1 ? 'it' : 'them'} from your account to use credits instead.`,
+      },
+    });
+  }
 
   if (unfundable.length > 0) {
     const reason = input.credits.unavailableReason?.trim();
@@ -655,12 +787,48 @@ function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
+/**
+ * The sentence for a key the cloud cannot reach.
+ *
+ * Where the key actually is decides the wording, because the two cases have
+ * different ways out. A Keychain key can be run against on that Mac; a sealed
+ * key cannot be opened by anyone but the person with the passphrase, so
+ * suggesting a Mac would be the wrong advice for someone whose only copy is the
+ * box. Both may deposit.
+ */
+function strandedMessage(
+  providers: ProviderId[],
+  keyStates: Partial<Record<ProviderId, KeyStorageState>>,
+): string {
+  const names = namesOf(providers);
+  const one = providers.length === 1;
+  const allSealed = providers.every((provider) => keyStates[provider] === 'synced');
+  const where = allSealed
+    ? `${one ? 'is' : 'are'} sealed in your account, and we cannot open ${one ? 'it' : 'them'}`
+    : `${one ? 'is' : 'are'} on a Mac, and a cloud run cannot reach ${one ? 'it' : 'them'}`;
+  const out = allSealed
+    ? `Hold ${one ? 'it' : 'them'} for cloud runs, or run this on a Mac that has unlocked ${one ? 'it' : 'them'}.`
+    : `Hold ${one ? 'it' : 'them'} for cloud runs, or run this on the Mac that has ${one ? 'it' : 'them'}.`;
+  return `Your ${names} ${one ? 'key' : 'keys'} ${where}. ${out}`;
+}
+
 function headlineFor(refusals: FundingRefusal[]): string {
   const budget = refusals.filter((refusal) => refusal.kind === 'budget');
   const hasCredits = refusals.some((refusal) => refusal.kind === 'credits');
   const hasGate = refusals.some((refusal) => refusal.kind === 'not-subscribed');
+  const stranded = refusals.some(
+    (refusal) => refusal.kind === 'key-unreachable' && refusal.refusal.reason === 'stranded',
+  );
+  const revoked = refusals.some(
+    (refusal) => refusal.kind === 'key-unreachable' && refusal.refusal.reason === 'revoked',
+  );
 
   const parts: string[] = [];
+  // Before the gate, because it is the more specific fact: a user with a key
+  // the cloud cannot reach who is told "needs a key or a subscription" would
+  // reasonably reply that they have a key.
+  if (stranded) parts.push('needs a key the cloud can reach');
+  if (revoked) parts.push('names a key you revoked');
   if (hasGate) parts.push('needs a key or a subscription');
   if (budget.length > 0) {
     const names = budget.map((entry) => (entry.refusal as SpendRefusal).providerLabel);

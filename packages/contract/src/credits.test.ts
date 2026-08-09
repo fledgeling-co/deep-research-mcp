@@ -17,6 +17,8 @@ import {
   creditsViewSchema,
   decideFunding,
   fundingFor,
+  isKeyReachable,
+  isKeyStranded,
   isTopUpAmount,
   isUnfundable,
   runsEstimate,
@@ -198,6 +200,7 @@ function decideFromFixture(
   return decideFunding({
     standings,
     keyStates,
+    revoked: 'revoked' in row ? (row.revoked as ProviderId[]) : undefined,
     credits: {
       entitled: row.entitled,
       unavailableReason: null,
@@ -242,7 +245,6 @@ describe('which money pays, decided per provider before anything spends', () => 
 
   it('needs all three conditions: cloud, no key, and an entitlement', () => {
     expect(fundingFor('absent', 'cloud', true)).toBe('credits');
-    expect(fundingFor('held-locally', 'cloud', true)).toBe('key');
     expect(fundingFor('held-in-cloud', 'cloud', true)).toBe('key');
 
     // Each condition, removed one at a time, flips the answer back to `key`.
@@ -253,6 +255,70 @@ describe('which money pays, decided per provider before anything spends', () => 
     expect(isUnfundable('absent', 'cloud', false)).toBe(true);
     expect(isUnfundable('absent', 'local', false)).toBe(false);
     expect(isUnfundable('held-in-cloud', 'cloud', false)).toBe(false);
+  });
+
+  describe('reachability — the question a cloud run actually asks', () => {
+    it('lets a local run reach every state, including the ones it was never told about', () => {
+      for (const state of ['absent', 'held-locally', 'synced', 'held-in-cloud'] as const) {
+        expect(isKeyReachable(state, 'local')).toBe(true);
+      }
+    });
+
+    it('lets a cloud run reach only the vaulted key', () => {
+      expect(isKeyReachable('held-in-cloud', 'cloud')).toBe(true);
+      // A Keychain on a Mac the sandbox is not.
+      expect(isKeyReachable('held-locally', 'cloud')).toBe(false);
+      // A box sealed with a passphrase the server does not have. `DOS-cloud-sync`
+      // built it that way on purpose; this is what that decision costs.
+      expect(isKeyReachable('synced', 'cloud')).toBe(false);
+      expect(isKeyReachable('absent', 'cloud')).toBe(false);
+    });
+
+    it('calls a key stranded only when one exists and the cloud cannot get it', () => {
+      expect(isKeyStranded('held-locally', 'cloud')).toBe(true);
+      expect(isKeyStranded('synced', 'cloud')).toBe(true);
+      // `absent` is not stranded — there is nothing to strand, and that case
+      // belongs to credits or to the gate.
+      expect(isKeyStranded('absent', 'cloud')).toBe(false);
+      expect(isKeyStranded('held-in-cloud', 'cloud')).toBe(false);
+      // A local run is never stranded, whatever the record says.
+      for (const state of ['absent', 'held-locally', 'synced', 'held-in-cloud'] as const) {
+        expect(isKeyStranded(state, 'local')).toBe(false);
+      }
+    });
+
+    it('refuses a stranded key rather than quietly spending credits on it', () => {
+      // The user HAS a key and believes it is paying. Drawing our credits would
+      // override that, which is the same override a breached budget refuses.
+      const decision = decideFromFixture(
+        fixtures.funding.find((row) => row.name.startsWith('a cloud run whose key is only'))!,
+      );
+      expect(decision.ok).toBe(false);
+      if (decision.ok) throw new Error('unreachable');
+      expect(decision.refusals.map((r) => r.kind)).toEqual(['key-unreachable']);
+      expect(decision.refusals.every((r) => r.kind !== 'credits')).toBe(true);
+    });
+
+    it('refuses a revoked key before credits step in', () => {
+      const decision = decideFromFixture(
+        fixtures.funding.find((row) => row.name.startsWith('a revoked key'))!,
+      );
+      expect(decision.ok).toBe(false);
+      if (decision.ok) throw new Error('unreachable');
+      const [refusal] = decision.refusals;
+      expect(refusal?.kind).toBe('key-unreachable');
+      if (refusal?.kind !== 'key-unreachable') throw new Error('unreachable');
+      expect(refusal.refusal.reason).toBe('revoked');
+    });
+
+    it('does not apply revocation to a local run', () => {
+      // The vault copy is gone; the Mac's own key is not, and a run on that Mac
+      // spends it exactly as before. Revoking a cloud copy must not disable the
+      // free tier.
+      const row = fixtures.funding.find((r) => r.name.startsWith('a revoked key'))!;
+      const decision = decideFromFixture(row, { execution: 'local' });
+      expect(decision.ok).toBe(true);
+    });
   });
 
   it('never draws credits for a run executing on the user’s own machine', () => {
