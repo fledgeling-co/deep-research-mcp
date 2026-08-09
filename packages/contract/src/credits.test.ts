@@ -22,6 +22,8 @@ import {
   isTopUpAmount,
   isUnfundable,
   runsEstimate,
+  startRefusalKind,
+  startRefusalKindFor,
   startTopUpRequestSchema,
   topUpHandoffSchema,
   topUpOptionsSchema,
@@ -30,6 +32,7 @@ import {
   type TopUpOption,
 } from './credits';
 import type { RunExecution } from './run-execution';
+import { startRefusalSchema } from './lifecycle';
 import { formatMoney, type KeyStorageState, type ProviderId, type ProviderStanding } from './budget';
 
 // ── the arithmetic and the band ──────────────────────────────────────────────
@@ -400,5 +403,47 @@ describe('the top-up request', () => {
       purchaseId: 'cp_1',
     });
     if (smuggled.success) expect('purchaseId' in smuggled.data).toBe(false);
+  });
+});
+
+describe('which card a funding refusal becomes', () => {
+  const budget = { kind: 'budget' as const, refusal: {} as never };
+  const credits = { kind: 'credits' as const, refusal: {} as never };
+  const gate = { kind: 'not-subscribed' as const, refusal: {} as never };
+  const stranded = {
+    kind: 'key-unreachable' as const,
+    refusal: { providers: ['gemini' as const], reason: 'stranded' as const, message: 'x' },
+  };
+
+  it('stops labelling every funding refusal a budget refusal', () => {
+    // `RunsService.start` hardcoded `'budget'` for all of them, so a run refused
+    // for having no key and no subscription reached the client as a spend
+    // refusal — and `'no-keys'` was a card `run-cards.ts` rendered and nothing
+    // produced. The same shape of defect as `held-in-cloud`, one layer up.
+    expect(startRefusalKind(budget)).toBe('budget');
+    expect(startRefusalKind(credits)).toBe('budget');
+    expect(startRefusalKind(gate)).toBe('no-keys');
+    expect(startRefusalKind(stranded)).toBe('key-unreachable');
+  });
+
+  it('is a kind the wire actually carries', () => {
+    // A mapping to a value `startRefusalSchema` does not accept would fail at
+    // the boundary rather than here, which is the wrong place to find it.
+    const kinds = startRefusalSchema.shape.kind.options as readonly string[];
+    for (const refusal of [budget, credits, gate, stranded]) {
+      expect(kinds).toContain(startRefusalKind(refusal));
+    }
+  });
+
+  it('leads with the most specific reason when a run is refused twice', () => {
+    // A card telling somebody to raise a limit they cannot reach anyway sends
+    // them round twice. The message still names both (`headlineFor`); this
+    // decides only what the card leads with.
+    expect(startRefusalKindFor([budget, stranded])).toBe('key-unreachable');
+    expect(startRefusalKindFor([budget, gate])).toBe('no-keys');
+    expect(startRefusalKindFor([budget, credits])).toBe('budget');
+    // Never a refusal with nothing in it — but if one arrived, `budget` is the
+    // card that promises the least.
+    expect(startRefusalKindFor([])).toBe('budget');
   });
 });

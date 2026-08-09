@@ -555,6 +555,56 @@ export function fundingRefusalMessage(refusal: FundingRefusal): string {
   }
 }
 
+/**
+ * Which `StartRefusal.kind` a funding refusal becomes.
+ *
+ * The mapping lives here, once, because `RunsService.start` used to hardcode
+ * `'budget'` for **every** funding refusal — so a run refused for having no key
+ * and no subscription arrived at the client labelled as a spend refusal, and
+ * `'no-keys'` was a case `run-cards.ts` rendered and nothing produced. That is
+ * the same shape of defect as `held-in-cloud` having no producer, one layer up.
+ *
+ * `key-unreachable` maps to its own kind rather than to either neighbour: the
+ * budget card would tell somebody to raise a limit nothing touched, and the
+ * no-keys card's way out is buying credits, which is exactly what this refusal
+ * declines to do on the user's behalf.
+ */
+export function startRefusalKind(
+  refusal: FundingRefusal,
+): 'budget' | 'no-keys' | 'key-unreachable' {
+  switch (refusal.kind) {
+    case 'budget':
+    case 'credits':
+      return 'budget';
+    case 'not-subscribed':
+      return 'no-keys';
+    case 'key-unreachable':
+      return 'key-unreachable';
+    default: {
+      const _exhaustive: never = refusal;
+      return _exhaustive;
+    }
+  }
+}
+
+/**
+ * The kind for a whole decision, when several refusals arrive together.
+ *
+ * The most specific one wins, so a run refused for both an unreachable key and
+ * a breached budget is not shown a card telling it to raise a limit it cannot
+ * reach anyway. A refusal that names one reason sends a user round twice, and
+ * this picks which reason the CARD leads with — the message still names them
+ * all (`headlineFor`).
+ */
+export function startRefusalKindFor(
+  refusals: FundingRefusal[],
+): 'budget' | 'no-keys' | 'key-unreachable' {
+  const kinds = refusals.map(startRefusalKind);
+  if (kinds.includes('key-unreachable')) return 'key-unreachable';
+  if (kinds.includes('no-keys')) return 'no-keys';
+  return 'budget';
+}
+
 /** Which providers a refusal is about. Same reasoning as the message. */
 export function fundingRefusalProviders(refusal: FundingRefusal): ProviderId[] {
   switch (refusal.kind) {
