@@ -22,10 +22,10 @@ if ! command -v xcodegen >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "==> [1/4] xcodegen generate"
+echo "==> [1/5] xcodegen generate"
 xcodegen generate
 
-echo "==> [2/4] xcodebuild (simulator, unsigned)"
+echo "==> [2/5] xcodebuild (simulator, unsigned)"
 xcodebuild \
   -project Dossier.xcodeproj \
   -scheme Dossier \
@@ -37,7 +37,7 @@ xcodebuild \
   build \
   | tail -5
 
-echo "==> [3/4] widget extension embedded?"
+echo "==> [3/5] widget extension embedded?"
 # A widget extension that is not embedded is a widget the system never sees, and
 # the app still builds green without it — so this is checked rather than assumed.
 PRODUCTS=$(xcodebuild -project Dossier.xcodeproj -scheme Dossier \
@@ -50,7 +50,7 @@ if [ ! -d "$APPEX" ]; then
 fi
 echo "    $APPEX"
 
-echo "==> [4/4] xcodebuild test"
+echo "==> [4/5] xcodebuild test (iPhone)"
 # Tests need a concrete simulator, not the generic destination the build uses.
 # Discovered rather than hardcoded: simulator names change with every Xcode.
 SIM_ID=$(xcrun simctl list devices available --json \
@@ -79,6 +79,33 @@ xcodebuild \
 # xcodebuild's tail is no more trustworthy — so the exit status is taken from
 # xcodebuild itself rather than read off the output.
 xcodebuild -project Dossier.xcodeproj -scheme Dossier -destination "id=$SIM_ID" \
+  CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+  test >/dev/null 2>&1
+
+echo "==> [5/5] xcodebuild test (iPad)"
+# DOS-ios-shell made this a family "1,2" app with its own three-column iPadOS
+# layout, and DESIGN.md §10 names a stretched-phone iPad build as the failure
+# that section exists to prevent. A gate that only ever runs the phone would go
+# green over an app that no longer installs on the tablet — the family setting,
+# the orientation mask and the extension's own family all have to agree, and
+# nothing in a phone-only run reads any of them.
+PAD_ID=$(xcrun simctl list devices available --json \
+  | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next((x["udid"] for rs in d.values() for x in rs if x.get("isAvailable") and "iPad" in x["name"]), ""))')
+if [ -z "$PAD_ID" ]; then
+  echo "!!! no available iPad simulator — failing rather than reporting a green"
+  echo "!!! gate over the surface DESIGN.md treats as its own."
+  exit 1
+fi
+xcodebuild \
+  -project Dossier.xcodeproj \
+  -scheme Dossier \
+  -destination "id=$PAD_ID" \
+  CODE_SIGN_IDENTITY="" \
+  CODE_SIGNING_REQUIRED=NO \
+  CODE_SIGNING_ALLOWED=NO \
+  test \
+  | grep -E 'Executed [0-9]+ tests|\*\* TEST' || true
+xcodebuild -project Dossier.xcodeproj -scheme Dossier -destination "id=$PAD_ID" \
   CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
   test >/dev/null 2>&1
 
