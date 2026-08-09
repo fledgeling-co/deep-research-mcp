@@ -78,6 +78,48 @@ public struct Intent: Codable, Equatable, Sendable, Identifiable {
     }
 }
 
+/// The payload keys, named once.
+///
+/// The composer writes them and the host reads them, in two different targets. A
+/// string literal repeated across that boundary is a typo waiting to become a run
+/// that silently starts with the default tier.
+///
+/// **There is no key here for money, and that is the design.** The composer
+/// computes the estimate to draw the card, and the host computes it again — from
+/// `ResearchEstimate`, the same function — rather than reading it out of the
+/// payload. The precedent is `loadOlderTransactions`, which deliberately carries
+/// no cursor because *"putting a client-supplied cursor in an intent file would
+/// let the UI ask for a position the writer never issued"*. An intent is plain
+/// JSON in a directory; a payload-supplied `estimateHighCents` would be a number
+/// committed to the ledger on somebody else's say-so.
+public enum IntentPayload {
+    // MARK: startResearch
+
+    public static let question = "question"
+    /// A `RunnerID` raw value. Parsed through the enum, so an unknown value is
+    /// refused rather than becoming anything.
+    public static let runner = "runner"
+    /// `fast` or `max`. Absent means `fast`, matching `runTierSchema.default`.
+    public static let tier = "tier"
+    /// A device id, or `IntentPayload.thisMachine`.
+    public static let targetId = "targetId"
+
+    // MARK: stopRun
+
+    /// Which run to stop. Absent is only unambiguous when exactly one is live.
+    public static let runId = "runId"
+
+    // MARK: values
+
+    /// The target that means "the Mac this intent was written on".
+    public static let thisMachine = "self"
+
+    /// Matching `startRunRequestSchema` in `packages/contract`. A question is
+    /// journalled and replayed on every append, so an unbounded paste is not
+    /// merely large — it is large once per event for the life of the run.
+    public static let maximumQuestionLength = 20_000
+}
+
 /// Writes intent files atomically into `~/.dossier/intents/`.
 ///
 /// The destination is **computed, never passed in**, so no caller can redirect a
