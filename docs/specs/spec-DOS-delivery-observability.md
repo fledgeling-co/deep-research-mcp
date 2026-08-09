@@ -284,3 +284,132 @@ signed out, so what remains in it is worth reading.
 - **D7** — severity is a function in the contract and the log level follows it;
   the expected burial stops shouting. §7.
 - **D8** — the drain stays per-instance. Not argued for, not smuggled. §8.
+
+---
+
+## 13. Delivered
+
+Five slices plus three follow-ups, each committed as it went green, on
+`feature/DOS-delivery-observability`.
+
+| Slice | What landed |
+|---|---|
+| 1 | `@dossier/contract`: `NOTICE_CHANNELS`, `NOTICE_DEATH_SEVERITIES` + `noticeDeathSeverity`, the delivery-health schemas, `tallyDeathSeverity`, `capNoticeError` |
+| 2 | `RunNotice` as a discriminated union on `channel`; nullable `runId`/`deviceIds`; `payload`; `RunNoticeStore.health`; the schema's five additive changes and two new indexes |
+| 3 | Both adapters, `run-notice.shape.ts` shared between them, and 14 new store-contract cases run on both legs |
+| 4 | `NoticeOutbox`; `DurableRunNotifier` reduced to an adapter; `DurableActivityNotifier`; the budget push leg rerouted; the module rewired; severity-aware burial logging |
+| 5 | `DeliveryHealthController` + `DeliveryHealthService`, `/deliveries` in the console, the client call, the nav link |
+| — | The wire-level case in `admin-hop.spec.ts`, `/deliveries` added to the e2e deny-by-default gate, and the nav's narrow-screen overflow |
+
+### What the build found that the spec did not predict
+
+**The nav already overflowed on a phone, and a fourth link made it obvious.**
+Rendering `/deliveries` at 390 px showed 89 px of horizontal overflow. Measured
+again with the link removed, `ConsoleNav` was already 12 px over at 390 with
+*two* links — a defect that predates this item and that nobody had rendered. The
+fix is scoped to the change that exposed it (`.nav` wraps below 40 rem, the actor
+truncates), which happens to close the pre-existing 12 px as well, because the
+smallest fix for one is the fix for both.
+
+**A NUL byte separated a tally key, and made a source file binary to git.**
+It is a correct composite-key separator and it is also why `git diff --stat`
+reported `Bin 0 -> 4079 bytes` for `run-notice.shape.ts`. Every test passed. A
+source file git treats as binary cannot be read in a diff and cannot be merged by
+three-way merge — which, in a fleet whose worst defects have all been merge
+defects, is the expensive kind of invisible. A space separates them now; no
+channel and no reason contains one.
+
+**`.lean()` and `.aggregate()` do not apply a Mongoose default, so `channel`
+needed normalising on every read.** The schema defaults `channel` to `run`, which
+is correct and never runs: both read paths bypass document hydration. A notice
+appended before this feature would therefore have reached the outbox's exhaustive
+`switch` with no channel at all and fallen into its `never`. `normaliseNotice`
+supplies it on `claimDue`, `listByFleet` and the health sample; `$ifNull`
+supplies it inside the aggregate. Found by writing the Mongo adapter, not by
+reading the schema.
+
+**Spreading a discriminated union widens it back to the union.** A spread that
+adds an attempt to a `RunNotice` produces an object TypeScript will not accept as
+one, because the spread erases which arm it came from. Both the memory adapter's
+claim and its patch use `Object.assign` onto a clone instead, and the patch is
+typed to the delivery fields only — so a write cannot move a row out of its own
+channel.
+
+**A partial of a union distributes into something no builder can satisfy.** The
+store contract's `makeNotice` stopped compiling the moment its input became a
+union. Three builders, one per arm, which also makes an override on the wrong
+channel a compile error rather than a row carrying a provider on the run channel.
+
+## 14. Verified, and how
+
+- `pnpm exec turbo run lint typecheck build test --force` — **`Tasks: 24
+  successful, 24 total`, `Cached: 0 cached, 24 total`, exit 0**, no `FULL TURBO`
+  line. The cache line rather than the task count, per CLAUDE.md; the
+  test-inclusive form rather than `pnpm gate`, which runs no tests at all
+  (`DOS-apns-resilience` §10). Exit code captured directly rather than after a
+  pipe, because in zsh the array is `pipestatus` and `$?` after a pipeline is the
+  last stage's.
+- `apps/api` — **49 suites, 939 tests, 0 failures, 0 skipped**, with
+  `[mongo] reachable at mongodb://127.0.0.1:27017 — the Mongo store and restart
+  suites will run`. Both legs of the outbox contract executed; the Mongo leg is
+  not a skip, which is the line to grep rather than the task count.
+- `@dossier/contract` — 16 files, **624 tests**, 0 failures.
+- `apps/admin` e2e — **11 passed**, twice, on a private port
+  (`E2E_ADMIN_PORT=3197`) so a sibling worktree's dev server could not answer for
+  this one. `/deliveries` is in `GUARDED_PAGES`, so the deny-by-default gate now
+  covers it.
+- **The page was rendered, not assumed.** Driven at 1280 px and 390 px against a
+  stub API and a session minted with the harness's own secret: the heading, the
+  four counts, the actionable chips and a real transport error all present, and
+  `scrollWidth - clientWidth <= 0` at both widths. The scratch harness was
+  removed afterwards; what remains committed is the guarded-page case.
+- **Design rules, checked against the render rather than the source.** No filled
+  red anywhere — actionable is a chip (wash, border, label), the same treatment a
+  breached budget gets, and the page spends **zero** of its one proof-red filled
+  moment, because it has no primary action. No percentages: every number is an
+  exact count. No dark terminal block: nothing on this page is executing.
+  `--info` carries the provenance strip — which clock the numbers were read
+  against — and nothing else.
+- `packages/mcp` — **0 diff lines** (`git diff --numstat` against the base is
+  empty), so `mcp:gate` is not implicated.
+- No file under `apps/ios`, `apps/macos`, `packages/dossier-kit` or `design/` is
+  touched — checked with `--name-only`, not assumed — so `swift:gate` and
+  `ios:gate` cover nothing this branch changed.
+- `pnpm-lock.yaml` and every `package.json` untouched: no dependency added. The
+  controller suite is written with `new` plus metadata assertions rather than
+  `@nestjs/testing` and `supertest`, because neither is in this app and
+  `app.module.spec.ts` records why it should stay that way.
+- `docs/features-to-triage/LEDGER.md` untouched, as the fleet requires.
+- `external-model-clis: off` for this repo — every review ran in-family.
+  **codex: opted out.**
+
+## 15. Not verified, and stated
+
+- **No real APNs delivery, on any of the three channels.** Everything is proved
+  against a stub `ApnsClient` and a real MongoDB. `DOS-push-transport` §8 still
+  holds: no Team ID, no provisioned App ID, so "a phone received it" is not
+  assertable in this repo by any means. What is proved is that the right call is
+  made with the right arguments after a restart.
+- **The console page was rendered against a STUB API, not a live one.** What it
+  renders is real in shape — the contract's own `.strict()` schema — but no
+  render has been driven from a real `apps/api` holding real burials. The wire
+  itself is covered separately by `admin-hop.spec.ts` over a real socket; what is
+  unproven is the two joined end to end, which needs Redis and a sign-in — the
+  three-dependency problem `playwright.config.ts` documents.
+- **The supersede is proved against one store, not two writers.** Two concurrent
+  appends of an activity notice for one run could both delete and both insert,
+  leaving two rows. The consequence is one redundant Live Activity update rather
+  than a lost one, and the collapse id makes the second a no-op on the device —
+  but it is not serialised, and this is not a two-process test.
+- **`payload` is `Mixed` and is not schema-validated at rest.** An activity state
+  is parsed against the contract immediately before it is sent, so an unsendable
+  one is buried rather than dropped; a budget payload's provider is not, and a
+  missing one would produce a collapse id with an empty segment rather than an
+  error.
+- **The window is fixed at 24 hours and the outbox has no retention.** Rows are
+  never pruned, so `pending` and `sent` are counts over a collection that grows
+  for ever. Nothing breaks — every query is indexed and bounded — but "was it
+  worse last Tuesday" is unanswerable, and that is §11.4 rather than a silence.
+- **Nothing proves the drain is running in production.** `overdue` is the signal
+  that it is not, and it is a number on a page somebody has to open. An alert on
+  it would be the next item, and an alert needs somewhere to send one.
