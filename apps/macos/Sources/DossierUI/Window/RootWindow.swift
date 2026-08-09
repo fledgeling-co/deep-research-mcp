@@ -17,6 +17,7 @@ public struct RootWindow: View {
     /// feature exists to prevent.
     private let sync: CloudSyncSettings
     private let keysBudgets: KeysBudgetsModel
+    private let reports: ReportsSurface
     private let onIntent: (Intent.Kind) -> Void
 
     public init(
@@ -24,12 +25,14 @@ public struct RootWindow: View {
         settings: ShellSettings,
         sync: CloudSyncSettings,
         keysBudgets: KeysBudgetsModel = KeysBudgetsModel(rows: []),
+        reports: ReportsSurface = .unloaded,
         onIntent: @escaping (Intent.Kind) -> Void
     ) {
         _selection = selection
         self.settings = settings
         self.sync = sync
         self.keysBudgets = keysBudgets
+        self.reports = reports
         self.onIntent = onIntent
     }
 
@@ -72,6 +75,7 @@ public struct RootWindow: View {
             settings: settings,
             sync: sync,
             keysBudgets: keysBudgets,
+            reports: reports,
             onIntent: onIntent
         )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -93,6 +97,7 @@ public struct SectionDetail: View {
     private let keysBudgets: KeysBudgetsModel
     private let ledger: LedgerModel
     private let credits: CreditsModel
+    private let reports: ReportsSurface
 
     public init(
         section: ShellSection,
@@ -101,6 +106,7 @@ public struct SectionDetail: View {
         keysBudgets: KeysBudgetsModel = KeysBudgetsModel(rows: []),
         ledger: LedgerModel = .unloaded,
         credits: CreditsModel = .unloaded,
+        reports: ReportsSurface = .unloaded,
         onIntent: @escaping (Intent.Kind) -> Void
     ) {
         self.section = section
@@ -109,6 +115,7 @@ public struct SectionDetail: View {
         self.keysBudgets = keysBudgets
         self.ledger = ledger
         self.credits = credits
+        self.reports = reports
         self.onIntent = onIntent
     }
 
@@ -124,6 +131,14 @@ public struct SectionDetail: View {
     private var content: some View {
         if section == .settings {
             SettingsView(settings: settings, sync: sync)
+        } else if section == .reports {
+            // Unconditional, unlike the three sections below, and the difference
+            // is the point. Those fall through to the shell's empty state until
+            // their data has been read; this section OWNS its unloaded state and
+            // draws the mock's skeleton for it. Falling through here would show
+            // "No reports yet" before the library had been opened, which is the
+            // claim `ReportsModel.State` exists to keep the shell from making.
+            ReportsSection(surface: reports) { onIntent(.startResearch) }
         } else if section == .keys && !keysBudgets.isEmpty {
             // The shell's empty state stands until this Mac actually holds a
             // key or a ceiling; after that the real board replaces it.

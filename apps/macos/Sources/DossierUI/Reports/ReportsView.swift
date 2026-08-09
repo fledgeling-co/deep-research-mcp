@@ -55,15 +55,11 @@ public struct ReportsView: View {
         case .unloaded:
             SkeletonList()
         case .empty:
-            EmptyBlock(
-                EmptyStateCopy(
-                    label: "No reports yet",
-                    body: "Your first run lands here with a title and a one-line summary, "
-                        + "and stays readable offline.",
-                    action: ReportsModel.emptyAction
-                ),
-                action: onStartResearch
-            )
+            // The copy lives in `SectionCatalog`, where the shell's own empty
+            // state already quoted the mock. Restating it here would give one
+            // screen two wordings, and `DesignRuleTests` counts the red moment
+            // through the catalog.
+            EmptyBlock(ShellSection.reports.emptyState ?? Self.fallbackEmpty, action: onStartResearch)
         case let .unreadable(message):
             ShellNotice(message, wash: .warning)
         case let .loaded(rows):
@@ -74,6 +70,81 @@ public struct ReportsView: View {
             }
         }
     }
+
+    /// Unreachable while `SectionCatalog` carries the section's copy, and present
+    /// so that removing it there is a compile-time-safe change rather than a
+    /// screen that silently loses its empty state.
+    static let fallbackEmpty = EmptyStateCopy(
+        label: "No reports yet",
+        body: "Your first run lands here with a title and a one-line summary, and stays readable offline.",
+        action: ReportsModel.emptyAction
+    )
+}
+
+/// The Reports section as one surface: the list, and the reader it opens.
+///
+/// The selection lives here rather than in the shell store, because which report
+/// is open is a fact about this window and nothing else — putting it in the
+/// store would make two windows fight over one value.
+public struct ReportsSection: View {
+    @State private var open: String?
+
+    private let surface: ReportsSurface
+    private let onStartResearch: () -> Void
+
+    public init(surface: ReportsSurface, onStartResearch: @escaping () -> Void) {
+        self.surface = surface
+        self.onStartResearch = onStartResearch
+    }
+
+    public var body: some View {
+        if let slug = open, let reader = surface.reader(slug) {
+            ReportReaderView(
+                model: reader,
+                onBack: { open = nil },
+                onDownload: surface.download,
+                onCopyURL: surface.copyURL
+            )
+        } else {
+            ReportsView(
+                model: surface.model,
+                onOpen: { open = $0 },
+                onStartResearch: onStartResearch
+            )
+        }
+    }
+}
+
+/// Everything the Reports section needs, in one value.
+///
+/// A struct rather than five parameters on `SectionDetail`: the shell's detail
+/// view already takes six, and a seventh through eleventh would make the one
+/// call site unreadable for a section that is conceptually one thing.
+public struct ReportsSurface {
+    public let model: ReportsModel
+    /// Nil when the report cannot be resolved at all — a stale row from a list
+    /// read before the sidecar was removed.
+    public let reader: (String) -> ReportReaderModel?
+    public let download: (String) -> Void
+    public let copyURL: (String) -> Void
+
+    public init(
+        model: ReportsModel,
+        reader: @escaping (String) -> ReportReaderModel?,
+        download: @escaping (String) -> Void,
+        copyURL: @escaping (String) -> Void
+    ) {
+        self.model = model
+        self.reader = reader
+        self.download = download
+        self.copyURL = copyURL
+    }
+
+    /// Before the library has been read. Renders the skeleton, never "no reports
+    /// yet" — the distinction `ReportsModel.State` exists for.
+    public static let unloaded = ReportsSurface(
+        model: .unloaded, reader: { _ in nil }, download: { _ in }, copyURL: { _ in }
+    )
 }
 
 /// One report: title, summary, its domain count, and the date in its column.

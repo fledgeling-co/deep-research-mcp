@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import Foundation
 import AppCore
+import DossierUI
 
 /// The app's single source of truth about what is happening, and the only thing in
 /// the shell that touches the filesystem.
@@ -14,6 +15,9 @@ import AppCore
 final class ShellStore: ObservableObject {
     @Published private(set) var popover: PopoverModel
     @Published private(set) var menuBarState: MenuBarState
+    /// Reports already on this Mac. Re-read on the same tick as the status file,
+    /// because a run that lands writes both.
+    @Published private(set) var reports: ReportsModel
     /// Surfaced so a failed intent write is visible rather than silently swallowed.
     @Published private(set) var lastIntentError: String?
 
@@ -24,6 +28,9 @@ final class ShellStore: ObservableObject {
 
     private let reader: StatusReader
     private let writer: IntentWriter
+    /// Read-only by construction: `ReportLibrary` has no write API. The shell can
+    /// list and open a report and can do nothing else to one.
+    private let library: ReportLibrary
     private let now: () -> Date
     private var timer: AnyCancellable?
 
@@ -35,18 +42,24 @@ final class ShellStore: ObservableObject {
     init(
         reader: StatusReader = StatusReader(),
         writer: IntentWriter = IntentWriter(),
+        library: ReportLibrary = ReportLibrary(),
         settings: ShellSettings = ShellSettings(store: UserDefaultsKeyValueStore()),
         cloudSync: CloudSyncSettings = CloudSyncSettings(store: UserDefaultsKeyValueStore()),
         now: @escaping () -> Date = { Date() }
     ) {
         self.reader = reader
         self.writer = writer
+        self.library = library
         self.settings = settings
         self.cloudSync = cloudSync
         self.now = now
         let load = reader.load()
         popover = PopoverModel.make(from: load, now: now())
         menuBarState = MenuBarState.resolve(load.snapshot)
+        // Unloaded until `start()`. Constructing the model from the library here
+        // would put a directory walk in an initialiser that runs before the
+        // window exists.
+        reports = .unloaded
     }
 
     func start() {
@@ -60,6 +73,59 @@ final class ShellStore: ObservableObject {
         let load = reader.load()
         popover = PopoverModel.make(from: load, now: now())
         menuBarState = MenuBarState.resolve(load.snapshot)
+        reports = ReportsModel(
+            listing: library.list(),
+            // The status file's own flag. A report on this Mac is readable
+            // either way, so this only heads the list with a notice.
+            isOffline: !load.snapshot.online,
+            onDevice: library.isOnDevice
+        )
+    }
+
+    // MARK: - The Reports section
+
+    var reportsSurface: ReportsSurface {
+        ReportsSurface(
+            model: reports,
+            reader: { [weak self] slug in self?.readerModel(for: slug) },
+            download: { [weak self] slug in self?.downloadMarkdown(for: slug) },
+            copyURL: { [weak self] slug in self?.copyURL(for: slug) }
+        )
+    }
+
+    private func readerModel(for slug: String) -> ReportReaderModel? {
+        guard let stored = try? library.stored(for: slug) else { return nil }
+        return ReportReaderModel(report: stored, distilled: try? library.bytes(of: .distilled, for: slug))
+    }
+
+    /// Writes the report's source markdown where the person chose.
+    ///
+    /// Not an intent, unlike every control that could affect a run. This writes a
+    /// file the user picked a location for, outside `~/.dossier` entirely, and
+    /// routing it through the writer would mean a research process had to be
+    /// alive for somebody to save a report they already have.
+    private func downloadMarkdown(for slug: String) {
+        let exporter = ReportExporter(library: library)
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = exporter.filename(for: slug)
+        panel.canCreateDirectories = true
+        panel.begin { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                try exporter.markdown(for: slug).write(to: url, options: .atomic)
+                self?.lastIntentError = nil
+            } catch {
+                self?.lastIntentError = "Could not save the report: \(error)"
+            }
+        }
+    }
+
+    private func copyURL(for slug: String) {
+        // Nil unless the stored value passed the scheme guard, so a
+        // `javascript:` URL cannot reach the pasteboard even if one is on disk.
+        guard let url = (try? library.stored(for: slug))?.url else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url, forType: .string)
     }
 
     /// The menu bar label cannot read the SwiftUI environment (see `MenuBarIcon`),

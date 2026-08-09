@@ -34,6 +34,7 @@ struct DossierApp: App {
                     selection: $selection,
                     settings: store.settings,
                     sync: store.cloudSync,
+                    reports: store.reportsSurface,
                     onIntent: { store.record($0) }
                 )
             }
