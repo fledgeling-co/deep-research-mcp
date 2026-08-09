@@ -214,6 +214,36 @@ public enum RunnerCatalogue {
     )
 }
 
+// MARK: - The mono name a member prints in the terminal block
+
+public extension RunnerDescriptor {
+    /// The short mono name the dark terminal block's member column carries.
+    ///
+    /// Verbatim from the mock's run-in-flight block, which writes `claude-cli`,
+    /// `codex-cli` and `cursor-cli` down its member column — the same design
+    /// contract as `label` and `modelLine`, and pinned by the same suite.
+    ///
+    /// **The two Claude rows share one name, exactly as they share one binary
+    /// signature**: they are one CLI and one sign-in, and the mock's block draws
+    /// one `claude-cli` member. A run that ever carried both rows at once would
+    /// need this disambiguated — the composer selects one runner, so it cannot
+    /// today, and inventing `claude-opus-cli` for a panel that does not exist
+    /// would be drifting from the mock to solve a problem nobody has.
+    ///
+    /// `vercel-sdk` is the one name the mock does not write, because its block
+    /// draws no Vercel member. It is derived from the row's own label rather than
+    /// quoted, and says so here rather than pretending to a source.
+    var terminalLabel: String {
+        switch id {
+        case .claudeOpus, .claudeSonnet: return "claude-cli"
+        case .codex: return "codex-cli"
+        case .cursor: return "cursor-cli"
+        case .vercelAISDK: return "vercel-sdk"
+        case .eve: return "eve"
+        }
+    }
+}
+
 /// Whether a Vercel key is set. Declared here and implemented by
 /// `DOS-keys-budgets`, which owns provider keys.
 ///
