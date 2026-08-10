@@ -604,6 +604,26 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
             case budget
             case question
             case failure
+            /// Something the person asked for that did not happen. An intent
+            /// whose payload could not become a request, or a budget whose
+            /// payload could not become a ceiling.
+            case refusal
+            /// A standing condition, not an error: forward progress is not
+            /// leaving this Mac because nothing can carry it.
+            case suppressed
+            /// Written by a newer sibling than this build knows. Stated, never
+            /// guessed at — the same treatment `RunState` gets, and for a sharper
+            /// reason: this enum sits inside an array decoded with
+            /// `decodeIfPresent`, so a throw here propagates and degrades the
+            /// **entire** snapshot to `.empty`. One unknown attention row would
+            /// blank the budgets, the fleet and the runs along with it, which is
+            /// exactly the failure `DOS-ios-shell` shipped once already.
+            case unrecognised
+
+            public init(from decoder: Decoder) throws {
+                let raw = try decoder.singleValueContainer().decode(String.self)
+                self = Kind(rawValue: raw) ?? .unrecognised
+            }
         }
     }
 

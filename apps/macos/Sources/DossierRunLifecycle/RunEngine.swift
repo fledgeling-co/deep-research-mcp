@@ -656,7 +656,8 @@ public final class RunEngine: @unchecked Sendable {
         budgets: [StatusSnapshot.Budget],
         fleet: StatusSnapshot.Fleet,
         spendThisMonth: StatusSnapshot.Spend?,
-        runners: [StatusSnapshot.RunnerOption] = []
+        runners: [StatusSnapshot.RunnerOption] = [],
+        notices: [StatusSnapshot.Attention] = []
     ) throws {
         let snapshot = writer.compose(
             records: allRecords,
@@ -666,7 +667,8 @@ public final class RunEngine: @unchecked Sendable {
             spendThisMonth: spendThisMonth,
             online: online,
             now: nowMillis,
-            runners: runners
+            runners: runners,
+            notices: notices
         )
         try writer.write(snapshot)
     }

@@ -198,7 +198,8 @@ public struct StatusWriter: Sendable {
         spendThisMonth: StatusSnapshot.Spend?,
         online: Bool,
         now: Int,
-        runners: [StatusSnapshot.RunnerOption] = []
+        runners: [StatusSnapshot.RunnerOption] = [],
+        notices: [StatusSnapshot.Attention] = []
     ) -> StatusSnapshot {
         StatusSnapshot(
             updatedAt: now,
@@ -208,7 +209,11 @@ public struct StatusWriter: Sendable {
             budgets: budgets,
             fleet: fleet,
             spendThisMonth: spendThisMonth,
-            attention: records.compactMap { RunProjection.attention($0, now: now) },
+            // The runs' own rows first, then the host's. A question waiting on
+            // an answer and a failed run are about work in flight; a refused
+            // request and a suppressed report are about the machine, and the
+            // work is what a person came to look at.
+            attention: records.compactMap { RunProjection.attention($0, now: now) } + notices,
             runners: runners
         )
     }

@@ -98,6 +98,10 @@ public final class RunHost: @unchecked Sendable {
     /// network and no clock.
     private let progress: RunProgressReporter?
 
+    /// What this host has to tell somebody. Refusals latch, suppressions do not
+    /// — `HostNotices` carries the argument for the two lifetimes.
+    private let notices = HostNotices()
+
     /// Budgets, the fleet and the month's spend are **supplied**, not computed.
     ///
     /// `StatusWriter` already passes them straight through so that this half of
@@ -215,14 +219,26 @@ public final class RunHost: @unchecked Sendable {
             report.progressReportErrors = summary.errors
         }
 
-        report.publishError = publish(now: at)
+        // Both halves reach a person for the first time here. `refusals` and
+        // `progressReportsSuppressed` have been computed on every tick since each
+        // was written and discarded by the only caller of this method.
+        report.publishError = publish(
+            now: at,
+            notices: notices.rows(
+                refusals: report.refusals,
+                suppressed: report.progressReportsSuppressed
+            )
+        )
         return report
     }
 
     // MARK: - Publishing
 
     @discardableResult
-    private func publish(now: Date? = nil) -> String? {
+    private func publish(
+        now: Date? = nil,
+        notices: [StatusSnapshot.Attention] = []
+    ) -> String? {
         let at = now ?? clock()
         do {
             try dispatcher.withEngine { engine in
@@ -247,7 +263,8 @@ public final class RunHost: @unchecked Sendable {
                     budgets: rows,
                     fleet: fleet(),
                     spendThisMonth: spendThisMonth(),
-                    runners: availability.options(now: at)
+                    runners: availability.options(now: at),
+                    notices: notices
                 )
             }
             return nil
