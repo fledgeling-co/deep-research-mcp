@@ -374,12 +374,12 @@ would put a second authority under `design/mocks/`.
 
 | Surface | Result |
 |---|---|
-| JS workspace (`pnpm gate --force`) | **24/24 successful, `Cached: 0 cached, 24 total`** |
+| JS workspace (`pnpm gate --force`) | **24/24 successful, `Cached: 0 cached, 24 total`** — against the repo's OWN `mongod`, `[mongo] reachable`, **0 skipped** |
 | `@dossier/contract` | 16 files, **635 tests** |
-| `apps/api` | **52 suites, 1,001 tests** — Mongo legs included |
+| `apps/api` | **51 suites, 1,001 tests passed, 0 skipped** — Mongo legs included, verified by the skip count rather than by the task tally |
 | `apps/admin` (vitest) | 4 files, 51 tests |
 | `apps/admin` (`next build`) | clean, `/subject/[kind]/[id]` still dynamic |
-| Store contracts, both legs | `fleet-link` + `fleet-tenancy` + `billing.stores` = **105 tests**, memory and a real `mongod` |
+| Store contracts, both legs | `fleet-link` + `fleet-tenancy` + `billing.stores`, memory and a real `mongod` — the tenancy's Mongo leg rides the billing harness (§8.5) |
 | `apps/api/test/admin-hop.spec.ts` | 13 tests — the console's client against a real socket |
 | Contrast sweep, light | 43 nodes examined, **0 failures**, negative + gradient controls CAUGHT |
 | Contrast sweep, dark | 43 nodes examined, **0 failures**, both controls CAUGHT |
@@ -432,23 +432,44 @@ suspended.
    more — which is the point, and also the limit: what is proved is that the
    discriminator separates the two populations, not that any such row exists
    anywhere.
-4. **`apps/api` tests failed twice in seven forced gate runs, and not because of
-   anything here.** Both were
-   `MongooseServerSelectionError: Server selection timed out after 2000 ms` in
-   `credit.store.mongo.spec.ts` — a collection this branch does not touch, and a
-   connection failure rather than an assertion. Never in a suite this item adds
-   or modifies. The last five runs were 24/24 with 1,001 api tests, and a
-   deliberate reproduction — the api suite run against two concurrent Next builds
-   — passed. The variable is the server: `mongo-available.setup.js` defaults to
-   `mongodb://127.0.0.1:27017` with `serverSelectionTimeoutMS: 2000`, and on this
-   machine that port is a container belonging to another project which is also
-   serving it. This is `spec-DOS-fleet-unlink` §12 finding 2 from the other side —
-   there the probe failed open and 36 cases skipped green; here it succeeded and
-   a later connection timed out. **Diagnosed rather than dismissed, and not
-   fixed:** the timeout lives in a shared harness and raising it is a change
-   every item's gate inherits. Handed to the orchestrator with the measurement.
-   What cannot be ruled out from here is whether adding a thirteenth Mongo suite
-   marginally raised the odds — the failure is not reproducible on demand, so no
-   experiment run in this session could conclude either way. Peak concurrent
-   connections is bounded by the jest worker count rather than the suite count,
-   which is the reason to think not.
+4. **The gate had been running against another project's database, and then
+   against none at all.** `mongo-available.setup.js` defaults to
+   `mongodb://127.0.0.1:27017`, and on this machine that port was held by a
+   container belonging to a different project. Mid-session it went down, and the
+   probe then did exactly what `spec-DOS-fleet-unlink` §12 finding 2 warned
+   about — **`pnpm gate` reported 24/24 successful and `Tests: 243 skipped, 758
+   passed`, exit 0.** The line saying the durable adapter was not exercised is
+   printed; the summary a runner greps is silent about it. Corrected by starting
+   the repo's own `docker compose -f docker-compose.dev.yml up -d mongo`, which
+   is what the probe's message says to do, and **every figure in the table above
+   was re-taken against it with `[mongo] reachable` and zero skipped.** Reading
+   the task tally alone would have accepted a run that exercised no Mongo
+   adapter at all.
+
+5. **Roughly one settled gate run in four fails on `beforeAll`, and it is not
+   semantic.** Two of seven settled forced runs failed; across them **244
+   failures, every one `Exceeded timeout of 5000 ms for a hook`, and zero
+   assertion-shaped failures.** The affected suites vary between runs —
+   `run.stores`, `pairing.stores`, `ledger.store`, `fleet-link.stores` — and
+   three of those four are collections this branch does not touch. The mongod is
+   up throughout; its own log shows it serving, with `dropDatabase` taking over a
+   second under lock waits. The mechanism is that each Mongo suite creates a
+   per-suite database and drops it in `afterAll`, and the next run's connect plus
+   `createIndexes` races jest's 5,000 ms hook timeout while turbo runs two Next
+   builds and every suite concurrently.
+
+   **What this branch contributed, and what was done about it.** The tenancy
+   history originally opened an eleventh database of its own. It now rides the
+   connection `billing.stores.mongo.spec.ts` already holds, so this branch opens
+   **exactly as many Mongo databases as its base: ten.** The pressure is
+   pre-existing and is left that way — the 5,000 ms hook timeout and the 2,000 ms
+   selection timeout are shared harness settings, and raising a timeout to fit
+   the noisiest machine is how a real regression later reads as green. Handed to
+   the orchestrator with the measurement.
+
+6. **One gate run failed on a filesystem walk.**
+   `apps/web/lib/env-completeness.test.ts` timed out against vitest's 5,000 ms
+   default under the same concurrency; the file took 18,580 ms in that run and
+   2,815 ms unloaded, so the margin is roughly 2x and load-sensitive by
+   construction — it walks the whole repo. Nothing here touches it, adds an env
+   var, or reads `process.env`. Same treatment: recorded, not tuned.
