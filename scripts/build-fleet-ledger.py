@@ -82,6 +82,12 @@ SHIPPED = [
     ("R5", "DOS-apns-resilience", "A push that survives a bad minute", "api"),
     ("R5", "DOS-macos-settings-wires", "Three built surfaces with no way in", "macos"),
     ("R5", "DOS-macos-progress", "Close the loop from the Mac to the phone", "macos · ios"),
+    ("R6", "DOS-macos-credential", "The Mac has no device credential", "macos"),
+    ("R6", "DOS-delivery-observability", "Nobody is told when a notification dies", "api"),
+    ("R6", "DOS-ios-url-encoding", "A path separator survives encoding", "ios"),
+    ("R6", "DOS-source-hygiene", "Three small things, each found in passing", "api"),
+    ("R6", "DOS-admin-fleet-detach", "The detach a user cannot do themselves", "admin · api"),
+    ("R6", "DOS-mac-unrendered-states", "Producers with no renderer, and a refusal that could not happen", "macos"),
 ]
 
 IN_FLIGHT = [
@@ -129,10 +135,10 @@ GATES = [
     ("apps/web", "vitest", "321 tests", "7 skipped", True),
     ("packages/app-mcp", "vitest", "241 tests", "1 skipped", True),
     ("apps/admin", "vitest", "51 tests", "", True),
-    ("packages/dossier-kit", "swift test", "285 tests", "0 failures", True),
+    ("packages/dossier-kit", "swift test", "290 tests", "0 failures", True),
     ("packages/typefaces", "swift test", "21 tests", "0 failures", True),
-    ("apps/macos", "pnpm macos:gate", "763 tests", "BUILD SUCCEEDED", True),
-    ("apps/ios", "pnpm ios:gate", "70 tests", "iPhone + iPad", True),
+    ("apps/macos", "pnpm macos:gate", "869 tests", "BUILD SUCCEEDED", True),
+    ("apps/ios", "pnpm ios:gate", "75 tests", "iPhone + iPad", True),
     ("packages/mcp (engine)", "npm run gate", "2,684 tests", "untouched, 0 diff", True),
 ]
 
@@ -551,10 +557,10 @@ HTML = f"""<title>Dossier — fleet ledger</title>
   </header>
 
   <div class="standings">
-    <div class="stat"><span class="n">38</span><span class="k">items merged</span></div>
+    <div class="stat"><span class="n">44</span><span class="k">items merged</span></div>
     <div class="stat"><span class="n">0</span><span class="k">in flight</span></div>
     <div class="stat"><span class="n">0</span><span class="k">not started</span></div>
-    <div class="stat"><span class="n">3,500</span><span class="k">app tests</span></div>
+    <div class="stat"><span class="n">4,000</span><span class="k">app tests</span></div>
     <div class="stat"><span class="n">2,684</span><span class="k">engine tests</span></div>
   </div>
 

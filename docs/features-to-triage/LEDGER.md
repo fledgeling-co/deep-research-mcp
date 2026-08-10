@@ -100,14 +100,45 @@ before it was written down — one reported item (`apps/api/dist` checked in) tu
 out to be false and is recorded as out of scope inside `DOS-source-hygiene` so
 nobody re-files it.
 
-| ID | Feature | Brief | Surface | Pri | Status | Deferred by |
-|---|---|---|---|---|---|---|
-| DOS-macos-credential | The Mac has no device credential | [brief](DOS-macos-credential.md) | macos | **P0** | To triage | DOS-macos-progress, DOS-macos-settings-wires, DOS-app-mcp-publish |
-| DOS-mac-unrendered-states | Three producers with no renderer, and a refusal that cannot happen | [brief](DOS-mac-unrendered-states.md) | macos | P1 | To triage | DOS-run-host, DOS-spend-commit, DOS-macos-progress |
-| DOS-delivery-observability | Nobody is told when a notification dies | [brief](DOS-delivery-observability.md) | api | P1 | To triage | DOS-notice-durability, DOS-apns-resilience |
-| DOS-ios-url-encoding | A path separator survives encoding on the phone | [brief](DOS-ios-url-encoding.md) | ios | P1 | To triage | DOS-macos-progress |
-| DOS-source-hygiene | Three small things, each found in passing | [brief](DOS-source-hygiene.md) | api · tooling | P2 | To triage | DOS-env-completeness, DOS-notice-durability |
-| DOS-admin-fleet-detach | The detach a user cannot do for themselves | [brief](DOS-admin-fleet-detach.md) | admin · api | P2 | To triage | DOS-fleet-unlink |
+All six merged on 10 August 2026, zero conflicts across both waves.
+
+| ID | Feature | Brief | Merge |
+|---|---|---|---|
+| DOS-macos-credential | The Mac has no device credential | [brief](DOS-macos-credential.md) | `50d5b3f` |
+| DOS-delivery-observability | Nobody is told when a notification dies | [brief](DOS-delivery-observability.md) | `c60dc09` |
+| DOS-ios-url-encoding | A path separator survives encoding on the phone | [brief](DOS-ios-url-encoding.md) | `4a9abac` |
+| DOS-source-hygiene | Three small things, each found in passing | [brief](DOS-source-hygiene.md) | `edb062e` |
+| DOS-admin-fleet-detach | The detach a user cannot do for themselves | [brief](DOS-admin-fleet-detach.md) | `25a6ae5` |
+| DOS-mac-unrendered-states | Three producers with no renderer, and a refusal that cannot happen | [brief](DOS-mac-unrendered-states.md) | `374db3e` |
+
+### What round 6 found
+
+**`DOS-mac-unrendered-states` closed the loop and then found a second lock on the
+same door.** It built the missing budget-limit producer, so a ceiling can now be
+set and stored — and then established that *still* no run gets refused for money,
+for an unrelated reason: the only provider-funded runner (`vercelAISDK`) is
+`kind: .hostedSDK` and is refused before a run exists, while every spawnable
+runner has no provider at all. The ceiling is real and refuses when asked; nothing
+spawnable asks it yet. Pinned by a test that fails the day that changes, and
+deferred to `DOS-cli-spawn`.
+
+It also found three defects nobody was looking for: `KeysBudgetsModel.build` had
+**no caller** so that whole section always fell through to its empty state;
+`Decimal(string:)` truncates silently, so `"1.2.3"` would have become a ceiling of
+`1.2`; and an unknown `Attention.Kind` would have thrown inside an array decode and
+degraded the **entire** snapshot to `.empty`.
+
+**`DOS-admin-fleet-detach` made the constraint a shape rather than a rule.**
+`FleetTenancy.releasedAt` is non-nullable, so no open row exists for a query to
+mistake for "who holds this now". It rejected both backfill options with an
+argument — to a timestamp re-creates the takeover route by marking Apple-acquired
+records as adopted; to null destroys the evidence a row was ever undecided — and
+reports the unstamped count instead.
+
+**One gate defect was ours, not the code's.** The readiness check reported every
+branch with commits as ready to merge. A heartbeat acting on it would have merged
+both of these mid-slice, one with a file that did not compile. Fixed: ahead, plus
+a clean worktree, plus no recent writes.
 
 **`DOS-macos-credential` is the one that unblocks others.** Three shipped
 features are dormant at the same missing part: progress reporting, agent mode and

@@ -286,16 +286,16 @@
     <h1 class="wordmark">dossier<span class="stop">.</span></h1>
     <span class="role">fleet ledger &#8212; client apps</span>
     <span class="meta">
-      <b>ai/monorepo-and-design-contract</b> @ afaf48b<br>
-      436 commits since main &#183; 9 August 2026
+      <b>ai/monorepo-and-design-contract</b> @ 374db3e<br>
+      489 commits since main &#183; 9 August 2026
     </span>
   </header>
 
   <div class="standings">
-    <div class="stat"><span class="n">38</span><span class="k">items merged</span></div>
+    <div class="stat"><span class="n">44</span><span class="k">items merged</span></div>
     <div class="stat"><span class="n">0</span><span class="k">in flight</span></div>
     <div class="stat"><span class="n">0</span><span class="k">not started</span></div>
-    <div class="stat"><span class="n">3,500</span><span class="k">app tests</span></div>
+    <div class="stat"><span class="n">4,000</span><span class="k">app tests</span></div>
     <div class="stat"><span class="n">2,684</span><span class="k">engine tests</span></div>
   </div>
 
@@ -580,6 +580,48 @@
         <td class="surface">macos &#183; ios</td>
         <td class="state"><span class="dot done" aria-hidden="true"></span>merged</td>
       </tr>
+      <tr>
+        <td class="wave"><span class="wave-chip">R6</span></td>
+        <td class="id">DOS-macos-credential</td>
+        <td class="what">The Mac has no device credential</td>
+        <td class="surface">macos</td>
+        <td class="state"><span class="dot done" aria-hidden="true"></span>merged</td>
+      </tr>
+      <tr>
+        <td class="wave"><span class="wave-chip">R6</span></td>
+        <td class="id">DOS-delivery-observability</td>
+        <td class="what">Nobody is told when a notification dies</td>
+        <td class="surface">api</td>
+        <td class="state"><span class="dot done" aria-hidden="true"></span>merged</td>
+      </tr>
+      <tr>
+        <td class="wave"><span class="wave-chip">R6</span></td>
+        <td class="id">DOS-ios-url-encoding</td>
+        <td class="what">A path separator survives encoding</td>
+        <td class="surface">ios</td>
+        <td class="state"><span class="dot done" aria-hidden="true"></span>merged</td>
+      </tr>
+      <tr>
+        <td class="wave"><span class="wave-chip">R6</span></td>
+        <td class="id">DOS-source-hygiene</td>
+        <td class="what">Three small things, each found in passing</td>
+        <td class="surface">api</td>
+        <td class="state"><span class="dot done" aria-hidden="true"></span>merged</td>
+      </tr>
+      <tr>
+        <td class="wave"><span class="wave-chip">R6</span></td>
+        <td class="id">DOS-admin-fleet-detach</td>
+        <td class="what">The detach a user cannot do themselves</td>
+        <td class="surface">admin &#183; api</td>
+        <td class="state"><span class="dot done" aria-hidden="true"></span>merged</td>
+      </tr>
+      <tr>
+        <td class="wave"><span class="wave-chip">R6</span></td>
+        <td class="id">DOS-mac-unrendered-states</td>
+        <td class="what">Producers with no renderer, and a refusal that could not happen</td>
+        <td class="surface">macos</td>
+        <td class="state"><span class="dot done" aria-hidden="true"></span>merged</td>
+      </tr>
         </tbody>
       </table>
     </div>
@@ -692,7 +734,7 @@
       <tr>
         <td class="what">packages/dossier-kit</td>
         <td class="cmd">swift test</td>
-        <td class="num">285 tests</td>
+        <td class="num">290 tests</td>
         <td class="qual">0 failures</td>
       </tr>
       <tr>
@@ -704,13 +746,13 @@
       <tr>
         <td class="what">apps/macos</td>
         <td class="cmd">pnpm macos:gate</td>
-        <td class="num">763 tests</td>
+        <td class="num">869 tests</td>
         <td class="qual">BUILD SUCCEEDED</td>
       </tr>
       <tr>
         <td class="what">apps/ios</td>
         <td class="cmd">pnpm ios:gate</td>
-        <td class="num">70 tests</td>
+        <td class="num">75 tests</td>
         <td class="qual">iPhone + iPad</td>
       </tr>
       <tr>
@@ -787,7 +829,7 @@
       <li><strong>No rendered-UI review of the Mac's new screens</strong><span>There is no SwiftUI snapshot harness in this repo, and design-review's probes target the HTML mocks. A WCAG sweep over the painted text pairs was substituted, with negative controls &#8212; stronger than nothing, weaker than a screenshot.</span></li>
       <li><strong>npm publish was never run</strong><span>dossier-app-mcp ships its artifact, its release workflow and a pack test that installs the tarball outside the workspace. That npx works from a genuinely clean machine cannot be proved until a human cuts the tag.</span></li>
       <li><strong>The App Group is unprovisioned</strong><span>It needs a Team ID, so the iOS push and Live Activity paths cannot be verified on device from here.</span></li>
-      <li><strong>Nothing is pushed</strong><span>All 436 commits sit on ai/monorepo-and-design-contract, unmerged to main.</span></li>
+      <li><strong>Nothing is pushed</strong><span>All 489 commits sit on ai/monorepo-and-design-contract, unmerged to main.</span></li>
     </ul>
   </section>
 
