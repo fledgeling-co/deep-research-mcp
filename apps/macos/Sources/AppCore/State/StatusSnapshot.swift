@@ -617,6 +617,19 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
     public var liveRuns: [Run] { runs.filter(\.isLive) }
     public var hasLiveRun: Bool { !liveRuns.isEmpty }
 
+    /// The last run started from this Mac, if it was refused before spending.
+    ///
+    /// **The most recent run only.** A refusal is legible where the person asked
+    /// for the thing that was refused — the composer — and the thing they asked
+    /// for is the last one they started. Showing every past refusal there would
+    /// turn a composer into a log, and the older ones are still in the run's own
+    /// history where they happened.
+    public var lastRunRefusal: Run? {
+        guard let latest = runs.max(by: { $0.startedAt < $1.startedAt }),
+              latest.refusal != nil else { return nil }
+        return latest
+    }
+
     /// Attention beats running in the menu bar, per the widgets mock's three states.
     ///
     /// `stalled` counts: the brief requires it to be reported distinctly, and a

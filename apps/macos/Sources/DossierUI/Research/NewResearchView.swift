@@ -28,14 +28,26 @@ public struct NewResearchView: View {
 
     private let snapshot: StatusSnapshot
     private let onStart: ([String: String]) -> Void
+    /// The standings a press would be decided against. Empty for a caller with
+    /// no host to ask, which is the same "nothing supplied, nothing refused"
+    /// arrangement `RunHost.budgetLimits` has.
+    private let standings: [ProviderStanding]
+    private let onWayOut: (RefusalCardModel.WayOut) -> Void
 
     @State private var question = ""
     @State private var runnerId: String?
     @State private var targetId = IntentPayload.thisMachine
     @State private var tier: RunTier = .fast
 
-    public init(snapshot: StatusSnapshot, onStart: @escaping ([String: String]) -> Void) {
+    public init(
+        snapshot: StatusSnapshot,
+        standings: [ProviderStanding] = [],
+        onWayOut: @escaping (RefusalCardModel.WayOut) -> Void = { _ in },
+        onStart: @escaping ([String: String]) -> Void
+    ) {
         self.snapshot = snapshot
+        self.standings = standings
+        self.onWayOut = onWayOut
         self.onStart = onStart
     }
 
@@ -45,7 +57,8 @@ public struct NewResearchView: View {
             question: question,
             runnerId: runnerId,
             tier: tier,
-            targetId: targetId
+            targetId: targetId,
+            standings: standings
         )
     }
 
@@ -66,6 +79,18 @@ public struct NewResearchView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.md) {
+                // What happened to the last thing started here, when it was
+                // refused before spending. A refusal is legible where the person
+                // asked for the thing that was refused — and this is where they
+                // asked. The most recent run only: a composer that listed every
+                // past refusal would be a log.
+                if let refused = snapshot.lastRunRefusal, let refusal = refused.refusal {
+                    RefusalCard(
+                        model: RefusalCardModel(moment: .refused, refusal: refusal),
+                        onWayOut: onWayOut
+                    )
+                }
+
                 questionField
 
                 // The mock's two-column block: the picker on the left, the two
@@ -216,6 +241,13 @@ public struct NewResearchView: View {
 
     private var actions: some View {
         VStack(alignment: .trailing, spacing: Spacing.xs) {
+            // The refusal a press WOULD produce, said before the press and beside
+            // the button that would produce it. The same card the run surface
+            // draws, because it is the same refusal one moment earlier.
+            if let card = model.refusalCard {
+                RefusalCard(model: card, onWayOut: onWayOut)
+            }
+
             // The reason Start cannot be pressed, stated. A grey button with no
             // cause is the same defect as a dimmed runner row with no reason.
             if let blocked = model.startBlockedReason {

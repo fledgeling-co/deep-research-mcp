@@ -1,5 +1,6 @@
 import SwiftUI
 import AppCore
+import DossierKit
 
 /// The window — a real `NavigationSplitView` with the mock's seven sections (R1, R10).
 ///
@@ -21,6 +22,10 @@ public struct RootWindow: View {
     /// What the host last published. The composer's runner picker and its fleet
     /// come from here, because the shell may not probe binaries itself.
     private let snapshot: StatusSnapshot
+    /// What a press would be decided against, and what the budget sheet opens on.
+    /// Both come from the host: the shell forms no opinion about money.
+    private let standings: [ProviderStanding]
+    private let budgetEditor: (ProviderDescriptorLite) -> BudgetEditorModel
     /// Now carries a payload. `startResearch` was recorded with an empty one by
     /// every call site in the product, which is precisely why nothing could be
     /// started: an intent with no question is not a request.
@@ -33,6 +38,9 @@ public struct RootWindow: View {
         keysBudgets: KeysBudgetsModel = KeysBudgetsModel(rows: []),
         reports: ReportsSurface = .unloaded,
         snapshot: StatusSnapshot = .empty,
+        standings: [ProviderStanding] = [],
+        budgetEditor: @escaping (ProviderDescriptorLite) -> BudgetEditorModel
+            = { BudgetEditorModel(descriptor: $0, limitCents: 0) },
         onIntent: @escaping (Intent.Kind, [String: String]) -> Void
     ) {
         _selection = selection
@@ -41,6 +49,8 @@ public struct RootWindow: View {
         self.keysBudgets = keysBudgets
         self.reports = reports
         self.snapshot = snapshot
+        self.standings = standings
+        self.budgetEditor = budgetEditor
         self.onIntent = onIntent
     }
 
@@ -85,6 +95,9 @@ public struct RootWindow: View {
             keysBudgets: keysBudgets,
             reports: reports,
             snapshot: snapshot,
+            standings: standings,
+            budgetEditor: budgetEditor,
+            onNavigate: { selection = $0 },
             onIntent: onIntent
         )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -108,6 +121,13 @@ public struct SectionDetail: View {
     private let credits: CreditsModel
     private let reports: ReportsSurface
     private let snapshot: StatusSnapshot
+    private let standings: [ProviderStanding]
+    private let budgetEditor: (ProviderDescriptorLite) -> BudgetEditorModel
+    /// Where a refusal card's way out sends the person. A closure rather than the
+    /// selection binding because this view is constructed with a section, not
+    /// with the sidebar's state, and giving it write access to that state would
+    /// let any section move the sidebar for any reason.
+    private let onNavigate: (ShellSection) -> Void
 
     public init(
         section: ShellSection,
@@ -118,6 +138,10 @@ public struct SectionDetail: View {
         credits: CreditsModel = .unloaded,
         reports: ReportsSurface = .unloaded,
         snapshot: StatusSnapshot = .empty,
+        standings: [ProviderStanding] = [],
+        budgetEditor: @escaping (ProviderDescriptorLite) -> BudgetEditorModel
+            = { BudgetEditorModel(descriptor: $0, limitCents: 0) },
+        onNavigate: @escaping (ShellSection) -> Void = { _ in },
         onIntent: @escaping (Intent.Kind, [String: String]) -> Void
     ) {
         self.section = section
@@ -128,6 +152,9 @@ public struct SectionDetail: View {
         self.credits = credits
         self.reports = reports
         self.snapshot = snapshot
+        self.standings = standings
+        self.budgetEditor = budgetEditor
+        self.onNavigate = onNavigate
         self.onIntent = onIntent
     }
 
@@ -137,6 +164,28 @@ public struct SectionDetail: View {
         // resolved it against `TableColumn` instead, which fails with an error
         // naming generic parameters that appear nowhere in this file.
         content
+    }
+
+    /// Where the refusal card's three ways out go.
+    ///
+    /// Two of them move the person somewhere they can act; the third changes
+    /// nothing and is a statement of when the ceiling resets. Nothing here
+    /// performs anything — the shell records intent and navigates, and that is
+    /// all it can do.
+    private func wayOut(_ way: RefusalCardModel.WayOut) {
+        switch way {
+        case .raiseLimit:
+            // The Keys section, where the ceiling lives. Deep-linking straight
+            // into the sheet would need a second way to open it, and the mock
+            // draws one.
+            onNavigate(.keys)
+        case .chooseAnotherRunner:
+            onNavigate(.research)
+        case .wait:
+            // Deliberately nothing. It states when the period resets; a control
+            // that pretended to schedule something would be inventing a feature.
+            break
+        }
     }
 
     @ViewBuilder
@@ -157,7 +206,11 @@ public struct SectionDetail: View {
             // state — its chips read "Claude Code ✓ signed in", "Cursor — not
             // installed" — so a composer whose every row is disabled would be a
             // worse drawing of the same fact.
-            NewResearchView(snapshot: snapshot) { payload in
+            NewResearchView(
+                snapshot: snapshot,
+                standings: standings,
+                onWayOut: wayOut
+            ) { payload in
                 onIntent(.startResearch, payload)
             }
         } else if section == .keys && !keysBudgets.isEmpty {
@@ -166,7 +219,11 @@ public struct SectionDetail: View {
             KeysBudgetsView(
                 model: keysBudgets,
                 onSetKey: { _ in onIntent(.providerKeyChanged, [:]) },
-                onEditBudget: { _ in onIntent(.setBudget, [:]) }
+                editor: budgetEditor,
+                // The payload the sheet composed. Before this the control
+                // recorded `setBudget` with an EMPTY one, which is why nothing on
+                // this Mac ever produced a ceiling.
+                onBudgetIntent: { onIntent(.setBudget, $0) }
             )
         } else if section == .ledger && ledger.hasLoaded {
             // The shell's empty state stands until the ledger has actually been

@@ -73,6 +73,11 @@ final class ShellStore: ObservableObject {
     /// happens to share the process, and every path between them still goes
     /// through the two files.
     private let ticker: HostTicker
+    /// The same host the ticker advances, held so the composer can ask it what a
+    /// press would be decided against. Reading it is not a hole in the file
+    /// contract: `standings()` is a pure derivation over records the host already
+    /// owns, and nothing here can write through it.
+    private let host: RunHost
 
     /// The local `dossier-app-mcp` server, when the person has asked for one.
     ///
@@ -126,6 +131,7 @@ final class ShellStore: ObservableObject {
         self.budgetStore = budgetStore
         self.keys = keys
         self.now = now
+        self.host = host
         self.ticker = HostTicker(host: host)
         self.agentHost = agentHost ?? AppMCPHostController(
             supervisor: AppMCPHostSupervisor(spawner: SystemProcessSpawner()),
@@ -312,6 +318,18 @@ final class ShellStore: ObservableObject {
             reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         ).pulse
     }
+
+    /// What a press in the composer would be decided against.
+    ///
+    /// The host's own answer, asked at read time rather than cached: a run that
+    /// reserved its band ninety seconds ago has already moved this remainder,
+    /// and a composer priced against a snapshot taken at launch would offer a
+    /// run the dispatcher then refuses.
+    ///
+    /// This is not the shell forming an opinion about money. It asks the object
+    /// that owns the ledger and renders the answer, exactly as it renders the
+    /// budget rows the host publishes.
+    var standings: [ProviderStanding] { host.standings() }
 
     /// What the budget editor opens on.
     ///

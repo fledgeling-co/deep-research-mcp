@@ -118,7 +118,7 @@ public struct RunInFlightView: View {
                 }
             }
 
-            if !run.lines.isEmpty {
+            if run.everRan, !run.lines.isEmpty {
                 RunTerminalBlock(run: run, header: "research_status · \(run.id)")
             }
 
@@ -275,7 +275,12 @@ public struct RunStoppedView: View {
                 Chip(label, tone: .warning)
             }
 
-            if !run.lines.isEmpty {
+            // `everRan`, not `lines.isEmpty`. A run refused before its first
+            // spawn HAS lines — the refusal is one of them — and painting them
+            // into the dark block draws a terminal for a process that never
+            // existed. DESIGN.md reserves the block for a run that is actually
+            // executing, and this is the condition that says which runs those are.
+            if run.everRan, !run.lines.isEmpty {
                 RunTerminalBlock(run: run, header: "research_tail · \(run.id)")
             }
 

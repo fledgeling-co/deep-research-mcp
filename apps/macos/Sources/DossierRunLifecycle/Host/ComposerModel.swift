@@ -56,13 +56,15 @@ public struct ComposerModel: Equatable, Sendable {
     public let requestedRunnerId: String?
     public let requestedTargetId: String
     private let budgets: [StatusSnapshot.Budget]
+    private let standings: [ProviderStanding]
 
     public init(
         snapshot: StatusSnapshot,
         question: String = "",
         runnerId: String? = nil,
         tier: RunTier = .fast,
-        targetId: String = IntentPayload.thisMachine
+        targetId: String = IntentPayload.thisMachine,
+        standings: [ProviderStanding] = []
     ) {
         self.runners = snapshot.runners
         self.tier = tier
@@ -70,6 +72,7 @@ public struct ComposerModel: Equatable, Sendable {
         self.requestedRunnerId = runnerId
         self.requestedTargetId = targetId
         self.budgets = snapshot.budgets
+        self.standings = standings
 
         var rows: [TargetRow] = [
             TargetRow(
@@ -173,10 +176,62 @@ public struct ComposerModel: Equatable, Sendable {
         )
     }
 
+    /// The refusal a press would produce, said before the press.
+    ///
+    /// A different state from a run that **was** refused, and reachable from a
+    /// different place — so it gets its own answer here rather than the run
+    /// surface growing a second job. It draws the same card, because it is the
+    /// same refusal one moment earlier.
+    ///
+    /// It asks `BudgetGuard.decide`, the one verdict, over the band
+    /// `ResearchEstimate` already produced for the card above it. Re-deriving
+    /// either would be a second opinion about money, and the two would disagree
+    /// the first time a tier changed.
+    ///
+    /// Nil when nothing would refuse: no runner resolved, no provider funds it,
+    /// or no ceiling names that provider. `standings` is empty for every caller
+    /// with no host to ask, which is the same "nothing supplied, nothing refused"
+    /// arrangement `RunHost.budgetLimits` has.
+    public var spendRefusal: RunRefusal? {
+        guard let runnerId = resolvedRunnerId,
+              let runner = RunnerID(rawValue: runnerId),
+              let provider = RunnerFunding.provider(for: runner) else { return nil }
+
+        let cents = ResearchEstimate.cents(
+            tier: tier, billing: RunnerCatalogue.descriptor(for: runner).billing
+        )
+        let decision = BudgetGuard.decide(
+            standings: standings,
+            estimateLowUsd: Double(cents.low) / 100,
+            estimateHighUsd: Double(cents.high) / 100,
+            requested: [provider]
+        )
+        guard case let .refused(refusals, message) = decision,
+              let refusal = refusals.first else { return nil }
+
+        return RunRefusal(
+            headline: message,
+            detail: refusal.message,
+            providerId: refusal.provider.rawValue,
+            providerLabel: refusal.providerLabel,
+            resetLabel: refusal.periodResetLabel
+        )
+    }
+
+    /// The card this composer draws when a press would be refused.
+    public var refusalCard: RefusalCardModel? {
+        spendRefusal.map { RefusalCardModel(moment: .wouldBeRefused, refusal: $0) }
+    }
+
     /// Why Start is disabled, when it is. Nil means it can be pressed.
     ///
     /// A reason rather than a bare boolean: a button that is grey for a cause
     /// nobody states is the same defect as a runner row that is dimmed for one.
+    ///
+    /// The budget rung is **last** deliberately. Somebody with no CLI signed in
+    /// should be told that first — it is the thing they can act on — and a
+    /// refusal about a ceiling on a machine that can run nothing at all would
+    /// answer a question they had not reached.
     public var startBlockedReason: String? {
         if runners.isEmpty {
             return "This Mac has not checked which engines are installed yet."
@@ -188,6 +243,9 @@ public struct ComposerModel: Equatable, Sendable {
         }
         if trimmedQuestion.isEmpty {
             return "Type a question first."
+        }
+        if let refusal = spendRefusal {
+            return refusal.headline
         }
         return nil
     }

@@ -121,6 +121,12 @@ public struct BudgetEditorModel: Equatable, Sendable {
             .replacingOccurrences(of: " ", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !stripped.isEmpty else { return .failure(.notANumber(text)) }
+        // The shape is checked BEFORE the parse, because `Decimal(string:)` reads
+        // as far as it understands and stops: `"1.2.3"` returns `1.2` and
+        // `"25abc"` returns `25`. A typo would become a ceiling silently, and a
+        // silent ceiling is one a run is refused against for a reason nobody can
+        // see. Found by the suite, not by review.
+        guard isPlainAmount(stripped) else { return .failure(.notANumber(text)) }
         guard let value = Decimal(string: stripped), value.isFinite else {
             return .failure(.notANumber(text))
         }
@@ -132,6 +138,24 @@ public struct BudgetEditorModel: Equatable, Sendable {
         let cents = (rounded as NSDecimalNumber).intValue
         guard cents <= maximumLimitCents else { return .failure(.aboveMaximum) }
         return .success(cents)
+    }
+
+    /// Digits, an optional leading minus, and at most one decimal point with at
+    /// least one digit on each side of it.
+    ///
+    /// Deliberately not a `NumberFormatter`: a locale-aware parse would accept a
+    /// grouping character as a decimal separator, so `"1,5"` would be one and a
+    /// half euros on one Mac and fifteen dollars on another, for the same typed
+    /// string and the same account.
+    private static func isPlainAmount(_ text: String) -> Bool {
+        var body = Substring(text)
+        if body.hasPrefix("-") { body = body.dropFirst() }
+        guard !body.isEmpty else { return false }
+
+        let parts = body.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count <= 2 else { return false }
+        guard parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }) else { return false }
+        return true
     }
 
     /// `2500` → `$25.00`. The card writes two places and so does the field it
