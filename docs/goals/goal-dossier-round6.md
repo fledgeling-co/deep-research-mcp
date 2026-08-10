@@ -98,4 +98,28 @@ it.
 
 ## Open questions
 
-_(appended during the run; empty at arm time)_
+**1. How does a Mac acquire its device credential?** Raised by
+`DOS-macos-credential`, 10 August, and it is a product decision rather than work.
+
+The store is built, tested and merged, and three seams go live the moment it
+holds a credential. Nothing on the Mac can put one there. The cause is in
+`apps/api`: `POST /v1/pairing/codes` creates a fleet for an unauthenticated
+issuer and returns **no credential**; only `POST /v1/pairing/redeem` mints one,
+and it mints it to the *redeeming* device. So a Mac that issues a code — the only
+pairing frame the macOS mock draws — cannot authenticate to the fleet it just
+created.
+
+Two honest options, and they are not equivalent:
+
+- **The first Mac redeems its own code.** No API change; the pairing surface gains
+  a step, and the mock's single frame becomes two.
+- **`POST /v1/pairing/codes` returns a credential to its issuer.** Fewer steps for
+  the person, but it mints a credential for an unauthenticated caller, which is a
+  security posture to argue rather than assume.
+
+Parked per this goal's blocked-item policy: it does not count against the six, and
+`DOS-macos-credential` shipped everything that did not depend on the answer.
+
+**2. Nothing else is waiting on a person.** The remaining blocked items — Team ID,
+release tag, Blob and Resend credentials, live Stripe, the retention decision —
+are unchanged and recorded in `LEDGER.md`.
