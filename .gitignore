@@ -68,4 +68,4 @@ apps/*/*.xcworkspace/
 # goal-harness runtime state — session-scoped, never repo content
 .claude/goal-state.json
 .claude/goal-ledger-*.tsv
-.claude/settings.local.json.bak.*
+.claude/*.bak.*
