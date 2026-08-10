@@ -480,3 +480,63 @@
     white-space: nowrap;
   }
 }
+
+/* ── the detach confirm ────────────────────────────────────────────────── */
+
+/* Warn-toned, not error-toned, and never a filled bar. Detaching is a
+   consequence somebody is choosing, not a breach being reported — DESIGN.md's
+   rule that a breach is never a filled red bar is the same instinct one step
+   along: the tone carries the weight, the fill is not spent here. This page's
+   one filled red stays on `Suspend cloud runs`. */
+.confirm {
+  background: var(--warn-wash);
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-card);
+  padding: var(--space-4) var(--space-5);
+  color: var(--warn-ink);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.confirmTitle {
+  font-size: var(--text-15);
+  font-weight: 600;
+  margin: 0;
+}
+
+.confirmDetail {
+  font-size: var(--text-13-5);
+  margin: 0;
+}
+
+.confirmList {
+  font-size: var(--text-13-5);
+  margin: 0;
+  padding-left: var(--space-4);
+  display: grid;
+  gap: var(--space-1);
+}
+
+/* The way out of the confirm. Quieter than `.btn` because backing out of a
+   destructive step should never be the harder-looking of the two — but still a
+   real control with a real focus ring, not a link pretending to be one. */
+.btnQuiet {
+  font-family: var(--sans);
+  font-size: var(--text-13-5);
+  font-weight: 600;
+  color: var(--ink-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+}
+
+.btnQuiet:hover {
+  color: var(--ink);
+}
+
+.btnQuiet:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}

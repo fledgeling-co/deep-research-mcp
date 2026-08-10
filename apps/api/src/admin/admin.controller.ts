@@ -1,11 +1,18 @@
 import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { AdminAuditEntry, AdminSubject, AdminSubjectView, SuspensionRecord } from '@dossier/contract';
+import type {
+  AdminAuditEntry,
+  AdminSubject,
+  AdminSubjectView,
+  FleetDetachOutcome,
+  SuspensionRecord,
+} from '@dossier/contract';
 import { AdminSignatureGuard } from '../auth/admin-signature.guard';
 import { AdminService, type SuspensionOutcome } from './admin.service';
 import { MAX_AUDIT_RETURNED, MAX_SUSPENSIONS_RETURNED } from './ports';
 import {
   AuditQueryDto,
+  DetachFleetDto,
   LookupSubjectDto,
   ReinstateSubjectDto,
   SubjectDto,
@@ -73,6 +80,25 @@ export class AdminController {
     return this.admin.reinstate({
       subject: toSubject(body.subject),
       reason: body.reason ?? null,
+      actor: body.actor,
+      now: Date.now(),
+    });
+  }
+
+  /**
+   * Detach a fleet from whoever holds it.
+   *
+   * Throttled with `suspend` rather than with the reads. It is a mutation on
+   * somebody else's machines, and no legitimate operator detaches more than a
+   * handful of fleets a minute — a console that could detach the whole customer
+   * base in a loop is one compromised secret away from an outage.
+   */
+  @Post('fleet/detach')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async detachFleet(@Body() body: DetachFleetDto): Promise<FleetDetachOutcome> {
+    return this.admin.detachFleet({
+      fleetId: body.fleetId,
+      reason: body.reason,
       actor: body.actor,
       now: Date.now(),
     });

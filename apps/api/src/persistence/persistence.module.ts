@@ -11,6 +11,7 @@ import {
   CHECKOUT,
   ENTITLEMENT_STORE,
   FLEET_LINK_STORE,
+  FLEET_TENANCY_STORE,
   PORTAL_SESSIONS,
   STRIPE_WEBHOOKS,
   WEBHOOK_EVENT_LOG,
@@ -20,18 +21,22 @@ import { StripeBillingPortal, StripeCheckout } from '../billing/billing.adapters
 import {
   MemoryEntitlementStore,
   MemoryFleetLinkStore,
+  MemoryFleetTenancyStore,
   MemoryWebhookEventLog,
 } from './billing.memory.stores';
 import {
   MongoEntitlementStore,
   MongoFleetLinkStore,
+  MongoFleetTenancyStore,
   RedisWebhookEventLog,
 } from './billing.mongo.stores';
 import {
   ENTITLEMENT_MODEL,
   FLEET_LINK_MODEL,
+  FLEET_TENANCY_MODEL,
   entitlementSchema,
   fleetLinkSchema,
+  fleetTenancySchema,
 } from './billing.schemas';
 import { ACCOUNT_ZONE, BUDGET_STORE, USAGE_STORE } from '../budgets/ports';
 import { QUESTION_STORE, RUN_NOTICE_STORE, RUN_STORE } from '../runs/ports';
@@ -213,6 +218,7 @@ export class PersistenceModule {
           { name: LEDGER_MODEL, schema: ledgerSchema },
           { name: ENTITLEMENT_MODEL, schema: entitlementSchema },
           { name: FLEET_LINK_MODEL, schema: fleetLinkSchema },
+          { name: FLEET_TENANCY_MODEL, schema: fleetTenancySchema },
           { name: SYNC_MODEL, schema: syncSchema },
           { name: VAULT_MODEL, schema: vaultSchema },
           { name: CREDIT_MODEL, schema: creditSchema },
@@ -231,6 +237,7 @@ export class PersistenceModule {
         { provide: LEDGER_STORE, useClass: MongoLedgerStore },
         { provide: ENTITLEMENT_STORE, useClass: MongoEntitlementStore },
         { provide: FLEET_LINK_STORE, useClass: MongoFleetLinkStore },
+        { provide: FLEET_TENANCY_STORE, useClass: MongoFleetTenancyStore },
         { provide: SYNC_STORE, useClass: MongoSyncStore },
         { provide: VAULT_STORE, useClass: MongoVaultStore },
         { provide: CREDIT_STORE, useClass: MongoCreditStore },
@@ -277,6 +284,10 @@ export class PersistenceModule {
         // without MONGODB_URI, above, which is what keeps that hypothetical.
         { provide: ENTITLEMENT_STORE, useClass: MemoryEntitlementStore },
         { provide: FLEET_LINK_STORE, useClass: MemoryFleetLinkStore },
+        // Forgetting the tenancy history on restart loses evidence rather than
+        // state: nothing branches on it, and the link rows it describes are
+        // already gone. Production fails at boot without MONGODB_URI anyway.
+        { provide: FLEET_TENANCY_STORE, useClass: MemoryFleetTenancyStore },
         // In memory a restart forgets the fleet's synced settings. The keys
         // themselves are unaffected — they live in each Mac's Keychain, and the
         // envelope is a replica rather than the original — so the failure mode
@@ -346,6 +357,7 @@ export class PersistenceModule {
         REDEEM_ATTEMPT_STORE,
         ENTITLEMENT_STORE,
         FLEET_LINK_STORE,
+        FLEET_TENANCY_STORE,
         WEBHOOK_EVENT_LOG,
         STRIPE_WEBHOOKS,
         APPLE_WEBHOOKS,

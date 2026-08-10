@@ -18,7 +18,9 @@ import {
   entitlementRecordSchema,
   fleetLinkOutcomeSchema,
   fleetLinkStateSchema,
+  FLEET_TENANCY_ENDINGS,
   fleetReleaseOutcomeSchema,
+  fleetTenancySchema,
   formatPlanPrice,
   isEntitledStatus,
   linkStateFrom,
@@ -441,5 +443,53 @@ describe('releasing the link', () => {
     expect(FLEET_LINK_SUPPORT_NOTE.length).toBeGreaterThan(20);
     expect(FLEET_LINK_SUPPORT_NOTE).toContain('detach');
     expect(FLEET_LINK_SUPPORT_NOTE).toContain('support');
+  });
+});
+
+describe('the tenancy history', () => {
+  const ended = {
+    fleetId: 'flt_loft',
+    accountId: 'acct_alice',
+    linkedAt: 1_754_000_000_000,
+    releasedAt: 1_754_900_000_000,
+    endedBy: 'holder' as const,
+    actor: null,
+  };
+
+  it('parses a tenancy the holder ended', () => {
+    expect(fleetTenancySchema.safeParse(ended).success).toBe(true);
+  });
+
+  it('parses a tenancy an admin ended, naming who did it', () => {
+    const detached = { ...ended, endedBy: 'admin' as const, actor: 'ops@example.com' };
+    expect(fleetTenancySchema.safeParse(detached).success).toBe(true);
+  });
+
+  /**
+   * The property the whole history rests on. A row is written because a tenancy
+   * ENDED, so there is no open row for a query to mistake for the present tense
+   * — `FleetLinkStore` stays the only answer to who holds a fleet now.
+   */
+  it('has no representation for a tenancy still in progress', () => {
+    expect(fleetTenancySchema.safeParse({ ...ended, releasedAt: null }).success).toBe(false);
+    const { releasedAt: _dropped, ...open } = ended;
+    expect(fleetTenancySchema.safeParse(open).success).toBe(false);
+  });
+
+  /**
+   * It records a tenancy, not an operation. A `reason` or a `restored` count
+   * here would be a second audit log with a worse schema, and `.strict()` is
+   * what keeps one from arriving by spread.
+   */
+  it('refuses fields that belong to the audit row', () => {
+    expect(fleetTenancySchema.safeParse({ ...ended, reason: 'support ticket 41' }).success).toBe(
+      false,
+    );
+    expect(fleetTenancySchema.safeParse({ ...ended, restored: 1 }).success).toBe(false);
+  });
+
+  it('records which authorisation ended it, and nothing else', () => {
+    expect(FLEET_TENANCY_ENDINGS).toEqual(['holder', 'admin']);
+    expect(fleetTenancySchema.safeParse({ ...ended, endedBy: 'system' }).success).toBe(false);
   });
 });

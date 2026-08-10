@@ -4,11 +4,13 @@ import {
   adminAuditEntrySchema,
   adminSubjectViewSchema,
   deliveryHealthSchema,
+  fleetDetachOutcomeSchema,
   suspensionRecordSchema,
   type AdminAuditEntry,
   type AdminSubject,
   type AdminSubjectView,
   type DeliveryHealth,
+  type FleetDetachOutcome,
   type SuspensionRecord,
 } from '@dossier/contract';
 import { z } from 'zod';
@@ -171,6 +173,31 @@ export function reinstateSubject(input: {
     header: 'x-dossier-admin-signature',
     body: input,
     schema: outcomeSchema,
+  });
+}
+
+/**
+ * Detach a fleet from whoever holds it.
+ *
+ * `fleetId` rather than a subject, matching the DTO: a detach is defined only
+ * for a fleet, and a shape that could name an account would be a request the
+ * server has to refuse rather than one the client cannot make.
+ *
+ * The response is parsed against the contract's own `.strict()` union, so a
+ * `{ kind: 'not-linked', restored: 0 }` arriving from a skewed API is rejected
+ * rather than rendered as a detach that returned nothing.
+ */
+export function detachFleet(input: {
+  fleetId: string;
+  reason: string;
+  actor: string;
+}): Promise<FleetDetachOutcome> {
+  return signedPost({
+    url: `${apiBase()}/v1/admin/fleet/detach`,
+    secret: requireEnv('ADMIN_API_SECRET'),
+    header: 'x-dossier-admin-signature',
+    body: input,
+    schema: fleetDetachOutcomeSchema,
   });
 }
 

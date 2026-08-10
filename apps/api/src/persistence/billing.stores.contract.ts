@@ -14,7 +14,22 @@ import type { EntitlementDoc, EntitlementStore, FleetLinkStore } from '../billin
  */
 
 export type BillingHarness = {
-  fresh: () => Promise<{ entitlements: EntitlementStore; links: FleetLinkStore }>;
+  fresh: () => Promise<{
+    entitlements: EntitlementStore;
+    links: FleetLinkStore;
+    /**
+     * Write a row the way a version of this app BEFORE `adoptedAt` existed
+     * would have: with no such field at all, rather than with an explicit null.
+     *
+     * It belongs to the harness rather than to the store because no production
+     * path can produce one any more — which is exactly why the legacy shape has
+     * to be planted to be tested. Each leg plants it in the way its own backend
+     * makes real: the memory store spreads the object it is given, and the Mongo
+     * leg writes through the driver so Mongoose cannot apply the schema default
+     * that would defeat the point.
+     */
+    plantUnstamped: (doc: Omit<EntitlementDoc, 'adoptedAt'>) => Promise<void>;
+  }>;
 };
 
 const FLEET = 'fleet-a';
@@ -240,5 +255,99 @@ export function describeBillingStoreContract(label: string, harness: BillingHarn
       expect(await store.fleetsForAccount(OTHER_ACCOUNT)).toEqual([]);
     });
 
+  });
+
+  /**
+   * `DOS-admin-fleet-detach` §4 — the rows nothing can decide about.
+   *
+   * Release inverts adoption by reading `adoptedAt`, and rows written before
+   * that field existed have none, so release leaves them behind. The decision
+   * was to leave them and report them rather than backfill a guess, and that
+   * decision is only implementable because absent and null are DIFFERENT: an
+   * absent field can only be a legacy row, while an explicit null is a record
+   * that acquired its account from a later Apple notification and is correctly
+   * left alone. An adapter that conflated the two would report a non-zero count
+   * on healthy data, and the number would stop being read.
+   */
+  describe(`the undecidable rows — ${label}`, () => {
+    let entitlements: EntitlementStore;
+    let plantUnstamped: (doc: Omit<EntitlementDoc, 'adoptedAt'>) => Promise<void>;
+
+    beforeEach(async () => {
+      const stores = await harness.fresh();
+      entitlements = stores.entitlements;
+      plantUnstamped = stores.plantUnstamped;
+    });
+
+    /**
+     * The same row a pre-`adoptedAt` version of this app would have written.
+     *
+     * Every field named rather than spread-minus-one, so a field added to
+     * `EntitlementDoc` fails this compile instead of quietly arriving on a
+     * document that is supposed to predate it.
+     */
+    const legacy = (): Omit<EntitlementDoc, 'adoptedAt'> => {
+      const doc = makeEntitlement({
+        sourceKey: 'sub_legacy',
+        accountId: ACCOUNT,
+        fleetId: FLEET,
+      });
+      return {
+        source: doc.source,
+        sourceKey: doc.sourceKey,
+        accountId: doc.accountId,
+        fleetId: doc.fleetId,
+        planId: doc.planId,
+        currentPeriodEnd: doc.currentPeriodEnd,
+        graceUntil: doc.graceUntil,
+        revokedAt: doc.revokedAt,
+        cancelAtPeriodEnd: doc.cancelAtPeriodEnd,
+        sequence: doc.sequence,
+        updatedAt: doc.updatedAt,
+      };
+    };
+
+    it('counts a row written before the stamp existed', async () => {
+      await plantUnstamped(legacy());
+      expect(await entitlements.countUnstampedRecords(FLEET, ACCOUNT)).toBe(1);
+    });
+
+    /** It counts them. It does not move them — that is the whole decision. */
+    it('leaves it exactly where it is when the fleet is released', async () => {
+      await plantUnstamped(legacy());
+
+      expect(await entitlements.releaseFleetRecords(FLEET, ACCOUNT)).toBe(0);
+      const remaining = await entitlements.listForAccount(ACCOUNT);
+      expect(remaining.map((row) => row.sourceKey)).toEqual(['sub_legacy']);
+      expect(await entitlements.countUnstampedRecords(FLEET, ACCOUNT)).toBe(1);
+    });
+
+    /**
+     * The row an Apple notification bound to an account it was never adopted
+     * into. Correctly left behind by release, and correctly NOT reported as
+     * undecided — it was decided.
+     */
+    it('does not count a record carrying an explicit null stamp', async () => {
+      await entitlements.upsert(
+        makeEntitlement({ sourceKey: 'sub_apple', accountId: ACCOUNT, fleetId: FLEET, adoptedAt: null }),
+      );
+      expect(await entitlements.countUnstampedRecords(FLEET, ACCOUNT)).toBe(0);
+    });
+
+    it('does not count an adopted record, which release moves anyway', async () => {
+      await entitlements.upsert(
+        makeEntitlement({ sourceKey: 'sub_bought', accountId: null, fleetId: FLEET }),
+      );
+      await entitlements.adoptFleetRecords(FLEET, ACCOUNT);
+
+      expect(await entitlements.countUnstampedRecords(FLEET, ACCOUNT)).toBe(0);
+      expect(await entitlements.releaseFleetRecords(FLEET, ACCOUNT)).toBe(1);
+    });
+
+    it('counts per fleet and per account, never across them', async () => {
+      await plantUnstamped(legacy());
+      expect(await entitlements.countUnstampedRecords(OTHER_FLEET, ACCOUNT)).toBe(0);
+      expect(await entitlements.countUnstampedRecords(FLEET, OTHER_ACCOUNT)).toBe(0);
+    });
   });
 }

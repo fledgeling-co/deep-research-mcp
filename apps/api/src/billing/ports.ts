@@ -1,7 +1,7 @@
 import type {
   EntitlementSource,
   FleetLinkClaim,
-  FleetReleaseClaim,
+  FleetTenancy,
   PlanId,
 } from '@dossier/contract';
 
@@ -22,6 +22,7 @@ import type {
 
 export const ENTITLEMENT_STORE = Symbol('EntitlementStore');
 export const FLEET_LINK_STORE = Symbol('FleetLinkStore');
+export const FLEET_TENANCY_STORE = Symbol('FleetTenancyStore');
 export const WEBHOOK_EVENT_LOG = Symbol('WebhookEventLog');
 export const STRIPE_WEBHOOKS = Symbol('StripeWebhooks');
 export const APPLE_WEBHOOKS = Symbol('AppleWebhooks');
@@ -123,9 +124,68 @@ export interface EntitlementStore {
    */
   releaseFleetRecords(fleetId: string, accountId: string): Promise<number>;
 
+  /**
+   * How many of this fleet's records on this account **cannot be decided
+   * about** — the rows written before `adoptedAt` existed.
+   *
+   * The field is absent on those rows, not null. Every write path here sets it
+   * explicitly (`apply` passes `stored?.adoptedAt ?? null`, adoption sets a
+   * number, release sets null) and the Mongoose schema defaults it, so an absent
+   * field is provably pre-`DOS-fleet-unlink` — which makes this a discriminator
+   * rather than an inference.
+   *
+   * It counts them and moves nothing. `spec-DOS-admin-fleet-detach` §4 argues
+   * both backfills and rejects both: to a timestamp it re-creates the takeover
+   * route by marking Apple-acquired records as adopted, and to null it changes
+   * no behaviour at all while destroying the evidence that the row was ever
+   * undecided. So they stay, and the forced detach reports the number to the one
+   * person who can resolve it by asking.
+   *
+   * Rows carrying an explicit `adoptedAt: null` are **not** counted. Those were
+   * decided — the account acquired them from a later Apple notification rather
+   * than from any link — and a count that was non-zero on healthy data would
+   * train an admin to ignore it.
+   */
+  countUnstampedRecords(fleetId: string, accountId: string): Promise<number>;
 }
 
 // ── the account ↔ fleet link ─────────────────────────────────────────────────
+
+/**
+ * Who is asking for a fleet to be released, and on what grounds.
+ *
+ * **The authorisation is an argument rather than a second method**, because a
+ * staff detach implemented as its own delete would be two writers to one link
+ * row — the shape `DOS-fleet-account-link` removed, and this time the second
+ * writer is the one with no holder check at all.
+ *
+ * There is no default. A new caller of `release` cannot omit this and inherit
+ * the permissive form; it does not compile. And neither member becomes a branch
+ * around the delete: `holder` filters `{fleetId, accountId}`, `admin` filters
+ * `{fleetId}`, and the authorisation is the query in both cases.
+ */
+export type FleetReleaseAuthorisation =
+  | { kind: 'holder'; accountId: string }
+  | { kind: 'admin' };
+
+/**
+ * What the delete did, and — when it deleted something — what was there.
+ *
+ * `findOneAndDelete` returns the document it removed, so the former holder and
+ * the tenancy's `linkedAt` arrive as RESULTS of the delete rather than as a read
+ * before it. That is what lets the admin path stay one atomic round trip while
+ * still knowing whose records to move back and what tenancy to record.
+ *
+ * The two cases that released nothing carry neither, per the discipline
+ * `FleetLinkOutcome` states about `adopted`: a caller reaching for `accountId`
+ * without narrowing the union does not compile. `owned-elsewhere` is reachable
+ * only under `holder` authorisation — an admin is not claiming the fleet, so
+ * there is no refusal for it to receive.
+ */
+export type FleetReleaseResult =
+  | { claim: 'released'; accountId: string; linkedAt: number }
+  | { claim: 'not-linked' }
+  | { claim: 'owned-elsewhere' };
 
 /**
  * Which account a fleet belongs to.
@@ -157,7 +217,7 @@ export interface FleetLinkStore {
   link(fleetId: string, accountId: string): Promise<FleetLinkClaim>;
 
   /**
-   * Give a fleet up. **Only the account holding it can.**
+   * Give a fleet up. **Only the holder can — unless staff are asking.**
    *
    * The mirror of `link`, and the asymmetry between them is the whole security
    * property: the incumbent may release, the claimant may not take. A release
@@ -165,11 +225,15 @@ export interface FleetLinkStore {
    * refuses, in two steps rather than one — release, then link, and
    * `recordsForFleet` reads the new account.
    *
-   * So the caller's account id belongs in the delete FILTER rather than in a
-   * check around it. One atomic round trip, and there is no branch for a later
+   * So the authorisation belongs in the delete FILTER rather than in a check
+   * around it. One atomic round trip, and there is no branch for a later
    * refactor to loosen. `not-linked` means there was nothing to release, which
    * is what a second press of the button is and is not an error;
    * `owned-elsewhere` means somebody else holds it and nothing was touched.
+   *
+   * Under `admin` authorisation the filter is the fleet alone, so an empty
+   * delete is unambiguously `not-linked` and the refusal read never happens —
+   * there is no refusal to distinguish when nothing could have refused.
    *
    * The row is DELETED rather than emptied. `link` claims with `$setOnInsert`,
    * which writes only on insert, so a surviving row could never be re-claimed
@@ -177,7 +241,7 @@ export interface FleetLinkStore {
    * would wedge the fleet permanently unlinkable. It also gives `linkedAt` its
    * stated meaning back: a relink is a new attachment, not a restored one.
    */
-  release(fleetId: string, accountId: string): Promise<FleetReleaseClaim>;
+  release(fleetId: string, by: FleetReleaseAuthorisation): Promise<FleetReleaseResult>;
 
   accountFor(fleetId: string): Promise<string | null>;
   /**
@@ -189,6 +253,38 @@ export interface FleetLinkStore {
    * indexed on `accountId` for it.
    */
   fleetsForAccount(accountId: string): Promise<string[]>;
+}
+
+/**
+ * Who held a fleet BEFORE — and deliberately nothing about who holds it now.
+ *
+ * A separate port rather than two more methods on `FleetLinkStore`, and that
+ * separation is the brief's constraint made structural: this interface has no
+ * method that could be mistaken for `accountFor`. A row is written only when a
+ * tenancy ends, so there is no open row here for a query to read as the present
+ * tense; anything that tried would find nothing at all for every currently-held
+ * fleet, which fails loudly rather than plausibly.
+ *
+ * Both authorisations write one. A history recording only staff detaches would
+ * say a fleet had never been held before, of a fleet two accounts had attached
+ * and released — a partial record that lies by omission is worse than none,
+ * because it looks complete.
+ */
+export interface FleetTenancyStore {
+  /**
+   * Record a tenancy that has ended.
+   *
+   * Append-only. There is no update and no delete, because the value of this
+   * collection is entirely that it is what happened — a support engineer
+   * reading it a year later needs it to be a record rather than a view.
+   */
+  record(tenancy: FleetTenancy): Promise<void>;
+
+  /** Who held this fleet, most recently released first. */
+  forFleet(fleetId: string, limit: number): Promise<FleetTenancy[]>;
+
+  /** Which fleets this account used to hold, most recently released first. */
+  forAccount(accountId: string, limit: number): Promise<FleetTenancy[]>;
 }
 
 // ── idempotency ──────────────────────────────────────────────────────────────

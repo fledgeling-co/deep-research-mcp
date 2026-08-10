@@ -67,3 +67,9 @@ export interface AuditLogStore {
 export const MAX_AUDIT_RETURNED = 50;
 export const MAX_LEDGER_RETURNED = 10;
 export const MAX_SUSPENSIONS_RETURNED = 50;
+/**
+ * The tenancy history grows without bound by design — a fleet can be attached
+ * and released as often as anybody likes, and every one of those really
+ * happened. So the console reads the newest few rather than all of them.
+ */
+export const MAX_TENANCIES_RETURNED = 20;

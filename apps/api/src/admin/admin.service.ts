@@ -18,6 +18,8 @@ import {
   type AdminSuspensionSnapshot,
   type AdminUsageWindow,
   type CloudAccess,
+  type FleetDetachOutcome,
+  type FleetTenancy,
   type ProviderId,
   type SuspensionRecord,
 } from '@dossier/contract';
@@ -25,9 +27,11 @@ import { BillingService } from '../billing/billing.service';
 import {
   ENTITLEMENT_STORE,
   FLEET_LINK_STORE,
+  FLEET_TENANCY_STORE,
   type EntitlementDoc,
   type EntitlementStore,
   type FleetLinkStore,
+  type FleetTenancyStore,
 } from '../billing/ports';
 import { ACCOUNT_ZONE, BUDGET_STORE, USAGE_STORE, type AccountZonePort, type BudgetStore, type UsageStore } from '../budgets/ports';
 import { CREDIT_STORE, type CreditStore } from '../credits/ports';
@@ -38,6 +42,7 @@ import {
   AUDIT_LOG_STORE,
   MAX_AUDIT_RETURNED,
   MAX_LEDGER_RETURNED,
+  MAX_TENANCIES_RETURNED,
   type AuditLogStore,
 } from './ports';
 import { SuspensionService } from './suspension.service';
@@ -79,6 +84,11 @@ export class AdminService {
     @Inject(AUDIT_LOG_STORE) private readonly audit: AuditLogStore,
     @Inject(ENTITLEMENT_STORE) private readonly entitlements: EntitlementStore,
     @Inject(FLEET_LINK_STORE) private readonly links: FleetLinkStore,
+    // Read-only here. The console renders who held a fleet before; the WRITE
+    // goes through `BillingService`, which is the only thing that ends a
+    // tenancy — a console that recorded its own history rows could describe a
+    // detach that never happened.
+    @Inject(FLEET_TENANCY_STORE) private readonly tenancies: FleetTenancyStore,
     @Inject(BUDGET_STORE) private readonly budgets: BudgetStore,
     @Inject(USAGE_STORE) private readonly usage: UsageStore,
     @Inject(LEDGER_STORE) private readonly ledger: LedgerStore,
@@ -111,16 +121,21 @@ export class AdminService {
     const { subject, now } = input;
     const fleetIds = await this.fleetIdsFor(subject);
     const suspension = await this.suspensions.find(subject);
+    // Only a fleet has a holder to name. An account holds its own fleets and
+    // `fleetIds` already lists them, so asking would be asking a question the
+    // page has already answered.
+    const heldBy = subject.kind === 'fleet' ? await this.links.accountFor(subject.id) : null;
 
     const entitlementDocs = await this.entitlementDocsFor(subject, fleetIds);
     const cloud = await this.cloudFor(subject, suspension !== null, now);
 
-    const [usage, providers, ledger, credits, devices, audit] = await Promise.all([
+    const [usage, providers, ledger, credits, devices, tenancies, audit] = await Promise.all([
       this.usageWindows(fleetIds, now),
       this.providerRows(fleetIds, now),
       this.ledgerRows(fleetIds, now),
       this.creditTotals(fleetIds),
       this.deviceRows(fleetIds),
+      this.tenancyRows(subject),
       this.audit.forSubject(subject, MAX_AUDIT_RETURNED),
     ]);
 
@@ -140,6 +155,7 @@ export class AdminService {
       subject,
       email: input.email,
       fleetIds,
+      heldBy,
       suspension,
       cloudAvailable: cloud.available,
       cloudReason: cloud.unavailableReason,
@@ -153,6 +169,7 @@ export class AdminService {
       credits,
       ledger,
       devices,
+      tenancies,
       audit,
       readAt: now,
       readFrom: ['api'],
@@ -212,6 +229,48 @@ export class AdminService {
   }
 
   /**
+   * Detach a fleet from the account holding it. **The console's one action on
+   * somebody else's machines.**
+   *
+   * It is the only path in the product that overrides a holder, so the audit row
+   * is not a by-product of the feature — it is the feature. The reason is
+   * required for the same purpose a suspension's is: somebody reviewing this in
+   * a year needs to read why, and "a user emailed" is not why.
+   *
+   * The link row is not touched here. `BillingService.detachFleet` is the same
+   * writer the holder's own release goes through, with a different
+   * authorisation, because two writers to one link row is what
+   * `DOS-fleet-account-link` removed — and the one without a holder check is the
+   * one a later refactor would generalise.
+   *
+   * There is no impersonation in this: it detaches, and it cannot attach.
+   * Attaching a fleet to an account would be minting a link with no proof of
+   * either identity, which is the act-as `spec-DOS-admin` §9 answered "no" to.
+   */
+  async detachFleet(input: {
+    fleetId: string;
+    reason: string;
+    actor: string;
+    now: number;
+  }): Promise<FleetDetachOutcome> {
+    const outcome = await this.billing.detachFleet(input.fleetId, input.actor);
+
+    // Recorded whichever way it went. "An admin tried to detach a fleet that
+    // nobody held" is a real thing to have done and a real thing to have looked
+    // for, and a log that recorded only the successes would hide the search.
+    this.recordAudit({
+      action: 'fleet.detach',
+      subject: { kind: 'fleet', id: input.fleetId },
+      actor: input.actor,
+      at: input.now,
+      reason: input.reason,
+      before: null,
+      after: null,
+    });
+    return outcome;
+  }
+
+  /**
    * Fire the audit write and do not wait on it.
    *
    * CP §6.8: an audit failure must not propagate. The alternative — failing the
@@ -265,6 +324,19 @@ export class AdminService {
   private async fleetIdsFor(subject: AdminSubject): Promise<string[]> {
     if (subject.kind === 'fleet') return [subject.id];
     return this.links.fleetsForAccount(subject.id);
+  }
+
+  /**
+   * Who held this fleet before, or which fleets this account used to hold.
+   *
+   * The same evidence read from whichever side the support email arrived on,
+   * which is why one field carries both rather than two fields carrying one
+   * each. Bounded, because this collection grows for ever by design.
+   */
+  private async tenancyRows(subject: AdminSubject): Promise<FleetTenancy[]> {
+    return subject.kind === 'fleet'
+      ? this.tenancies.forFleet(subject.id, MAX_TENANCIES_RETURNED)
+      : this.tenancies.forAccount(subject.id, MAX_TENANCIES_RETURNED);
   }
 
   private async entitlementDocsFor(

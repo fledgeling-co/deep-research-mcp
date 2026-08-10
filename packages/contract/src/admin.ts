@@ -45,6 +45,7 @@ import {
   type Cents,
 } from './budget';
 import type { CloudAccess } from './entitlement';
+import { fleetTenancySchema } from './entitlement';
 import { runLabelSchema } from './label';
 
 // ── the subject ──────────────────────────────────────────────────────────────
@@ -140,16 +141,29 @@ export function applySuspension(cloud: CloudAccess, suspended: boolean): CloudAc
  * A support console's real risk is not that somebody suspends the wrong account
  * — that is loud and reversible — it is that somebody browses accounts they
  * have no business in, and only an access log ever catches that.
+ *
+ * `fleet.detach` is the console's one action on somebody else's machines: it is
+ * the only path in the product that overrides a holder, so the row naming who
+ * did it and why is not a by-product of the feature, it is the feature.
  */
 export const ADMIN_AUDIT_ACTIONS = [
   'subject.lookup',
   'subject.suspend',
   'subject.reinstate',
+  'fleet.detach',
 ] as const;
 export const adminAuditActionSchema = z.enum(ADMIN_AUDIT_ACTIONS);
 export type AdminAuditAction = z.infer<typeof adminAuditActionSchema>;
 
-/** Before/after for a suspension. Two values, so a row cannot record a third. */
+/**
+ * Before/after for a suspension. Two values, so a row cannot record a third.
+ *
+ * A link is a different axis from a hold, so `fleet.detach` leaves both **null**
+ * rather than widening this enum with `linked`/`unlinked` — widening it would
+ * make `before: 'linked'` type-check on a *suspend* row, which buys one row's
+ * detail by spending the property this comment names. What the detach changed is
+ * recorded as a `FleetTenancy`, in fields that describe a tenancy.
+ */
 export const ADMIN_SUSPENSION_SNAPSHOTS = ['clear', 'suspended'] as const;
 export const adminSuspensionSnapshotSchema = z.enum(ADMIN_SUSPENSION_SNAPSHOTS);
 export type AdminSuspensionSnapshot = z.infer<typeof adminSuspensionSnapshotSchema>;
@@ -170,6 +184,43 @@ export const adminAuditEntrySchema = z
   })
   .strict();
 export type AdminAuditEntry = z.infer<typeof adminAuditEntrySchema>;
+
+// ── the forced detach ────────────────────────────────────────────────────────
+
+/**
+ * What a staff-initiated detach did.
+ *
+ * **Two cases, not three.** There is no `owned-elsewhere` here, unlike
+ * `FleetReleaseOutcome`: that state is the refusal handed to a *claimant*, and
+ * an admin is not claiming a fleet. The whole authorisation is "this caller is
+ * staff", so the only question left is whether there was a tenancy to end.
+ *
+ * `not-linked` carries nothing, per the discipline `FleetLinkOutcome` and
+ * `FleetReleaseOutcome` both follow: the case that did not do the thing does not
+ * carry the thing's result, and a caller reaching for `restored` without
+ * narrowing the union does not compile.
+ *
+ * `stranded` is the count of records this fleet left with the former account
+ * that **could not be decided about** — rows written before `adoptedAt` existed,
+ * which might have been adopted and might not. They are deliberately left where
+ * they are (`spec-DOS-admin-fleet-detach` §4 argues both backfills and rejects
+ * both) and deliberately reported, because the admin holding the support
+ * conversation can resolve by asking what a filter can only guess at. Records
+ * carrying an explicit `adoptedAt: null` are NOT counted — those are correct by
+ * design, and a number that was non-zero on healthy data would be ignored.
+ */
+export const fleetDetachOutcomeSchema = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('detached'),
+      formerAccountId: z.string().min(1).max(128),
+      restored: z.number().int().min(0),
+      stranded: z.number().int().min(0),
+    })
+    .strict(),
+  z.object({ kind: z.literal('not-linked') }).strict(),
+]);
+export type FleetDetachOutcome = z.infer<typeof fleetDetachOutcomeSchema>;
 
 // ── the read model ───────────────────────────────────────────────────────────
 
@@ -357,6 +408,19 @@ export const adminSubjectViewSchema = z
     email: z.string().max(320).nullable(),
     /** The fleets this subject covers. An account may have several. */
     fleetIds: z.array(z.string().min(1).max(128)).max(50),
+    /**
+     * The account currently holding a FLEET subject, and null for an account
+     * subject — which holds its own fleets and already lists them above.
+     *
+     * The console is told which account holds a fleet where `/claim` refuses to
+     * tell a user: `FleetLinkState` is documented as a relation and never an
+     * identifier because returning it there would hand one user's account id to
+     * another user's browser. This is a different audience, behind an allowlist
+     * re-checked on every session read, where every lookup is itself audited.
+     * It is here because the forced detach needs a holder to name, and an
+     * unattached fleet has no detach to offer.
+     */
+    heldBy: z.string().min(1).max(128).nullable(),
 
     suspension: suspensionRecordSchema.nullable(),
     /** What a client would be told right now. Already includes the suspension. */
@@ -378,6 +442,15 @@ export const adminSubjectViewSchema = z
     credits: adminCreditsSchema.nullable(),
     ledger: z.array(adminLedgerRowSchema).max(50),
     devices: z.array(adminDeviceRowSchema).max(100),
+    /**
+     * Tenancies that have ENDED — who held this fleet before, or which fleets
+     * this account used to hold. Never one in progress; see `FleetTenancy`.
+     *
+     * The same evidence read from whichever side the support email arrived on,
+     * which is why it is one field rather than a fleet-shaped one and an
+     * account-shaped one.
+     */
+    tenancies: z.array(fleetTenancySchema).max(50),
     audit: z.array(adminAuditEntrySchema).max(50),
 
     readAt: z.number().int(),

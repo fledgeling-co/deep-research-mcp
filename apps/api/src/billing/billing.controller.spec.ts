@@ -4,6 +4,7 @@ import type { AppleWebhooks, StripeWebhooks } from './ports';
 import {
   MemoryEntitlementStore,
   MemoryFleetLinkStore,
+  MemoryFleetTenancyStore,
   MemoryWebhookEventLog,
 } from '../persistence/billing.memory.stores';
 
@@ -30,6 +31,7 @@ function controllerWith(): { controller: BillingController; billing: BillingServ
   const billing = new BillingService(
     new MemoryEntitlementStore(),
     new MemoryFleetLinkStore(),
+    new MemoryFleetTenancyStore(),
     new MemoryWebhookEventLog(),
     { create: () => Promise.resolve({ url: 'https://checkout.stripe.com/c/pay/cs_test' }) },
     // The portal is not part of these cases, which are about the fleet-link

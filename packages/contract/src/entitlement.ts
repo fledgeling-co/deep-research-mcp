@@ -608,11 +608,14 @@ export const fleetReleaseOutcomeSchema = z.discriminatedUnion('kind', [
 export type FleetReleaseOutcome = z.infer<typeof fleetReleaseOutcomeSchema>;
 
 /**
- * What a store's release did, without the restored count the service adds.
+ * The three things a release can have done, without the `restored` count the
+ * service adds.
  *
  * Derived from the outcome rather than declared beside it, like
- * `FleetLinkClaim`, so the port signature and the wire shape can never drift
- * into three cases and two.
+ * `FleetLinkClaim`, so the store vocabulary and the wire shape can never drift
+ * into three cases and two. `apps/api`'s `FleetReleaseResult` is this set with
+ * the deleted row's details attached to the one case that has any — the store
+ * layer names the claims, and this is where those names live.
  */
 export type FleetReleaseClaim = FleetReleaseOutcome['kind'];
 
@@ -631,3 +634,59 @@ export type FleetReleaseClaim = FleetReleaseOutcome['kind'];
 export function stateAfterRelease(outcome: FleetReleaseOutcome): FleetLinkState {
   return outcome.kind === 'owned-elsewhere' ? 'owned-elsewhere' : 'unlinked';
 }
+
+// ── the tenancy history ──────────────────────────────────────────────────────
+
+/**
+ * Which authorisation ended a tenancy.
+ *
+ * `holder` is the account letting its own fleet go; `admin` is the forced detach
+ * from the support console, which is the only path that overrides a holder. They
+ * are kept apart because a support engineer reading a fleet's past needs to know
+ * whether somebody chose to leave or was removed — the two lead to opposite
+ * conversations, and a single `releasedAt` cannot tell them apart.
+ */
+export const FLEET_TENANCY_ENDINGS = ['holder', 'admin'] as const;
+export const fleetTenancyEndingSchema = z.enum(FLEET_TENANCY_ENDINGS);
+export type FleetTenancyEnding = z.infer<typeof fleetTenancyEndingSchema>;
+
+/**
+ * A tenancy that has ENDED. Never one in progress.
+ *
+ * `DOS-fleet-unlink` §5 deletes the link row on release rather than emptying it,
+ * so a released-then-relinked fleet's earlier tenancy was unrecoverable — filed
+ * as a deferred child and answered here.
+ *
+ * **`releasedAt` is not nullable, and that is the whole design.** A row exists
+ * only because a tenancy ended, so there is no open row for a query to mistake
+ * for the present tense. `FleetLinkStore` remains the sole answer to "who holds
+ * this now"; anything that reached for this collection instead would find
+ * nothing at all for every currently-held fleet, which fails loudly rather than
+ * plausibly. The brief's constraint — a history that does not become a second
+ * source of truth about who holds it now — is that property rather than a rule
+ * somebody has to remember.
+ *
+ * `actor` is null when the holder let it go, because the holder is the account
+ * this row already names, and a second copy of one fact is how two fields end up
+ * disagreeing.
+ *
+ * It carries no `restored` count and no reason. Those are facts about an
+ * operation, and this is a record of a tenancy — the audit log is where
+ * operations live, and a tenancy row that grew a reason would be a second audit
+ * log with a worse schema.
+ */
+export const fleetTenancySchema = z
+  .object({
+    fleetId: z.string().min(1).max(128),
+    /** The account that held it. */
+    accountId: z.string().min(1).max(128),
+    /** When the tenancy began — carried from the link row that was deleted. */
+    linkedAt: z.number().int(),
+    /** When it ended. Always set: a row is written only because it ended. */
+    releasedAt: z.number().int(),
+    endedBy: fleetTenancyEndingSchema,
+    /** The acting admin's email on a forced detach; null on a holder release. */
+    actor: z.string().max(320).nullable(),
+  })
+  .strict();
+export type FleetTenancy = z.infer<typeof fleetTenancySchema>;

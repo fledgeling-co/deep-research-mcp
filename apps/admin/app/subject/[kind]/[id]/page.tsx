@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import {
@@ -20,6 +21,7 @@ import {
   type ChipTone,
 } from '@/lib/present';
 import { ConsoleNav } from '../../../console-nav';
+import { DetachForm } from './detach-form';
 import { HoldForm } from './hold-form';
 import styles from '../../../console.module.css';
 
@@ -132,6 +134,36 @@ export default async function SubjectPage({
           </p>
           <HoldForm subject={subject} suspension={view.suspension} />
         </section>
+
+        {/* ── who holds these machines ───────────────────────────────── */}
+
+        {subject.kind === 'fleet' && (
+          <section className={styles.card}>
+            <div className={styles.cardHead}>
+              <h2 className={styles.h2}>Attached to</h2>
+            </div>
+            {view.heldBy === null ? (
+              <p className={styles.empty}>
+                Not attached to any account. Whoever holds these machines can attach them from
+                the web app — there is nothing here to detach.
+              </p>
+            ) : (
+              <>
+                <p className={styles.empty}>
+                  Held by{' '}
+                  <Link
+                    href={`/subject/account/${encodeURIComponent(view.heldBy)}`}
+                    className={styles.inlineLink}
+                  >
+                    <span className={styles.num}>{view.heldBy}</span>
+                  </Link>
+                  . Cloud runs on these machines read that account&rsquo;s subscription.
+                </p>
+                <DetachForm fleetId={subject.id} heldBy={view.heldBy} />
+              </>
+            )}
+          </section>
+        )}
 
         {/* ── subscription, both tills ───────────────────────────────── */}
 
@@ -323,6 +355,51 @@ export default async function SubjectPage({
                   </li>
                 );
               })}
+            </ul>
+          )}
+        </section>
+
+        {/* ── who held this before ───────────────────────────────────── */}
+
+        <section className={styles.card}>
+          <div className={styles.cardHead}>
+            <h2 className={styles.h2}>
+              {subject.kind === 'fleet' ? 'Previously attached to' : 'Fleets this account released'}
+            </h2>
+            <span className={styles.hint}>Tenancies that ended. Never who holds it now.</span>
+          </div>
+          {view.tenancies.length === 0 ? (
+            <p className={styles.empty}>
+              {subject.kind === 'fleet'
+                ? 'No account has ever released or been detached from these machines.'
+                : 'This account has not released a fleet.'}
+            </p>
+          ) : (
+            <ul className={styles.rows}>
+              {view.tenancies.map((tenancy) => (
+                <li
+                  key={`${tenancy.accountId}:${tenancy.fleetId}:${tenancy.releasedAt}`}
+                  className={styles.row}
+                >
+                  <div className={styles.rowMain}>
+                    <span className={`${styles.rowTitle} ${styles.num}`}>
+                      {subject.kind === 'fleet' ? tenancy.accountId : tenancy.fleetId}
+                    </span>
+                    <p className={styles.rowSub}>
+                      {/* Whether somebody chose to leave or was removed leads to
+                          opposite support conversations, so the row says which. */}
+                      {tenancy.endedBy === 'admin'
+                        ? `detached by ${tenancy.actor ?? 'an admin'}`
+                        : 'released by the account holder'}
+                    </p>
+                  </div>
+                  <div className={styles.rowRight}>
+                    <span className={`${styles.rowSub} ${styles.num}`}>
+                      {absoluteTime(tenancy.linkedAt)} → {absoluteTime(tenancy.releasedAt)}
+                    </span>
+                  </div>
+                </li>
+              ))}
             </ul>
           )}
         </section>

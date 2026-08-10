@@ -2,15 +2,18 @@ import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type { Redis } from 'ioredis';
-import type { EntitlementSource, FleetLinkClaim, FleetReleaseClaim } from '@dossier/contract';
+import type { EntitlementSource, FleetLinkClaim, FleetTenancy } from '@dossier/contract';
 import { REDIS_CLIENT } from './mongo.stores';
 import type {
   EntitlementDoc,
   EntitlementStore,
   FleetLinkStore,
+  FleetReleaseAuthorisation,
+  FleetReleaseResult,
+  FleetTenancyStore,
   WebhookEventLog,
 } from '../billing/ports';
-import { ENTITLEMENT_MODEL, FLEET_LINK_MODEL } from './billing.schemas';
+import { ENTITLEMENT_MODEL, FLEET_LINK_MODEL, FLEET_TENANCY_MODEL } from './billing.schemas';
 
 export type FleetLinkDoc = { fleetId: string; accountId: string; linkedAt: number };
 
@@ -98,6 +101,24 @@ export class MongoEntitlementStore implements EntitlementStore {
       .exec();
     return result.modifiedCount;
   }
+
+  /**
+   * The rows nothing can decide about, counted rather than moved.
+   *
+   * `$exists: false` is the discriminator and it is exact rather than
+   * heuristic: every write path here sets `adoptedAt` explicitly and the schema
+   * defaults it, so an absent field can only be a row written before
+   * `DOS-fleet-unlink` added it. A row carrying an explicit `null` is a
+   * different population — it acquired its account from a later Apple
+   * notification rather than from a link — and is deliberately not counted,
+   * because it was decided rather than left open.
+   *
+   * `countDocuments` rather than a `find`, so nothing is hydrated on a path
+   * whose only output is a number.
+   */
+  async countUnstampedRecords(fleetId: string, accountId: string): Promise<number> {
+    return this.model.countDocuments({ fleetId, accountId, adoptedAt: { $exists: false } }).exec();
+  }
 }
 
 @Injectable()
@@ -150,34 +171,80 @@ export class MongoFleetLinkStore implements FleetLinkStore {
   }
 
   /**
-   * The caller's account id is in the DELETE FILTER, and that is the whole
-   * authorisation.
+   * The authorisation is the DELETE FILTER, and that is the whole of it.
    *
-   * A row comes back only if this account held the fleet, in one atomic round
-   * trip, with no branch a later refactor can loosen — the same discipline
-   * `adoptFleetRecords` states for its own `accountId: null`. Read-then-delete
-   * would be the check-then-act CP §6.3 names, and here the thing it guards is
-   * a takeover: release somebody else's fleet, then link it, and
-   * `recordsForFleet` reads the new account.
+   * A row comes back only if this caller was entitled to remove it, in one
+   * atomic round trip, with no branch a later refactor can loosen — the same
+   * discipline `adoptFleetRecords` states for its own `accountId: null`.
+   * Read-then-delete would be the check-then-act CP §6.3 names, and here the
+   * thing it guards is a takeover: release somebody else's fleet, then link it,
+   * and `recordsForFleet` reads the new account.
    *
-   * When nothing is deleted, one further READ separates "there was no link" from
-   * "somebody else holds it". It runs only on the refusal path and writes
-   * nothing, so the worst a race can do is report `not-linked` for a row deleted
-   * a moment earlier — which is true by the time it is said.
+   * The deleted document is what the caller gets back, so the former holder and
+   * the tenancy's `linkedAt` are results of the delete rather than a read racing
+   * beside it.
+   *
+   * Under `admin` there is no second read at all: nothing could have refused, so
+   * an empty delete is `not-linked` and cannot be `owned-elsewhere`. Under
+   * `holder` one further READ separates "there was no link" from "somebody else
+   * holds it". It runs only on the refusal path and writes nothing, so the worst
+   * a race can do is report `not-linked` for a row deleted a moment earlier —
+   * which is true by the time it is said.
    */
-  async release(fleetId: string, accountId: string): Promise<FleetReleaseClaim> {
-    const deleted = await this.model
-      .findOneAndDelete({ fleetId, accountId })
-      .lean<FleetLinkDoc>()
-      .exec();
-    if (deleted !== null) return 'released';
+  async release(fleetId: string, by: FleetReleaseAuthorisation): Promise<FleetReleaseResult> {
+    const filter = by.kind === 'holder' ? { fleetId, accountId: by.accountId } : { fleetId };
+    const deleted = await this.model.findOneAndDelete(filter).lean<FleetLinkDoc>().exec();
+    if (deleted !== null) {
+      return { claim: 'released', accountId: deleted.accountId, linkedAt: deleted.linkedAt };
+    }
+    if (by.kind === 'admin') return { claim: 'not-linked' };
     const held = await this.model.findOne({ fleetId }, WITHOUT_ID).lean<FleetLinkDoc>().exec();
-    return held === null ? 'not-linked' : 'owned-elsewhere';
+    return { claim: held === null ? 'not-linked' : 'owned-elsewhere' };
   }
 
   async fleetsForAccount(accountId: string): Promise<string[]> {
     const rows = await this.model.find({ accountId }, WITHOUT_ID).lean<FleetLinkDoc[]>().exec();
     return rows.map((row) => row.fleetId);
+  }
+}
+
+/**
+ * Tenancies that have ended. Append-only, and read two ways.
+ *
+ * There is deliberately no method here that answers who holds a fleet now —
+ * `MongoFleetLinkStore` owns the present tense, and a collection that could
+ * answer both would be the second source of truth the brief rules out. Both
+ * reads are sorted newest-released first and bounded by the caller's limit, per
+ * CP §6.14: this collection grows without bound by design, so an unbounded read
+ * of it would be a page that gets slower every year.
+ */
+@Injectable()
+export class MongoFleetTenancyStore implements FleetTenancyStore {
+  constructor(@InjectModel(FLEET_TENANCY_MODEL) private readonly model: Model<FleetTenancy>) {}
+
+  async record(tenancy: FleetTenancy): Promise<void> {
+    // `create` rather than an upsert: two tenancies of one fleet by one account
+    // are two real tenancies, and a key that collapsed them would erase the
+    // history this collection exists for.
+    await this.model.create(tenancy);
+  }
+
+  async forFleet(fleetId: string, limit: number): Promise<FleetTenancy[]> {
+    return this.model
+      .find({ fleetId }, WITHOUT_ID)
+      .sort({ releasedAt: -1 })
+      .limit(limit)
+      .lean<FleetTenancy[]>()
+      .exec();
+  }
+
+  async forAccount(accountId: string, limit: number): Promise<FleetTenancy[]> {
+    return this.model
+      .find({ accountId }, WITHOUT_ID)
+      .sort({ releasedAt: -1 })
+      .limit(limit)
+      .lean<FleetTenancy[]>()
+      .exec();
   }
 }
 

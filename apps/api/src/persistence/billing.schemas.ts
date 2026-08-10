@@ -1,5 +1,5 @@
 import { Schema } from 'mongoose';
-import { ENTITLEMENT_SOURCES, PLAN_IDS } from '@dossier/contract';
+import { ENTITLEMENT_SOURCES, FLEET_TENANCY_ENDINGS, PLAN_IDS } from '@dossier/contract';
 
 /**
  * The billing collections.
@@ -66,3 +66,35 @@ fleetLinkSchema.index({ fleetId: 1 }, { unique: true });
 // account up and every usage-shaped collection is keyed by fleet. Without this
 // that read is a collection scan on the one screen somebody is waiting on.
 fleetLinkSchema.index({ accountId: 1 });
+
+/**
+ * Tenancies that have ENDED. Never one in progress.
+ *
+ * `releasedAt` is `required` for the reason `FleetTenancy` gives: a row exists
+ * only because a tenancy ended, so there is no open row to be mistaken for who
+ * holds a fleet now. A schema that allowed one would make this collection a
+ * second answer to a question `fleetLinkSchema` already owns.
+ *
+ * Nothing here is unique. A fleet can be held and released by the same account
+ * repeatedly, and each of those is a real tenancy — collapsing them would erase
+ * the history the collection exists for. It is append-only in the port, which
+ * is what makes an unbounded row count acceptable: the two indexes are the two
+ * reads, both bounded by a limit.
+ */
+export const FLEET_TENANCY_MODEL = 'FleetTenancy';
+
+export const fleetTenancySchema = new Schema(
+  {
+    fleetId: { type: String, required: true },
+    accountId: { type: String, required: true },
+    linkedAt: { type: Number, required: true },
+    releasedAt: { type: Number, required: true },
+    endedBy: { type: String, required: true, enum: [...FLEET_TENANCY_ENDINGS] },
+    /** The acting admin's email on a forced detach; null when the holder left. */
+    actor: { type: String, default: null },
+  },
+  { versionKey: false },
+);
+
+fleetTenancySchema.index({ fleetId: 1, releasedAt: -1 });
+fleetTenancySchema.index({ accountId: 1, releasedAt: -1 });

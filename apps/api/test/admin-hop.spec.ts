@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import type { INestApplication } from '@nestjs/common';
 import { AppModule } from '../src/app.module';
 import {
+  detachFleet,
   fetchAuditFeed,
   fetchDeliveryHealth,
   fetchSubjectView,
@@ -133,6 +134,62 @@ describe('the admin console over a real socket', () => {
     expect(again.before).toBe('suspended');
     expect(again.suspension?.reason).toBe('second');
     await reinstateSubject({ subject: SUBJECT, actor: ACTOR });
+  });
+
+  /**
+   * The forced detach across the wire.
+   *
+   * There is nothing attached in this process — memory stores, and nothing has
+   * linked a fleet — so the honest thing to assert is the case that reaches the
+   * service and comes back as a parsed union member. That is the whole point of
+   * this suite: the DTO accepts what the console sends, and the response parses
+   * against the contract's `.strict()` union rather than being cast.
+   *
+   * `not-linked` carrying no counts is the property the parse is protecting: a
+   * skewed API sending `{ kind: 'not-linked', restored: 0 }` would fail here
+   * rather than render as a detach that returned nothing.
+   */
+  it('detaches across the wire, and the outcome parses', async () => {
+    const outcome = await detachFleet({
+      fleetId: 'flt_hop_unattached',
+      reason: 'holder unreachable, ticket 4181',
+      actor: ACTOR,
+    });
+
+    expect(outcome).toEqual({ kind: 'not-linked' });
+
+    // Audited whichever way it went — an admin looking for a fleet nobody holds
+    // is a real thing to have done and a real thing to have looked for.
+    const feed = await fetchAuditFeed({ actor: ACTOR });
+    expect(
+      feed.entries.some(
+        (row) => row.action === 'fleet.detach' && row.subjectId === 'flt_hop_unattached',
+      ),
+    ).toBe(true);
+  });
+
+  /** A detach with no reason is refused at the boundary, not deeper in. */
+  it('refuses a detach carrying no reason', async () => {
+    const { createHmac } = await import('node:crypto');
+    const raw = JSON.stringify({ fleetId: 'flt_hop_unattached', actor: ACTOR });
+    const response = await fetch(`${baseUrl}/v1/admin/fleet/detach`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-dossier-admin-signature': createHmac('sha256', SECRET).update(raw).digest('hex'),
+      },
+      body: raw,
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('refuses an unsigned detach', async () => {
+    const response = await fetch(`${baseUrl}/v1/admin/fleet/detach`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ fleetId: 'flt_hop_unattached', reason: 'x', actor: ACTOR }),
+    });
+    expect(response.status).toBe(401);
   });
 
   /**
