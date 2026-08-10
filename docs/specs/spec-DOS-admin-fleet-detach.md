@@ -349,7 +349,7 @@ would put a second authority under `design/mocks/`.
 | D9 | No tenancy row is ever open — `releasedAt` is always set | Schema `.strict()`; contract case asserts the store cannot answer "who holds it now" |
 | D10 | Pre-stamp rows are counted, not moved, and not confused with `null` ones | Entitlement store contract with a planted unstamped row, both legs |
 | D11 | The reason is required and comes from the session, never the form | Server Action test; DTO validation |
-| D12 | The accent budget is unchanged — one filled red on the fleet page | Detach and its confirm use `.btn` |
+| D12 | The accent budget is unchanged — one filled red on the fleet page | `.btnPrimary` is the only proof-fill rule and this item does not use it (§8) |
 
 ## 7. Deliberately out of scope
 
@@ -370,4 +370,85 @@ would put a second authority under `design/mocks/`.
 
 ## 8. What was verified, and what was not
 
-Filled in at the end of the run — see the foot of this file.
+**Verified, forced, at this branch's head.**
+
+| Surface | Result |
+|---|---|
+| JS workspace (`pnpm gate --force`) | **24/24 successful, `Cached: 0 cached, 24 total`** |
+| `@dossier/contract` | 16 files, **635 tests** |
+| `apps/api` | **52 suites, 1,001 tests** — Mongo legs included |
+| `apps/admin` (vitest) | 4 files, 51 tests |
+| `apps/admin` (`next build`) | clean, `/subject/[kind]/[id]` still dynamic |
+| Store contracts, both legs | `fleet-link` + `fleet-tenancy` + `billing.stores` = **105 tests**, memory and a real `mongod` |
+| `apps/api/test/admin-hop.spec.ts` | 13 tests — the console's client against a real socket |
+| Contrast sweep, light | 43 nodes examined, **0 failures**, negative + gradient controls CAUGHT |
+| Contrast sweep, dark | 43 nodes examined, **0 failures**, both controls CAUGHT |
+| Swift (`pnpm swift:gate`) | `Executed 290 / 21 / 794 tests, with 0 failures` — run although the Swift diff is zero |
+| `packages/mcp` | **0 diff lines** — not run, and not reachable from this branch |
+| `pnpm-lock.yaml` | **0 diff lines**. Nothing here added a dependency. |
+| `apps/web` `apps/macos` `apps/ios` `packages/dossier-kit` `packages/typefaces` `design/` | **0 diff lines** |
+| `docs/features-to-triage/LEDGER.md` | **0 diff lines** |
+
+The release path was verified against a real `mongod`, not only in memory. The
+property the admin path rests on — that the authorisation is the delete filter,
+and that the deleted row is what carries the former holder back — is not
+something a `Map` can stand in for.
+
+**A divergence the contract suite found while it was being written.**
+`MemoryEntitlementStore.releaseFleetRecords` compared `row.adoptedAt === null`,
+so a row with the key **absent** did not match and was un-adopted — the exact
+opposite of what Mongo's `$ne: null` does with a missing field. The memory twin
+would have moved precisely the legacy records the Mongo one leaves behind, and
+every existing case passed either way because no case had ever planted a
+pre-stamp row. Fixed with `?? null`, and the case that catches it now runs on
+both legs. It is the same class of defect `DOS-fleet-account-link` found in
+`link`: two adapters agreeing, and both wrong.
+
+**The accent budget, proved statically rather than by eye.** `.btnPrimary` is the
+only rule in `console.module.css` that fills with `--proof`, and its call sites
+are `search-form.tsx`, `hold-form.tsx` and `login/page.tsx`. Nothing this item
+adds uses it: the detach control, the confirm's affirmative and its way out are
+`.btn` and `.btnQuiet`. So the fleet subject page still spends exactly one filled
+red — on `Suspend cloud runs`, and none at all when the subject is already
+suspended.
+
+**Not verified, and why.**
+
+1. **The console's new surfaces were swept as a snapshot, not as a live page.**
+   The markup and both stylesheets are the real ones, rendered in a browser with
+   `data-theme` asserted in the same evaluation that reported the result — but
+   `spec-DOS-admin` §11's sweep was taken from a running dev server with a real
+   session, and this was not. What that leaves unmeasured is layout under real
+   data rather than colour: every pairing this item introduces is measured
+   above, and the one new surface (`--warn-ink` on `--warn-wash`, with `.hint` at
+   `--ink-muted` on the same wash) measures 5.91 / 5.01 light and 6.03 / 4.79
+   dark.
+2. **A genuine multi-process race on the detach.** Ten simultaneous detaches in
+   one process resolve to one `released`, which exercises the adapter's shape.
+   Two API instances racing across a network needs a harness this repo does not
+   have. `findOneAndDelete` is what actually decides it.
+3. **A pre-stamp row in a real deployment.** The undecidable rows are planted by
+   the harness, because no production path in this codebase can write one any
+   more — which is the point, and also the limit: what is proved is that the
+   discriminator separates the two populations, not that any such row exists
+   anywhere.
+4. **`apps/api` tests failed twice in seven forced gate runs, and not because of
+   anything here.** Both were
+   `MongooseServerSelectionError: Server selection timed out after 2000 ms` in
+   `credit.store.mongo.spec.ts` — a collection this branch does not touch, and a
+   connection failure rather than an assertion. Never in a suite this item adds
+   or modifies. The last five runs were 24/24 with 1,001 api tests, and a
+   deliberate reproduction — the api suite run against two concurrent Next builds
+   — passed. The variable is the server: `mongo-available.setup.js` defaults to
+   `mongodb://127.0.0.1:27017` with `serverSelectionTimeoutMS: 2000`, and on this
+   machine that port is a container belonging to another project which is also
+   serving it. This is `spec-DOS-fleet-unlink` §12 finding 2 from the other side —
+   there the probe failed open and 36 cases skipped green; here it succeeded and
+   a later connection timed out. **Diagnosed rather than dismissed, and not
+   fixed:** the timeout lives in a shared harness and raising it is a change
+   every item's gate inherits. Handed to the orchestrator with the measurement.
+   What cannot be ruled out from here is whether adding a thirteenth Mongo suite
+   marginally raised the odds — the failure is not reproducible on demand, so no
+   experiment run in this session could conclude either way. Peak concurrent
+   connections is bounded by the jest worker count rather than the suite count,
+   which is the reason to think not.
