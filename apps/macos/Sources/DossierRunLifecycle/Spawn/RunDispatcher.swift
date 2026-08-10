@@ -331,7 +331,19 @@ public final class RunDispatcher: @unchecked Sendable {
                     return refuse(
                         runId: runId, memberId: memberId,
                         stating: refusal.message,
-                        as: .permanent
+                        as: .permanent,
+                        // The card's parts, carried rather than left to be
+                        // parsed back out of the sentence above. `headline` is
+                        // `BudgetGuard`'s own — the same function `apps/api`
+                        // heads its refusal with — so the Mac and the server say
+                        // the same words about the same ceiling.
+                        refusing: RunRefusal(
+                            headline: BudgetGuard.headline(for: [refusal]),
+                            detail: refusal.message,
+                            providerId: refusal.provider.rawValue,
+                            providerLabel: refusal.providerLabel,
+                            resetLabel: refusal.periodResetLabel
+                        )
                     )
 
                 case let .allowed(cents):
@@ -362,11 +374,13 @@ public final class RunDispatcher: @unchecked Sendable {
     /// in the run's own output; the second is the decision. Collapsing them would
     /// lose whichever of the two the reader needed.
     private func refuse(
-        runId: String, memberId: String, stating message: String, as failure: FailureClass
+        runId: String, memberId: String, stating message: String, as failure: FailureClass,
+        refusing refusal: RunRefusal? = nil
     ) -> [EngineAction] {
         engine.progressed(runId: runId, memberId: memberId, detail: message)
         return engine.failed(
-            runId: runId, memberId: memberId, classification: failure, phase: .dispatching
+            runId: runId, memberId: memberId, classification: failure, phase: .dispatching,
+            refusal: refusal
         )
     }
 

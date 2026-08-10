@@ -218,6 +218,7 @@ input[type=text],input[type=password],textarea,select{
   <a href="#reader">Report reader</a>
   <a href="#fleet">Fleet</a>
   <a href="#keys">Keys &amp; budgets</a>
+  <a href="#budget">Set a budget</a>
   <a href="#ledger">Ledger</a>
   <a href="#credits">Credits</a>
   <a href="#settings">Settings</a>
@@ -225,6 +226,7 @@ input[type=text],input[type=password],textarea,select{
   <a href="#vault">Key vault</a>
   <div class="grp">States</div>
   <a href="#firstrun">First run</a>
+  <a href="#attention">Needs attention</a>
   <a href="#blocked">Budget blocked</a>
   <a href="#norunner">No runner</a>
   <a href="#failed">Run failed</a>
@@ -677,6 +679,60 @@ input[type=text],input[type=password],textarea,select{
   </div>
 </section>
 
+<!-- ══════════════════════════ SET A BUDGET ═══════════════════════════════ -->
+<section id="budget">
+  <div class="shead"><h2>Set a budget</h2>
+    <p>The sheet behind <span class="mono">Set a budget</span>, <span class="mono">Edit budget</span> and <span class="mono">Raise limit</span> — the only thing on this Mac that produces a ceiling.</p></div>
+
+  <p class="note">Until this sheet existed nothing on the Mac produced a limit, so <strong>no run could ever be refused for money</strong>: the whole refuse-before-spend path was unreachable in the product. The confirm here is <span class="mono">--ink</span> filled and not <span class="mono">--proof</span>. Keys &amp; budgets spends no red at all — a breached card already carries an <span class="mono">--error</span> border and wash — and a sheet drawn over that screen must not spend one either. Clearing is a text button: a person removing their own ceiling needs no encouragement and no alarm, and an absent budget refuses nothing rather than refusing everything.</p>
+
+  <div class="gsub" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start">
+    <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+      <span class="sm" style="font-weight:500;margin-left:6px">Monthly budget — OpenAI</span></div>
+      <div style="padding:20px 24px 22px">
+        <div class="lab" style="margin-bottom:6px">Ceiling</div>
+        <input type="text" value="$25.00">
+        <p class="mono xs faint" style="margin:8px 0 0">Runs drawing on this key are refused once the month's committed spend would pass this. A reservation counts the moment it is taken, not when the run lands.</p>
+
+        <div class="lab" style="margin:18px 0 6px">Period</div>
+        <div class="row" style="padding:9px 0"><span class="grow">
+          <div class="sm" style="font-weight:500">Calendar month</div>
+          <div class="mono xs faint">resets 1 Sep · the only period a budget can be written against</div></span>
+          <span class="chip">Fixed</span></div>
+
+        <div class="lab" style="margin:18px 0 6px">Warn me at</div>
+        <select><option>80% of the ceiling</option><option>50%</option><option>60%</option>
+          <option>70%</option><option>90%</option></select>
+        <p class="mono xs faint" style="margin:8px 0 0">Once per threshold per period. A warning that fires twice is one a person turns off.</p>
+
+        <div class="between" style="margin-top:20px">
+          <button class="btn btn-text">Clear this budget</button>
+          <span class="wrap"><button class="btn btn-text">Cancel</button>
+            <button class="btn btn-primary">Save budget</button></span></div>
+      </div></div>
+
+    <div class="stack">
+      <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+        <span class="sm" style="font-weight:500;margin-left:6px">Monthly budget — xAI · none set</span></div>
+        <div style="padding:20px 24px 22px">
+          <div class="lab" style="margin-bottom:6px">Ceiling</div>
+          <input type="text" value="" placeholder="$0.00 — no ceiling">
+          <p class="sm muted" style="margin:10px 0 0">No budget is not a budget of zero. Leaving this empty means runs using this key are never refused for spend; the ledger still records every reservation.</p>
+          <div class="between" style="margin-top:18px">
+            <span></span>
+            <span class="wrap"><button class="btn btn-text">Cancel</button>
+              <button class="btn btn-primary">Save budget</button></span></div>
+        </div></div>
+
+      <div class="card" style="border-color:var(--warn);background:var(--warn-wash)">
+        <div class="flex" style="margin-bottom:8px"><span class="chip chip-warn">⚠ Not saved</span></div>
+        <div style="font-weight:500;margin-bottom:4px">That ceiling is above the highest we accept</div>
+        <p class="sm" style="margin:0;color:var(--warn-ink)">A budget is capped at $1,000,000. Nothing was changed and the old ceiling still applies.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ══════════════════════════════ LEDGER ═════════════════════════════════ -->
 <section id="ledger">
   <div class="shead"><h2>Ledger</h2><p>Every transaction is labelled with what it bought.</p></div>
@@ -983,15 +1039,78 @@ input[type=text],input[type=password],textarea,select{
   </div>
 </section>
 
+<section id="attention">
+  <div class="shead"><h2>Needs attention</h2>
+    <p>The popover when the menu bar has grown its dot. Two things happened that a person asked for and did not get.</p></div>
+
+  <p class="note">The menu bar adds a <em>dot</em> rather than a colour, because the icon is a template image and a tinted one would invert wrong on a dark bar. The dot says something is here; this list is the only place that says what. Two lifetimes are drawn together on purpose. A <strong>refused request</strong> is an event — it is held until the app is relaunched and the five most recent are kept. A <strong>suppressed report</strong> is a standing condition: it is recomputed every tick and disappears the moment its cause does, so nothing has to expire it and no window is invented. Neither is a run, so neither carries the dark block.</p>
+
+  <div style="max-width:430px">
+    <div class="mbar">
+      <span style="font-weight:600">Dossier</span><span>File</span><span>Research</span><span>View</span>
+      <span class="sp"></span>
+      <span class="flex" style="gap:6px"><b>◈</b><span class="dot dot-warn"></span></span>
+      <span class="mono" style="font-size:11px">14:22</span>
+    </div>
+    <div class="pop">
+      <div class="between" style="margin-bottom:12px">
+        <span class="lab">This machine · Studio Mac</span>
+        <span class="chip chip-ok"><span class="dot dot-ok"></span>Keyed</span>
+      </div>
+
+      <div class="lab" style="margin-bottom:6px">Needs attention · 2</div>
+      <div class="row" style="padding-top:6px">
+        <span class="grow">
+          <div class="sm" style="font-weight:500">A request was refused</div>
+          <div class="xs muted">That request carried no question, so nothing was started and nothing was charged.</div>
+        </span>
+        <span class="chip chip-warn">Refused</span>
+      </div>
+      <div class="row">
+        <span class="grow">
+          <div class="sm" style="font-weight:500">Progress is not reaching your other devices</div>
+          <div class="xs muted">This Mac is not paired with a fleet. Runs carry on here; nothing is lost.</div>
+        </span>
+        <span class="chip">Not sent</span>
+      </div>
+
+      <div class="flex" style="margin-top:16px;gap:8px">
+        <button class="btn btn-red" style="flex:1">Start research</button>
+        <button class="btn btn-ghost">Open window</button>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section id="blocked">
   <div class="shead"><h2>Budget blocked</h2><p>Refused before spend, with the reason and the two ways out.</p></div>
+
+  <p class="note">Two states, one treatment. The first card is a run that <em>was</em> refused; the second is a run that <em>would be</em>, said before the button is pressed. Neither carries the dark terminal block — that block appears only where a run is actually executing, and a refusal is not a run. Neither is a filled red bar either: the card is an <span class="mono">--error</span> border and wash with a labelled chip, and every control on it is ghost or text. The middle way out reads <em>Choose a different runner</em> rather than the panel's <em>Run without OpenAI</em>, because a Mac run has exactly one member — there is nothing to run without.</p>
+
   <div class="card" style="max-width:600px;border-color:var(--error);background:var(--error-wash)">
     <div class="flex" style="margin-bottom:8px"><span class="chip chip-err">✕ Refused</span></div>
     <div style="font-weight:500;margin-bottom:4px">This run would exceed the OpenAI budget</div>
     <p class="sm" style="margin:0 0 12px;color:var(--ink-secondary)">Estimated $3–7; $0.00 of $25.00 remains this period. Nothing has been charged.</p>
     <div class="wrap"><button class="btn btn-ghost">Raise the limit</button>
-      <button class="btn btn-ghost">Run without OpenAI</button>
+      <button class="btn btn-ghost">Choose a different runner</button>
       <button class="btn btn-text">Wait until 1 Sep</button></div>
+  </div>
+
+  <div class="card" style="max-width:600px;margin-top:18px">
+    <div class="lab" style="margin-bottom:10px">In the composer, before the press</div>
+    <div class="card" style="border-color:var(--error);background:var(--error-wash)">
+      <div class="flex" style="margin-bottom:8px"><span class="chip chip-err">✕ Would be refused</span></div>
+      <div style="font-weight:500;margin-bottom:4px">This run would exceed the OpenAI budget</div>
+      <p class="sm" style="margin:0 0 12px;color:var(--ink-secondary)">Estimated $3–7; $0.00 of $25.00 remains this period. Nothing has been charged.</p>
+      <div class="wrap"><button class="btn btn-ghost">Raise the limit</button>
+        <button class="btn btn-ghost">Choose a different runner</button>
+        <button class="btn btn-text">Wait until 1 Sep</button></div>
+    </div>
+    <div class="flex" style="justify-content:flex-end;gap:8px;margin-top:14px">
+      <button class="btn btn-text">Plan it first (free)</button>
+      <button class="btn btn-red" disabled style="opacity:.5">Start research</button>
+    </div>
+    <p class="mono xs faint" style="margin:10px 0 0">The one red moment on this viewport is still Start research — disabled, and the reason is stated above it rather than left to a grey button.</p>
   </div>
 </section>
 

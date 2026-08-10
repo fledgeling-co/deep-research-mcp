@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import Foundation
 import AppCore
+import DossierKit
 import DossierRunLifecycle
 import DossierRunners
 import DossierUI
@@ -23,6 +24,13 @@ final class ShellStore: ObservableObject {
     /// The whole published snapshot, for the composer: it needs the runner rows
     /// the host measured and the fleet, neither of which the popover model carries.
     @Published private(set) var snapshot: StatusSnapshot
+    /// Keys & budgets, built from what this Mac holds and what the host published.
+    ///
+    /// Until this existed `RootWindow` always received `KeysBudgetsModel(rows:
+    /// [])`, whose `isEmpty` is `true`, so the section always fell through to the
+    /// shell's empty state — the screen `DOS-keys-budgets` built had no caller
+    /// and the `Set a budget` control inside it was unreachable.
+    @Published private(set) var keysBudgets: KeysBudgetsModel
     /// Surfaced so a failed intent write is visible rather than silently swallowed.
     @Published private(set) var lastIntentError: String?
 
@@ -40,6 +48,14 @@ final class ShellStore: ObservableObject {
     /// Read-only by construction: `ReportLibrary` has no write API. The shell can
     /// list and open a report and can do nothing else to one.
     private let library: ReportLibrary
+    /// This Mac's ceilings. Read here only so the budget editor can open on the
+    /// threshold and period a person last chose; the **write** goes through an
+    /// intent like every other control, and this object has no write path to it.
+    private let budgetStore: BudgetLimitStore
+    /// Masked presence, never key material. `ProviderKeyStore.presence` is the
+    /// only API the shell touches — `secret(for:)` exists for the run path and is
+    /// called by nothing here.
+    private let keys: ProviderKeyStore
     private let now: () -> Date
     private var timer: AnyCancellable?
     private var terminationObserver: NSObjectProtocol?
@@ -57,6 +73,11 @@ final class ShellStore: ObservableObject {
     /// happens to share the process, and every path between them still goes
     /// through the two files.
     private let ticker: HostTicker
+    /// The same host the ticker advances, held so the composer can ask it what a
+    /// press would be decided against. Reading it is not a hole in the file
+    /// contract: `standings()` is a pure derivation over records the host already
+    /// owns, and nothing here can write through it.
+    private let host: RunHost
 
     /// The local `dossier-app-mcp` server, when the person has asked for one.
     ///
@@ -95,7 +116,9 @@ final class ShellStore: ObservableObject {
         settings: ShellSettings = ShellSettings(store: UserDefaultsKeyValueStore()),
         cloudSync: CloudSyncSettings = CloudSyncSettings(store: UserDefaultsKeyValueStore()),
         credential: DeviceCredential = .shared,
-        host: RunHost = RunHost(dispatcher: RunDispatcher(engine: RunEngine())),
+        host: RunHost = RunHost.budgeted(),
+        budgetStore: BudgetLimitStore = BudgetLimitStore(),
+        keys: ProviderKeyStore = ProviderKeyStore(),
         agentHost: AppMCPHostController? = nil,
         now: @escaping () -> Date = { Date() }
     ) {
@@ -105,7 +128,10 @@ final class ShellStore: ObservableObject {
         self.settings = settings
         self.cloudSync = cloudSync
         self.credential = credential
+        self.budgetStore = budgetStore
+        self.keys = keys
         self.now = now
+        self.host = host
         self.ticker = HostTicker(host: host)
         self.agentHost = agentHost ?? AppMCPHostController(
             supervisor: AppMCPHostSupervisor(spawner: SystemProcessSpawner()),
@@ -133,6 +159,10 @@ final class ShellStore: ObservableObject {
         // window exists.
         reports = .unloaded
         snapshot = load.snapshot
+        keysBudgets = KeysBudgetsModel.build(
+            presence: keys.presence(for: ProviderDescriptorLite.all),
+            budgets: load.snapshot.budgets
+        )
         credentialState = credential.state
     }
 
@@ -218,6 +248,15 @@ final class ShellStore: ObservableObject {
             onDevice: library.isOnDevice
         )
         snapshot = load.snapshot
+        // On the status file's tick, because the budget rows in it are what the
+        // cards draw: a run that committed against a ceiling four seconds ago
+        // moves this meter without anybody pressing anything. The Keychain read
+        // rides the same tick for the reason `credentialState` does — it is
+        // synchronous IO, and a view body is not where it belongs.
+        keysBudgets = KeysBudgetsModel.build(
+            presence: keys.presence(for: ProviderDescriptorLite.all),
+            budgets: load.snapshot.budgets
+        )
         // On the status file's tick, so a Mac paired — or unpaired, or rejected
         // — while the window is open corrects itself within five seconds rather
         // than at the next launch.
@@ -280,10 +319,40 @@ final class ShellStore: ObservableObject {
         ).pulse
     }
 
+    /// What a press in the composer would be decided against.
+    ///
+    /// The host's own answer, asked at read time rather than cached: a run that
+    /// reserved its band ninety seconds ago has already moved this remainder,
+    /// and a composer priced against a snapshot taken at launch would offer a
+    /// run the dispatcher then refuses.
+    ///
+    /// This is not the shell forming an opinion about money. It asks the object
+    /// that owns the ledger and renders the answer, exactly as it renders the
+    /// budget rows the host publishes.
+    var standings: [ProviderStanding] { host.standings() }
+
+    /// What the budget editor opens on.
+    ///
+    /// The **ceiling** comes from the published status file, because that is the
+    /// figure the card beside it is drawing and two numbers that disagree on one
+    /// screen is worse than either being stale. The threshold and the period come
+    /// from the store, because `StatusSnapshot.Budget` carries neither — it is a
+    /// display row, and widening it to carry settings a person typed would make
+    /// the status file a settings file.
+    func budgetEditor(for descriptor: ProviderDescriptorLite) -> BudgetEditorModel {
+        let row = keysBudgets.rows.first { $0.descriptor.id == descriptor.id }
+        let stored = ProviderId(rawValue: descriptor.id).flatMap(budgetStore.stored(for:))
+        return BudgetEditorModel(
+            descriptor: descriptor,
+            limitCents: row?.limitCents ?? 0,
+            warnThreshold: stored?.warnThreshold ?? BudgetPosition.defaultWarnThreshold,
+            periodResetLabel: row?.resetLabel ?? ""
+        )
+    }
+
     /// Records what the person asked for. It does not perform it — that indirection
     /// is the whole point of the file contract.
-    func record(_ kind: Intent.Kind, payload: [String: String] = [:]) {
-        do {
+    func record(_ kind: Intent.Kind, payload: [String: String] = [:]) {        do {
             try writer.record(kind, payload: payload)
             lastIntentError = nil
         } catch {

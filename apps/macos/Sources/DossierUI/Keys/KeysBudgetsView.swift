@@ -16,16 +16,28 @@ public struct KeysBudgetsView: View {
 
     private let model: KeysBudgetsModel
     private let onSetKey: (ProviderDescriptorLite) -> Void
-    private let onEditBudget: (ProviderDescriptorLite) -> Void
+    /// The sheet to open for a provider. Supplied rather than built here: the
+    /// threshold and period a person last chose live in the host's store, and a
+    /// view that reached for them would be reading the file contract's other
+    /// half.
+    private let editor: (ProviderDescriptorLite) -> BudgetEditorModel
+    /// The intent a save or a clear records. Named `onBudgetIntent` rather than
+    /// `onSave` because the shell records intent and never performs it — this
+    /// closure writes a file and the host is what applies it.
+    private let onBudgetIntent: ([String: String]) -> Void
+
+    @State private var editing: ProviderDescriptorLite?
 
     public init(
         model: KeysBudgetsModel,
         onSetKey: @escaping (ProviderDescriptorLite) -> Void,
-        onEditBudget: @escaping (ProviderDescriptorLite) -> Void
+        editor: @escaping (ProviderDescriptorLite) -> BudgetEditorModel,
+        onBudgetIntent: @escaping ([String: String]) -> Void
     ) {
         self.model = model
         self.onSetKey = onSetKey
-        self.onEditBudget = onEditBudget
+        self.editor = editor
+        self.onBudgetIntent = onBudgetIntent
     }
 
     public var body: some View {
@@ -40,11 +52,25 @@ public struct KeysBudgetsView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
                 ForEach(model.rows) { row in
-                    ProviderCard(row: row, onSetKey: onSetKey, onEditBudget: onEditBudget)
+                    ProviderCard(row: row, onSetKey: onSetKey, onEditBudget: { editing = $0 })
                 }
             }
             .padding(Spacing.lg)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .sheet(item: $editing) { descriptor in
+            BudgetEditor(
+                model: editor(descriptor),
+                onSave: { payload in
+                    onBudgetIntent(payload)
+                    editing = nil
+                },
+                onClear: { payload in
+                    onBudgetIntent(payload)
+                    editing = nil
+                },
+                onCancel: { editing = nil }
+            )
         }
     }
 }

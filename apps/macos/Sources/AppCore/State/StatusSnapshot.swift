@@ -160,13 +160,33 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
         /// Why it did not simply finish. Rendered verbatim — a stated sentence,
         /// never a code the surface has to translate.
         public var reason: String?
+        /// True once any member of this run reached `running`.
+        ///
+        /// The discriminator DESIGN.md's "the dark terminal block appears only
+        /// where a run is actually executing" actually needs. A run refused
+        /// before its first spawn has journal lines — the refusal itself is one —
+        /// and painting them into the block draws a terminal for a process that
+        /// never existed. Defaults to `true` when a status file written before
+        /// this field decodes, which is the reading that keeps every already-
+        /// shipped run rendering exactly as it did.
+        public var everRan: Bool
+        /// Set when this run was refused **before spend**, with everything the
+        /// mock's `#blocked` card needs.
+        ///
+        /// A value rather than a sentence to be re-parsed: the card names the
+        /// provider whose limit to raise and the date the period resets, and
+        /// neither can be recovered from rendered prose. Nil for every run that
+        /// was not refused, and for every status file written before this
+        /// existed.
+        public var refusal: RunRefusal?
 
         public init(
             id: String, title: String, runner: String, startedAt: Int,
             finishedAt: Int? = nil,
             state: RunState, costLow: Decimal? = nil, costHigh: Decimal? = nil,
             running: Int = 0, done: Int = 0, retrying: Int = 0,
-            lines: [RunLine] = [], question: RunQuestion? = nil, reason: String? = nil
+            lines: [RunLine] = [], question: RunQuestion? = nil, reason: String? = nil,
+            everRan: Bool = true, refusal: RunRefusal? = nil
         ) {
             self.id = id
             self.title = title
@@ -182,6 +202,8 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
             self.lines = lines
             self.question = question
             self.reason = reason
+            self.everRan = everRan
+            self.refusal = refusal
         }
 
         /// Decoded field by field so a status file written by an OLDER build —
@@ -209,6 +231,11 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
             lines = try c.decodeIfPresent([RunLine].self, forKey: .lines) ?? []
             question = try c.decodeIfPresent(RunQuestion.self, forKey: .question)
             reason = try c.decodeIfPresent(String.self, forKey: .reason)
+            // Absent means `true`: a run journalled before this field existed is
+            // one whose block already drew, and defaulting to `false` would
+            // silently delete the terminal output of every historical run.
+            everRan = try c.decodeIfPresent(Bool.self, forKey: .everRan) ?? true
+            refusal = try c.decodeIfPresent(RunRefusal.self, forKey: .refusal)
         }
 
         /// Costs are estimate bands, never quotes: a run with no band is free, and
@@ -577,6 +604,26 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
             case budget
             case question
             case failure
+            /// Something the person asked for that did not happen. An intent
+            /// whose payload could not become a request, or a budget whose
+            /// payload could not become a ceiling.
+            case refusal
+            /// A standing condition, not an error: forward progress is not
+            /// leaving this Mac because nothing can carry it.
+            case suppressed
+            /// Written by a newer sibling than this build knows. Stated, never
+            /// guessed at — the same treatment `RunState` gets, and for a sharper
+            /// reason: this enum sits inside an array decoded with
+            /// `decodeIfPresent`, so a throw here propagates and degrades the
+            /// **entire** snapshot to `.empty`. One unknown attention row would
+            /// blank the budgets, the fleet and the runs along with it, which is
+            /// exactly the failure `DOS-ios-shell` shipped once already.
+            case unrecognised
+
+            public init(from decoder: Decoder) throws {
+                let raw = try decoder.singleValueContainer().decode(String.self)
+                self = Kind(rawValue: raw) ?? .unrecognised
+            }
         }
     }
 
@@ -589,6 +636,19 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
 
     public var liveRuns: [Run] { runs.filter(\.isLive) }
     public var hasLiveRun: Bool { !liveRuns.isEmpty }
+
+    /// The last run started from this Mac, if it was refused before spending.
+    ///
+    /// **The most recent run only.** A refusal is legible where the person asked
+    /// for the thing that was refused — the composer — and the thing they asked
+    /// for is the last one they started. Showing every past refusal there would
+    /// turn a composer into a log, and the older ones are still in the run's own
+    /// history where they happened.
+    public var lastRunRefusal: Run? {
+        guard let latest = runs.max(by: { $0.startedAt < $1.startedAt }),
+              latest.refusal != nil else { return nil }
+        return latest
+    }
 
     /// Attention beats running in the menu bar, per the widgets mock's three states.
     ///

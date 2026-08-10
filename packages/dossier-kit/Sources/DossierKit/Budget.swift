@@ -397,7 +397,22 @@ public enum BudgetGuard {
         }
 
         if refusals.isEmpty { return .allowed(commitments: commitments) }
+        return .refused(refusals: refusals, message: headline(for: refusals))
+    }
 
+    /// The refusal's headline — *"This run would exceed the OpenAI budget"*.
+    ///
+    /// Extracted from `decide` and called by it, so there is **one** producer of
+    /// this sentence rather than two that agree by inspection. The Mac needs it
+    /// on its own: `BudgetSpendAuthority` asks about a single provider and gets a
+    /// single `SpendRefusal` back, and the card that renders it has to head the
+    /// remainder sentence with the same words `apps/api` would use.
+    ///
+    /// An empty list returns an empty string rather than a sentence about
+    /// nothing. It is unreachable from `decide` — which checks `isEmpty` first —
+    /// and a caller holding no refusals has nothing to head.
+    public static func headline(for refusals: [SpendRefusal]) -> String {
+        guard !refusals.isEmpty else { return "" }
         let names = refusals.map(\.providerLabel)
         let subject: String
         if names.count == 1 {
@@ -405,7 +420,7 @@ public enum BudgetGuard {
         } else {
             subject = "the \(names.dropLast().joined(separator: ", ")) and \(names[names.count - 1]) budgets"
         }
-        return .refused(refusals: refusals, message: "This run would exceed \(subject)")
+        return "This run would exceed \(subject)"
     }
 }
 

@@ -12,7 +12,7 @@ import DossierRunners
 ///
 /// ## The switch is total, and it consumes what it does not own
 ///
-/// Thirteen kinds exist and this host acts on three. Leaving the other ten in the
+/// Thirteen kinds exist and this host acts on four. Leaving the other nine in the
 /// directory is not neutral — `IntentInbox.pending()` re-reads and re-decodes
 /// every file on every tick, so an unconsumed intent is a cost paid twelve times a
 /// minute for ever, and pressing "Set budget" a hundred times leaves a hundred
@@ -38,6 +38,15 @@ public final class IntentRouter: @unchecked Sendable {
         case stopHadNothingToStop
         /// The person opened the app. Liveness only.
         case noted
+        /// A ceiling was written, or removed. Two cases rather than one with a
+        /// flag: "you set a budget" and "you removed your budget" are different
+        /// facts, and a caller that had to inspect a number to tell them apart
+        /// would be reconstructing something the router already knew.
+        case budgetSet(provider: String, limitCents: Int)
+        case budgetCleared(provider: String)
+        /// The payload could not become a ceiling, or could not be written.
+        /// Nothing changed, and the sentence says so — see `RunHost.TickReport`.
+        case refusedBudget(String)
         /// Consumed here, owned elsewhere.
         case ownedElsewhere(Intent.Kind)
     }
@@ -49,13 +58,20 @@ public final class IntentRouter: @unchecked Sendable {
 
     private let dispatcher: RunDispatcher
     private let machine: @Sendable () -> StatusSnapshot.Machine
+    /// Where a ceiling goes. Optional because most callers of this type — every
+    /// dispatcher test in the suite — have no opinion about money, and because
+    /// a router with no store must still consume the intent rather than leaving
+    /// it in the directory to be re-read twelve times a minute for ever.
+    private let budgets: BudgetLimitStore?
 
     public init(
         dispatcher: RunDispatcher,
-        machine: @escaping @Sendable () -> StatusSnapshot.Machine
+        machine: @escaping @Sendable () -> StatusSnapshot.Machine,
+        budgets: BudgetLimitStore? = nil
     ) {
         self.dispatcher = dispatcher
         self.machine = machine
+        self.budgets = budgets
     }
 
     public func route(_ intent: Intent) -> Routing {
@@ -71,12 +87,14 @@ public final class IntentRouter: @unchecked Sendable {
             // put "somebody opened a window" in a run's durable history.
             return Routing(outcome: .noted, actions: [])
 
+        case .setBudget:
+            return setBudget(intent)
+
         // Consumed, unhandled, owner named. Each of these is a real request that
         // this host has no code to honour, and the honest arrangement is that the
         // feature which owns the answer grows a route here rather than a second
         // consumer of this directory.
         case .renameDevice:            return unowned(.renameDevice)            // DOS-pairing
-        case .setBudget:               return unowned(.setBudget)               // DOS-keys-budgets
         case .providerKeyChanged:      return unowned(.providerKeyChanged)      // DOS-keys-budgets
         case .loadOlderTransactions:   return unowned(.loadOlderTransactions)   // DOS-ledger
         case .startTopUp:              return unowned(.startTopUp)              // DOS-credits
@@ -89,6 +107,47 @@ public final class IntentRouter: @unchecked Sendable {
 
     private func unowned(_ kind: Intent.Kind) -> Routing {
         Routing(outcome: .ownedElsewhere(kind), actions: [])
+    }
+
+    // MARK: - Budgets
+
+    /// The ceiling this Mac refuses against, written from what the person typed.
+    ///
+    /// This route is the whole reason a run on this Mac can be refused for money
+    /// at all. `RunHost.budgetLimits` defaulted to `{ [] }` and nothing supplied
+    /// one, so `BudgetGuard` had nothing to decide against and every dispatch was
+    /// allowed however much had been spent.
+    ///
+    /// Nothing is journalled. A ceiling is not a run event — putting "somebody
+    /// changed a budget" into a run's durable history would attribute a settings
+    /// change to whichever run happened to be open.
+    private func setBudget(_ intent: Intent) -> Routing {
+        switch BudgetLimitRequest.parse(intent.payload) {
+        case let .failure(refusal):
+            return Routing(outcome: .refusedBudget(refusal.message), actions: [])
+
+        case let .success(request):
+            guard let budgets else {
+                // No store on this host. The intent is still consumed — an
+                // unconsumed one is re-read on every tick for ever — and the
+                // outcome names its owner rather than claiming a ceiling landed.
+                return unowned(.setBudget)
+            }
+            do {
+                try budgets.apply(request)
+            } catch {
+                return Routing(
+                    outcome: .refusedBudget(
+                        "That budget could not be saved: \(error). Nothing was changed."
+                    ),
+                    actions: []
+                )
+            }
+            let outcome: Outcome = request.limitCents > 0
+                ? .budgetSet(provider: request.provider.rawValue, limitCents: request.limitCents)
+                : .budgetCleared(provider: request.provider.rawValue)
+            return Routing(outcome: outcome, actions: [])
+        }
     }
 
     // MARK: - Start

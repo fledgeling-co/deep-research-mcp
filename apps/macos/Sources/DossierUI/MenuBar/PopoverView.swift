@@ -27,6 +27,7 @@ public struct PopoverView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             notices
+            attention
             switch model.mode {
             case let .live(runs):
                 liveBody(runs)
@@ -65,6 +66,51 @@ public struct PopoverView: View {
             if let text = model.offlineNotice { ShellNotice(text) }
         }
         .padding(.bottom, (model.degradedNotice ?? model.staleNotice ?? model.offlineNotice) == nil ? 0 : Spacing.sm)
+    }
+
+    // MARK: - Attention
+
+    /// What the menu bar's dot is about.
+    ///
+    /// Above the runs, because a person opening this panel because a dot appeared
+    /// is looking for the dot's cause. Every row carries a chip **and** a
+    /// sentence: colour alone says nothing to a person who cannot see it, and the
+    /// panel is monochrome by design anyway.
+    ///
+    /// No filled red here. The panel's one red moment is `Start research`, and a
+    /// refused request is not a more urgent thing than the button.
+    @ViewBuilder
+    private var attention: some View {
+        if !model.attention.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Lab("Needs attention · \(model.attention.count)")
+                    .padding(.bottom, 6)
+                ForEach(Array(model.attention.enumerated()), id: \.element.id) { index, row in
+                    attentionRow(row)
+                    if index < model.attention.count - 1 { HairlineDivider() }
+                }
+            }
+            .padding(.bottom, Spacing.sm)
+        }
+    }
+
+    private func attentionRow(_ row: PopoverModel.AttentionRow) -> some View {
+        HStack(alignment: .top, spacing: Spacing.sm) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.title)
+                    .font(theme.chromeEmphasis)
+                    .foregroundStyle(theme.ink)
+                Text(row.detail)
+                    .font(theme.chrome)
+                    .foregroundStyle(theme.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: Spacing.xs)
+            Chip(row.chipTitle, tone: row.isWarning ? .warning : .neutral)
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(row.title). \(row.detail)")
     }
 
     // MARK: - Live

@@ -106,6 +106,26 @@ public struct KeysBudgetsModel: Equatable, Sendable {
             return tone == .breached ? "Raise limit" : "Edit budget"
         }
 
+        /// The ceiling in whole cents, for the editor that writes the next one.
+        ///
+        /// In `Decimal`, for the reason `percentUsed` is: `$17.40` is not
+        /// representable in binary, so `Double(limit) * 100` is `1739.9999…` and
+        /// truncates to a ceiling one cent below the one a person set. This is
+        /// the number an intent carries and a run is refused against.
+        public var limitCents: Int {
+            guard let budget else { return 0 }
+            var scaled = budget.limit * 100
+            var rounded = Decimal()
+            NSDecimalRound(&rounded, &scaled, 0, .plain)
+            return (rounded as NSDecimalNumber).intValue
+        }
+
+        /// `1 Sep` — when the period this budget counts over rolls over.
+        public var resetLabel: String {
+            guard let budget else { return "" }
+            return Self.resetLabel(after: budget.period)
+        }
+
         static func money(_ value: Decimal) -> String {
             let double = (value as NSDecimalNumber).doubleValue
             return String(format: "$%.2f", double)

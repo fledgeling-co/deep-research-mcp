@@ -35,8 +35,15 @@ struct DossierApp: App {
                     selection: $selection,
                     settings: store.settings,
                     sync: store.cloudSync,
+                    // The Keys section had no caller for this and always fell
+                    // through to the shell's empty state, so the screen
+                    // `DOS-keys-budgets` built was unreachable and the control
+                    // that produces a ceiling opened nothing.
+                    keysBudgets: store.keysBudgets,
                     reports: store.reportsSurface,
                     snapshot: store.snapshot,
+                    standings: store.standings,
+                    budgetEditor: { store.budgetEditor(for: $0) },
                     onIntent: { store.record($0, payload: $1) }
                 )
             }

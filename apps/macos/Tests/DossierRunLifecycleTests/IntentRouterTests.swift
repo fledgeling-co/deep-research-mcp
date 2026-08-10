@@ -90,16 +90,20 @@ final class IntentRouterTests: XCTestCase {
             let routing = router.route(intent(kind, payload))
             switch routing.outcome {
             case .startedRun, .refusedRun, .cancelledRun, .stopWasAmbiguous,
-                 .stopHadNothingToStop, .noted, .ownedElsewhere:
+                 .stopHadNothingToStop, .noted, .ownedElsewhere,
+                 .budgetSet, .budgetCleared, .refusedBudget:
                 continue
             }
         }
     }
 
-    func testTheSevenKindsThisHostDoesNotOwnAreNamedRatherThanIgnored() {
+    /// `setBudget` left this list when `DOS-mac-unrendered-states` gave it a
+    /// route: it is the one thing on this Mac that produces a spending ceiling,
+    /// and while it was consumed-and-discarded no run could be refused for money.
+    func testTheKindsThisHostDoesNotOwnAreNamedRatherThanIgnored() {
         let (_, router) = makeRouter()
         let elsewhere: [Intent.Kind] = [
-            .renameDevice, .setBudget, .providerKeyChanged,
+            .renameDevice, .providerKeyChanged,
             .loadOlderTransactions, .startTopUp, .seePlans,
         ]
         for kind in elsewhere {

@@ -14,6 +14,14 @@ public struct PopoverModel: Equatable, Sendable {
     public let keyedChipTitle: String
 
     public let mode: Mode
+    /// Things that happened, or are happening, that a person would want to know.
+    ///
+    /// The menu bar has grown a **dot** — a shape, never a colour, because the
+    /// icon is a template image. The dot says something is here; this list is the
+    /// only place that says what. Before it, `StatusSnapshot.attention` was
+    /// written on every tick and read only by `needsAttention`, so every one of
+    /// those messages reached a boolean and nothing else.
+    public let attention: [AttentionRow]
     public let budgets: [BudgetRow]
     /// `3 Macs · 2 reachable`. The mock draws the fleet footer on the live variant
     /// only; nil on idle, which is the mock's own shape rather than an omission.
@@ -47,6 +55,68 @@ public struct PopoverModel: Equatable, Sendable {
         public let cost: String
         /// A retrying member is a warning, not a failure.
         public let isRetrying: Bool
+    }
+
+    /// One line of the attention list.
+    ///
+    /// A chip and a sentence, never colour alone. The chip is `warning` for
+    /// something refused and `neutral` for something merely not sent: a
+    /// suppressed report is a standing condition and nothing is wrong, and
+    /// alarming a person about a Mac that simply is not paired would train them
+    /// to ignore the dot.
+    ///
+    /// **No `info` tone.** `--info` marks provenance and never status.
+    public struct AttentionRow: Equatable, Sendable, Identifiable {
+        public let id: String
+        /// `A request was refused`, `Progress is not reaching your other devices`.
+        public let title: String
+        /// The sentence the host wrote, verbatim.
+        public let detail: String
+        public let chipTitle: String
+        public let isWarning: Bool
+
+        public init(id: String, title: String, detail: String, chipTitle: String, isWarning: Bool) {
+            self.id = id
+            self.title = title
+            self.detail = detail
+            self.chipTitle = chipTitle
+            self.isWarning = isWarning
+        }
+
+        /// The heading for a kind. The host's message is the detail; this is what
+        /// the person is being told the message is *about*, which a raw sentence
+        /// out of a router does not say on its own.
+        static func title(for kind: StatusSnapshot.Attention.Kind) -> String {
+            switch kind {
+            case .budget: return "A budget needs attention"
+            case .question: return "A run is waiting on an answer"
+            case .failure: return "A run stopped"
+            case .refusal: return "A request was refused"
+            case .suppressed: return "Progress is not reaching your other devices"
+            // Written by a newer build than this one. Stated rather than dropped:
+            // a row this build cannot name is still a row somebody was meant to
+            // see, and hiding it would be worse than heading it plainly.
+            case .unrecognised: return "Something needs attention"
+            }
+        }
+
+        static func chipTitle(for kind: StatusSnapshot.Attention.Kind) -> String {
+            switch kind {
+            case .budget: return "Budget"
+            case .question: return "Waiting"
+            case .failure: return "Stopped"
+            case .refusal: return "Refused"
+            case .suppressed: return "Not sent"
+            case .unrecognised: return "Notice"
+            }
+        }
+
+        /// A suppression is not a warning. Nothing went wrong, the runs carry on
+        /// here, and `RunProgressReporter` says so in its own words: *"Distinct
+        /// from an error: nothing went wrong."*
+        static func isWarning(_ kind: StatusSnapshot.Attention.Kind) -> Bool {
+            kind != .suppressed
+        }
     }
 
     public struct BudgetRow: Equatable, Sendable, Identifiable {
@@ -116,6 +186,16 @@ public struct PopoverModel: Equatable, Sendable {
             )
         }
 
+        let attention = snapshot.attention.map { row in
+            AttentionRow(
+                id: row.id,
+                title: AttentionRow.title(for: row.kind),
+                detail: row.message,
+                chipTitle: AttentionRow.chipTitle(for: row.kind),
+                isWarning: AttentionRow.isWarning(row.kind)
+            )
+        }
+
         let liveRuns = snapshot.liveRuns
         let mode: Mode
         if liveRuns.isEmpty {
@@ -159,6 +239,7 @@ public struct PopoverModel: Equatable, Sendable {
             keyed: snapshot.machine.keyed,
             keyedChipTitle: snapshot.machine.keyed ? "Keyed" : "Not keyed",
             mode: mode,
+            attention: attention,
             budgets: budgets,
             fleetSummary: fleetSummary,
             syncedAt: syncedAt,

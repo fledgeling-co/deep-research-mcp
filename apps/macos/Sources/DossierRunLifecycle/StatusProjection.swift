@@ -47,6 +47,7 @@ public enum RunProjection {
     /// One record into the shell's run row.
     public static func run(_ record: RunRecord, now: Int) -> StatusSnapshot.Run {
         let decision = record.decision(now: now)
+        let everRan = Self.everRan(record)
         let progress = RunProgress.of(
             members: record.members.map(\.view),
             startedAt: Date(timeIntervalSince1970: Double(record.startedAt) / 1000),
@@ -70,8 +71,30 @@ public enum RunProjection {
             retrying: progress.retrying,
             lines: record.lines,
             question: record.openQuestion,
-            reason: decision.reason
+            reason: decision.reason,
+            everRan: everRan,
+            // Only for a run in which nothing executed. A run that dispatched,
+            // spent, and was later refused a retry is a failure with real output
+            // behind it, and drawing the `#blocked` card over it would claim
+            // nothing was charged when something was.
+            refusal: everRan ? nil : record.refusal
         )
+    }
+
+    /// Whether any member of this run ever reached `running`.
+    ///
+    /// `everDispatched` is *"true once this member reached `running`, and never
+    /// false again"* — the settlement discriminator `RunRecord` already carries.
+    /// It answers the rendering question exactly: DESIGN.md's dark terminal block
+    /// appears only where a run is actually executing, and a refused run has
+    /// journal lines — the refusal is one — that would otherwise be painted into
+    /// a terminal for a process that never existed.
+    ///
+    /// A run with no members at all has not run. That is the shape a `created`
+    /// event with a failed `memberAdded` would leave, and `allSatisfy` on an
+    /// empty list would call it executed.
+    public static func everRan(_ record: RunRecord) -> Bool {
+        record.members.contains(where: \.everDispatched)
     }
 
     /// What a run owes the attention list.
@@ -175,7 +198,8 @@ public struct StatusWriter: Sendable {
         spendThisMonth: StatusSnapshot.Spend?,
         online: Bool,
         now: Int,
-        runners: [StatusSnapshot.RunnerOption] = []
+        runners: [StatusSnapshot.RunnerOption] = [],
+        notices: [StatusSnapshot.Attention] = []
     ) -> StatusSnapshot {
         StatusSnapshot(
             updatedAt: now,
@@ -185,7 +209,11 @@ public struct StatusWriter: Sendable {
             budgets: budgets,
             fleet: fleet,
             spendThisMonth: spendThisMonth,
-            attention: records.compactMap { RunProjection.attention($0, now: now) },
+            // The runs' own rows first, then the host's. A question waiting on
+            // an answer and a failed run are about work in flight; a refused
+            // request and a suppressed report are about the machine, and the
+            // work is what a person came to look at.
+            attention: records.compactMap { RunProjection.attention($0, now: now) } + notices,
             runners: runners
         )
     }

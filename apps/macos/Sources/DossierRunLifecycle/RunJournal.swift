@@ -56,6 +56,14 @@ public struct RunEvent: Codable, Equatable, Sendable {
     public var resumeAt: Int?
     /// Cents committed at this event. Present only on `spendCommitted`.
     public var cents: Int?
+    /// Why this run was refused before it spent anything.
+    ///
+    /// Present only on the `memberFailed` event of a **spend** refusal, and
+    /// Optional so every journal written before this field replays unchanged.
+    /// It rides on that event rather than in a second file for `meta`'s reason:
+    /// a run has one durable source, and there is no window in which a refusal
+    /// exists without the failure it explains.
+    public var refusal: RunRefusal?
     /// Set once, on `created`. The parts of a run that never change.
     ///
     /// Immutable metadata rides in the creating event rather than in a second
@@ -109,6 +117,7 @@ public struct RunEvent: Codable, Equatable, Sendable {
     public init(
         seq: Int, at: Int, kind: Kind, memberId: String? = nil, detail: String = "",
         failure: String? = nil, attempt: Int? = nil, resumeAt: Int? = nil, cents: Int? = nil,
+        refusal: RunRefusal? = nil,
         meta: RunMeta? = nil
     ) {
         self.seq = seq
@@ -120,6 +129,7 @@ public struct RunEvent: Codable, Equatable, Sendable {
         self.attempt = attempt
         self.resumeAt = resumeAt
         self.cents = cents
+        self.refusal = refusal
         self.meta = meta
     }
 

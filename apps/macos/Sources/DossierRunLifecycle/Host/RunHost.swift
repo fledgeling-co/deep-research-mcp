@@ -57,14 +57,19 @@ public final class RunHost: @unchecked Sendable {
         /// `publishError` is: the tick still did its work.
         public var progressReportErrors: [String] = []
 
-        /// The refusals a person would want to see. Nothing surfaces them yet —
-        /// the composer validates before writing, so a refusal here means a stale
-        /// or hand-written intent. Named in the spec's deferred children rather
-        /// than swallowed silently.
+        /// The refusals a person would want to see.
+        ///
+        /// Two producers now: a start whose payload could not become a request,
+        /// and a budget whose payload could not become a ceiling. Both are things
+        /// somebody asked for and did not get, and both were discarded by the
+        /// only caller of this type until `HostNotices` gave them a home.
         public var refusals: [String] {
             outcomes.compactMap {
-                if case let .refusedRun(message) = $0 { return message }
-                return nil
+                switch $0 {
+                case let .refusedRun(message): return message
+                case let .refusedBudget(message): return message
+                default: return nil
+                }
             }
         }
     }
@@ -93,6 +98,10 @@ public final class RunHost: @unchecked Sendable {
     /// network and no clock.
     private let progress: RunProgressReporter?
 
+    /// What this host has to tell somebody. Refusals latch, suppressions do not
+    /// — `HostNotices` carries the argument for the two lifetimes.
+    private let notices = HostNotices()
+
     /// Budgets, the fleet and the month's spend are **supplied**, not computed.
     ///
     /// `StatusWriter` already passes them straight through so that this half of
@@ -105,14 +114,15 @@ public final class RunHost: @unchecked Sendable {
     /// from the run journals by `SpendLedger` — the engine already owns them, so
     /// there is no second store of money to keep in step.
     ///
-    /// With no limits supplied — the state today, since nothing on this Mac
-    /// produces one yet — nothing can be refused, and every dispatch still
-    /// commits its band. That is the honest arrangement: the ledger is truthful
-    /// before the ceilings exist, rather than the ceilings being invented so the
-    /// ledger has something to refuse against.
-    ///
     /// `budgets` remains for a caller that composes its own rows; when it returns
     /// nothing, the rows come from the ledger.
+    ///
+    /// **`budgetLimits` now has a producer.** It defaulted to `{ [] }` and
+    /// nothing in the product ever filled it, so no run could be refused for
+    /// money anywhere outside the suite. `RunHost.budgeted` wires
+    /// `BudgetLimitStore` into both this closure and the dispatcher's authority;
+    /// the default here stays empty, because a host built without one is a host
+    /// with no ceilings and that is still the honest arrangement.
     public init(
         dispatcher: RunDispatcher,
         inbox: IntentInbox = IntentInbox(),
@@ -123,6 +133,7 @@ public final class RunHost: @unchecked Sendable {
         fleet: @escaping @Sendable () -> StatusSnapshot.Fleet = { .empty },
         spendThisMonth: @escaping @Sendable () -> StatusSnapshot.Spend? = { nil },
         budgetLimits: @escaping @Sendable () -> [BudgetLimit] = { [] },
+        budgetStore: BudgetLimitStore? = nil,
         timeZone: TimeZone = .current,
         progress: RunProgressReporter? = RunProgressReporter.cloud()
     ) {
@@ -137,7 +148,7 @@ public final class RunHost: @unchecked Sendable {
         self.budgetLimits = budgetLimits
         self.timeZone = timeZone
         self.progress = progress
-        self.router = IntentRouter(dispatcher: dispatcher, machine: machine)
+        self.router = IntentRouter(dispatcher: dispatcher, machine: machine, budgets: budgetStore)
     }
 
     /// The standings this Mac would decide a spend against, right now.
@@ -208,14 +219,26 @@ public final class RunHost: @unchecked Sendable {
             report.progressReportErrors = summary.errors
         }
 
-        report.publishError = publish(now: at)
+        // Both halves reach a person for the first time here. `refusals` and
+        // `progressReportsSuppressed` have been computed on every tick since each
+        // was written and discarded by the only caller of this method.
+        report.publishError = publish(
+            now: at,
+            notices: notices.rows(
+                refusals: report.refusals,
+                suppressed: report.progressReportsSuppressed
+            )
+        )
         return report
     }
 
     // MARK: - Publishing
 
     @discardableResult
-    private func publish(now: Date? = nil) -> String? {
+    private func publish(
+        now: Date? = nil,
+        notices: [StatusSnapshot.Attention] = []
+    ) -> String? {
         let at = now ?? clock()
         do {
             try dispatcher.withEngine { engine in
@@ -240,7 +263,8 @@ public final class RunHost: @unchecked Sendable {
                     budgets: rows,
                     fleet: fleet(),
                     spendThisMonth: spendThisMonth(),
-                    runners: availability.options(now: at)
+                    runners: availability.options(now: at),
+                    notices: notices
                 )
             }
             return nil
