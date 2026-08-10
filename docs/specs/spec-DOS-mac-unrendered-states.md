@@ -111,8 +111,10 @@ process-local state. A file survives that move verbatim.
 `BudgetLimitRequest.parse` mirrors `setBudgetRequestSchema`: `limitCents` a
 non-negative integer no greater than `MAX_LIMIT_CENTS` (100,000,000),
 `warnThreshold` in `[0.5, 1)` defaulting to `0.8`, `period` in the **selectable**
-set. Every bound is a constant on the Swift type and `BudgetContractParityTests`
-pins each to the TypeScript literal, the way the budget rules are already pinned.
+set. Every bound is a constant on the Swift type, and
+`BudgetLimitStoreTests.testEveryBoundEqualsTheTypeScriptLiteral` reads
+`packages/contract/src/budget.ts` and pins each to the literal there — the way
+`KeyStorageParityTests` already pins the enum it mirrors.
 
 A payload that fails to parse is **refused with a sentence**, not ignored. Zero is
 a legitimate value and means *clear this ceiling* — an absent budget refuses
@@ -228,14 +230,35 @@ existing three cases are untouched.
 
 ## 6. Verification record
 
-Filled at delivery — see §8.
+Run at `857e2a4`, on the branch, after `rm -rf apps/macos/.build`.
+
+| Gate | Command | Result |
+|---|---|---|
+| JS workspace | `pnpm exec turbo run lint typecheck build test --force` | `Tasks: 24 successful, 24 total` · **`Cached: 0 cached, 24 total`** |
+| Swift | `pnpm swift:gate` | dossier-kit `Executed 75 tests, with 0 failures`; typefaces `Executed 7 tests, with 0 failures`; macOS `Executed 869 tests, with 0 failures` + `** BUILD SUCCEEDED **`; iOS gate green |
+| Published engine | not run | `git diff base...HEAD -- packages/mcp` is **0 lines**. A12. |
+
+### The first forced JS run failed, and it was not flaky
+
+`api#test` failed with 98 of 946 tests down and `dossier-app-mcp:test` failed
+beside it. Run directly a minute later, `apps/api` passed 50 suites. That is the
+shape the fleet is warned not to dismiss, so it was reproduced rather than
+re-run: moving `packages/contract/dist` aside and running `apps/api`'s suite
+gives `Cannot find module '@dossier/contract'` from every spec that imports it.
+
+It is the ordering fragility `DOS-macos-credential` §7 already recorded —
+*"`packages/app-mcp`'s build fails when `packages/contract/dist` is absent … on a
+genuinely cold worktree the first `turbo … --force` failed at that task and every
+re-run passed 24/24 uncached"* — reproduced exactly, on a cold worktree, in a
+package this branch does not touch. `DOS-app-mcp-publish`'s surface. Not fixed
+here, and named so the next runner does not spend the diagnosis again.
 
 ## 7. Design rules this feature draws, and how each is held
 
 | Rule | How |
 |---|---|
 | A breached budget is never a filled red bar | `MeterStyle` still has no red case; the refusal card is an `--error` **border and wash** with a `chip-err`, and `RefusalCardModel.accentBudget` declares **zero** filled-red moments. Asserted. |
-| One filled red per viewport | The budget editor declares one (`Save budget`, ink `primary`, not proof — `KeysBudgetsModel.accentBudget` is documented as spending **zero** proof-red on that screen, and a sheet over it must not spend one either). Asserted as a value. |
+| One filled red per viewport | **Zero** on both new surfaces, asserted as values. `Save budget` is `--ink` filled, which `AccentBudget` does not count and should not: it is emphasis, not alarm. `KeysBudgetsModel` spends none on the screen the sheet opens over, and the refusal card spends none because an `--error` wash beside a filled `--proof` asks the reader to rank two reds. |
 | Costs are estimate bands | The refusal card quotes `SpendRefusal.message`, which is built from `Money.format` over both ends of the band. No code path here produces a single number for a cost. |
 | No fake progress percentages | Nothing added exposes a fraction. |
 | The dark terminal block only where a run executes | `RunRefusedView` receives no lines and calls no block. Asserted structurally. |
@@ -244,7 +267,31 @@ Filled at delivery — see §8.
 ## 8. Progress — delivered
 
 Six slices on `feature/DOS-mac-unrendered-states`, each committed as it went
-green. The verification record is in the final report and in the commit trail.
+green.
+
+| Commit | Slice |
+|---|---|
+| `d8c1b3b` | The mock, alone: `#budget`, `#attention`, and `#blocked`'s second card. |
+| `24e458e` | The producer: `BudgetLimitStore`, the `setBudget` route, `RunHost.budgeted`, and the Keys screen wired at all. |
+| `775e492` | `RunRefusal` and `everRan`, journal to status file. |
+| `eab7eb8` | The three renderers, and the terminal block behind `everRan`. |
+| `857e2a4` | `HostNotices`, the lenient `Attention.Kind`, and the popover's list. |
+
+### Four things found while building that the brief did not name
+
+1. **A second reason no run is refused for money.** §1.1.
+2. **The Keys & budgets screen had no caller.** `KeysBudgetsModel.build` appeared
+   nowhere in `Sources/`, so the section always fell through to the shell's empty
+   state and the control this feature needed as its home opened nothing.
+3. **`Decimal(string:)` reads as far as it understands and stops.** `"1.2.3"`
+   parses as `1.2` and `"25abc"` as `25`, so a typo would have become a ceiling
+   silently — and a silent ceiling refuses runs for a reason nobody can see. The
+   shape is now checked before the parse. Found by the suite.
+4. **`Attention.Kind` would have blanked the whole snapshot.** It had the
+   synthesised decoder, and it sits inside an array decoded with
+   `decodeIfPresent`, so one unknown row throws, the throw propagates, and
+   `StatusReader` degrades everything to `.empty`. Adding two cases without
+   fixing it would have armed the `DOS-ios-shell` bug for every shipped build.
 
 ## 9. Deferred children
 

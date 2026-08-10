@@ -109,7 +109,7 @@ public struct BudgetEditorModel: Equatable, Sendable {
     }
 
     /// `MAX_LIMIT_CENTS`. Restated here rather than reached for across a target
-    /// boundary — `BudgetContractParityTests` pins the two to each other and to
+    /// boundary — `BudgetLimitStoreTests` pins the two to each other and both to
     /// the TypeScript literal, so the restatement cannot become a second opinion.
     public static let maximumLimitCents = 100_000_000
 

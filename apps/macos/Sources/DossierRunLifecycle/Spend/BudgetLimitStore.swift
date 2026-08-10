@@ -5,7 +5,7 @@ import DossierKit
 /// A `setBudget` payload, validated.
 ///
 /// The bounds are `packages/contract`'s `setBudgetRequestSchema`, restated rather
-/// than re-decided — `BudgetContractParityTests` pins every constant here to the
+/// than re-decided — `BudgetLimitStoreTests` pins every constant here to the
 /// TypeScript literal, the same discipline `BudgetGuard` is already held to. A
 /// Mac that accepted a ceiling the server would reject is a Mac whose budget
 /// stops meaning the same thing the moment anything syncs.
