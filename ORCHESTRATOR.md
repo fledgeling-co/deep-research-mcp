@@ -562,6 +562,43 @@ merged clean.
 and its mock. `pairing-redeem` owns the mock's second frame; `mac-networking`
 owns the deposit frame. Neither touches the other's.
 
+### Round 7 live state
+
+| ID | Wave | Status | Run | Worktree / branch |
+|---|---|---|---|---|
+| DOS-mac-pairing-redeem | 1 | **RUNNING** | `wf_32dc37e1-388` | `.worktrees/DOS-mac-pairing-redeem` · `feature/DOS-mac-pairing-redeem` |
+| DOS-api-report-body | 1 | **RUNNING** | `wf_24160cb6-80a` | `.worktrees/DOS-api-report-body` · `feature/DOS-api-report-body` |
+| DOS-run-attention | 1 | **RUNNING** | `wf_05a3fa2a-87f` | `.worktrees/DOS-run-attention` · `feature/DOS-run-attention` |
+| DOS-stranded-reservations | 1 | **RUNNING** | `wf_909f4459-c14` | `.worktrees/DOS-stranded-reservations` · `feature/DOS-stranded-reservations` |
+| DOS-mac-networking | 2 | queued — needs `DOS-mac-pairing-redeem` **merged** | — | — |
+| DOS-run-in-flight | 2 | queued | — | — |
+| DOS-run-store-concurrency | 2 | queued | — | — |
+| DOS-retention-sweepers | 2 | queued | — | — |
+| DOS-run-title-summary | 3 | queued | — | — |
+| DOS-app-mcp-tools | 3 | queued | — | — |
+| DOS-vault-history | 3 | queued | — | — |
+| DOS-fleet-link-surface | 3 | queued | — | — |
+| DOS-storekit-completion | 4 | queued | — | — |
+| DOS-budget-period-picker | 4 | queued | — | — |
+| DOS-icon-proof-value | 4 | queued | — | — |
+| DOS-standalone-builds | 4 | queued | — | — |
+
+**Wave 1 file split, stated here because runners cannot be messaged mid-flight:**
+`DOS-mac-pairing-redeem` owns `design/mocks/html/dossier-pairing-mock.html`;
+`DOS-run-attention` owns `design/mocks/html/dossier-macos-mock.html`. Neither
+touches the other's. `DOS-api-report-body` adds a module to `apps/api`;
+`DOS-stranded-reservations` works its persistence/budgets/credits surfaces — both
+were told to name the files they own in their specs.
+
+**Launch lane:** one single-agent `Workflow` wrapper per runner,
+`{model: 'opus', effort: 'high', agentType: 'claude'}`. **Not** direct background
+`Agent` calls — the model override has been observed not to stick there, and
+background agents default to `xhigh` effort with no per-call knob. **Do not pass
+`isolation: 'worktree'`** when the prompt names its own worktree: they are two
+different mechanisms, the harness wins, and it branches from the default ref
+rather than the fleet branch. That cost two runners a self-correction in round 4.
+
+
 
 **44 of 44 briefed items merged** onto `ai/monorepo-and-design-contract` across
 seven rounds, 492 commits. `main` was fast-forwarded to it on 12 August (owner's
