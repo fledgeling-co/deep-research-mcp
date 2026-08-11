@@ -57,6 +57,7 @@ WFROOT="$HOME/.claude/projects/-Users-lukerhodes-Dev/05c590a8-9112-44ac-b2f0-221
 run_for() {
   case "$1" in
     DOS-mac-pairing-redeem)     echo wf_32dc37e1-388 ;;
+    DOS-api-report-body)        echo wf_35109397-f70 ;;   # attempt 2; attempt 1 died on a connection error
     DOS-run-attention)          echo wf_05a3fa2a-87f ;;
     DOS-stranded-reservations)  echo wf_909f4459-c14 ;;
     *)                          echo "" ;;
