@@ -46,6 +46,29 @@ ITEMS=(
 # exactly like an honest queue. (DOS ids are [A-Za-z0-9-]+, no regex metachars.)
 is_merged() { git log --merges --format=%s "$BASE" | grep -qE "^(Merge )?$1(:|\$)"; }
 
+# Item -> its runner's workflow run id. Journal writes are the ONLY liveness
+# signal that was correct throughout the first fleet, and a clean worktree is
+# not one: DOS-run-attention committed a mock slice, went quiet for six minutes
+# while its runner thought about the next one, and this gate called it READY TO
+# GATE AND MERGE with the runner demonstrably alive 58 seconds earlier. That is
+# the round-6 defect wearing a different costume — worktree state answers "is
+# there uncommitted work", never "is anyone still working".
+WFROOT="$HOME/.claude/projects/-Users-lukerhodes-Dev/05c590a8-9112-44ac-b2f0-221ef5cd2468/subagents/workflows"
+run_for() {
+  case "$1" in
+    DOS-mac-pairing-redeem)     echo wf_32dc37e1-388 ;;
+    DOS-run-attention)          echo wf_05a3fa2a-87f ;;
+    DOS-stranded-reservations)  echo wf_909f4459-c14 ;;
+    *)                          echo "" ;;
+  esac
+}
+# Live within the last 4 minutes. Returns false when the item has no known run,
+# which is correct: an item nobody launched cannot be mid-slice.
+runner_live() {
+  local r; r=$(run_for "$1"); [ -n "$r" ] || return 1
+  [ -n "$(find "$WFROOT/$r" -newermt '-4 minutes' -type f 2>/dev/null | head -1)" ]
+}
+
 case "${1:-status}" in
 
 queue)
@@ -66,6 +89,10 @@ status)
     fi
 
     wt=".worktrees/$id"
+    if runner_live "$id"; then
+      printf '%-28s ahead=%-4s IN PROGRESS (runner writing) -> leave it alone\n' "$id" "$ahead"
+      continue
+    fi
     if [ -d "$wt" ]; then
       dirty=$(git -C "$wt" status --porcelain --untracked-files=all 2>/dev/null | wc -l | tr -d ' ')
       fresh=$(find "$wt" -newermt '-6 minutes' -type f \
