@@ -191,7 +191,7 @@ input.bad{border-color:var(--error);border-width:1.5px}
 
 <div class="hdr">
   <h1>Dossier — pairing and fleet states</h1>
-  <p>The states <code class="mono">DOS-pairing</code> needs that the five surface mocks do not carry: rename in place, a code that has expired, a dispatch target that went offline between listing and dispatch, and the web fleet page behind the <b>Devices</b> nav item. Everything else about these surfaces is settled in <code class="mono">dossier-macos-mock.html</code>, <code class="mono">dossier-ios-mock.html</code> and <code class="mono">dossier-web-mock.html</code> — read those first; this file is the delta, not a replacement.</p>
+  <p>The states <code class="mono">DOS-pairing</code> needs that the five surface mocks do not carry: rename in place, a code that has expired, <b>the first Mac redeeming its own code</b>, a dispatch target that went offline between listing and dispatch, and the web fleet page behind the <b>Devices</b> nav item. Everything else about these surfaces is settled in <code class="mono">dossier-macos-mock.html</code>, <code class="mono">dossier-ios-mock.html</code> and <code class="mono">dossier-web-mock.html</code> — read those first; this file is the delta, not a replacement.</p>
   <div class="themer">
     <button onclick="document.documentElement.dataset.theme='light'">Light</button>
     <button onclick="document.documentElement.dataset.theme='dark'">Dark</button>
@@ -377,9 +377,116 @@ input.bad{border-color:var(--error);border-width:1.5px}
 </figure>
 </div>
 
-<!-- ═════════════════════════ 3 · DISPATCH REFUSED ════════════════════════ -->
+<!-- ═════════════════════ 3 · THE MAC REDEEMS ITS OWN CODE ════════════════ -->
 <div class="shead">
-  <h2>3 · The target went offline between listing and dispatch</h2>
+  <h2>3 · The first Mac redeems its own code</h2>
+  <p>Every frame above draws the Mac as the machine that <em>issues</em> a code. That leaves a hole the owner closed on 12 August 2026: <code class="mono">POST /v1/pairing/codes</code> creates the fleet and returns no credential, and <code class="mono">POST /v1/pairing/redeem</code> is the only route that mints one — to whoever redeems. So a Mac that only issues has created a fleet it cannot authenticate to. <b>The decision: the first Mac issues a code and then redeems it itself, in one flow.</b> No API change; redeem stays the only route a credential is ever minted on. The rejected alternative — <code class="mono">codes</code> returning a credential to its unauthenticated caller — bought one saved step for a weaker posture. The person never sees this code: it is issued and spent inside one action, and the code a <em>phone</em> types is still the one drawn in section 2.</p>
+</div>
+
+<div class="wrapfig">
+<figure>
+  <div class="win" style="max-width:760px">
+    <div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+      <span class="sm" style="font-weight:500;margin-left:6px">Fleet</span></div>
+    <div class="pad">
+      <div class="empty">
+        <div class="lab">This Mac isn't paired yet</div>
+        <p class="sm muted" style="max-width:52ch;margin:9px auto 18px;line-height:1.55">Pairing creates your fleet on this machine. It is free, needs no account, and nothing is sent anywhere but your own endpoint. Your phone joins the same fleet afterwards, with a code from here.</p>
+        <button class="btn btn-red">Pair this Mac</button>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>macOS — unpaired, the state that has never been drawn</b><span>The Mac's own Fleet section has only ever shown a machine that already belongs to a fleet. This is the state before that: one action, and it is the viewport's one red fill. The copy leads with the free path for the reason the web empty state does — this is where the commercial shape is easiest to misread.</span></figcaption>
+</figure>
+</div>
+
+<div class="wrapfig">
+<figure>
+  <div class="win" style="max-width:760px">
+    <div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+      <span class="sm" style="font-weight:500;margin-left:6px">Fleet</span></div>
+    <div class="pad">
+      <div class="empty" style="border-style:solid;border-color:var(--rule)">
+        <div class="wrapx" style="justify-content:center;margin-bottom:9px">
+          <span class="dot dot-live"></span><span class="lab" style="color:var(--ink-secondary)">Pairing this Mac</span>
+        </div>
+        <p class="mono xs" style="margin:0 0 4px;color:var(--ink-secondary)">code issued 14:21:03 · redeeming it now</p>
+        <p class="xs faint" style="max-width:46ch;margin:0 auto 18px;line-height:1.55">Two requests, one action. Nothing is stored until the second one answers.</p>
+        <button class="btn btn-ghost" disabled>Pair this Mac</button>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>macOS — pairing in flight</b><span>The pulsing dot and one mono line are the whole progress vocabulary. <span style="font-weight:600">No percentage and no bar</span>: two HTTP requests have no honest fraction, and DESIGN.md §5 forbids inventing one. The step is named rather than counted, so a person who reads it knows which request is outstanding. The button stays visible and goes disabled rather than being swapped for a spinner — the control that was there a moment ago does not move.</span></figcaption>
+</figure>
+</div>
+
+<div class="wrapfig">
+<figure>
+  <div class="win" style="max-width:760px">
+    <div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+      <span class="sm" style="font-weight:500;margin-left:6px">Fleet</span></div>
+    <div style="padding:12px 24px 20px">
+      <div class="between" style="padding-bottom:12px;border-bottom:1px solid var(--rule-strong)">
+        <span class="lab">Your machines</span>
+        <span class="mono sm muted">1 paired · 1 can take work</span>
+      </div>
+      <div class="row">
+        <span class="dot dot-ok"></span>
+        <span class="grow"><div style="font-weight:500">Studio Mac <span class="mono xs faint">— this machine</span></div>
+          <div class="mono xs faint">paired just now · 4 keys · idle</div></span>
+        <button class="btn btn-text xs">Rename</button>
+      </div>
+      <p class="mono xs faint" style="margin:14px 0 0;line-height:1.6">Fleet flt_8Q2W6NKD · created on this Mac</p>
+      <p class="xs faint" style="margin:8px 0 0;line-height:1.55">Your phone joins this fleet with a code from here. Progress reporting, agent mode and the cloud vault are on from now on — they were waiting on this.</p>
+    </div>
+  </div>
+  <figcaption><b>macOS — paired, and what is deliberately not on this screen</b><span>The fleet id is shown because it names <em>which</em> fleet this machine joined and a person may need to read it aloud. <span style="font-weight:600">The credential is not shown, and there is no state of this screen in which it is.</span> It went from the redemption straight to the Keychain; it is never rendered, never logged and never put in a diagnostic — a proof you can read off a screen is a proof somebody can photograph. The row is the same device row as everywhere else, so a fleet of one is not a special layout.</span></figcaption>
+</figure>
+</div>
+
+<div class="wrapfig">
+<figure>
+  <div class="card" style="max-width:660px;border-color:var(--error);background:var(--error-wash)">
+    <div class="wrapx" style="margin-bottom:8px"><span class="chip chip-err">Not paired</span></div>
+    <div style="font-weight:500;margin-bottom:4px">This Mac could not reach the fleet</div>
+    <p class="sm" style="margin:0 0 6px;color:var(--ink-secondary)">The code was issued and the redemption never answered. Nothing was paired and no credential was stored, so pressing Pair again starts cleanly rather than resuming half a pairing.</p>
+    <p class="mono xs" style="margin:0 0 14px;color:var(--error-ink)">app.dossier.fledgeling.app · issued 14:21:03 · gave up 14:21:23</p>
+    <div class="wrapx">
+      <button class="btn btn-ghost">Try again</button>
+      <button class="btn btn-text">Check the endpoint in Settings</button>
+    </div>
+  </div>
+  <figcaption><b>macOS — the pairing was refused</b><span>The likeliest failure by far, because the two requests are the first this Mac ever makes. Every other refusal the redeem route can return — expired, already spent, unknown code, malformed, too many attempts — renders through this same card with its own sentence and its own mono evidence line, because <em>the reason is the acceptance criterion</em> (<code class="mono">spec-DOS-pairing</code> A1) and a bare "pairing failed" would destroy it. <span style="font-weight:600">No red fill here</span>: <span class="mono">--error</span> beside a proof-red button would read as a second red moment, which is the same call the dispatch refusal makes below.</span></figcaption>
+</figure>
+</div>
+
+<div class="wrapfig">
+<figure>
+  <div class="win" style="max-width:760px">
+    <div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+      <span class="sm" style="font-weight:500;margin-left:6px">Fleet</span></div>
+    <div style="padding:12px 24px 20px">
+      <div class="row">
+        <span class="dot dot-ok"></span>
+        <span class="grow"><div style="font-weight:500">Studio Mac <span class="mono xs faint">— this machine</span></div>
+          <div class="mono xs faint">paired 2 Aug · 4 keys · idle</div></span>
+        <button class="btn btn-text xs">Rename</button>
+      </div>
+      <div class="card" style="margin:14px 0 0;border-color:var(--warn);background:var(--warn-wash)">
+        <span class="chip chip-warn">Already paired</span>
+        <div class="sm" style="font-weight:500;margin:7px 0 3px">This Mac is already in a fleet</div>
+        <p class="xs" style="margin:0 0 12px;line-height:1.55;color:var(--ink-secondary)">Pairing again would create a <em>second</em> fleet and quietly leave this one — with its reports, its budgets and every phone paired to it — behind. Unpair this Mac first if you mean to move it.</p>
+        <button class="btn btn-ghost" disabled>Pair this Mac</button>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>macOS — pairing a Mac that is already paired</b><span>The control stays <span style="font-weight:600">visible and disabled with its reason stated</span>, which is the runner picker's rule in DESIGN.md §7 applied to an action: the reason is the actionable part, and a disabled control that does not say why is the failure this state exists to avoid. The refusal is a warning rather than an error because nothing has gone wrong — the machine is in the state the person wanted, just not the one they pressed for. It is a wash and a chip, so the viewport still spends no red.</span></figcaption>
+</figure>
+</div>
+
+<!-- ═════════════════════════ 4 · DISPATCH REFUSED ════════════════════════ -->
+<div class="shead">
+  <h2>4 · The target went offline between listing and dispatch</h2>
   <p>The fleet said the machine was reachable; by the time the job was accepted it was not. The refusal states which machine, when it stopped answering, that nothing has been charged, and — the part that makes it a route rather than a dead end — the machines that <em>can</em> take the job right now, as choices.</p>
 </div>
 
@@ -452,9 +559,9 @@ input.bad{border-color:var(--error);border-width:1.5px}
 </figure>
 </div>
 
-<!-- ═════════════════════════ 4 · WEB FLEET PAGE ══════════════════════════ -->
+<!-- ═════════════════════════ 5 · WEB FLEET PAGE ══════════════════════════ -->
 <div class="shead">
-  <h2>4 · The web fleet page behind the Devices nav item</h2>
+  <h2>5 · The web fleet page behind the Devices nav item</h2>
   <p>The web mock carries a devices card in the dashboard sidebar and a <b>Devices</b> item in the app nav; this is where that item lands. Same row vocabulary as macOS — name, state dot, mono detail — with rename and unpair, and the pairing panel beside it rather than on its own page.</p>
 </div>
 
