@@ -173,20 +173,71 @@ work in the queue that no runner can finish.
 
 ### Ordinary follow-ups
 
-`LiveActivityDriver` has no caller (its timer loop belongs to DOS-run-host) · the
-Mac calling `POST /v1/runs/:id/progress` · APNs retry with backoff ·
-`apns-collapse-id` tuning for high-frequency progress · the macOS Settings row for
-fleet linking · the macOS vault deposit flow · the cloud executor calling
-`release` · a real KMS behind `VaultKeyringPort` · KEK rotation · a per-release
-audit history · `stop_research` · the clarifying-question round trip · a credits
-tool · wiring the macOS app-MCP supervisor to a Settings toggle · publishing
-`@dossier/contract` · a report body wire for reports this Mac does not hold ·
-Redis contract suites · a port and memory twin for `apps/web`'s direct mongoose
-access · a signed-in admin Playwright suite · a budget period picker · the
-pre-existing Edge Runtime warning in `apps/admin/instrumentation.ts`.
+Superseded by round 7 below, which promoted the buildable ones to briefs. Each
+remaining entry is recorded in §9 (or the equivalent) of the spec that deferred
+it, which carries the reasoning a list does not.
 
-Each is recorded in §9 (or the equivalent) of the spec that deferred it, which
-carries the reasoning this list does not.
+## Round 7 — every buildable follow-up, promoted
+
+Same rule as rounds 5 and 6: work named in a runner's report is work nobody
+schedules until it has a brief and an id. This round is the whole remaining
+register rather than a slice of it.
+
+**Four entries were dropped because the tree disagreed with the register.** The
+follow-up list above went stale the way `LEDGER.md` itself once did — later rounds
+closed items and nothing removed the row. Verified against the tree on 12 August
+2026 and *not* briefed:
+
+| Register said | The tree says |
+|---|---|
+| `LiveActivityDriver` has no caller | `apps/ios/Sources/App/LiveActivityTicker.swift` is it, and its docblock names `DOS-push-transport` §9.1 as what it closed |
+| APNs retry with backoff | `DOS-apns-resilience` shipped it in round 5 |
+| The macOS Fastfile omits `DEVELOPMENT_TEAM` | Both Fastfiles carry it |
+| `APNS_*` stranded in `apps/web/.env.example` | Zero `APNS_` keys in that file |
+| Wire the macOS app-MCP supervisor to a Settings toggle | `ShellStore` holds `AppMCPHostController`; `SettingsView` takes `agentMode`, `onAgentModeChange` and `onCopyAgentConfig` |
+
+| ID | Feature | Pri | Brief | Depends on |
+|---|---|---|---|---|
+| DOS-mac-pairing-redeem | The Mac redeems its own code | **P0** | [brief](DOS-mac-pairing-redeem.md) | — |
+| DOS-api-report-body | No route serves a report's text | **P0** | [brief](DOS-api-report-body.md) | — |
+| DOS-mac-networking | The Mac has intents nothing performs | **P0** | [brief](DOS-mac-networking.md) | `DOS-mac-pairing-redeem` |
+| DOS-run-attention | Four producers, no renderer | P1 | [brief](DOS-run-attention.md) | — |
+| DOS-run-in-flight | Two built screens nobody can reach | P1 | [brief](DOS-run-in-flight.md) | — |
+| DOS-run-title-summary | The AI title and one-line summary the owner asked for | P1 | [brief](DOS-run-title-summary.md) | — |
+| DOS-stranded-reservations | Money held against runs that never ran | P1 | [brief](DOS-stranded-reservations.md) | — |
+| DOS-run-store-concurrency | A lost-update window durability made wider | P1 | [brief](DOS-run-store-concurrency.md) | — |
+| DOS-retention-sweepers | Two stores that only ever grow | P1 | [brief](DOS-retention-sweepers.md) | — |
+| DOS-app-mcp-tools | Stop a run, and read a credit balance | P2 | [brief](DOS-app-mcp-tools.md) | — |
+| DOS-storekit-completion | The paywall button that takes no money | P2 | [brief](DOS-storekit-completion.md) | — |
+| DOS-budget-period-picker | One period, and two on the wire that throw | P2 | [brief](DOS-budget-period-picker.md) | — |
+| DOS-vault-history | A key was released, and nothing says to whom | P2 | [brief](DOS-vault-history.md) | — |
+| DOS-fleet-link-surface | Who holds this fleet, and who held it before | P2 | [brief](DOS-fleet-link-surface.md) | — |
+| DOS-icon-proof-value | The icon generator's red is not the brand's red | P2 | [brief](DOS-icon-proof-value.md) | — |
+| DOS-standalone-builds | A package that only builds inside turbo | P2 | [brief](DOS-standalone-builds.md) | — |
+
+**The pairing decision was taken on 12 August 2026** and it is what makes this
+round bigger than the last two. The owner chose: **the first Mac redeems its own
+code.** No API change; `POST /v1/pairing/redeem` stays the only route a credential
+is ever minted on. The rejected alternative — `POST /v1/pairing/codes` returning a
+credential to its unauthenticated issuer — bought one saved step with a weaker
+posture. That unblocks `DOS-macos-credential`'s dormant store and, through it, the
+Mac's whole networking path.
+
+### Declined with a reason, rather than deferred
+
+Not in round 7, and not oversights. Each was refused by the spec that found it, on
+an argument this ledger is repeating rather than re-deciding.
+
+| What | Why not |
+|---|---|
+| Redis contract suites for `WebhookEventLog` / `RedeemAttemptStore` | Their memory twins are a `Set` and a `Map`; a shared contract would assert a claim about Redis rather than about our code. Both have unit tests. |
+| A port and memory twin for `apps/web`'s mongoose access | *"A refactor, not a test"* — `DOS-e2e-hardening`. |
+| Publishing `@dossier/contract` | Bundling is cheaper until a second out-of-repo consumer exists. `DOS-app-mcp-publish` D4. |
+| Dismissing a notice | Building ahead of evidence for a state the composer already prevents. `DOS-mac-unrendered-states` D6. |
+| Leader election for the notice drain | Correct and slightly wasteful today; a lock is a Redis decision. |
+| `provider-cycle` budget windows | No provider here exposes a cycle. Inventing one from a signup date is a guess presented as a billing period. |
+| `packages/mcp`'s `labelColor=1B1513` README badge | A retired-identity near-black on an **off-limits** package. Belongs to the engine's own fleet. |
+| Impersonation / act-on-behalf-of in admin | `DOS-admin` §9: an audit log cannot compensate for actions it records as the user's. |
 
 ## Two things a reader should not have to discover
 

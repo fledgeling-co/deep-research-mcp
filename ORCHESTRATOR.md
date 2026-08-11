@@ -1,11 +1,14 @@
 # Orchestrator: the Dossier client apps
 
-**Started** 8 August 2026 · **Integration branch** `ai/monorepo-and-design-contract` · **Fleet size** 18 items, up to 8 concurrent
+**Started** 8 August 2026 · **Integration branch** `ai/monorepo-and-design-contract` · **Rounds 1–6 merged (44 items) · round 7 queued (16)** · up to 8 concurrent
 
-The integration branch is not `main`. The monorepo restructure and the whole
-design contract sit on `ai/monorepo-and-design-contract` (commit `17a026e`) and
-have not been merged to `main`; every fleet branch rebases onto that branch, and
-the whole stack merges to `main` as one reviewed change when the owner says so.
+The integration branch is not `main` — or was not. The monorepo restructure and
+the whole design contract sat on `ai/monorepo-and-design-contract` from commit
+`17a026e`, and on **12 August 2026 the owner fast-forwarded `main` to it**: 492
+commits, a clean fast-forward, `origin/main` deliberately left at `0.19.0`. Fleet
+branches still rebase onto the integration branch and merge there; `main` is
+brought forward at a round boundary. **Nothing is pushed, and publishing the
+control plane is a separate decision the owner has not taken.**
 
 **Ids are pre-allocated.** Every row below already carries its id, claimed in a
 single write at fleet start rather than allocated during triage — so the shared
@@ -528,15 +531,71 @@ Journal-quiet plus a stable `-uall` hash, or do not proceed.
 | 2026-08-09 | **FINAL WAVE COMPLETE — 31 of 31 items merged, nothing queued.** `DOS-e2e-hardening`, `DOS-fleet-account-link`, `DOS-env-hygiene`, `DOS-web-landing`. Verified at head, forced: JS 24/24 with 0 cached (contract 597, api 758, web 321, app-mcp 241, admin 51), Swift kit 285 + typefaces 21 + macOS 624 + iOS 60 ×2, macOS BUILD SUCCEEDED, engine 2,684 with zero code diff. |
 | 2026-08-09 | The sharpest integration defect of the fleet: `DOS-e2e-hardening`'s FleetLinkStore contract asserted *"a relink moves it"* — the exact behaviour `DOS-fleet-account-link` was removing in the same wave. One runner encoded the defect as correct while its sibling fixed it. Neither branch could see it. |
 | 2026-08-09 | `isolation: 'worktree'` on the Workflow call overrode the worktree path in the runner prompts and branched from the default ref, not the fleet branch. Two runners noticed and reset; all four ended correctly based. **Do not pass `isolation: 'worktree'` when the prompt names its own worktree** — they are two different mechanisms and the harness wins. |
+| 2026-08-10 | **ROUND 5 COMPLETE.** Seven merged, zero conflicts across both waves — the first round with that. Not luck: `DOS-macos-progress` deliberately left `ShellStore.swift` alone so `DOS-macos-settings-wires` could not collide with it, and the two macOS branches shared no file at all. |
+| 2026-08-10 | `DOS-spend-commit` found more than it built: committing `$0` would have deleted the retry budget for **every** runner, because `RecoveryGuard`'s money rule reads a bare `spendCommitted` flag and every spawnable runner commits `$0`. Also a substring match in `budgetRemaining` where `"vercel ai sdk"` and `"vercel ai gateway"` contain each other in neither direction — so the budget row was silently absent for the only metered runner, while every fixture said `"Vercel"`, which the broken test did match. **The suite agreed with the bug.** |
+| 2026-08-10 | **ROUND 6 COMPLETE.** Six merged, zero conflicts across both waves again. `DOS-mac-unrendered-states` built the missing budget-limit producer and then established that *still* no run can be refused for money, for an unrelated reason — the only provider-funded runner is `hostedSDK` and is refused before a run exists. It also found three defects nobody was hunting: `KeysBudgetsModel.build` had **no caller**, `Decimal(string:)` truncates so `"1.2.3"` would have become a ceiling of `1.2`, and an unknown `Attention.Kind` would have degraded the **entire** snapshot to `.empty`. |
+| 2026-08-10 | One gate defect was ours, not the code's — the readiness check called every branch with commits ready to merge. See "Five things", item 3. |
+| 2026-08-12 | **All 23 `feature/DOS-*` branches confirmed 0 ahead of the integration branch** — nothing left to rebase or merge. `main` fast-forwarded 492 commits on the owner's decision; `origin/main` untouched. |
+| 2026-08-12 | **Pairing decision taken by the owner:** the first Mac redeems its own code. No API change. `DOS-macos-credential`'s dormant store now has a producer, and five items become buildable. |
+| 2026-08-12 | **ROUND 7 briefed — 16 items, the whole remaining register.** Four register entries were dropped rather than briefed because the tree disagreed with them; the follow-up list had gone stale the way `LEDGER.md` once did. Verify a deferred claim against the tree before briefing it. |
 
-## Where this ended
+---
 
-**31 of 31 items merged** onto `ai/monorepo-and-design-contract`, 375 commits,
-nothing queued. `docs/features-to-triage/LEDGER.md` carries the per-item merge
-hashes and the deferred-children register; `orchestrator-hierarchy.html` is the
-same state as a page.
+## ROUND 7 — the wave plan
 
-Four things a reader should not have to rediscover:
+Sixteen items. Only one internal dependency exists, so the DAG is almost flat and
+the schedule is priority-ordered rather than dependency-ordered. Slots refill as
+they free; do not barrier on whole waves.
+
+| Wave | Items | Why together |
+|---|---|---|
+| **1** | `DOS-mac-pairing-redeem` · `DOS-api-report-body` · `DOS-run-attention` · `DOS-stranded-reservations` | The two P0s that unblock others, plus two independent items on different surfaces. `pairing-redeem` gates wave 2. |
+| **2** | `DOS-mac-networking` · `DOS-run-in-flight` · `DOS-run-store-concurrency` · `DOS-retention-sweepers` | `mac-networking` needs `pairing-redeem` merged. Keep it away from `run-in-flight` by file: both touch `apps/macos`, and the only reason rounds 5 and 6 had zero conflicts was explicit file discipline between macOS siblings. |
+| **3** | `DOS-run-title-summary` · `DOS-app-mcp-tools` · `DOS-vault-history` · `DOS-fleet-link-surface` | Independent, four different surfaces. `run-title-summary` is the owner's original ask and carries the round's product weight. |
+| **4** | `DOS-storekit-completion` · `DOS-budget-period-picker` · `DOS-icon-proof-value` · `DOS-standalone-builds` | The tail. `icon-proof-value` and `standalone-builds` are small; `budget-period-picker` touches `packages/contract`, so it merges before anything that consumes a period. |
+
+**Two macOS items must never share a wave slot without a file split stated in
+both specs.** That discipline, and nothing else, is why the last two rounds
+merged clean.
+
+`DOS-mac-networking` and `DOS-mac-pairing-redeem` both change the pairing surface
+and its mock. `pairing-redeem` owns the mock's second frame; `mac-networking`
+owns the deposit frame. Neither touches the other's.
+
+
+**44 of 44 briefed items merged** onto `ai/monorepo-and-design-contract` across
+seven rounds, 492 commits. `main` was fast-forwarded to it on 12 August (owner's
+decision, same day); **`origin/main` is untouched at `0.19.0` and nothing is
+public.** Verified at the merged head with every gate forced: JS workspace
+**24/24 tasks, `Cached: 0 cached`**, Swift kit+typefaces 290, macOS 869, iOS 75.
+
+`docs/features-to-triage/LEDGER.md` carries the per-item merge hashes for rounds
+1–6, the round-7 queue, the blocked-items table and the declined-with-a-reason
+table. `orchestrator-hierarchy.html` is the same state as a page.
+
+### Round 7 is queued — 16 items, the whole remaining register
+
+Rounds 5 and 6 each promoted a slice of the deferred register. Round 7 is the
+rest of it: every follow-up in the tree that a machine here can finish. Three P0s
+lead, one of which unblocks the other two macOS items.
+
+**The pairing decision was taken on 12 August and is what makes this round
+possible.** The owner chose: *the first Mac redeems its own code.* No API change,
+and `POST /v1/pairing/redeem` stays the only route a credential is ever minted on.
+That wakes `DOS-macos-credential`'s dormant store and, through it, the Mac's whole
+networking path — four features had each deferred to "the Mac's networking path"
+as though it were one thing, and `DOS-mac-networking` is the item that makes it
+one thing rather than four.
+
+**Four register entries were dropped rather than briefed, because the tree
+disagreed with them.** `LiveActivityDriver` has a caller; APNs backoff shipped in
+round 5; both Fastfiles carry `DEVELOPMENT_TEAM`; the `APNS_*` keys are gone from
+`apps/web/.env.example`; the agent-mode toggle is wired. The follow-up register
+went stale exactly the way `LEDGER.md` itself once did — later rounds closed items
+and nothing removed the row. **Check a deferred claim against the tree before
+briefing it**; that is the third time this fleet has paid for the lesson.
+
+### Five things a reader should not have to rediscover
 
 1. **The merge is where this fleet's worst defects lived.** Six breaks existed on
    no branch and passed on every branch. A forced gate over the merged tree is
@@ -549,14 +608,16 @@ Four things a reader should not have to rediscover:
    naming a deleted route, a Swift object file linking against a memberwise init
    that gained a parameter. Clear the build directory before diagnosing a failure
    in a file nobody touched.
-3. **`RunEngine.commitSpend` still has no caller.** Free today because the only
-   startable runners are subscription CLIs at $0. Real money the first time a
-   metered runner is spawned. This is the highest-value open item.
-4. **Nothing is pushed.** All 375 commits are on the integration branch,
-   unmerged to `main`.
+3. **A branch being *ahead* is not a branch being *finished*.** The round-6
+   readiness gate reported every branch with commits as ready to merge; acting on
+   it would have merged two runners mid-slice, one with a file that did not
+   compile. Ahead **plus** a clean worktree **plus** no recent writes.
+4. **No spawnable runner can still be refused for money.** Round 6 built the
+   missing budget-limit producer, so a ceiling can be set and stored — and then
+   found a second lock on the same door: the only provider-funded runner is
+   `kind: .hostedSDK` and is refused before a run exists, while every spawnable
+   runner has no provider at all. Pinned by a test that fails the day that
+   changes. `DOS-cli-spawn`'s surface.
+5. **Nothing is pushed.** 492 commits on `main` and the integration branch,
+   `origin/main` unchanged. Publishing the control plane is the owner's call.
 
-## Suggested next step
-
-Decide whether `ai/monorepo-and-design-contract` merges to `main`, and push. The
-open work is a register, not a queue — see `LEDGER.md`. Give
-`RunEngine.commitSpend` an id before a metered runner ships.
