@@ -9,7 +9,7 @@ import { createConnection } from 'mongoose';
 import { AppModule } from '../app.module';
 import { describeMongo, MONGO_TEST_URI } from '../persistence/mongo.test-harness';
 import { DEVICE_STORE, type DeviceStore } from '../pairing/ports';
-import { RUN_STORE, type RunStore } from './ports';
+import { RUN_STORE, UNSTORED_REVISION, type RunStore } from './ports';
 import { BudgetsService } from '../budgets/budgets.service';
 import { RunsService } from './runs.service';
 
@@ -126,12 +126,17 @@ describeMongo('an API restart', () => {
     const store = first.get<RunStore>(RUN_STORE);
     const stale = await store.find(FLEET, runId);
     if (stale === null) throw new Error('the run was not stored');
-    await store.upsert({
+    await store.save({
       ...stale,
       id: 'run_gone_quiet',
       state: 'running',
       lastProgressAt: now - STALL_WINDOW_MS - 60_000,
       startedAt: now - STALL_WINDOW_MS - 120_000,
+      // A different run under a different id, so this is an INSERT. The
+      // revision came off the document above and would otherwise be carried
+      // into a row that has never been written — the one shape a required
+      // `revision` field cannot catch at compile time.
+      revision: UNSTORED_REVISION,
     });
     // And a third that settled before the restart. A terminal state is history
     // and must not be recomputed, or every finished run would eventually be
@@ -141,7 +146,7 @@ describeMongo('an API restart', () => {
     // under a tie is not something `RunStore` specifies, and a fixture that
     // depended on how each adapter happens to break one would be asserting an
     // accident.
-    await store.upsert({
+    await store.save({
       ...stale,
       id: 'run_settled',
       state: 'done',
@@ -149,6 +154,7 @@ describeMongo('an API restart', () => {
       lastProgressAt: now - STALL_WINDOW_MS - 180_000,
       startedAt: now - STALL_WINDOW_MS - 240_000,
       reportSlug: 'vector-db-memory-claims',
+      revision: UNSTORED_REVISION,
     });
 
     // The restart.
@@ -241,7 +247,7 @@ describeMongo('an API restart', () => {
     });
 
     const store = first.get<RunStore>(RUN_STORE);
-    await store.upsert({
+    await store.save({
       fleetId: FLEET,
       id: 'run_committed',
       title: 'Committed run',
@@ -269,6 +275,7 @@ describeMongo('an API restart', () => {
       estimate: { lowUsd: 1, highUsd: 3 },
       reason: null,
       reportSlug: null,
+      revision: UNSTORED_REVISION,
     });
 
     // The order the brief names: committed BEFORE the dispatch it authorises,

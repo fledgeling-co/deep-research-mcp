@@ -28,7 +28,9 @@ import {
   RUN_ACTIVITY_NOTIFIER,
   RUN_NOTIFIER,
   RUN_STORE,
+  RevisionConflictError,
   TERMINAL_RUN_STATES,
+  UNSTORED_REVISION,
   type QuestionDoc,
   type QuestionStore,
   type RunActivityNotifier,
@@ -38,6 +40,17 @@ import {
 } from './ports';
 
 const logger = new Logger('RunsService');
+
+/**
+ * How many times a read-modify-write is re-read before it gives up.
+ *
+ * Each attempt is one read and one conditional write, and an attempt only
+ * repeats when another writer landed in between — so the cost is paid only under
+ * real contention. Four covers the contention this product actually has (a
+ * progress timer, a question, a cancel) with room to spare, and bounds the tail
+ * rather than letting a hot run retry indefinitely while holding a request open.
+ */
+const MAX_REVISE_ATTEMPTS = 4;
 
 /**
  * Runs, over the wire.
@@ -222,10 +235,82 @@ export class RunsService {
       estimate,
       reason: null,
       reportSlug: null,
+      // Not read from anywhere — this is the one place a run is minted, so the
+      // write is an insert and the unique index is what refuses a second one.
+      revision: UNSTORED_REVISION,
     };
 
-    const stored = await this.runs.upsert(run);
+    const stored = await this.runs.save(run);
     return { ok: true, run: toRun(stored) };
+  }
+
+  /**
+   * A read-modify-write on one run, re-read when another writer got there first.
+   *
+   * This loop is where the store's conditional write turns into a product
+   * behaviour. `change` is handed the CURRENT stored document every time round,
+   * so a retry re-merges against what actually landed rather than replaying a
+   * decision made about a document that no longer exists — replaying it is the
+   * lost update, only slower.
+   *
+   * `change` returning `null` means there is nothing to write; the caller gets
+   * the document as read and `written: false`, which is how the guards that
+   * short-circuit ("a settled run is history") stay exactly where they were.
+   *
+   * A conflict that outlives the attempts is rethrown rather than swallowed. It
+   * is a request worth repeating, and the controller says so with a 409 — the
+   * one thing it must never be is a success reported over a write that did not
+   * happen.
+   */
+  private async reviseRun(
+    fleetId: string,
+    runId: string,
+    change: (doc: RunDoc) => RunDoc | null,
+  ): Promise<{ doc: RunDoc; written: boolean } | null> {
+    let lastConflict: RevisionConflictError | null = null;
+
+    for (let attempt = 0; attempt < MAX_REVISE_ATTEMPTS; attempt += 1) {
+      const doc = await this.runs.find(fleetId, runId);
+      if (doc === null) return null;
+
+      const next = change(doc);
+      if (next === null) return { doc, written: false };
+
+      try {
+        return { doc: await this.runs.save(next), written: true };
+      } catch (error) {
+        if (!(error instanceof RevisionConflictError)) throw error;
+        lastConflict = error;
+      }
+    }
+
+    throw lastConflict ?? new Error(`run ${runId} could not be written`);
+  }
+
+  /** The same loop for a question — see `reviseRun`. */
+  private async reviseQuestion(
+    fleetId: string,
+    questionId: string,
+    change: (doc: QuestionDoc) => QuestionDoc | null,
+  ): Promise<{ doc: QuestionDoc; written: boolean } | null> {
+    let lastConflict: RevisionConflictError | null = null;
+
+    for (let attempt = 0; attempt < MAX_REVISE_ATTEMPTS; attempt += 1) {
+      const doc = await this.questions.find(fleetId, questionId);
+      if (doc === null) return null;
+
+      const next = change(doc);
+      if (next === null) return { doc, written: false };
+
+      try {
+        return { doc: await this.questions.save(next), written: true };
+      } catch (error) {
+        if (!(error instanceof RevisionConflictError)) throw error;
+        lastConflict = error;
+      }
+    }
+
+    throw lastConflict ?? new Error(`question ${questionId} could not be written`);
   }
 
   /**
@@ -248,33 +333,36 @@ export class RunsService {
     input: { members: ProgressMemberInput[] },
     now: number,
   ): Promise<Run | null> {
-    const doc = await this.runs.find(fleetId, runId);
-    if (doc === null) return null;
+    const revised = await this.reviseRun(fleetId, runId, (doc) => {
+      // A settled run is history. A late report from an executor that had not
+      // noticed a cancellation must not resurrect a run the user stopped, and
+      // `withCurrentState` already refuses to recompute one for the same reason.
+      if (TERMINAL_RUN_STATES.has(doc.state)) return null;
 
-    // A settled run is history. A late report from an executor that had not
-    // noticed a cancellation must not resurrect a run the user stopped, and
-    // `withCurrentState` already refuses to recompute one for the same reason.
-    if (TERMINAL_RUN_STATES.has(doc.state)) return toRun(doc);
+      // `lastProgressAt` is the whole of the stall watchdog: it is the number
+      // `decideRunState` measures against, so a route that recorded members and
+      // forgot this would let a healthy run be declared stalled.
+      //
+      // The merge is INSIDE the revision loop rather than computed once outside
+      // it. A retry re-folds this report into whatever landed in between, so two
+      // members reporting at the same instant both survive; folding it into the
+      // document read before the conflict would put the lost update back.
+      const progressed: RunDoc = {
+        ...doc,
+        members: mergeMembers(doc.members, input.members),
+        lastProgressAt: now,
+      };
 
-    // `lastProgressAt` is the whole of the stall watchdog: it is the number
-    // `decideRunState` measures against, so a route that recorded members and
-    // forgot this would let a healthy run be declared stalled.
-    const progressed: RunDoc = {
-      ...doc,
-      members: mergeMembers(doc.members, input.members),
-      lastProgressAt: now,
-    };
-
-    const derived = this.withCurrentState(progressed, now);
-    const settled = TERMINAL_RUN_STATES.has(derived.state);
-
-    const stored = await this.runs.upsert(
-      settled
+      const derived = this.withCurrentState(progressed, now);
+      return TERMINAL_RUN_STATES.has(derived.state)
         ? { ...progressed, state: derived.state, reason: derived.reason, finishedAt: now }
-        : progressed,
-    );
+        : progressed;
+    });
 
-    const run = this.withCurrentState(stored, now);
+    if (revised === null) return null;
+    if (!revised.written) return toRun(revised.doc);
+
+    const run = this.withCurrentState(revised.doc, now);
     this.announce(fleetId, run, now);
     return run;
   }
@@ -329,10 +417,19 @@ export class RunsService {
       answeredByDeviceId: null,
       answer: null,
       deliveredTo: deliveries,
+      revision: UNSTORED_REVISION,
     };
 
-    const stored = await this.questions.upsert(question);
-    await this.runs.upsert({ ...run, state: 'awaitingAnswer', lastProgressAt: now });
+    const stored = await this.recordQuestion(fleetId, question);
+    // Re-read and re-checked rather than written from the `run` above: between
+    // that read and here the executor may have reported progress, and a blind
+    // write of `{ ...run, awaitingAnswer }` would erase it — which is precisely
+    // the pair of writers this feature is about.
+    await this.reviseRun(fleetId, runId, (doc) =>
+      TERMINAL_RUN_STATES.has(doc.state)
+        ? null
+        : { ...doc, state: 'awaitingAnswer', lastProgressAt: now },
+    );
 
     const notice = noticeFor({
       kind: 'question',
@@ -368,6 +465,29 @@ export class RunsService {
   }
 
   /**
+   * The question row, written once.
+   *
+   * `questionId` comes from the executor, so an ask that timed out and was
+   * retried arrives carrying an id the store already holds. Neither of the two
+   * obvious answers is right: overwriting resets `askedAt` and erases an answer
+   * that landed in between, and refusing turns an ordinary retry into an error.
+   * So the stored question wins and is returned, which makes the route
+   * idempotent on the id the caller chose.
+   */
+  private async recordQuestion(fleetId: string, question: QuestionDoc): Promise<QuestionDoc> {
+    try {
+      return await this.questions.save(question);
+    } catch (error) {
+      if (!(error instanceof RevisionConflictError)) throw error;
+      const existing = await this.questions.find(fleetId, question.id);
+      // Gone between the conflict and the read — nothing to prefer, so the
+      // conflict stands rather than being reported as a successful ask.
+      if (existing === null) throw error;
+      return existing;
+    }
+  }
+
+  /**
    * Answers a question from ANY paired device, attributed to the answerer.
    *
    * Answering is deliberately not restricted to the origin: the whole point of
@@ -381,26 +501,26 @@ export class RunsService {
     input: { questionId: string; answer: string },
     now: number,
   ): Promise<ClarifyingQuestion | null> {
-    const question = await this.questions.find(fleetId, input.questionId);
-    if (question === null) return null;
-    // Already answered: return it unchanged rather than overwriting. Two devices
-    // answering the same question within a second must not have the second reply
-    // silently replace the first.
-    if (question.answeredAt !== null) return toQuestion(question);
+    const revised = await this.reviseQuestion(fleetId, input.questionId, (question) =>
+      // Already answered: leave it alone rather than overwriting. Two devices
+      // answering within a second must not have the second reply silently
+      // replace the first — and this check is only load-bearing because the
+      // store refuses a stale write. Before that, a second answerer could pass
+      // it and still overwrite, because the check and the write were two
+      // operations with a network round trip between them.
+      question.answeredAt !== null
+        ? null
+        : { ...question, answer: input.answer, answeredAt: now, answeredByDeviceId },
+    );
+    if (revised === null) return null;
 
-    const stored = await this.questions.upsert({
-      ...question,
-      answer: input.answer,
-      answeredAt: now,
-      answeredByDeviceId,
-    });
-
-    const run = await this.runs.find(fleetId, question.runId);
-    if (run !== null && run.state === 'awaitingAnswer') {
-      await this.runs.upsert({ ...run, state: 'running', lastProgressAt: now });
+    if (revised.written) {
+      await this.reviseRun(fleetId, revised.doc.runId, (run) =>
+        run.state === 'awaitingAnswer' ? { ...run, state: 'running', lastProgressAt: now } : null,
+      );
     }
 
-    return toQuestion(stored);
+    return toQuestion(revised.doc);
   }
 
   /** The open question on a run, if it has one. */
@@ -417,17 +537,16 @@ export class RunsService {
    * running".
    */
   async cancel(fleetId: string, runId: string, now: number): Promise<Run | null> {
-    const run = await this.runs.find(fleetId, runId);
-    if (run === null) return null;
-    if (TERMINAL_RUN_STATES.has(run.state)) return toRun(run);
+    const revised = await this.reviseRun(fleetId, runId, (run) =>
+      TERMINAL_RUN_STATES.has(run.state)
+        ? null
+        : { ...run, state: 'cancelled' as RunState, finishedAt: now, reason: 'Stopped.' },
+    );
+    if (revised === null) return null;
 
-    const stored = await this.runs.upsert({
-      ...run,
-      state: 'cancelled' as RunState,
-      finishedAt: now,
-      reason: 'Stopped.',
-    });
-    const cancelled = toRun(stored);
+    const cancelled = toRun(revised.doc);
+    if (!revised.written) return cancelled;
+
     // A5: the Activity ends remotely when the run settles, however it settled.
     // A cancel dismisses at once rather than lingering, and raises no banner —
     // the person pressed stop and does not need to be told what they just did.

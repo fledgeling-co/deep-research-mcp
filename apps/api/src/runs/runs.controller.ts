@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, Post, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, NotFoundException, Param, Post, UnauthorizedException, UseFilters, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Run, RunListResponse, StartRunResponse } from '@dossier/contract';
 import {
@@ -7,6 +7,7 @@ import {
   type DeviceIdentity,
 } from '../auth/device-credential.guard';
 import { AnswerQuestionDto, AskQuestionDto, ProgressDto, StartRunDto } from './dto/runs.dto';
+import { RevisionConflictFilter } from './revision-conflict.filter';
 import { RunsService } from './runs.service';
 
 /**
@@ -24,6 +25,10 @@ import { RunsService } from './runs.service';
  */
 @Controller('v1')
 @UseGuards(DeviceCredentialGuard)
+// Declared on the CLASS so a write route added here later is mapped by default
+// rather than 500ing on a conflict nobody remembered to handle — the same
+// reasoning as the guard above.
+@UseFilters(RevisionConflictFilter)
 export class RunsController {
   constructor(private readonly runs: RunsService) {}
 
