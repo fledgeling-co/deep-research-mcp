@@ -566,6 +566,104 @@ owns the deposit frame. Neither touches the other's.
 
 | ID | Wave | Status | Run | Worktree / branch |
 |---|---|---|---|---|
+| DOS-stranded-reservations | 1 | **MERGED** `6130677` | 24/24 · api 1075 |
+| DOS-run-attention | 1 | **MERGED** `4f2c794` | Swift cold 290/898/75×2 |
+| DOS-mac-pairing-redeem | 1 | **MERGED** `4036b15` | Swift cold 290/976/75×2 |
+| DOS-api-report-body | 1 | **MERGED** `b087fe2` | 24/24 after conflict · e2e 9 |
+| DOS-run-store-concurrency | 2 | **MERGED** `e2c2e03` | 24/24 · api 1131 |
+| DOS-retention-sweepers | 2 | **MERGED** `39415b1` | 24/24 · api 1161 |
+| DOS-mac-networking | 2 | **MERGED** `1a9bdfc` | Swift cold 290/1017/75×2 |
+| DOS-app-mcp-tools | 3 | **MERGED** `5a39653` | 24/24 · app-mcp 244 |
+| DOS-run-in-flight | 3 | **MERGED** `c38f85c` | Swift cold 290/1040/75×2 |
+| DOS-vault-history | 3 | **MERGED** `f387f84` | api alone 1201/1201 |
+| DOS-run-title-summary | 4 | **RUNNING** `wf_d650c520-1de` | the owner's original ask |
+| DOS-fleet-link-surface | 4 | **RUNNING** `wf_2447c974-d1e` | — |
+| DOS-standalone-builds | 4 | **RUNNING** `wf_6cf84d84-721` | may honestly be a phantom |
+| DOS-mac-unpair | 5 | queued (filed mid-round by `DOS-mac-pairing-redeem`) | — |
+| DOS-storekit-completion | 5 | queued | — |
+| DOS-budget-period-picker | 5 | queued | — |
+| DOS-icon-proof-value | 5 | queued | — |
+| DOS-admin-build-error | 5 | queued (filed mid-round by `DOS-mac-networking`) | — |
+
+**WAVES 1–3 COMPLETE — 10 of 18 merged.** Merged-tree gates, forced, after each
+wave. At wave 3's head: JS **24/24, `Cached: 0 cached`**, api **1201 passed**,
+contract 663, web 422, admin 51, app-mcp 244; Swift cold **0 `error:` lines**,
+kit 290, typefaces 21, macOS **1040**, iOS 75 ×2.
+
+All ten merged worktrees removed; branches kept as the audit trail. No unmerged
+branch exists anywhere in the repo. `main` is 100 behind the integration branch
+and is brought forward when the round closes.
+
+### Instruments that reported a fact about themselves, not the world
+
+Six this round, and the list is the round's most transferable output. Every one
+looked like a result.
+
+| Instrument | What it actually did |
+|---|---|
+| `turbo` without `--force` | replays cache and reports success — read the `Cached:` line, never the task count |
+| `swift test` | prints swift-testing's `0 tests in 0 suites passed` beside the real XCTest counts |
+| `<gate> \| tail` | the pipeline returns **tail's** status; a failed rebase marched straight past `&&` and a tree with conflict markers reached the gate |
+| `rm -rf .build` at the repo root | no such path — exits 0, prints nothing, leaves every object file in place, so the "cold" gate is warm |
+| a spec importing a fixture from a sibling **spec** | vitest registers the imported module's tests too; `packages/app-mcp` reported 241 where the truth was 219 |
+| `/dev/tcp/host/port` in **zsh** | a bash builtin; it can only fail, so it reported a live Mongo as closed |
+
+The habit that catches all six: **prove the instrument can produce both answers
+before believing either.** A predicate that matches nothing and an honest empty
+queue are the same output.
+
+**WAVE 1 COMPLETE.** All three merged and verified together at the merged head, every gate forced uncached: turbo 16/16, contract 75 + web 83 + api 47 unit, macOS 149 native, engine 2,684 untouched. |
+| 2026-08-08 | **Dark accent fixed** (`d2a1aa1`). White on dark `--proof` measured 3.95:1 and failed AA on every surface; now `oklch(58% 0.17 27)` at 4.65. It survived two dark sweeps because the filter excluded white-on-oklch pairs by name rather than by measured ratio — a filter that cannot fail on the pair it filters. Found by the DOS-reports runner, not by the orchestrator that wrote the sweeps. |
+
+| 2026-08-09 | **WAVE 2 COMPLETE.** Verified at merged head, forced: turbo 16/16, contract 147 + web 102 + api 71, macOS 264 native, dossier-kit 73, engine 2,684. |
+| 2026-08-09 | Closed a gate gap the fleet found: `packages/dossier-kit` had 73 tests no gate ran — turbo cannot see it and macos:gate does not reach it. Added `swift:gate` and `gate:all`. Also documented that `pnpm gate` reports 16/16 while replaying a cached run, and that `swift test` prints a green `0 tests` summary alongside the real counts. |
+
+| 2026-08-09 | **WAVE 3 COMPLETE.** Four merged. Verified at head: JS 23/23 forced (contract 295, app-mcp 166, web 124, api 101), Swift dossier-kit 179 + macOS 329, engine 2,684. |
+| 2026-08-09 | The merge created three integration breaks that existed on no branch: a duplicate `RunTier` across two contract modules, two `dependencies` blocks in Package.swift, and a spec constructing `BudgetsService` at the old arity. Two were the orchestrator's conflict resolutions. This is the class of defect a merge exists to surface — no single branch gate could see any of them. |
+
+| 2026-08-09 | **WAVE 4 COMPLETE.** Four merged. At head, forced: JS 23/23 (contract 483, web 193, api 183, app-mcp 166), Swift kit 246 + macOS 380, macOS app BUILD SUCCEEDED, engine 2,684. |
+| 2026-08-09 | The both-sides conflict resolver damaged three code files across Waves 3-4 — it is correct for additive registration and wrong wherever a hunk crosses a syntactic boundary. Every rebase is now verified by a forced gate before its merge, which is what caught all three. |
+
+| 2026-08-09 | **WAVE B COMPLETE.** Five merged (`DOS-macos-reports`, `DOS-run-host`, `DOS-run-persistence`, `DOS-key-vault`, `DOS-app-mcp-publish`), then `DOS-push-transport`. Its first agent died mid-run on a server error with 5 of 8 slices committed; resuming the *workflow* was refused (the run was live with five siblings), and a fresh runner continued in its uncontested worktree from slice 6. Nothing was lost but the conversation. |
+| 2026-08-09 | Two more breaks that existed on no branch: `packages/app-mcp`'s exhaustive refusal map missing the `key-unreachable` kind `DOS-key-vault` added, and a `persistence.module.ts` whose bindings referenced imports `DOS-push-transport` had deleted. Both invisible to every branch gate. |
+| 2026-08-09 | **FINAL WAVE COMPLETE — 31 of 31 items merged, nothing queued.** `DOS-e2e-hardening`, `DOS-fleet-account-link`, `DOS-env-hygiene`, `DOS-web-landing`. Verified at head, forced: JS 24/24 with 0 cached (contract 597, api 758, web 321, app-mcp 241, admin 51), Swift kit 285 + typefaces 21 + macOS 624 + iOS 60 ×2, macOS BUILD SUCCEEDED, engine 2,684 with zero code diff. |
+| 2026-08-09 | The sharpest integration defect of the fleet: `DOS-e2e-hardening`'s FleetLinkStore contract asserted *"a relink moves it"* — the exact behaviour `DOS-fleet-account-link` was removing in the same wave. One runner encoded the defect as correct while its sibling fixed it. Neither branch could see it. |
+| 2026-08-09 | `isolation: 'worktree'` on the Workflow call overrode the worktree path in the runner prompts and branched from the default ref, not the fleet branch. Two runners noticed and reset; all four ended correctly based. **Do not pass `isolation: 'worktree'` when the prompt names its own worktree** — they are two different mechanisms and the harness wins. |
+| 2026-08-10 | **ROUND 5 COMPLETE.** Seven merged, zero conflicts across both waves — the first round with that. Not luck: `DOS-macos-progress` deliberately left `ShellStore.swift` alone so `DOS-macos-settings-wires` could not collide with it, and the two macOS branches shared no file at all. |
+| 2026-08-10 | `DOS-spend-commit` found more than it built: committing `$0` would have deleted the retry budget for **every** runner, because `RecoveryGuard`'s money rule reads a bare `spendCommitted` flag and every spawnable runner commits `$0`. Also a substring match in `budgetRemaining` where `"vercel ai sdk"` and `"vercel ai gateway"` contain each other in neither direction — so the budget row was silently absent for the only metered runner, while every fixture said `"Vercel"`, which the broken test did match. **The suite agreed with the bug.** |
+| 2026-08-10 | **ROUND 6 COMPLETE.** Six merged, zero conflicts across both waves again. `DOS-mac-unrendered-states` built the missing budget-limit producer and then established that *still* no run can be refused for money, for an unrelated reason — the only provider-funded runner is `hostedSDK` and is refused before a run exists. It also found three defects nobody was hunting: `KeysBudgetsModel.build` had **no caller**, `Decimal(string:)` truncates so `"1.2.3"` would have become a ceiling of `1.2`, and an unknown `Attention.Kind` would have degraded the **entire** snapshot to `.empty`. |
+| 2026-08-10 | One gate defect was ours, not the code's — the readiness check called every branch with commits ready to merge. See "Five things", item 3. |
+| 2026-08-12 | **All 23 `feature/DOS-*` branches confirmed 0 ahead of the integration branch** — nothing left to rebase or merge. `main` fast-forwarded 492 commits on the owner's decision; `origin/main` untouched. |
+| 2026-08-12 | **Pairing decision taken by the owner:** the first Mac redeems its own code. No API change. `DOS-macos-credential`'s dormant store now has a producer, and five items become buildable. |
+| 2026-08-12 | **ROUND 7 briefed — 16 items, the whole remaining register.** Four register entries were dropped rather than briefed because the tree disagreed with them; the follow-up list had gone stale the way `LEDGER.md` once did. Verify a deferred claim against the tree before briefing it. |
+
+---
+
+## ROUND 7 — the wave plan
+
+Sixteen items. Only one internal dependency exists, so the DAG is almost flat and
+the schedule is priority-ordered rather than dependency-ordered. Slots refill as
+they free; do not barrier on whole waves.
+
+| Wave | Items | Why together |
+|---|---|---|
+| **1** | `DOS-mac-pairing-redeem` · `DOS-api-report-body` · `DOS-run-attention` · `DOS-stranded-reservations` | The two P0s that unblock others, plus two independent items on different surfaces. `pairing-redeem` gates wave 2. |
+| **2** | `DOS-mac-networking` · `DOS-run-in-flight` · `DOS-run-store-concurrency` · `DOS-retention-sweepers` | `mac-networking` needs `pairing-redeem` merged. Keep it away from `run-in-flight` by file: both touch `apps/macos`, and the only reason rounds 5 and 6 had zero conflicts was explicit file discipline between macOS siblings. |
+| **3** | `DOS-run-title-summary` · `DOS-app-mcp-tools` · `DOS-vault-history` · `DOS-fleet-link-surface` | Independent, four different surfaces. `run-title-summary` is the owner's original ask and carries the round's product weight. |
+| **4** | `DOS-storekit-completion` · `DOS-budget-period-picker` · `DOS-icon-proof-value` · `DOS-standalone-builds` | The tail. `icon-proof-value` and `standalone-builds` are small; `budget-period-picker` touches `packages/contract`, so it merges before anything that consumes a period. |
+
+**Two macOS items must never share a wave slot without a file split stated in
+both specs.** That discipline, and nothing else, is why the last two rounds
+merged clean.
+
+`DOS-mac-networking` and `DOS-mac-pairing-redeem` both change the pairing surface
+and its mock. `pairing-redeem` owns the mock's second frame; `mac-networking`
+owns the deposit frame. Neither touches the other's.
+
+### Round 7 live state
+
+| ID | Wave | Status | Run | Worktree / branch |
+|---|---|---|---|---|
 | DOS-stranded-reservations | 1 | **MERGED** `6130677` | gate 24/24 · `Cached: 0 cached` · api 1075 |
 | DOS-run-attention | 1 | **MERGED** `4f2c794` | Swift cold 290/898/75×2 · JS 24/24 |
 | DOS-mac-pairing-redeem | 1 | **MERGED** `4036b15` | Swift cold 290/976/75×2 · 0 TS files |
