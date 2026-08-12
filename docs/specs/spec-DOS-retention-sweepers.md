@@ -149,9 +149,13 @@ one of them:
    `DOS-reports` A14 already renders that state honestly — a 502 card saying the
    report is published and not withdrawn — rather than an empty reading column.
 
-Per artifact, not per report: three artifacts are three deletes, and each URL is
-cleared after its own blob. A crash mid-report leaves a partially-swept report,
-which is the same survivable orphan one artifact at a time.
+The record write is a **tombstone**, `artifactsPurgedAt`, written once after all
+three blobs are gone — not three URL clears. The `artifacts` URLs are left in
+place deliberately: clearing them would buy nothing (every read path nulls the
+URL before reaching it) and would fight `artifacts.*.required`. The tombstone is
+also the "already swept" marker, which is what makes a half-finished sweep
+recoverable: null means unfinished, so the next sweep finds the report again and
+re-runs deletes that are idempotent.
 
 ### 4.6 A grace period past expiry, because `DR-0001` is reversible in both directions
 
@@ -166,17 +170,28 @@ provisional number and it is recorded in `DR-0003` alongside the notice one.
 
 ### 4.7 The sweeper reads the same expiry function the reader does
 
-`sweepExpiredArtifacts` imports `availabilityOf` from
-`apps/web/lib/reports/availability.ts` and sweeps only what it calls `expired`.
-It contains no comparison of its own against `expiresAt`, and no literal `180`
-anywhere — the number reaches it only through `anonymousRetentionDays()`, which
-is the function the read path uses.
+`isReclaimable` calls `availabilityOf` from `apps/web/lib/reports/availability.ts`
+and sweeps only what it calls `expired`. It contains no comparison of its own
+against `expiresAt`. That is the mechanical form of "read-time expiry stays
+authoritative": the sweeper is strictly **downstream** of the read rule, and A6
+asserts the direction by deleting the sweeper from the picture entirely and
+showing the read rule unchanged.
 
-That is the mechanical form of "read-time expiry stays authoritative": the
-sweeper is strictly **downstream** of the read rule. A6 asserts the direction by
-deleting the sweeper from the picture entirely and showing the read rule
-unchanged; A9 asserts it by moving `REPORT_ANON_RETENTION_DAYS` and watching what
-the sweeper considers expired move with it.
+**The retention number does not appear in the sweeper at all**, which is stronger
+than the brief's "do not harden 180 days into a sweeper". Verified rather than
+assumed: `anonymousRetentionDays()` has exactly one production caller,
+`publishReport`, which stamps each report's own `expiresAt`. The sweep reads that
+stored value. The env var and the sweeper can therefore never disagree, because
+the sweeper has never seen it.
+
+**A correction this turned up.** `DR-0001` § Reversal cost says changing the
+number *"changes already-published reports too — in both directions"*. It does
+not: `expiresAt` is stamped at publication, so a change reaches reports published
+afterwards and no others. The claim `DR-0001` actually needs — that the rule
+holds with no sweeper, because the *comparison* is evaluated at read time — is
+true, and is what this feature rests on. Recorded in `DR-0003` and **not** edited
+into `DR-0001`, which is the owner's and whose fix (deriving expiry on read) is a
+product decision with a real cost.
 
 **A revoked report is never swept.** Revocation is not expiry, its bytes are not
 governed by the retention clock, and `availabilityOf` puts revocation first for a
@@ -227,8 +242,10 @@ index, unit-tested in `src/push.test.ts`.
 ### 5.3 `apps/web` — the blob sweeper
 
 - `artifactsPurgedAt` on `reportSchema` in `apps/web/lib/models.ts`, nullable.
-- `apps/web/lib/reports/retention.ts` — `sweepExpiredArtifacts`, the whole
-  policy, with Blob deletion injected so it is testable without a Blob token.
+- `apps/web/lib/reports/retention.ts` — `isReclaimable` and `sweepCandidates`
+  (the pure policy) plus `sweepExpiredArtifacts` (the thin Mongo binding). Split
+  because this app has **no in-memory Mongo by design** (BP §15,
+  `vitest.config.ts`): `lib/` tests are pure and database work is Playwright's.
 - `apps/web/app/api/internal/reports/retention/route.ts` — `CRON_SECRET`-guarded.
 - A `crons` entry in `apps/web/vercel.json`.
 - `CRON_SECRET` and `REPORT_BLOB_GRACE_DAYS` in `apps/web/.env.example`.
@@ -257,6 +274,10 @@ is how the two wave-1 collisions on `app.module.ts` resolved.
 `apps/api/src/app.module.ts` is **not touched**: `NoticeRetention` registers in
 `push.module.ts`, which is already imported.
 
+`apps/api/src/app.module.spec.ts` gains one appended `it`, following that file's
+stated convention — `DOS-key-vault` and `DOS-api-report-body` each added the
+container-boot case their own providers needed, and this one does the same.
+
 `packages/contract/src/push.ts` gains two adjacent exports at the end of an
 existing constants block.
 
@@ -272,7 +293,7 @@ existing constants block.
 | **A6** | **Read-time expiry stands without the sweeper.** An expired report is unreadable on the page and on all three download routes with no sweep ever run — the direct test the brief asks for. |
 | **A7** | A full sweep deletes **zero** run records and zero report records. Counted before and after, not argued. |
 | **A8** | A **revoked** report inside its retention window is never swept; a report claimed to an account (`expiresAt: null`) is never swept. |
-| **A9** | Moving `REPORT_ANON_RETENTION_DAYS` moves what the sweeper considers expired, in both directions. No literal `180` exists in the sweeper. |
+| **A9** | The sweeper reads no retention number: two reports published under different windows are judged by their own stored `expiresAt`. No retention constant exists in the sweeper. |
 | **A10** | A crash between deleting a blob and clearing its URL leaves a consistent store: the report still 410s, and the **next** sweep completes it. Driven by a deleter that throws after the delete. |
 | **A11** | The cron route's response contains no tenant identifier. Seeds a distinctive `deviceId` and slug, greps the serialised body — `DOS-delivery-observability` A12's test, copied. |
 | **A12** | The route refuses a missing or wrong `CRON_SECRET` with 401 and sweeps nothing. |
