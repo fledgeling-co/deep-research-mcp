@@ -5,6 +5,7 @@ import { REDIS_CLIENT, RedisRedeemAttemptStore } from './persistence/mongo.store
 import { VaultService } from './vault/vault.service';
 import { VAULT_STORE } from './vault/ports';
 import { VAULT_KEYRING, type VaultKeyringPort } from './vault/vault.keyring';
+import { NoticeRetention } from './push/notice.retention';
 import { ReportsService } from './reports/reports.service';
 import { ReportsController } from './reports/reports.controller';
 import { REPORT_BODY_PORT, type ReportBodyPort } from './reports/ports';
@@ -112,6 +113,32 @@ describe('the API container', () => {
       // whose own dependencies are unresolvable takes the route down without
       // touching the service.
       expect(app.get(ReportsController, { strict: false })).toBeInstanceOf(ReportsController);
+    } finally {
+      await app.close();
+    }
+  });
+
+  /**
+   * `DOS-retention-sweepers` adds one provider to `PushModule`, so it adds the
+   * check it needs — the same bargain the two above struck.
+   *
+   * `NoticeRetention` takes `RUN_NOTICE_STORE` by symbol, and `PushModule` does
+   * not provide it: it comes from the global `PersistenceModule`. That is
+   * exactly the wiring that resolves in a unit test constructing the class by
+   * hand and fails when the container builds it, which is why this case exists
+   * and why constructing it in `notice.retention.spec.ts` does not substitute.
+   */
+  it('builds with the notice retention sweeper, and its store resolves', async () => {
+    const app = await NestFactory.create(AppModule, { abortOnError: false });
+    try {
+      await app.init();
+
+      const retention = app.get(NoticeRetention, { strict: false });
+      expect(retention).toBeInstanceOf(NoticeRetention);
+
+      // It resolves AND its dependency is live: a sweep over an empty outbox
+      // returns zero rather than throwing on an undefined store.
+      await expect(retention.sweepOnce(Date.now())).resolves.toBe(0);
     } finally {
       await app.close();
     }
