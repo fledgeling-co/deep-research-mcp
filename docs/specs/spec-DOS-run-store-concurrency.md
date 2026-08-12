@@ -119,6 +119,7 @@ ship to a client. No contract type changes and no client changes.
 | `apps/api/src/persistence/run.stores.contract.ts` | the guarantee, as cases run against both adapters |
 | `apps/api/src/runs/runs.service.ts` | `reviseRun` / `reviseQuestion`, five call sites |
 | `apps/api/src/runs/runs.controller.ts` | `RevisionConflictError` → 409 |
+| `apps/api/src/runs/revision-conflict.spec.ts` | the retry and the 409, above the store |
 | `apps/api/src/runs/runs.service.spec.ts` | fixtures gain `revision` |
 | `apps/api/src/runs/run.restart.spec.ts` | two derived-doc writes gain `UNSTORED_REVISION` |
 | `apps/api/src/reconciliation/reconciliation.service.spec.ts` | fixture gains `revision` |
@@ -162,4 +163,78 @@ suite goes red on both legs. Recorded in §7.
 
 ## 7. Progress
 
-_(filled as slices land)_
+All five slices landed. Branch `feature/DOS-run-store-concurrency`, stopped
+before merge.
+
+### The mutation test
+
+The guarantee is only worth what breaking it costs. Both stores were reverted to
+an unconditional whole-document write — the memory store's revision comparison
+deleted, the Mongo store's filter back to `{ fleetId, id }` with `upsert: true` —
+and the contract suite was run against both legs:
+
+```
+Test Suites: 2 failed, 2 total
+Tests:       14 failed, 86 passed, 100 total
+```
+
+Seven failures on each leg, symmetrically. The one that matters is
+`keeps the winner's change when a progress update and a question race`, which
+under the mutation resolved to a document with `state: "awaitingAnswer"` and
+`lastProgressAt: 1700000000000` — the question's write applied and the progress
+update **gone**, silently, with both calls having reported success. That is the
+defect reproduced, on both adapters, from the suite that now refuses it.
+
+Restored, the same two legs are `Tests: 100 passed, 100 total`.
+
+### What the guarantee did NOT need
+
+No contract type changed and no client changed. `revision` is stripped by the
+mappers that already existed for exactly this purpose.
+
+## 8. Defects found while building this
+
+- **The metadata assertion that asserted nothing.** The 409 test first read
+  Nest's class-level filter list from `__filters__`, which does not exist —
+  the key is `__exceptionFilters__`. `Reflect.getMetadata` returns `undefined`
+  for an unknown key, the `?? []` turned that into an empty array, and the test
+  failed loudly only because the expectation was `toContain`. Had it been written
+  as "no unexpected filters" it would have passed for ever while checking
+  nothing. Same family as the `DOS-spend-commit` substring: a lookup that cannot
+  fail is not a check.
+- **Two contract cases that asserted the defect.** Recorded in §5; both wrote the
+  same unstored fixture twice and asserted the second silently won.
+- **`.lean()` skips schema defaults.** A `revision` default on the schema does
+  not reach a read, so a pre-existing row would have come back `undefined` and
+  the next write would have computed `undefined + 1`. Handled by `withRevision`
+  and, for the filter, by `revisionFilter` matching a missing path at revision 1
+  — without which every run stored before this feature would have become
+  permanently unwritable.
+
+## 9. Deferred, with reasons
+
+- **`RunNoticeStore` is untouched.** Its writes are already conditional by
+  construction: `append` is an insert, `claimDue` is a filtered
+  `findOneAndUpdate` that leases in the same operation, and the three delivery
+  patches are `$set`s of disjoint fields. There is no whole-document
+  read-modify-write to guard.
+- **The other stores in `apps/api/src/persistence`.** `vault`, `billing`,
+  `sync` and `admin` all have an `upsert` of the same whole-document shape.
+  Whether any of them has two concurrent writers is a question about those
+  features, not this one, and answering it by changing four more ports would be
+  the opposite of a surgical change. Worth a brief of its own.
+- **A 409 on `POST /v1/runs/:id/questions` for a re-ask.** D4 makes a retried ask
+  idempotent instead, which is better for the executor. It does re-send the
+  notice, which is acceptable for a question nobody has answered yet and is
+  noted rather than solved.
+
+### Known, and deliberately not fixed here
+
+`evidence.guards.spec.ts` reads the `RunStore` interface as text by slicing to
+the first `}` after `export interface RunStore` — which is the one inside the
+`` `{ fleetId, id }` `` in a doc comment, so the block it scans stops before the
+write method. That was already true before this change (the old `upsert` was
+outside the scanned block too), so it is unchanged rather than introduced, and
+fixing a guard belonging to `DOS-reconciliation` is not this feature's licence.
+Recorded so the next reader of that file knows.
+
