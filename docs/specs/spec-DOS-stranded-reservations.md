@@ -337,3 +337,66 @@ Everything else this feature touches is a file no other round-7 item names.
 | 2 | **A reservation with no ledger row** | This feature reports it and stops. Money with no row saying what it bought is a second defect, and its remedy is to find out how it happened, not to release it. |
 | 3 | **A cross-fleet operator view** | The route is bounded by `limit`; an operator with more holding rows than the ceiling pages by re-running. A proper cursor is more machinery than the one-time reconciliation this is. |
 | 4 | **Run retention and open reservations** | `DOS-retention-sweepers` must not delete a run record that still holds a reservation (§3.3). Named here so its runner sees it. |
+| 5 | **A late label upgrade can overwrite a released summary** | `LedgerStore.setLabel` protects a `cancelled` row's summary from a late generated one, and a released row is `settled`, so it has no such protection. Unreachable in practice — a label upgrade is produced by an executor for a live run, and a released run has no executor — and closing it properly needs a way to tell a released row from a genuinely free one, which is the enum change §4.1 rules out. Recorded rather than built. |
+
+---
+
+## 9. Delivered
+
+**Status: in review.** Seven commits on `feature/DOS-stranded-reservations`, based
+on `ai/monorepo-and-design-contract` at `9ced1aa`. Not merged.
+
+| AC | Where it is proved |
+|---|---|
+| A1 both places, label survives | `releases a stranded reservation and amends its row, keeping the label` |
+| A2 a live run is untouched | `leaves a live run's reservation completely untouched` — a real `running` record holding a real reservation, swept with `apply: true` |
+| A3 any state | `never releases a reservation whose run exists and is %s`, over all six run states |
+| A4 twice credits once | `releases once however many times the sweep runs` · `reports already-released when the money moves between the verdict and the release` |
+| A5 the cutoff | `reports but does not release a charge dated after the cutoff` |
+| A6 no ledger row | `reports but does not release a reservation with no ledger row` |
+| A7 settled or cancelled | two cases, one each |
+| A8 the dry run changes nothing | `changes nothing at all when apply is false` — usage row, ledger row and audit log all compared |
+| A9 both halves together | `releases both halves of a run held in two places` · `gives both halves of one run the same verdict` |
+| A10 signed, audited, and audit-failure-tolerant | `protects the reconciliation route with the admin signature guard` · `audits a release per fleet whose money moved` · `releases the money even when the audit write fails` |
+| A11 the structural guards | `evidence.guards.spec.ts` — no delete on the port or either adapter, and every run id minted server-side |
+| A12 the container boots | `reconciliation.module.spec.ts` — the real `AppModule`, mapping `/v1/admin/reservations/reconcile` |
+
+### The guards were mutation-checked rather than assumed
+
+A suite that passes first time has not yet earned the claim that it would fail,
+and round 5 paid for that lesson on this exact subsystem. Each guard was disabled
+in turn and the suite re-run:
+
+| Guard removed | Cases that failed |
+|---|---|
+| the run-exists check | **8** |
+| the ledger-state check | **2** |
+| the cutoff check | **1** |
+| the dry-run early return | **1** |
+| `@UseGuards(AdminSignatureGuard)` | **1** |
+| adding `remove()` to the `RunStore` port | **1** |
+
+### Two decisions the code changed
+
+1. **`release` is a separate store method, not `settle(0)`** (§4.3). The spec
+   originally reused `settle`; reading the ports found both of them already
+   saying, deliberately, *"a settle of zero is a settle of zero, not a release"*.
+2. **No `@nestjs/testing`.** The DI boot test uses `NestFactory.create(AppModule)`,
+   the pattern `app.module.spec.ts` established to avoid touching `pnpm-lock.yaml`
+   while sibling branches are in flight. Booting the real application is the
+   stronger check anyway.
+
+### Gate evidence
+
+| Surface | Result |
+|---|---|
+| JS workspace, forced | `Tasks: 24 successful, 24 total` · **`Cached: 0 cached, 24 total`** · exit 0 |
+| `apps/api` | **1,074** tests, 54 suites — Mongo **reachable and run**, not skipped |
+| `@dossier/contract` | **635** |
+| `apps/web` | **371** passed, 7 skipped (`blob-roundtrip`, `resend-delivery` — pre-existing external-service skips) |
+| `dossier-app-mcp` | **241** passed, 1 skipped (`pack.test.ts`) |
+| `apps/admin` | **51** |
+| `packages/mcp` | **0 diff lines** |
+| `pnpm-lock.yaml`, `design/`, Swift, `ORCHESTRATOR.md`, `LEDGER.md` | **0 diff lines** |
+
+`codex: opted out (ORCHESTRATOR.md) -> claude` at all three out-of-family gates.

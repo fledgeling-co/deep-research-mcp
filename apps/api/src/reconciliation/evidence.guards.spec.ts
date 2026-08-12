@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { AdminSignatureGuard } from '../auth/admin-signature.guard';
 import { MemoryRunStore } from '../persistence/run.memory.stores';
 import { MongoRunStore } from '../persistence/run.mongo.stores';
 import type { RunStore } from '../runs/ports';
+import { ReconciliationController } from './reconciliation.controller';
 
 /**
  * The properties this feature's licence to move money rests on.
@@ -88,5 +90,24 @@ describe('the evidence a release is licensed on', () => {
     );
     const startBlock = dto.slice(dto.indexOf('class StartRunDto'));
     expect(startBlock.slice(0, startBlock.indexOf('}'))).not.toMatch(/\bid\b\s*[!?]?:/);
+  });
+
+  /**
+   * A10: the route that gives money back is not reachable unsigned.
+   *
+   * The guard is declared on the CLASS so that a route added to this controller
+   * later is protected by default rather than public by default (CP §4 A01) —
+   * and that is exactly the kind of decorator a refactor drops while every other
+   * gate stays green. Asserted on Nest's own metadata rather than by issuing a
+   * request, because the defect is "the decorator is not there" and a request
+   * test would need the whole HTTP stack to say so.
+   */
+  it('protects the reconciliation route with the admin signature guard', () => {
+    // Nest's own key for `@UseGuards(...)`.
+    const GUARDS_METADATA = '__guards__';
+    const guards = (Reflect.getMetadata(GUARDS_METADATA, ReconciliationController) ??
+      []) as unknown[];
+
+    expect(guards).toContain(AdminSignatureGuard);
   });
 });
