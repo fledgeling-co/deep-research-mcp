@@ -583,55 +583,67 @@ owns the deposit frame. Neither touches the other's.
 | DOS-api-build-typecheck | 5 | **MERGED** `4b17b9b` | 24/24 serial · api 1221→**1228** |
 | DOS-icon-proof-value | 5 | **MERGED** `2225ab2` | 24/24 serial · 19 artifacts regenerated |
 | DOS-admin-build-error | 6 | **MERGED** `ca032b3` | 24/24 serial · admin 57→**60** · Edge bundle 5 chunks→2 |
-| DOS-e2e-worktree-env | 6 | **RUNNING** `wf_946cc3b5-1a8` | investigation before fix |
+| DOS-e2e-worktree-env | 6 | **MERGED** `a4e6659` | e2e 0-runnable → **120 passed twice** · all 17 were the env gap |
 | DOS-mac-unpair | 6 | **RUNNING** `wf_b20fc7c6-371` | P1 · macOS credential store + pairing views/mock |
 | DOS-budget-period-picker | 6 | **RUNNING** `wf_576afdcc-55e` | `packages/contract` + `dossier-kit` Ledger |
-| DOS-storekit-completion | 7 | queued — the last item | — |
+| DOS-storekit-completion | 7 | **RUNNING** `wf_98614cdb-239` | the last item in the register |
 
-**17 of 21 merged, and the register is fully dispatched** apart from
-`DOS-storekit-completion`. Merged-tree gates, forced and serial, after every
-merge. At the current head: JS **24/24, `Cached: 0 cached`**, exit 0, **zero**
-hook timeouts — api **1228**, contract 698, web 427 (+7 skipped), admin **60**,
-app-mcp 255. Swift cold at `bb68476`: kit **305**, typefaces 21, macOS **1065**,
-iOS 75 ×2.
+**18 of 21 merged, and NOTHING IS QUEUED** — every remaining item is dispatched.
+Merged-tree gates, forced and serial, after every merge. At the current head: JS
+**24/24, `Cached: 0 cached`**, exit 0, **zero** hook timeouts — api **1228**,
+contract 698, web 427 (+7 skipped), admin **60**, app-mcp 255. Swift cold at
+`bb68476`: kit **305**, typefaces 21, macOS **1065**, iOS 75 ×2. Playwright, now
+runnable at all for the first time: **120 passed**, `session lane: 40/40`,
+verified independently at the merged head rather than taken from a report.
 
-Waves 5 and 6 were scheduled by **file split rather than by surface**, which is
-the only reason the last four rounds merged without conflicts. Wave 6 states its
-split in both specs because a fleet cannot message its own in-flight runners:
-`DOS-mac-unpair` owns `DeviceCredentialStore.swift`, `ShellSettings.swift`, the
-pairing views and the pairing mock; `DOS-budget-period-picker` owns
-`packages/contract/src/budget.ts`, `dossier-kit`'s `Ledger.swift` and the budget
-surfaces; `DOS-e2e-worktree-env` owns `apps/web/e2e`. No two can touch the same
-file. Every runner wire-verified as `claude-opus-5`.
+Waves 5–7 were scheduled by **file split rather than by surface**, which is the
+only reason the last four rounds merged without conflicts, and each split is
+stated in both specs because a fleet cannot message its own in-flight runners.
+Every runner wire-verified as `claude-opus-5` from its first assistant turn.
 
 The item count moved 16 → 21 because five items were filed *by* round 7's own
-runners while it ran: `DOS-mac-unpair`, `DOS-admin-build-error`,
-`DOS-journal-refusal`, `DOS-api-build-typecheck`, `DOS-e2e-worktree-env`. A round
-that discovers work is working; the register is the output, not a slippage.
+runners while it ran. A round that discovers work is working; the register is the
+output, not a slippage.
 
-**Two of the three P1s this round were found by runners looking at something
-else**, and both are the same shape — a build or a decoder reporting success
-about work it did not do. `DOS-api-build-typecheck` is the most serious:
-`apps/api`'s build exited **0** on source that does not typecheck and emitted
-JavaScript calling `.toFixed()` on a string, because `nest-cli.json` set
-`typeCheck: false`. Exactly one artifact-producing path skipped `typecheck`, and
-it was the one that builds the production image — which was *already* failing on
-a pre-existing TS5083, because `turbo prune` carries no root configs.
+### What round 7 established
+
+**Three of the round's P1s were found by runners looking at something else**, and
+all three are one shape: an instrument reporting success about work it did not
+do.
+
+- `DOS-api-build-typecheck` — `apps/api`'s build exited **0** on source that does
+  not typecheck and emitted JavaScript calling `.toFixed()` on a string, because
+  `nest-cli.json` set `typeCheck: false`. Exactly one artifact-producing path
+  skipped `typecheck`, and it was the production image — which was *already*
+  failing on a pre-existing TS5083, since `turbo prune` carries no root configs.
+- `DOS-journal-refusal` — a hand-written decoder with no line for `refusal`, so
+  Swift's implicit `nil` silently dropped it and a budget refusal vanished on
+  restart. All **20** hand-written decoders in `apps/macos` and `dossier-kit` were
+  then audited mechanically and read by hand: exactly one miss.
+- `DOS-e2e-worktree-env` — the browser-session lane could not run at all, so a
+  whole class of assertion was unexercised while reading as passed.
 
 **Not everything that looked like a lying gate was one.** `DOS-admin-build-error`
-was expected to be the seventh and turned out not to be: the word `error` is
-Turbopack's fixed group title (no `had a warning` variant exists in the binary's
-string table), and the emitted Edge chunk was read directly and found correct —
-`createHmac` zero times, `node:crypto` only as an uninvoked lazy external. The
-green was earned. The real defect was the boundary underneath it, and closing the
-noise immediately paid: the very next build exited 1 on a genuine `TS2345`, which
-is the argument for the item in one observation.
+was expected to be the seventh and is not: `error` is Turbopack's fixed group
+title (no `had a warning` variant exists in the binary's string table), and the
+emitted Edge chunk was read directly and found correct. The green was earned. The
+boundary underneath it was still wrong, and closing the noise paid immediately —
+the very next build exited 1 on a genuine `TS2345` that had been sitting behind
+the false one.
 
-**The load discriminator was exercised nine times this round and was right every
-time.** Gates read 18/24 concurrent and 24/24 serial on unchanged trees — every
-failure line `Exceeded timeout of 5000 ms for a hook`, **zero** assertions, at
-load averages of 119–579 from outside this fleet. The proof is running it both
-ways on the same commit, never re-labelling it.
+**A baseline the whole fleet was quoting turned out to be measured on the wrong
+tree.** "17 failed / 5 passed" for the e2e suite could not have come from a fresh
+worktree: a genuinely fresh one yields **0 passed, 0 failed, 0 skipped**, because
+`pnpm install` does not build workspace packages, so the API cannot start and
+Playwright aborts with no summary line at all. All 17 were the environment gap
+and none was real — the discriminator being that exactly 17 of the 23 tests call
+`signIn()`.
+
+**The load discriminator was exercised ten times and was right every time.**
+Gates read 6/18 or 18/24 concurrent and 24/24 serial on unchanged trees — every
+failure line a hook timeout, **zero** assertions, at load averages of 119–579
+from outside this fleet. The proof is running it both ways on the same commit,
+never re-labelling it.
 
 All merged worktrees removed and every merged branch deleted, each verified by
 merge commit *and* `ahead == 0`, with a negative control. `main` is behind the

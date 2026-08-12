@@ -218,7 +218,7 @@ closed items and nothing removed the row. Verified against the tree on 12 August
 | DOS-admin-build-error | A build that prints an error and succeeds | P2 | [brief](DOS-admin-build-error.md) | — | `ca032b3` |
 | DOS-journal-refusal | A refusal that does not survive a restart | P1 | [brief](DOS-journal-refusal.md) | — | `bb68476` |
 | DOS-api-build-typecheck | A build that emits a broken artifact and exits 0 | P1 | [brief](DOS-api-build-typecheck.md) | — | `4b17b9b` |
-| DOS-e2e-worktree-env | No runner can verify a browser flow | P2 | [brief](DOS-e2e-worktree-env.md) | — | queued |
+| DOS-e2e-worktree-env | No runner can verify a browser flow | P2 | [brief](DOS-e2e-worktree-env.md) | — | `a4e6659` |
 
 **Five items were added mid-round, by the runners of other items.** That is the
 round working, not slipping: `DOS-mac-unpair` (from `DOS-mac-pairing-redeem` —
