@@ -207,10 +207,10 @@ closed items and nothing removed the row. Verified against the tree on 12 August
 | DOS-retention-sweepers | Two stores that only ever grow | P1 | [brief](DOS-retention-sweepers.md) | — | `39415b1` |
 | DOS-run-in-flight | Two built screens nobody can reach | P1 | [brief](DOS-run-in-flight.md) | — | `c38f85c` |
 | DOS-run-title-summary | The AI title and one-line summary the owner asked for | P1 | [brief](DOS-run-title-summary.md) | — | `f2f2f4c` |
-| DOS-mac-unpair | The Mac can pair and cannot leave | P1 | [brief](DOS-mac-unpair.md) | `DOS-mac-pairing-redeem` ✓ | queued |
+| DOS-mac-unpair | The Mac can pair and cannot leave | P1 | [brief](DOS-mac-unpair.md) | `DOS-mac-pairing-redeem` ✓ | `8bea730` |
 | DOS-app-mcp-tools | Stop a run, and read a credit balance | P2 | [brief](DOS-app-mcp-tools.md) | — | `5a39653` |
 | DOS-storekit-completion | The paywall button that takes no money | P2 | [brief](DOS-storekit-completion.md) | — | queued |
-| DOS-budget-period-picker | One period, and two on the wire that throw | P2 | [brief](DOS-budget-period-picker.md) | — | queued |
+| DOS-budget-period-picker | One period, and two on the wire that throw | P2 | [brief](DOS-budget-period-picker.md) | — | `2a81a86` |
 | DOS-vault-history | A key was released, and nothing says to whom | P2 | [brief](DOS-vault-history.md) | — | `f387f84` |
 | DOS-fleet-link-surface | Who holds this fleet, and who held it before | P2 | [brief](DOS-fleet-link-surface.md) | — | `b17b406` |
 | DOS-icon-proof-value | The icon generator's red is not the brand's red | P2 | [brief](DOS-icon-proof-value.md) | — | `2225ab2` |
@@ -219,6 +219,8 @@ closed items and nothing removed the row. Verified against the tree on 12 August
 | DOS-journal-refusal | A refusal that does not survive a restart | P1 | [brief](DOS-journal-refusal.md) | — | `bb68476` |
 | DOS-api-build-typecheck | A build that emits a broken artifact and exits 0 | P1 | [brief](DOS-api-build-typecheck.md) | — | `4b17b9b` |
 | DOS-e2e-worktree-env | No runner can verify a browser flow | P2 | [brief](DOS-e2e-worktree-env.md) | — | `a4e6659` |
+| DOS-ios-gate-simulator | The iOS gate cannot be run twice at once | P2 | [brief](DOS-ios-gate-simulator.md) | — | queued |
+| DOS-budget-rolling-window | Sliding or anchored, and the spend key that blocks both | P3 | — | `DOS-budget-period-picker` ✓ | queued |
 
 **Five items were added mid-round, by the runners of other items.** That is the
 round working, not slipping: `DOS-mac-unpair` (from `DOS-mac-pairing-redeem` —

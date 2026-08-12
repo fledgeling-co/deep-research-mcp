@@ -584,66 +584,74 @@ owns the deposit frame. Neither touches the other's.
 | DOS-icon-proof-value | 5 | **MERGED** `2225ab2` | 24/24 serial · 19 artifacts regenerated |
 | DOS-admin-build-error | 6 | **MERGED** `ca032b3` | 24/24 serial · admin 57→**60** · Edge bundle 5 chunks→2 |
 | DOS-e2e-worktree-env | 6 | **MERGED** `a4e6659` | e2e 0-runnable → **120 passed twice** · all 17 were the env gap |
-| DOS-mac-unpair | 6 | **RUNNING** `wf_b20fc7c6-371` | P1 · macOS credential store + pairing views/mock |
-| DOS-budget-period-picker | 6 | **RUNNING** `wf_576afdcc-55e` | `packages/contract` + `dossier-kit` Ledger |
+| DOS-mac-unpair | 6 | **MERGED** `8bea730` | P1 · recovered from a dead runner · cold macOS **1083** |
+| DOS-budget-period-picker | 6 | **MERGED** `2a81a86` | no picker — it would have opened a budget bypass |
 | DOS-storekit-completion | 7 | **RUNNING** `wf_98614cdb-239` | the last item in the register |
 
-**18 of 21 merged, and NOTHING IS QUEUED** — every remaining item is dispatched.
-Merged-tree gates, forced and serial, after every merge. At the current head: JS
-**24/24, `Cached: 0 cached`**, exit 0, **zero** hook timeouts — api **1228**,
-contract 698, web 427 (+7 skipped), admin **60**, app-mcp 255. Swift cold at
-`bb68476`: kit **305**, typefaces 21, macOS **1065**, iOS 75 ×2. Playwright, now
-runnable at all for the first time: **120 passed**, `session lane: 40/40`,
-verified independently at the merged head rather than taken from a report.
+**20 of 21 merged.** Merged-tree gates, forced and serial, after every merge. At
+the current head: JS **24/24, `Cached: 0 cached`**, exit 0 — api **1230**,
+contract **701**, web **431** (+7 skipped), admin **60**, app-mcp 255. Swift cold:
+kit **306**, typefaces 21, macOS **1084**, zero `error:` lines, zero undefined
+symbols. Playwright: **120 passed**, `session lane: 40/40`.
 
-Waves 5–7 were scheduled by **file split rather than by surface**, which is the
-only reason the last four rounds merged without conflicts, and each split is
-stated in both specs because a fleet cannot message its own in-flight runners.
-Every runner wire-verified as `claude-opus-5` from its first assistant turn.
+### Two things a later reader needs, both about how this round went wrong
 
-The item count moved 16 → 21 because five items were filed *by* round 7's own
-runners while it ran. A round that discovers work is working; the register is the
-output, not a slippage.
+**A runner died and its work was recovered rather than re-run.**
+`DOS-mac-unpair`'s runner hit an API error after 107 minutes and 121 tool calls
+with all five slices written and **none committed**. The commit-early contract
+held the line it exists for: the mock, spec and plan were already on the branch,
+so what was lost was the conversation, not the work. Everything was then verified
+against the tree rather than taken from a report that never arrived — and a stale
+SourceKit snapshot reporting `PairingPanelModel has no member offersUnpair` across
+five files nearly produced a false diagnosis of a half-finished refactor. The
+compiler is the instrument: `swift build` completed warm in 1.65 s, because the
+runner had it compiling before it died.
+
+**The integration branch was advanced by a merge this orchestrator cannot account
+for.** `8bea730` — `merge feature/DOS-mac-unpair`, authored 18:12:44 — appeared
+between one command and the next. Its content is exactly the reviewed work
+(parents `3a27309` and the recovery commit `e10ed9a`, the same 14 files, every
+boundary 0) and the merged tree gates green at macOS 1083, so nothing was
+corrupted. But the runner's transcript last wrote at **16:55**, *before* the
+17:03 recovery commit, so it was not the runner; and this machine is carrying 153
+claude processes. **Treat this repo as one a concurrent session may write to**,
+and re-read `git log` before assuming a branch is where you left it. Recorded
+because an unexplained write to an integration branch is worth more as a stated
+uncertainty than as a tidy story.
 
 ### What round 7 established
 
-**Three of the round's P1s were found by runners looking at something else**, and
-all three are one shape: an instrument reporting success about work it did not
-do.
-
-- `DOS-api-build-typecheck` — `apps/api`'s build exited **0** on source that does
-  not typecheck and emitted JavaScript calling `.toFixed()` on a string, because
-  `nest-cli.json` set `typeCheck: false`. Exactly one artifact-producing path
-  skipped `typecheck`, and it was the production image — which was *already*
-  failing on a pre-existing TS5083, since `turbo prune` carries no root configs.
-- `DOS-journal-refusal` — a hand-written decoder with no line for `refusal`, so
-  Swift's implicit `nil` silently dropped it and a budget refusal vanished on
-  restart. All **20** hand-written decoders in `apps/macos` and `dossier-kit` were
-  then audited mechanically and read by hand: exactly one miss.
-- `DOS-e2e-worktree-env` — the browser-session lane could not run at all, so a
-  whole class of assertion was unexercised while reading as passed.
+**Four of the round's P1s were found by runners looking at something else**, and
+all four are one shape: an instrument reporting success about work it did not do.
+`DOS-api-build-typecheck` (a build exiting 0 while emitting broken JavaScript),
+`DOS-journal-refusal` (a decoder silently dropping a payload),
+`DOS-e2e-worktree-env` (a whole test lane that could not run while reading as
+passed), and `DOS-budget-period-picker`'s fixture, which had been proving both
+storage adapters round-trip a period value **no client can decode**.
 
 **Not everything that looked like a lying gate was one.** `DOS-admin-build-error`
 was expected to be the seventh and is not: `error` is Turbopack's fixed group
-title (no `had a warning` variant exists in the binary's string table), and the
-emitted Edge chunk was read directly and found correct. The green was earned. The
-boundary underneath it was still wrong, and closing the noise paid immediately —
-the very next build exited 1 on a genuine `TS2345` that had been sitting behind
-the false one.
+title, and the emitted Edge chunk was read directly and found correct. The green
+was earned. Closing the noise paid immediately — the next build exited 1 on a
+genuine `TS2345` that had been sitting behind the false one.
 
-**A baseline the whole fleet was quoting turned out to be measured on the wrong
-tree.** "17 failed / 5 passed" for the e2e suite could not have come from a fresh
+**A baseline the whole fleet was quoting was measured on the wrong tree.**
+"17 failed / 5 passed" for the e2e suite could not have come from a fresh
 worktree: a genuinely fresh one yields **0 passed, 0 failed, 0 skipped**, because
-`pnpm install` does not build workspace packages, so the API cannot start and
-Playwright aborts with no summary line at all. All 17 were the environment gap
-and none was real — the discriminator being that exactly 17 of the 23 tests call
-`signIn()`.
+`pnpm install` does not build workspace packages and Playwright aborts with no
+summary line at all.
 
-**The load discriminator was exercised ten times and was right every time.**
-Gates read 6/18 or 18/24 concurrent and 24/24 serial on unchanged trees — every
-failure line a hook timeout, **zero** assertions, at load averages of 119–579
-from outside this fleet. The proof is running it both ways on the same commit,
-never re-labelling it.
+**Twice, the honest answer was to refuse the thing the brief asked for.**
+`DOS-budget-period-picker` shipped no picker, because spend is keyed by
+`periodStart` and a period toggle would let a person reset their own counter — a
+budget bypass. `DOS-mac-unpair` shipped the door that an earlier refusal was
+waiting for, without touching the re-pair guard it was fenced by.
+
+**The load discriminator was exercised twelve times and was right every time**,
+at load averages of 119–1010 from outside this fleet. The proof is running the
+gate both ways on the same commit, never re-labelling it. The iOS legs are the
+exception the rule does not cover: they fail with build and bootstrap errors
+rather than timeouts, so `DOS-ios-gate-simulator` is filed.
 
 All merged worktrees removed and every merged branch deleted, each verified by
 merge commit *and* `ahead == 0`, with a negative control. `main` is behind the
