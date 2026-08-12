@@ -145,12 +145,18 @@ export function applySuspension(cloud: CloudAccess, suspended: boolean): CloudAc
  * `fleet.detach` is the console's one action on somebody else's machines: it is
  * the only path in the product that overrides a holder, so the row naming who
  * did it and why is not a by-product of the feature, it is the feature.
+ *
+ * `reservations.reconcile` records a release of money held against runs that
+ * never ran (`DOS-stranded-reservations`). It is written per fleet whose money
+ * actually moved, and only on a call that applied — a dry run changes nothing
+ * and has nothing to record.
  */
 export const ADMIN_AUDIT_ACTIONS = [
   'subject.lookup',
   'subject.suspend',
   'subject.reinstate',
   'fleet.detach',
+  'reservations.reconcile',
 ] as const;
 export const adminAuditActionSchema = z.enum(ADMIN_AUDIT_ACTIONS);
 export type AdminAuditAction = z.infer<typeof adminAuditActionSchema>;

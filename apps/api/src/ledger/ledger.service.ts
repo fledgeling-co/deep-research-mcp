@@ -112,6 +112,20 @@ export class LedgerService {
     });
   }
 
+  /**
+   * One row by its entry id, or null.
+   *
+   * Added for `ReconciliationService`, which needs a reservation's row for two
+   * facts nothing else can supply: **when** the charge was committed — the
+   * `openRuns[]` entry carries no timestamp, so this row is the only age oracle
+   * — and **what state** it is in, which decides whether the money moved for a
+   * real reason. Exposed on the service rather than letting a caller reach the
+   * store, so the ledger keeps owning what a row means.
+   */
+  find(fleetId: string, entryId: string): Promise<LedgerDoc | null> {
+    return this.store.find(fleetId, entryId);
+  }
+
   settle(input: {
     fleetId: string;
     runId: string;
