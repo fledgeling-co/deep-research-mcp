@@ -42,7 +42,7 @@ packages/mcp run gate`, or `pnpm mcp:gate` from the root.
 Everything else is a normal pnpm workspace: `pnpm gate` at the root runs
 typecheck, lint, test and build across `apps/*` and the other `packages/*`.
 
-## Gates, and the six that lie
+## Gates, and the seven that lie
 
 Four surfaces, four gates. `pnpm gate:all` runs every one.
 
@@ -132,6 +132,43 @@ defect rather than a curiosity.
 
 That is the sixth, and it is the only one that hides *code* rather than
 mis-reporting a run.
+
+**A green `pnpm gate` says nothing about the browser, and that is on purpose.**
+The seventh is not a bug to fix — it is a boundary nobody had written down.
+`test:e2e` is not a turbo task, so no `pnpm gate` invocation has ever started a
+browser. That is the right call: Playwright here boots a Nest API and a Next dev
+server, takes minutes rather than seconds, and needs a live MongoDB and Redis.
+Putting it in the workspace gate would make every typecheck depend on two
+containers. **The defect was the silence.** `DOS-fleet-link-surface` changed a
+response shape, `e2e/fleet-link.spec.ts` still asserted the old
+`toEqual({ state: 'linked' })`, and the gate was green over it for the whole
+branch — the wrong assertion was found by *reading* the suite.
+
+So the rule, stated rather than implied:
+
+| Question | What answers it |
+|---|---|
+| Do the units, types, lint and builds hold? | `pnpm gate` |
+| Does a browser flow still work? | `pnpm --filter web test:e2e` — **nothing else** |
+
+Run the e2e suite by hand whenever a change touches a route handler, a response
+shape, an auth path or a rendered page, and say in the report what it returned.
+Two things now make that answer honest rather than optimistic:
+
+- `apps/web/e2e-global-setup.ts` refuses to start when the workspace is unbuilt
+  or Mongo or Redis is down, naming the command that fixes it. Previously an
+  unbuilt worktree killed the API webServer and Playwright ran **zero** tests —
+  a result with no counts in it at all, which is the easiest possible thing to
+  misread as nothing being wrong.
+- `apps/web/e2e/support/session-guard.ts` fails the run when the browser-session
+  lane did not execute. Seventeen cases in `fleet-link.spec.ts` need a signed-in
+  browser; when the harness could not sign one in, three freshly-updated
+  assertions inside them went unexercised and only the runner's own honesty
+  recorded it. **A skip is reported as a skip, never as a pass** — the rule this
+  repo already applies to Mongo, now applied to the browser.
+
+Found and closed by `DOS-e2e-worktree-env`, which also established that the
+inherited cause was wrong: see `docs/specs/spec-DOS-e2e-worktree-env.md`.
 
 **The generator of a checked value is not covered by the check.** Two of these
 came from the same round. `design/icon/build-icons.py` declared the brand red as

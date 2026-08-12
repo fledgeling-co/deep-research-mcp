@@ -219,7 +219,64 @@ fleet.
 
 | Run | Tree state | Result |
 |---|---|---|
-| A | fresh worktree, unbuilt, no env | **0 passed / 0 failed / 0 skipped** — webServer failed to start, suite aborted, exit 1 |
-| B | built, no env (the inherited baseline's state) | *see below* |
-| C | built, harness env supplied — `fleet-link.spec.ts` | *see below* |
-| D | built, harness env supplied — whole suite | *see below* |
+| A | fresh worktree, unbuilt, no env | **0 passed / 0 failed / 0 skipped** — webServer failed to start, suite aborted, exit 1. No summary line was printed at all. |
+| B | built, no env — whole suite | **44 passed / 21 failed / 54 did not run**, 6.4m, exit 1 |
+| C | built, harness env — `fleet-link.spec.ts` | **23 passed / 0 failed / 0 skipped**, 16.4s, exit 0 |
+| D | built, harness env — whole suite | **118 passed / 1 failed / 0 did not run**, 1.6m — the 1 was real, see §10 |
+| E | built, harness env — whole suite, after §10 | *pending* |
+| F | E again, to prove isolation | *pending* |
+
+### Run B, by file — where the 21 and the 54 came from
+
+Unique failures, after collapsing the one retry each:
+
+| Spec | Failed | Did not run | What it was |
+|---|---|---|---|
+| `fleet-link.spec.ts` | **17** | 0 | the session lane, exactly |
+| `reports.spec.ts` | 1 | 30 | `beforeAll` could not connect to Mongo; the rest cascaded |
+| `exports.spec.ts` | 1 | 16 | same |
+| `report-body.spec.ts` | 1 | 8 | same |
+| `smoke.spec.ts` | 1 | 0 | `/` rendered no `Dossier` heading |
+
+The 17 in the first row are the brief's 17, arrived at from a whole-suite run
+that knew nothing about the prior item's single-file run. Two independent
+routes, same set.
+
+The **54 "did not run"** are the reason this item's second half exists. They are
+not skips anybody chose; they are the collapse of three suites whose `beforeAll`
+had no database, and Playwright reports them in a category most readers scan
+past. That is the e2e-lane version of the rule this fleet already applies to
+Mongo.
+
+
+## 10. The one real failure, and why it is the same defect twice
+
+Run D left exactly one failure standing after the environment was supplied, and
+supplying the environment is what proved it real: `smoke.spec.ts` failed
+identically with and without a database.
+
+```
+Error: expect(locator).toBeVisible() failed
+Locator: getByRole('heading', { name: 'Dossier' })
+Error: element(s) not found
+```
+
+The page is right and the test is stale. `bc4c87a` ("Build the landing page")
+replaced the placeholder's `Dossier` heading with the real one —
+`HEADLINE = 'Deep research that keeps running after you walk away.'` — and did
+not update `e2e/smoke.spec.ts`. The assertion has been wrong since that commit.
+
+**This is the second instance of the defect class this item exists to document,
+found independently of the first.** `DOS-fleet-link-surface` found
+`fleet-link.spec.ts` asserting a response shape that had moved; this is the same
+thing on the landing page. Both times `pnpm gate` was green throughout, because
+Playwright is not in it. One instance is an anecdote; two, in one suite, from two
+unrelated changes, is the argument for §5.
+
+Fixed by asserting what the route actually renders, with the headline **imported
+from `app/landing-copy.ts`** rather than repeated — so the next copy change moves
+the page and the assertion together instead of arming this trap a third time. A
+second case pins the product name where it actually lives, the document title.
+
+This is the only source change outside the harness, and it is a test correction,
+not a product change: `apps/web` app code has 0 diff lines.
