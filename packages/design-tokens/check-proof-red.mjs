@@ -102,10 +102,13 @@ if (!proofLine) {
   }
 
   // ── 2. …and with the design contract's normative prose ─────────────────────
-  // DESIGN.md §2 is quoted rather than parsed structurally, because its
-  // authoritative statement of the resolved value is prose, not the `:root`
-  // block. The block's own inline gloss reads `= #C43A2B` and is stale; the
-  // sentence below is what the contract actually asserts.
+  // DESIGN.md §2 says the same thing twice: an inline gloss beside the `:root`
+  // declaration, and a sentence stating the resolved value. Both are checked.
+  // Anchoring to the sentence alone is what let the gloss drift in the first
+  // place — it read `≈ #C43A2B` while the sentence 55 lines below said
+  // `#BE2323`, and that gloss is where the generator's wrong constant was
+  // copied from. A check that reads only the half that was right would report
+  // "consistent across DESIGN.md" while the half that seeds the defect drifts.
   const designMd = readFileSync(DESIGN_MD, 'utf8');
   const stated = designMd.match(/`--proof`\s+resolves\s+to\s+sRGB\s*`(#[0-9A-Fa-f]{6})`/i);
 
@@ -119,6 +122,25 @@ if (!proofLine) {
     fail(
       `design/icon/build-icons.py PROOF is ${declared.toUpperCase()}, but design/DESIGN.md §2\n` +
         `  states --proof resolves to ${stated[1].toUpperCase()}. DESIGN.md is authoritative.`,
+    );
+  }
+
+  const gloss = designMd.match(
+    /^\s*--proof:\s*oklch\([^)]*\);\s*\/\*\s*[≈=]?\s*(#[0-9A-Fa-f]{6})\s*\*\//m,
+  );
+
+  if (!gloss) {
+    fail(
+      `design/DESIGN.md: the --proof declaration in §2 no longer carries an inline\n` +
+        `  hex gloss this check can read. That gloss is where build-icons.py's constant\n` +
+        `  was copied from, so it is checked deliberately rather than ignored. If §2\n` +
+        `  dropped it on purpose, delete this block in the same commit.`,
+    );
+  } else if (gloss[1].toUpperCase() !== declared.toUpperCase()) {
+    fail(
+      `design/DESIGN.md §2's inline gloss beside --proof says ${gloss[1].toUpperCase()},\n` +
+        `  but the same file states it resolves to ${declared.toUpperCase()}. §2 contradicts\n` +
+        `  itself, and the gloss is the line a reader copies. Make them agree.`,
     );
   }
 
