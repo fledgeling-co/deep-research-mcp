@@ -261,9 +261,19 @@ public final class VaultCoordinator: @unchecked Sendable {
         }
     }
 
+    /// A refusal decided **before** anything was sent.
+    ///
+    /// It is deliberately not added to `pendingNotices`. This answer is returned
+    /// synchronously to `IntentRouter`, which turns it into `.refusedVault`, and
+    /// `TickReport.refusals` already carries that to the attention list. Posting
+    /// it here as well would give one fact two producers — `HostNotices` would
+    /// deduplicate it by message, so the bug would be invisible rather than
+    /// absent, which is the worse of the two.
+    ///
+    /// Only failures that arrive **after** the request left — where there is no
+    /// outcome to return to — go through `release` and `rejectCredential`.
     private func refuse(_ sentence: String) -> RequestOutcome {
-        lock.withLock { pendingNotices.append(sentence) }
-        return .refused(sentence)
+        .refused(sentence)
     }
 
     /// What the server said, turned into a board or a sentence.

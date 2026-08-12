@@ -196,6 +196,12 @@ public struct StatusWriter: Sendable {
         budgets: [StatusSnapshot.Budget],
         fleet: StatusSnapshot.Fleet,
         spendThisMonth: StatusSnapshot.Spend?,
+        /// What this fleet has deposited for cloud runs, as the host last read it.
+        /// Passed straight through, by the same rule budgets are: this projection
+        /// forms no opinion about a vault, which is guaranteed by there being no
+        /// code here that could. `.unreported` is the honest default — a Mac that
+        /// has not asked must not claim a key is absent.
+        vault: StatusSnapshot.VaultStatus = .unreported,
         online: Bool,
         now: Int,
         runners: [StatusSnapshot.RunnerOption] = [],
@@ -223,7 +229,8 @@ public struct StatusWriter: Sendable {
             attention: records.compactMap { RunProjection.attention($0, now: now) }
                 + BudgetAttention.rows(for: budgets)
                 + notices,
-            runners: runners
+            runners: runners,
+            vault: vault
         )
     }
 }
