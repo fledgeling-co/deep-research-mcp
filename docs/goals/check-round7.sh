@@ -70,6 +70,12 @@ run_for() {
     DOS-api-report-body)        echo wf_35109397-f70 ;;   # attempt 2; attempt 1 died on a connection error
     DOS-run-attention)          echo wf_05a3fa2a-87f ;;
     DOS-stranded-reservations)  echo wf_909f4459-c14 ;;
+    DOS-mac-networking)         echo wf_f9dfc3e7-908 ;;
+    DOS-run-store-concurrency)  echo wf_d1cb4e3e-887 ;;
+    DOS-retention-sweepers)     echo wf_a5f272fb-7ac ;;
+    DOS-run-in-flight)          echo wf_f726e1a5-a5c ;;
+    DOS-app-mcp-tools)          echo wf_1e31e2ba-e6e ;;
+    DOS-vault-history)          echo wf_8f1ee365-f1d ;;
     *)                          echo "" ;;
   esac
 }
