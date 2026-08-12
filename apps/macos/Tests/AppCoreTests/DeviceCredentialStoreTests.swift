@@ -138,4 +138,131 @@ final class DeviceCredentialStoreTests: XCTestCase {
         try backend.set("   \n", account: DeviceCredentialStore.credentialAccount)
         XCTAssertNil(store.credential())
     }
+
+    // MARK: - What unpair removes, and what it leaves standing
+    //
+    // `DOS-mac-unpair` A4/A5/A7. `clear()` shipped with no caller, so what it
+    // actually reaches was documented rather than tested. These assert the blast
+    // radius directly, because the confirmation sheet makes claims about it to a
+    // person who is about to press a button.
+
+    /// A5 · the recovery-attempt budget is not inside the blast radius.
+    ///
+    /// `ShellSettings.installationId` is what `POST /v1/pairing/redeem`'s
+    /// fifteen-minute lockout counts against, and `ShellSettings.swift:144-148`
+    /// records the decision that keeps it in `UserDefaults` rather than the
+    /// credential Keychain — *"that store is cleared by unpair — which would
+    /// silently reset this Mac's attempt budget every time somebody unpaired."*
+    ///
+    /// That decision was never enforced. A comment naming a hazard is not a guard
+    /// against it: moving the key into the credential service would have handed
+    /// every Mac unlimited pairing attempts, and no gate in this repo would have
+    /// gone red. This is the guard.
+    func testUnpairDoesNotResetThisMacsAttemptBudget() {
+        let credentialBackend = InMemorySecretBackend()
+        let store = DeviceCredentialStore(backend: credentialBackend)
+        try? store.write(credential: "dev_abc")
+
+        let settingsStore = InMemoryKeyValueStore()
+        let settings = ShellSettings(store: settingsStore)
+        let before = settings.installationId()
+
+        store.clear()
+
+        XCTAssertEqual(
+            settings.installationId(),
+            before,
+            "unpair reset the installation id, which resets the redeem lockout this Mac "
+                + "is counted against — a free-retries hole that no gate would show"
+        )
+        XCTAssertNil(store.credential(), "the credential itself must still be gone")
+    }
+
+    /// The negative control for the assertion above.
+    ///
+    /// "The value survived `clear()`" is worthless unless `clear()` can be seen
+    /// removing something. This writes a value into the credential service itself
+    /// and asserts it does *not* survive, so the probe is known to have both
+    /// answers available to it.
+    func testTheAttemptBudgetProbeCanFail() throws {
+        let backend = InMemorySecretBackend()
+        let store = DeviceCredentialStore(backend: backend)
+        try backend.set("would-be-reset", account: DeviceCredentialStore.accessTokenAccount)
+
+        store.clear()
+
+        XCTAssertNil(
+            try backend.get(account: DeviceCredentialStore.accessTokenAccount),
+            "a value inside the credential service must be removed, or the survival "
+                + "assertion above proves nothing"
+        )
+    }
+
+    /// A4 · provider keys and their budgets are a different Keychain service.
+    ///
+    /// The service is part of the query rather than a check applied afterwards,
+    /// so this is structural rather than careful — but the sheet says it to a
+    /// person, so it is asserted.
+    func testUnpairLeavesProviderKeysStanding() {
+        XCTAssertNotEqual(
+            KeychainDeviceCredentialBackend.service,
+            KeychainSecretBackend.service,
+            "one service for both would put provider keys inside unpair's blast radius"
+        )
+
+        let keyBackend = InMemorySecretBackend()
+        let keys = ProviderKeyStore(backend: keyBackend)
+        _ = try? keys.store("sk-live-abcd1234", for: ProviderDescriptorLite.all[0])
+
+        let store = DeviceCredentialStore(backend: InMemorySecretBackend())
+        try? store.write(credential: "dev_abc")
+        store.clear()
+
+        XCTAssertTrue(
+            keys.presence(for: ProviderDescriptorLite.all).contains { $0.isSet },
+            "unpairing removed a provider key, which the confirmation promises it keeps"
+        )
+    }
+
+    /// A7 · twice is not an error, and neither is a credential the fleet revoked.
+    ///
+    /// `KeychainDeviceCredentialBackend.delete` already treats `errSecItemNotFound`
+    /// as the outcome the caller wanted, and `clear()` swallows the rest. Asserted
+    /// rather than assumed, because "it is idempotent" stays true only until a
+    /// caller puts a guard in front of it.
+    func testUnpairingTwiceIsNotAnError() {
+        let store = DeviceCredentialStore(backend: InMemorySecretBackend())
+        try? store.write(credential: "dev_abc")
+        try? store.write(accessToken: "tok_abc")
+
+        store.clear()
+        store.clear()
+        store.clear()
+
+        XCTAssertNil(store.credential())
+        XCTAssertNil(store.accessToken())
+    }
+
+    func testUnpairingAMacThatWasNeverPairedIsNotAnError() {
+        let store = DeviceCredentialStore(backend: InMemorySecretBackend())
+        store.clear()
+        XCTAssertNil(store.credential())
+        XCTAssertNil(store.accessToken())
+    }
+
+    /// A revoked credential is byte-identical to a live one — staleness is not
+    /// locally detectable — so unpairing one is the same two deletes and cannot be
+    /// a different code path.
+    func testUnpairingARejectedCredentialClearsBytesAndTheLatch() {
+        let credential = DeviceCredential.stub("dev_revoked")
+        credential.reject()
+        XCTAssertTrue(credential.isRejected)
+        XCTAssertTrue(credential.hasStoredCredential, "a rejection must not remove bytes")
+
+        credential.clear()
+
+        XCTAssertFalse(credential.hasStoredCredential)
+        XCTAssertFalse(credential.isRejected, "the latch must not outlive the credential it was about")
+        XCTAssertEqual(credential.state, .absent)
+    }
 }

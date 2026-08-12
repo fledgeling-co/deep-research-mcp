@@ -45,6 +45,26 @@ public struct PairingPanelModel: Equatable, Sendable {
     /// the reason is the actionable part and a control that goes quiet without saying
     /// why is the failure this state exists to avoid.
     public let pairingIsEnabled: Bool
+    /// Whether the unpair control is drawn.
+    ///
+    /// **The same stored-bytes predicate that refuses pairing offers unpairing**, so the
+    /// two controls cannot disagree about whether this Mac is in a fleet. The asymmetry
+    /// that falls out of it is the point: on a *rejected* credential this is true while
+    /// `pairingIsEnabled` is false. Pairing on the strength of a 401 that may clear by
+    /// itself would start a second fleet and abandon the first; leaving is a person's own
+    /// decision and is safe whether the credential was revoked or refused for a bad
+    /// minute.
+    ///
+    /// There is no disabled state for it. Unpair is either available or the Mac is not in
+    /// a fleet, in which case there is nothing to say about it.
+    public let offersUnpair: Bool
+
+    public static let unpairTitle = "Unpair this Mac"
+
+    /// The sentence beside the control, so the consequence is readable *before* the
+    /// sheet rather than only inside it.
+    public static let unpairReason =
+        "Leaving the fleet stops progress reporting, agent mode and cloud key deposits on this machine."
 
     public static let actionTitle = "Pair this Mac"
 
@@ -60,12 +80,14 @@ public struct PairingPanelModel: Equatable, Sendable {
         state: State,
         notice: Notice? = nil,
         offersPairing: Bool,
-        pairingIsEnabled: Bool
+        pairingIsEnabled: Bool,
+        offersUnpair: Bool = false
     ) {
         self.state = state
         self.notice = notice
         self.offersPairing = offersPairing
         self.pairingIsEnabled = pairingIsEnabled
+        self.offersUnpair = offersUnpair
     }
 
     /// The whole state machine, in one place.
@@ -86,7 +108,8 @@ public struct PairingPanelModel: Equatable, Sendable {
                 state: .pairing(step: line(for: step)),
                 notice: nil,
                 offersPairing: true,
-                pairingIsEnabled: false
+                pairingIsEnabled: false,
+                offersUnpair: hasCredential
             )
 
         case let .refused(sentence):
@@ -98,27 +121,33 @@ public struct PairingPanelModel: Equatable, Sendable {
                     state: .paired(fleetId: fleetId),
                     notice: Notice(sentence: sentence, wash: .warning),
                     offersPairing: true,
-                    pairingIsEnabled: false
+                    pairingIsEnabled: false,
+                    offersUnpair: true
                 )
             }
             return PairingPanelModel(
                 state: .unpaired,
                 notice: Notice(sentence: sentence, wash: .error),
                 offersPairing: true,
-                pairingIsEnabled: true
+                pairingIsEnabled: true,
+                offersUnpair: false
             )
 
         case .idle:
             guard hasCredential else {
                 return PairingPanelModel(
                     state: .unpaired, notice: nil,
-                    offersPairing: true, pairingIsEnabled: true
+                    offersPairing: true, pairingIsEnabled: true,
+                    offersUnpair: false
                 )
             }
-            // Paired and settled: there is nothing to press, so nothing is drawn.
+            // Paired and settled: there is nothing to pair, so no pair control is
+            // drawn — but there is now something to leave, and this is the state a
+            // person leaves from.
             return PairingPanelModel(
                 state: .paired(fleetId: fleetId), notice: nil,
-                offersPairing: false, pairingIsEnabled: false
+                offersPairing: false, pairingIsEnabled: false,
+                offersUnpair: true
             )
         }
     }

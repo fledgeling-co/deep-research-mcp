@@ -28,6 +28,14 @@ public struct RootWindow: View {
     private let budgetEditor: (ProviderDescriptorLite) -> BudgetEditorModel
     /// What the Fleet section's pairing panel draws.
     private let pairing: PairingPanelModel?
+    /// The fleet this launch joined, for the unpair sheet's title. Nil after a
+    /// relaunch, because `PairingState.lastFleetId` is memory-only by design.
+    private let fleetId: String?
+    /// Leaving the fleet. Not an intent: two Keychain deletes are synchronous and
+    /// local, and routing them through the tick would leave the credential alive
+    /// for up to five seconds after the button said otherwise
+    /// (`spec-DOS-mac-unpair` D1).
+    private let onUnpair: () -> Void
     /// Now carries a payload. `startResearch` was recorded with an empty one by
     /// every call site in the product, which is precisely why nothing could be
     /// started: an intent with no question is not a request.
@@ -42,8 +50,10 @@ public struct RootWindow: View {
         snapshot: StatusSnapshot = .empty,
         standings: [ProviderStanding] = [],
         pairing: PairingPanelModel? = nil,
+        fleetId: String? = nil,
         budgetEditor: @escaping (ProviderDescriptorLite) -> BudgetEditorModel
             = { BudgetEditorModel(descriptor: $0, limitCents: 0) },
+        onUnpair: @escaping () -> Void = {},
         onIntent: @escaping (Intent.Kind, [String: String]) -> Void
     ) {
         _selection = selection
@@ -54,7 +64,9 @@ public struct RootWindow: View {
         self.snapshot = snapshot
         self.standings = standings
         self.pairing = pairing
+        self.fleetId = fleetId
         self.budgetEditor = budgetEditor
+        self.onUnpair = onUnpair
         self.onIntent = onIntent
     }
 
@@ -101,8 +113,10 @@ public struct RootWindow: View {
             snapshot: snapshot,
             standings: standings,
             pairing: pairing,
+            fleetId: fleetId,
             budgetEditor: budgetEditor,
             onNavigate: { selection = $0 },
+            onUnpair: onUnpair,
             onIntent: onIntent
         )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -133,6 +147,10 @@ public struct SectionDetail: View {
     /// with the sidebar's state, and giving it write access to that state would
     /// let any section move the sidebar for any reason.
     private let onNavigate: (ShellSection) -> Void
+    /// The fleet this launch joined; see `RootWindow.fleetId`.
+    private let fleetId: String?
+    /// Leaving the fleet; see `RootWindow.onUnpair`.
+    private let onUnpair: () -> Void
     /// The Fleet section's pairing panel, or nil where nothing has resolved one.
     ///
     /// Optional so every existing construction site of this view is unchanged — and
@@ -151,9 +169,11 @@ public struct SectionDetail: View {
         snapshot: StatusSnapshot = .empty,
         standings: [ProviderStanding] = [],
         pairing: PairingPanelModel? = nil,
+        fleetId: String? = nil,
         budgetEditor: @escaping (ProviderDescriptorLite) -> BudgetEditorModel
             = { BudgetEditorModel(descriptor: $0, limitCents: 0) },
         onNavigate: @escaping (ShellSection) -> Void = { _ in },
+        onUnpair: @escaping () -> Void = {},
         onIntent: @escaping (Intent.Kind, [String: String]) -> Void
     ) {
         self.section = section
@@ -166,8 +186,10 @@ public struct SectionDetail: View {
         self.snapshot = snapshot
         self.standings = standings
         self.pairing = pairing
+        self.fleetId = fleetId
         self.budgetEditor = budgetEditor
         self.onNavigate = onNavigate
+        self.onUnpair = onUnpair
         self.onIntent = onIntent
     }
 
@@ -211,9 +233,14 @@ public struct SectionDetail: View {
             // stays below.
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.md) {
-                    PairingPanel(model: pairing, machineName: snapshot.machine.name) {
-                        onIntent(.pairThisMac, [:])
-                    }
+                    PairingPanel(
+                        model: pairing,
+                        machineName: snapshot.machine.name,
+                        reportCount: reports.model.hasLoaded ? reports.model.rows.count : nil,
+                        fleetId: fleetId,
+                        onPair: { onIntent(.pairThisMac, [:]) },
+                        onUnpair: onUnpair
+                    )
                     // Only once this Mac is in a fleet. "Only this Mac" is a claim
                     // about a fleet, and before pairing there is not one to describe.
                     if case .unpaired = pairing.state {} else {

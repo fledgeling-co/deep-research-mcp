@@ -376,6 +376,40 @@ final class ShellStore: ObservableObject {
         )
     }
 
+    /// The fleet this launch joined, for the unpair sheet's title.
+    ///
+    /// Read through rather than published: it changes only when a pairing succeeds,
+    /// which already forces a `refresh()`, and a second `@Published` copy of a value
+    /// `PairingState` already owns is a second thing that can disagree about which
+    /// fleet this Mac is in.
+    var lastFleetId: String? { pairingState.lastFleetId }
+
+    /// Leave the fleet.
+    ///
+    /// **Called directly rather than recorded as an intent, and the exception is
+    /// argued rather than assumed.** `ShellStore`'s rule is that controls record
+    /// intents and never execute, and it exists because a wedged or force-quit
+    /// window must not damage work in flight — pairing obeys it because pairing is
+    /// two HTTP requests. This is two Keychain deletes: synchronous, local, and
+    /// incapable of blocking. `DeviceCredentialStore`'s own header already draws the
+    /// line in the same place — *"it opens no socket, and `ShellStore`'s rule … is
+    /// untouched by a Keychain lookup."*
+    ///
+    /// Routing it through `IntentRouter` would be strictly worse rather than merely
+    /// heavier: the router runs on the five-second tick, so the credential would
+    /// outlive the button press while the panel — which resolves from the same tick
+    /// — went on saying paired. A person who unpaired would watch nothing happen.
+    ///
+    /// The phase returns to `.idle` so a refusal left over from an earlier pairing
+    /// attempt does not survive as a notice on a panel that is now unpaired.
+    /// `lastFleetId` is deliberately **not** cleared: the unpaired state names the
+    /// fleet this launch just left, which is the only moment that is knowable.
+    func unpairThisMac() {
+        credential.clear()
+        pairingState.publish(.idle)
+        refresh()
+    }
+
     /// Records what the person asked for. It does not perform it — that indirection
     /// is the whole point of the file contract.
     func record(_ kind: Intent.Kind, payload: [String: String] = [:]) {        do {
