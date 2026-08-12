@@ -308,4 +308,76 @@ is why it must not render as "no data".
 
 ## 8. Progress
 
-Filled in as slices land.
+**Status: In review.** Eight commits, each green before the next.
+
+### What each acceptance criterion is actually backed by
+
+| # | Verified by |
+|---|---|
+| A1 | `vault.service.spec.ts` "the release log" — one row per release attributed to executor and run, plus a case per refusal: `absent`, `revoked` and `unopenable` each assert their own row. |
+| A2 | `executor` is a required fourth parameter; the typecheck found the last two callers that had not been updated. `vault-history.test.ts` bounds it and refuses an empty one. |
+| A3 | Two layers, because one was not enough. `vault-release-log.store.contract.ts` walks the real object's prototype chain for a mutating verb, run against **both** adapters — so a delete added for a sweeper or a migration fails there rather than in review, and it is non-vacuous because the same walk finds `append` and `forKey`. That cannot see a **TTL index**, which deletes rows with no method at all, so `vault-release-log.schemas.spec.ts` asserts the schema installs none — nor a unique index, which would drop the second of two releases in the same millisecond. |
+| A4 | `vault.service.spec.ts` "when the log is unavailable" — a `ThrowingLog` still returns the key and still moves `releaseCount`, with a **NEGATIVE CONTROL** proving a working log records. Without it the block would pass against a service that never wrote anything. |
+| A5 | `vault-history.controller.spec.ts` "carries no key material, no fleet id and no run id" — seeds distinctive values, serialises the whole response, greps the bytes. Copied from `delivery-health.controller.spec.ts`'s A12 rather than restated. Non-vacuous: the response demonstrably holds a release, its executor travelled, and the log's own id is present. Backed at two more layers — `.strict()` on the wire schema refuses a `fleetId` or `runId` field, and `apps/admin`'s client parses the response against `.strict()` so a version skew that started sending one is rejected rather than rendered. |
+| A6 | `vault-history.controller.spec.ts` — the row names actor, subject and `vault.history`, with null before/after; a failing audit store still answers, with its own negative control. |
+| A7 | `app.module.spec.ts` builds the real container: `VAULT_RELEASE_LOG` resolves in the branch the tests run in, `VaultHistoryService` and `VaultHistoryController` instantiate, and a read against an untouched key returns `[]` rather than throwing. The route maps at `POST /v1/admin/vault-history`. |
+| A8 | `DR-0004`. Nothing deletes a row, and A3's two layers are what keep that true. |
+
+### Four things found by building it
+
+1. **The A5 test earned its keep before it ever ran against product code.** The
+   first version of its *fixture* built the log id as `vrl_<at>_<runId>` — so
+   the run id travelled to the admin **inside the id that exists to replace
+   it**, and the grep caught it on the first run. Every field-level check would
+   have passed. That is why the id is `randomUUID()` and never a composite, and
+   why the test greps bytes rather than field names.
+2. **Two more callers of `release` existed than the sweep found.**
+   `credits.service.spec.ts` and `runs.service.spec.ts` also construct a
+   `VaultService`; only the typecheck named them. The brief's claim that
+   `release` has no *production* caller is still true — all nine call sites and
+   all six constructions are tests — but "I grepped for it" was not the same as
+   "the compiler agrees".
+3. **`truncated` had to become a required field.** The first draft returned
+   `firstAt` with no way to say the window was full, which on a security log
+   makes "this started on Tuesday" and "this was already happening before my
+   window opens" render identically. The read now takes `limit + 1` so a page
+   that exactly fills the window is not reported as truncated.
+4. **A refusal never reaches `recordRelease`.** So before this log, a caller
+   could hammer `release` against a provider nobody had deposited and leave no
+   trace at all — the counter does not move on a refusal. Asserted directly:
+   two probe attempts, two rows in the log, `releaseCount` still `0`.
+
+### Gate evidence
+
+Forced, uncached, at `b4f5482` — and with **Mongo reachable**, so the durable
+adapters actually executed rather than skipping:
+
+```
+ Tasks:    24 successful, 24 total
+Cached:    0 cached, 24 total
+api:test: Test Suites: 63 passed, 63 total
+api:test: Tests:       1201 passed, 1201 total
+admin:test:       Tests  51 passed (51)
+@dossier/contract:test:  Tests  663 passed (663)
+web:test:       Tests  422 passed | 7 skipped (429)
+dossier-app-mcp:test:       Tests  241 passed | 1 skipped (242)
+[mongo] reachable at mongodb://127.0.0.1:27017 — the Mongo store and restart suites will run.
+```
+
+`apps/admin` e2e: **13 passed**, twice, on two different ports.
+
+`packages/mcp`: **0 diff lines**.
+
+**A measurement worth keeping.** An earlier forced run read 15/24 with **202
+failed, 999 passed**. Every one of the 404 reported failure lines was the same
+string — `Exceeded timeout of 5000 ms for a hook` — and **not one was an
+assertion**. The same suite run alone at `-w 2` was 1201/1201. That is the
+contention `ORCHESTRATOR.md` documents, measured from both ends rather than
+labelled: the machine was at load average 167–187 from work that is not this
+fleet, and roughly thirty Mongo suites were opening connections at once. No
+timeout was raised.
+
+`codex: opted out (ORCHESTRATOR.md) -> claude` at all three out-of-family
+points. The one genuinely open call — whether `runId` may reach the admin wire
+— went to `claude-fable-5` at high effort instead, which reached the same
+conclusion independently and named the cost it accepts (D5).
