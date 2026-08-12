@@ -25,7 +25,7 @@ describe('createServer', () => {
   // discipline.
   it('registers every tool from the one table', () => {
     const table = buildTools({ client: new DossierClient(config, fetchImpl), config });
-    expect(table).toHaveLength(10);
+    expect(table).toHaveLength(12);
     // Registration would throw on a duplicate name or a malformed schema, so a
     // server that constructs is a table fastmcp accepted whole.
     expect(() =>

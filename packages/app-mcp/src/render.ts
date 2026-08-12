@@ -48,7 +48,8 @@ import {
 import type { Report } from './reports.js';
 import { availabilityOf, artifactsFor } from './reports.js';
 import type { DossierClient } from './client.js';
-import { dispositionOf } from './runs.js';
+import { dispositionOf, type StopOutcome } from './runs.js';
+import type { CreditsResponse } from './credits.js';
 
 /** `~$3–7`. The only way a cost is written anywhere in this server. */
 export function renderCostBand(band: CostBand): string {
@@ -313,6 +314,161 @@ export function renderSpendDecision(decision: SpendDecision, estimate: CostBand)
       (one) => `- **${one.providerLabel}** — ${one.message} Resets ${one.periodResetLabel}.`,
     ),
   ].join('\n');
+}
+
+/**
+ * A stop, in the three ways it can land.
+ *
+ * Exhaustive over `StopOutcome['kind']`, so a fourth outcome is a compile error
+ * here rather than an unrendered case.
+ *
+ * The wording is per-state rather than one phrase for everything that is no
+ * longer stoppable, because `stalled` is terminal to the API and is NOT
+ * "finished" to a person. Telling somebody their stalled run was "already done"
+ * is a lie about a run that stopped making progress, and it is the difference
+ * between them investigating and them shrugging.
+ *
+ * Every branch says the same thing about money: stopping prevents further spend
+ * and reverses none. `renderBudgets` already tells agents that committed money
+ * is not refunded when a run fails; a stop is the same fact, and an agent that
+ * read `destructiveHint: true` as "undoes the charge" would stop runs to save
+ * money it has already spent.
+ */
+export function renderStopOutcome(outcome: StopOutcome, now: number, client: DossierClient): string {
+  const body = (): string => renderRun(outcome.run, now, client);
+
+  switch (outcome.kind) {
+    case 'stopped':
+      return [
+        '**Stopped.** The run was in flight and is now cancelled.',
+        '',
+        'Work already done is gone — a stopped run does not resume, and its panel does not ' +
+          'finish what it was in the middle of. What it had already spent stays spent: stopping ' +
+          'prevents further spend and reverses none of it. Nothing new was charged for stopping.',
+        '',
+        body(),
+      ].join('\n');
+
+    case 'already-settled':
+      return [
+        `**Nothing to stop — this run is already \`${outcome.run.state}\`.**`,
+        '',
+        STOP_SETTLED_WORDS[outcome.run.state],
+        '',
+        'This is not an error: stopping a run twice leaves exactly the state stopping it once ' +
+          'did. Nothing changed and nothing was charged.',
+        '',
+        body(),
+      ].join('\n');
+
+    case 'raced':
+      // The one outcome that is neither a success nor a stated failure. It
+      // means the stop was refused as terminal and the run then read as live —
+      // a race with a state change, or a deployment serving `/v1/runs` without
+      // the stop route (spec A2). Reporting it as "stopped" would be a lie the
+      // caller acts on; reporting it as "no such run" sends them to check an id
+      // that was never wrong.
+      return [
+        '**Not stopped, and the run still reads as live.**',
+        '',
+        `The stop was refused as though this run had already settled, but reading it back gives ` +
+          `\`${outcome.run.state}\`. Either it changed state between the two calls, or this ` +
+          'deployment serves the run endpoints without the stop route. Nothing was changed and ' +
+          'nothing was charged. Read it again before trying a second time.',
+        '',
+        body(),
+      ].join('\n');
+
+    default: {
+      const exhaustive: never = outcome;
+      return exhaustive;
+    }
+  }
+}
+
+/**
+ * Why each not-stoppable state is not stoppable, in words that are true of it.
+ *
+ * A `Record<RunState, string>` over every state, not only the four that reach
+ * here — a ninth state must fail to compile rather than render `undefined`, and
+ * the four live ones carry the sentence they would deserve if the disagreement
+ * in `isStoppable` ever moved.
+ */
+const STOP_SETTLED_WORDS: Record<RunState, string> = {
+  done: 'It finished on its own. Its report, if it published one, is below.',
+  failed: 'It had already failed. Stopping does not change what it spent before it did.',
+  cancelled: 'It was already stopped — by you, another device, or the app.',
+  stalled:
+    'It is stalled, not finished: it stopped making forward progress and nothing further happens ' +
+    'on its own. The API treats a stalled run as settled and will not write to it, so there is ' +
+    'nothing in flight left to stop.',
+  running: 'It is running.',
+  retrying: 'It is retrying after a temporary failure.',
+  awaitingAnswer: 'It is waiting on a clarifying answer.',
+  paused: 'It is paused and resumes on its own.',
+};
+
+/**
+ * The credits view, entitled or gated — never both, and never a zero balance.
+ *
+ * Exhaustive over `access`, so a third arm of `creditsViewSchema` is a compile
+ * error here. `DOS-credits` made the gated arm carry no balance field at all so
+ * that "a `$0.00` balance offered to somebody who cannot have one" is
+ * unrepresentable; this render keeps that true in words by printing the reason
+ * and the plans, and no figure.
+ *
+ * `balanceText` and `runsEstimate` are the server's own strings, used verbatim.
+ * Recomputing either would give the agent surface a third wording for a number
+ * the web and the Mac already agree on — and `runsEstimate` is a BAND, which is
+ * rule 1 at the top of this file. A balance is exact because a balance is a
+ * fact; what it buys is a forecast and is written as one.
+ */
+export function renderCredits(response: CreditsResponse): string {
+  const view = response.view;
+
+  switch (view.access) {
+    case 'entitled':
+      return [
+        `**Credits — ${view.balanceText} available**`,
+        '',
+        `- Available to spend now: ${view.balanceText}`,
+        `- Reserved by runs in flight: ${formatMoney(view.balance.committedCents)}`,
+        `- What that buys: ${view.runsEstimate}`,
+        '',
+        view.spendRule,
+        '',
+        view.termsNote,
+        '',
+        'This tool reads the balance and cannot change it. Credits are bought in the Dossier app ' +
+          'by the account holder; there is no way to add them from here, and that is deliberate.',
+      ].join('\n');
+
+    case 'not-subscribed':
+      return [
+        '**Credits are not available on this account.**',
+        '',
+        view.reason,
+        '',
+        // Stated, not merely withheld. The same rule as an unreachable machine
+        // being dimmed rather than hidden (DESIGN.md §7): there is no balance
+        // to report, and saying so with the reason is the whole of the gate.
+        'There is no balance to report — not a zero one. Runs on your own Macs with your own ' +
+          'provider keys are unaffected by this and are free; credits exist for cloud execution, ' +
+          'which spends our provider accounts rather than yours.',
+        '',
+        ...view.plans.map((plan) => `- ${plan.label}: ${plan.price}`),
+        '',
+        view.appleNote,
+        '',
+        `Subscribing is something the account holder does in the app (${view.action}). This tool ` +
+          'cannot do it and cannot add credits.',
+      ].join('\n');
+
+    default: {
+      const exhaustive: never = view;
+      return exhaustive;
+    }
+  }
 }
 
 export function renderReport(report: Report, client: DossierClient, now: Date): string {

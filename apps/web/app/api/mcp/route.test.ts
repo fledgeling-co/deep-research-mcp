@@ -50,18 +50,37 @@ describe('/api/mcp', () => {
     reset();
   });
 
-  it('serves the same ten tools, with the paid one still declared paid', async () => {
+  it('serves the same twelve tools, with each hazard still declared over HTTP', async () => {
     configured();
     const { POST } = await route();
     const response = await POST(post({ jsonrpc: '2.0', id: 2, method: 'tools/list' }));
     const body = (await response.json()) as {
-      result: { tools: { name: string; description: string; annotations: { readOnlyHint: boolean } }[] };
+      result: {
+        tools: {
+          name: string;
+          description: string;
+          annotations: { readOnlyHint: boolean; destructiveHint?: boolean };
+        }[];
+      };
     };
 
-    expect(body.result.tools).toHaveLength(10);
-    const paid = body.result.tools.filter((tool) => !tool.annotations.readOnlyHint);
+    expect(body.result.tools).toHaveLength(12);
+
+    // Two writes, and the two axes that tell them apart, asserted over the
+    // real HTTP transport as well as over the table — a host that flattened
+    // the annotations would present a paid call as free to retry, or a
+    // destructive one as harmless.
+    const writes = body.result.tools.filter((tool) => !tool.annotations.readOnlyHint);
+    expect(writes.map((tool) => tool.name)).toEqual(['create_research', 'stop_research']);
+
+    const paid = body.result.tools.filter((tool) => tool.description.includes('SPENDS MONEY'));
     expect(paid.map((tool) => tool.name)).toEqual(['create_research']);
-    expect(paid[0]?.description).toContain('SPENDS MONEY');
+    expect(paid[0]?.annotations.destructiveHint).toBe(false);
+
+    const destructive = body.result.tools.filter((tool) => tool.annotations.destructiveHint === true);
+    expect(destructive.map((tool) => tool.name)).toEqual(['stop_research']);
+    expect(destructive[0]?.description).toContain('DESTROYS WORK IN FLIGHT');
+    expect(destructive[0]?.description).not.toContain('SPENDS MONEY');
     reset();
   });
 
