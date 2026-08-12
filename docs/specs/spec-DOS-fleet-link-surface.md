@@ -320,6 +320,14 @@ therefore **not exercised**. They are correct against the shape the unit suites
 pin, but this run did not execute them, and that is a real limit rather than a
 green.
 
+**A third run is recorded because it is evidence about the harness, not about
+the branch.** Supplying `MONGODB_URI` by hand to unblock dev-login made things
+*worse* — 21 failed, 2 passed, and 12.2 minutes against 1.0 — with the failures
+moving to `/devices/pair` never rendering a code. Pointing the web app at a
+database the API does not share is an environment base was never measured under,
+so that run is not a comparison and is not read as one. The like-for-like pair
+is base at 17/5 and this branch at 17/6.
+
 ### The gap-fix found one defect
 
 A CSS-module class that does not exist is `undefined`, and joining it into a
