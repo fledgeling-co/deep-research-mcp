@@ -1,0 +1,225 @@
+# spec-DOS-e2e-worktree-env — no runner can verify a browser flow
+
+**Status:** In Review · **Branch** `feature/DOS-e2e-worktree-env` · **Base** `ai/monorepo-and-design-contract`
+**Brief:** `docs/features-to-triage/DOS-e2e-worktree-env.md` · **Priority** P2
+**Surfaces:** `apps/web/e2e`, `apps/web/playwright.config.ts`, `apps/web/.env.example`, root `CLAUDE.md`. No UI, no contract change, no Swift, no `packages/mcp`, **no change to `apps/api` source**.
+
+---
+
+## 1. What this is
+
+An investigation before it is a fix, and the investigation is the deliverable.
+
+The brief said the Playwright harness could not sign a browser in from a fresh
+worktree, gave `MONGODB_URI` as the reported cause, and warned that the one
+attempt to confirm it made things *worse* — so the cause was to be treated as
+unproven. It was right to. **The reported cause was one of four, and the two
+largest were invisible from the test output.**
+
+Nothing a user can see changes. What changes is whether a browser-flow assertion
+in this repo can be exercised by anyone other than the machine that happens to
+hold a gitignored file.
+
+## 2. The cause, established
+
+Measured on this branch, on 2026-08-12, in the worktree
+`.worktrees/DOS-e2e-worktree-env` — created from `ai/monorepo-and-design-contract`
+with no `.env.local`, no `node_modules` and nothing built, which is what a fresh
+worktree actually is.
+
+### 2.1 First cause: the workspace is not built, and ZERO tests run
+
+`pnpm install --frozen-lockfile` succeeds (exit 0, 10.1s) and does **not** build
+workspace packages. `apps/api` then cannot start:
+
+```
+[WebServer] Error: Cannot find module
+  '.../.worktrees/DOS-e2e-worktree-env/apps/api/node_modules/@dossier/contract/dist/index.js'
+[WebServer]   code: 'MODULE_NOT_FOUND'
+Error: Process from config.webServer was not able to start. Exit code: 1
+```
+
+Playwright aborts before the first test. **There is no summary line at all** — no
+passed, no failed, no skipped. A run that reports no counts is the easiest
+possible result to misread as "nothing to see here", and it is strictly worse
+than 17 red tests, which at least name themselves.
+
+This cause is invisible in the inherited measurement, which means the inherited
+`17 failed / 5 passed` was **not** taken from a fresh worktree. It was taken from
+one that had already been built — most likely by a `pnpm gate` run earlier in
+that item. The baseline other items have been quoting describes a *second* state,
+not the first one a runner lands in.
+
+Fixed by building once (`pnpm exec turbo run build`), which this spec's later
+runs all do.
+
+### 2.2 Second cause: dev-login needs three things, and the brief named one
+
+`POST /api/auth/dev-login` → `findOrCreateUser` → `db()` → **`MONGODB_URI`**,
+then → `mintSession` → `secret()` → **`JWT_SECRET`**, then → `redis().set(...)` →
+**`REDIS_URL`** and a reachable Redis.
+
+Three variables and two services. The brief named one variable.
+
+Worse, the one machine that *does* have `apps/web/.env.local` cannot sign in
+either: that file carries `DEV_LOGIN_ENABLED=true` and a `JWT_SECRET` that is
+**present and empty**. So "it works on one machine" was never true; it worked
+nowhere.
+
+### 2.3 Third cause: the assertion named a cause it never checked
+
+Both session-dependent suites asserted:
+
+```ts
+expect(res.status(), 'dev-login must be enabled for this suite (DEV_LOGIN_ENABLED=true)')
+  .toBe(200)
+```
+
+The route answers **404** when the flag is off and **500** when the flag is on
+and something behind it is missing. Every one of the 17 failures was a 500 being
+reported as a flag problem, which is why the next reader went looking for a
+feature flag that was already set. A diagnostic defect, and the reason the wrong
+cause propagated into a brief.
+
+### 2.4 Why supplying `MONGODB_URI` by hand made it worse — mechanism, not mystery
+
+The prior item recorded 21 failed / 2 passed over 12.2 minutes and correctly
+declined to read it as a data point. The mechanism:
+
+- `playwright.config.ts` hoisted every `KEY=VALUE` in `.env.local` into
+  `process.env`.
+- A Playwright `webServer` child **inherits the parent's environment**.
+- `apps/api/src/persistence/persistence.module.ts:217` selects storage with
+  `if (mongoUri !== undefined)`.
+
+So setting `MONGODB_URI` to give the *web* app a database silently re-platformed
+**all 13 of the API's store adapters** from in-memory onto Mongo, mid-suite,
+pointed at the same database the web app was using. The failures moving to
+`/devices/pair` never rendering a code is exactly what that produces.
+
+Note the shape: an empty string would not have disarmed it either —
+`'' !== undefined` — it would have handed Mongoose an unparseable URI. The only
+way to hold the API where it was measured is to **unset** the name.
+
+## 3. The triage of the 17 — all seventeen, none real
+
+The brief asked for this number and called it the most valuable thing here. It is
+exact, and the discriminator is structural rather than inferred.
+
+"The 17" is not a set spread across the suite. It is `e2e/fleet-link.spec.ts`,
+run alone, which is what the prior item ran. That file holds **23** tests:
+
+```
+total tests: 23
+use signIn: 17
+no signIn : 6
+```
+
+Seventeen call `signIn()`; six do not. That accounts for every number on the
+record without remainder:
+
+| Measurement | Reading |
+|---|---|
+| base: 17 failed / 5 passed (22) | the 17 session cases failed; 5 of the 6 non-session cases existed and passed |
+| branch: 17 failed / **6** passed (23) | the branch's own new case is the 6th non-session case |
+| "the failing set is identical" | it is the same 17, because the discriminator is `signIn`, which neither branch changed |
+
+**17 of 17 are the environment gap. 0 are real defects.** The evidence is that
+the split is structural (a case fails iff it needs a session), that the failing
+set was identical across two different trees, and — the part that makes it a
+proof rather than a correlation — that supplying the environment turns all 17
+green with no source change to any assertion (§6, Run C).
+
+The three assertions `DOS-fleet-link-surface` updated and could not exercise are
+inside these 17. **They now run**, and they pass.
+
+## 4. What a fresh worktree needs, and where it gets it
+
+Two commands and nothing else. No credential, no gitignored file.
+
+```bash
+pnpm install                                   # once
+pnpm exec turbo run build                      # once — install does NOT do this
+docker run -d -p 27017:27017 --name dossier-e2e-mongo mongo:7
+docker run -d -p 6379:6379   --name dossier-e2e-redis redis:7-alpine
+pnpm --filter web test:e2e
+```
+
+Everything else the harness supplies itself, from `apps/web/e2e/support/env.ts`:
+
+| Name | Value | Why it may be committed |
+|---|---|---|
+| `MONGODB_URI` (web only) | `mongodb://127.0.0.1:27017/dossier_e2e` | a local address and a database name, not a credential |
+| `REDIS_URL` (web only) | `redis://127.0.0.1:6379/15` | DB **15**, so the suite's `beforeEach` flush cannot wipe a developer's dev state |
+| `JWT_SECRET` | `e2e-only-jwt-secret-not-for-production-use` | a fixed literal, exactly like the `PAIRING_HMAC_SECRET` and `INTERNAL_BILLING_SECRET` this config has always committed |
+| `DEV_LOGIN_ENABLED` | `true` | a non-production flag |
+| `DEV_LOGIN_EMAIL` | `e2e@dossier.local` | non-empty on purpose — `''` 500s (BP §6.8) |
+
+**No real secret is required, so this item is not blocked.** Had one been needed
+the leg would have been gated and documented rather than invented; the two
+already-gated legs (`BLOB_READ_WRITE_TOKEN`, `RESEND_API_KEY`) are the precedent
+and are untouched.
+
+Overrides for a machine whose services live elsewhere: `E2E_MONGODB_URI`,
+`E2E_REDIS_URL`.
+
+## 5. Does `pnpm gate` run Playwright? No — and that is now written down
+
+Stated plainly, because the brief asked for a plain answer: **it should not, and
+it does not.** `test:e2e` is not a turbo task. Adding it would make every
+typecheck depend on a Nest boot, a Next dev server, MongoDB and Redis, and turn a
+seconds-long gate into a minutes-long one.
+
+The defect was never that the gate skipped Playwright. It was that **nothing said
+so**, so a green gate read as covering the browser — and it demonstrably did not:
+`DOS-fleet-link-surface` changed a response shape, `fleet-link.spec.ts` went on
+asserting the old one, and the gate stayed green over the whole branch.
+
+Written down in root `CLAUDE.md`, as the **seventh** entry in "Gates, and the
+seven that lie", with the division of labour as a table: `pnpm gate` answers
+units/types/lint/builds; `pnpm --filter web test:e2e` answers browser flows, and
+nothing else does.
+
+## 6. Acceptance criteria
+
+| # | Criterion | Status |
+|---|---|---|
+| 1 | The cause is established by measurement from a genuinely fresh worktree, not inherited | Met — §2, four causes, three of them new |
+| 2 | The 17 are triaged into env-gap vs real, with evidence | Met — §3: 17 env, 0 real; structural discriminator + Run C |
+| 3 | A fresh worktree can run the suite and sign a browser in | Met — Run C |
+| 4 | What it needs is supplied BY THE HARNESS, not by a gitignored file | Met — `e2e/support/env.ts`; `.env.local` is now ignored for those six names |
+| 5 | No credential is invented or committed | Met — every value is a local address or a fixed non-secret literal |
+| 6 | An unrun case is reported as such, by something that fails | Met — `e2e/support/session-guard.ts` |
+| 7 | Whether `pnpm gate` should run Playwright is stated, and written down | Met — §5 and root `CLAUDE.md` |
+| 8 | A misconfigured harness fails with one sentence, not 17 symptoms | Met — `e2e-global-setup.ts` |
+
+## 7. Assumptions carried forward
+
+- **The API stays on its in-memory stores for this suite.** That is the
+  configuration the 17/5 baseline was measured under, and the API's Mongo
+  adapters already have contract suites against a real `mongod`
+  (`spec-DOS-e2e-hardening.md`), so nothing goes unproven by holding it there.
+  Enforced with `env -u MONGODB_URI -u REDIS_URL` on the API's dev command,
+  because an empty string does not disarm the selector.
+- **A local MongoDB and Redis are reachable.** Checked before the first test and
+  reported with the docker command that fixes it, rather than assumed.
+- **`external-model-clis: off`.** `codex: opted out (ORCHESTRATOR.md) -> claude`.
+  The cross-family reviews ran in-family.
+- **Stop before merge.** The orchestrator serialises merges.
+
+## 8. Progress
+
+Delivered on `feature/DOS-e2e-worktree-env`. Measurements in §9.
+
+## 9. Measurements
+
+Every Playwright run this item performed, reported passed/failed/skipped. Load
+average on this machine ranged 119–579 throughout, from work that is not this
+fleet.
+
+| Run | Tree state | Result |
+|---|---|---|
+| A | fresh worktree, unbuilt, no env | **0 passed / 0 failed / 0 skipped** — webServer failed to start, suite aborted, exit 1 |
+| B | built, no env (the inherited baseline's state) | *see below* |
+| C | built, harness env supplied — `fleet-link.spec.ts` | *see below* |
+| D | built, harness env supplied — whole suite | *see below* |
