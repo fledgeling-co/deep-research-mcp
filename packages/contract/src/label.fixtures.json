@@ -1,0 +1,195 @@
+{
+  "_": [
+    "The cross-language label-resolution table. `packages/contract/src/label.test.ts`",
+    "and `packages/dossier-kit/Tests/DossierKitTests/LabelResolutionTests.swift` both",
+    "read this file, so TypeScript and Swift are pinned to each other rather than each",
+    "to itself (CP §6.10). A drift on either side fails the other side's suite.",
+    "",
+    "A SEPARATE file from `ledger.fixtures.json` on purpose: that one is a merged",
+    "shared table several features read, and adding to it during a wave where a",
+    "sibling is live is a conflict for no benefit. This one is new, so it is nobody",
+    "else's merge surface.",
+    "",
+    "`summaries` is the point of the file. The three sentences are what a human",
+    "reads when no generated pair will ever arrive, and they are NOT interchangeable",
+    "— saying 'the title could not be generated' about a run that was cancelled",
+    "before writing anything implies a report and an attempt that never existed.",
+    "Nothing branches on this text; `provenance` is the only discriminant. The",
+    "fixture exists so a copy edit on one side fails the other side's suite rather",
+    "than silently drifting."
+  ],
+
+  "summaries": {
+    "generation-failed": "The title for this run could not be generated.",
+    "no-report": "This run produced no report to summarise.",
+    "no-summary-model": "No summary model is configured for this run."
+  },
+
+  "provisionalSummary": "Summary pending — this run's label is provisional.",
+
+  "resolution": [
+    {
+      "name": "the normal close-out: a live run settled without its pair",
+      "current": {
+        "title": "Managed Postgres pricing, by workload shape",
+        "summary": "Summary pending — this run's label is provisional.",
+        "provenance": "provisional"
+      },
+      "reason": "generation-failed",
+      "expected": {
+        "title": "Managed Postgres pricing, by workload shape",
+        "summary": "The title for this run could not be generated.",
+        "provenance": "unavailable"
+      }
+    },
+    {
+      "name": "a run that failed before writing anything gets its own sentence",
+      "current": {
+        "title": "Edge caching for signed media URLs",
+        "summary": "Summary pending — this run's label is provisional.",
+        "provenance": "provisional"
+      },
+      "reason": "no-report",
+      "expected": {
+        "title": "Edge caching for signed media URLs",
+        "summary": "This run produced no report to summarise.",
+        "provenance": "unavailable"
+      }
+    },
+    {
+      "name": "no utility model configured: generation never ran and was never billed",
+      "current": {
+        "title": "Open-source licence obligations for bundled fonts",
+        "summary": "Summary pending — this run's label is provisional.",
+        "provenance": "provisional"
+      },
+      "reason": "no-summary-model",
+      "expected": {
+        "title": "Open-source licence obligations for bundled fonts",
+        "summary": "No summary model is configured for this run.",
+        "provenance": "unavailable"
+      }
+    },
+    {
+      "name": "a generated label is never downgraded by a late settle",
+      "current": {
+        "title": "Vector DB memory claims, vendor by vendor",
+        "summary": "Five vendors publish memory figures at 10M vectors; two are corroborated outside their own docs.",
+        "provenance": "generated"
+      },
+      "reason": "no-report",
+      "expected": {
+        "title": "Vector DB memory claims, vendor by vendor",
+        "summary": "Five vendors publish memory figures at 10M vectors; two are corroborated outside their own docs.",
+        "provenance": "generated"
+      }
+    },
+    {
+      "name": "resolution is idempotent: the first specific reason recorded wins",
+      "current": {
+        "title": "Edge caching for signed media URLs",
+        "summary": "This run produced no report to summarise.",
+        "provenance": "unavailable"
+      },
+      "reason": "generation-failed",
+      "expected": {
+        "title": "Edge caching for signed media URLs",
+        "summary": "This run produced no report to summarise.",
+        "provenance": "unavailable"
+      }
+    }
+  ],
+
+  "generated": [
+    {
+      "name": "the ordinary case: both fields present, provenance becomes generated",
+      "current": {
+        "title": "What do vector database vendors claim about memory",
+        "summary": "Summary pending — this run's label is provisional.",
+        "provenance": "provisional"
+      },
+      "title": "Vector DB memory claims, vendor by vendor",
+      "summary": "Five vendors publish memory figures at 10M vectors; two are corroborated outside their own docs.",
+      "expected": {
+        "title": "Vector DB memory claims, vendor by vendor",
+        "summary": "Five vendors publish memory figures at 10M vectors; two are corroborated outside their own docs.",
+        "provenance": "generated"
+      }
+    },
+    {
+      "name": "whitespace is collapsed, as it is everywhere else a label is built",
+      "current": {
+        "title": "A question",
+        "summary": "Summary pending — this run's label is provisional.",
+        "provenance": "provisional"
+      },
+      "title": "  Vector   DB\tmemory\nclaims  ",
+      "summary": "  Two   of five corroborated.  ",
+      "expected": {
+        "title": "Vector DB memory claims",
+        "summary": "Two of five corroborated.",
+        "provenance": "generated"
+      }
+    },
+    {
+      "name": "a blank summary is a generation failure, not a generated label",
+      "current": {
+        "title": "Edge caching for signed media URLs",
+        "summary": "Summary pending — this run's label is provisional.",
+        "provenance": "provisional"
+      },
+      "title": "Edge caching, measured",
+      "summary": "   ",
+      "expected": {
+        "title": "Edge caching for signed media URLs",
+        "summary": "The title for this run could not be generated.",
+        "provenance": "unavailable"
+      }
+    },
+    {
+      "name": "a blank title is a generation failure even when the summary is good",
+      "current": {
+        "title": "Edge caching for signed media URLs",
+        "summary": "Summary pending — this run's label is provisional.",
+        "provenance": "provisional"
+      },
+      "title": "",
+      "summary": "Signed URLs defeat shared caches unless the signature is in a cookie.",
+      "expected": {
+        "title": "Edge caching for signed media URLs",
+        "summary": "The title for this run could not be generated.",
+        "provenance": "unavailable"
+      }
+    },
+    {
+      "name": "a blank pair over an ALREADY generated label leaves it alone",
+      "current": {
+        "title": "Vector DB memory claims, vendor by vendor",
+        "summary": "Two of five corroborated outside their own docs.",
+        "provenance": "generated"
+      },
+      "title": "",
+      "summary": "",
+      "expected": {
+        "title": "Vector DB memory claims, vendor by vendor",
+        "summary": "Two of five corroborated outside their own docs.",
+        "provenance": "generated"
+      }
+    }
+  ],
+
+  "limits": {
+    "_": [
+      "The engine's run store permits a 5,000-character summary; `runLabelSchema`",
+      "permits 600. An ordinary engine-generated summary can therefore be nine times",
+      "the length the wire accepts, and passing it through unmodified turns a run",
+      "that worked into a 400 at the commit endpoint. These two cases pin the cut.",
+      "",
+      "`titleLimit`/`summaryLimit` are MAX_LABEL_TITLE and MAX_LABEL_SUMMARY. The cut",
+      "is at code points and prefers a word boundary, so the result is at most the",
+      "limit and ends with an ellipsis."
+    ],
+    "titleLimit": 300,
+    "summaryLimit": 600
+  }
+}
