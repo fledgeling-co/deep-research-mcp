@@ -309,3 +309,90 @@ correct outcome, not a degradation.
 **Ledger row this item would have written, had the ledger not been the orchestrator's:**
 
 `| DOS-mac-networking | The Mac performs what it records | 2026-08-12 | Ready for Plan |`
+
+## Plan — 2026-08-12
+
+Implementation plan: `docs/plans/plan-DOS-mac-networking.md` (Plan size: Standard, lower
+end — six slices, Swift plus one mock file). Every path the plan names was verified
+present or absent before the status moved.
+
+---
+
+## Progress — delivered
+
+Seven slices on `feature/DOS-mac-networking`, each committed as it went green.
+
+| Slice | What |
+|---|---|
+| Transport | `VaultTransport` after `ProgressTransport`'s shape, its recording fake, the real `URLSession` one, and `VaultBoard` — the wire's board turned into the shell's. |
+| Coordinator | Every guard, and the whole lifetime of the one plaintext held inside one function. |
+| Intent | `depositKey` and `revokeKey` stop being consumed-and-dropped. |
+| Projection | `vault:` through `RunEngine.publish` → `StatusProjection.compose`; the tick refreshes and publishes. |
+| Sweep | Ten paths against **two** sentinels, with negative controls; the one-place-only credential scan. |
+| Frames | The two states a networking path introduces, in the mock. |
+| End to end | Eight tests from an intent file on disk to the wire and back to `status.json`. |
+
+### What the build found that the spec did not predict
+
+**The `Authorization` scan found the truth rather than what the spec guessed.**
+§5 A2 was written expecting `CloudVaultTransport` and `CloudProgressTransport`.
+The scan reported `ProgressTransport.swift` and `VaultTransport.swift` — and no
+`PairingTransport.swift`, because **pairing is the one exchange that happens
+before this Mac has a credential**. That is the whole of what
+`DOS-mac-pairing-redeem` exists to fix, so pairing sets no header at all. The
+test now asserts two files and says why the third is absent; a version that had
+expected it would have been asserting that an unauthenticated call
+authenticates.
+
+**A refusal had two producers and would have been invisible rather than absent.**
+The coordinator first posted every synchronous refusal to its own notice list
+*and* returned it to `IntentRouter`, which carries it through
+`TickReport.refusals`. `HostNotices` deduplicates by message, so the duplicate
+would never have shown — the bug would have been real and unobservable. Only
+failures that arrive **after** the request left, which have no outcome to return
+to, go through the notice list now.
+
+**The pre-existing exhaustive switch caught the two new outcomes**, exactly as
+`IntentRouterTests` was written to. It is the second time this round that a
+totality assertion has done its job rather than being noise.
+
+### Verification record
+
+Every gate run in this worktree at `feature/DOS-mac-networking`, and **never
+concurrently** — the machine was at high load from work outside this fleet.
+
+| Gate | Command | Result |
+|---|---|---|
+| JS workspace | `pnpm exec turbo run lint typecheck build test --force` | `Tasks: 24 successful, 24 total` · **`Cached:  0 cached, 24 total`** · exit 0 |
+| dossier-kit + typefaces | `pnpm swift:gate` | `Executed 290 tests, with 0 failures` · `Executed 21 tests, with 0 failures` |
+| macOS | `pnpm swift:gate` | **`Executed 1017 tests, with 0 failures`** · `** BUILD SUCCEEDED **` |
+| iOS | `pnpm swift:gate` | `Executed 75 tests, with 0 failures` ×2 · `** TEST SUCCEEDED **` |
+| Swift gate overall | `pnpm swift:gate` | exit 0 · zero lines matching `with [1-9]+ failures` |
+| `apps/api` + `packages/contract` (A11) | `git diff --numstat <base>..HEAD -- …` | **`0`** |
+| `packages/mcp` | `git diff --numstat <base>..HEAD -- packages/mcp` | **`0`** |
+| No TypeScript at all | `git diff --numstat <base>..HEAD -- '*.ts' '*.tsx' '*.mjs' '*.json' '*.js'` | **`0`** |
+| Orchestrator-owned files + `DESIGN.md` + the pairing mock | `git diff --numstat …` | **`0`** |
+| Mock, light | `node scripts/contrast-sweep.mjs … light` | 589 nodes, **0 real failures**, both controls CAUGHT, theme read back `light` |
+| Mock, dark | `node scripts/contrast-sweep.mjs … dark` | 589 nodes, **1** — the `dossier.` logotype full stop at 3.51 that DESIGN.md §2 exempts. The unmodified file measures the same **1** over 570 nodes, so the 19 new nodes introduce none. |
+
+macOS went 976 → 1017 (+41). `swift test` printed
+`Test run with 0 tests in 0 suites passed` three times beside those counts — the
+documented green zero, recorded so a reader knows it was seen and not mistaken
+for the result.
+
+**The leak sweep is mutation-verified.** Making `deposit(provider:)` append the
+provider key to a notice turned **6 of the 10** red; it was then reverted and the
+suite is green. A does-not-contain that cannot fail is not a check.
+
+`external-model-clis: off` — **codex: opted out (ORCHESTRATOR.md "Fleet policy") → claude.**
+Every review pass here was in-family, which the repo's marker makes the correct
+outcome rather than a degradation.
+
+### One unrelated fragility observed while gating, not fixed here
+
+`apps/admin` emits `Ecmascript file had an error` during `admin:build`, tracing
+through `apps/admin/lib/auth-admin.ts` to `./redis`. The task still reports
+successful and the gate is 24/24 at exit 0, so it is a diagnostic rather than a
+failure — but a build that prints an error and succeeds is the shape of a gate
+that will one day lie. This branch changes no TypeScript at all (0 diff lines),
+so it is pre-existing and belongs to `apps/admin`'s owner.
