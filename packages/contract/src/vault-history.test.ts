@@ -85,6 +85,7 @@ describe('one key’s history', () => {
     lastAt: EVENT.at,
     released: 1,
     refused: 0,
+    truncated: false,
     readAt: EVENT.at + 5,
   };
 
@@ -109,5 +110,16 @@ describe('one key’s history', () => {
 
   it('bounds what a single read may return', () => {
     expect(MAX_VAULT_HISTORY_RETURNED).toBeLessThanOrEqual(50);
+  });
+
+  /**
+   * `truncated` is required, not optional, and this is the test that keeps it
+   * so. On a security log "when did it start" and "the oldest row I am showing
+   * you" are opposite conclusions in an incident, and a surface that cannot
+   * tell them apart will state the wrong one confidently.
+   */
+  it('cannot describe a window without saying whether it is the whole story', () => {
+    const { truncated: _omitted, ...withoutFlag } = history;
+    expect(vaultReleaseHistorySchema.safeParse(withoutFlag).success).toBe(false);
   });
 });

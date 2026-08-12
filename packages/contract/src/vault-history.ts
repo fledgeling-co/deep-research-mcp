@@ -100,22 +100,33 @@ export type VaultReleaseEvent = z.infer<typeof vaultReleaseEventSchema>;
  * key refused fifty times are opposite facts and a single number renders them
  * identically.
  *
- * Both totals are over the **returned window**, not over all time. Named that
- * way here so a reader cannot take them for lifetime figures — `DOS-admin` §8's
- * rule that a bounded sample must not become a bounded arithmetic, applied by
- * scoping the claim rather than by unbounding the read.
+ * ## Everything here describes the returned window, and `truncated` says so
+ *
+ * The read is bounded (CP §6.14), so `firstAt` is the oldest row *shown* and
+ * not necessarily the first that ever happened. On a security log that
+ * distinction is the difference between "this started on Tuesday" and "this had
+ * already been going on when the window opens", which are opposite conclusions
+ * in an incident.
+ *
+ * So `truncated` is a required field rather than an optional nicety: when it is
+ * true the surface must say the history is longer than what it is showing, and
+ * `firstAt` stops being an answer to *when did it start*. `DOS-admin` §8's rule
+ * that a bounded sample must not become bounded arithmetic, applied by making
+ * the bound visible rather than by unbounding the read.
  */
 export const vaultReleaseHistorySchema = z
   .object({
     provider: providerSchema,
     /** Newest first. At most `MAX_VAULT_HISTORY_RETURNED`. */
     events: z.array(vaultReleaseEventSchema),
-    /** Null when this key has never been read. */
+    /** Null when this key has never been read. The oldest row SHOWN. */
     firstAt: z.number().int().nullable(),
     lastAt: z.number().int().nullable(),
     /** Counts over the returned window, not over all time. */
     released: z.number().int().min(0),
     refused: z.number().int().min(0),
+    /** True when older rows exist than the ones returned. */
+    truncated: z.boolean(),
     /** The clock the rows were read against, for the provenance line. */
     readAt: z.number().int(),
   })
