@@ -231,3 +231,58 @@ noise. Stated so its absence reads as a decision rather than an oversight.
 | 2 | **`titleProvenance` on `runSchema`** | A wire change to a merged schema a sibling is live against this wave. §6. |
 | 3 | **The API-side caller of `PUT /ledger/:runId/label`** | Same parser as #1, on the cloud side. |
 | 4 | **Web/admin ledger label states** | Sibling owns those files this wave; the web mock already draws them. |
+
+---
+
+## 10. Progress
+
+**Status: ready to merge.** Stopped before merge, as instructed.
+
+### What backs each criterion
+
+| # | Criterion | Evidence |
+|---|---|---|
+| A1 | No app surface calls a model | `git diff` over the branch adds no `generateText`, no `@ai-sdk`, no provider import. 11 files touched, all named in §5. |
+| A2 | `resolveSettledLabel` is total | Driven over every `provenance × reason` pair in both languages. |
+| A3 | A settled run never keeps `provisional`, never invents | `testEveryTerminalPathLeavesAWellFormedLabel` drives four terminal paths; `testNoSummaryIsInventedForARunWithNoOutput` asserts the question's own words are absent from the summary. |
+| A4 | `generated` survives a later arrival | TS + Swift, including out of order and after a settle. |
+| A5 | A live run keeps `provisional` | `testALiveRunKeepsSayingPending`. |
+| A6 | TS and Swift constants identical | `label.fixtures.json`, read by both suites. |
+| A7 | Nothing branches on the summary text | Grep: the sentences occur only in their definitions and one comment. |
+| A8 | Older journals still replay | Round trip from raw JSON with no `generated` key, plus an unknown-kind case. |
+
+### Gate evidence
+
+- `turbo run lint typecheck build --force` — **19 successful, 19 total · `Cached: 0 cached, 19 total`**, RC 0.
+- Tests, run **per package serially** (see below): contract **686** (663 baseline + 23 here), api **1201**, app-mcp **244 passed | 1 skipped**, web **422 passed | 7 skipped**, admin **51**. Every one at baseline.
+- `pnpm swift:gate` cold, RC 0 — kit **305** (290 + 15), typefaces **21**, macOS **1054** (1040 + 14), iOS **75** ×2.
+
+**The combined `turbo … test` run is red on this machine and it is contention, measured rather than assumed.** Two runs produced 194 and 346 `Exceeded timeout of 5000 ms for a hook` with **zero** assertion failures, and the set of failing suites *changed between runs* (2 then 5) — which a defect does not do. Every failure was a `*.mongo.spec.ts`, Mongo was reachable (`nc -z 127.0.0.1 27017`), and load average was **166 / 293 / 368** from work outside this fleet. Run alone, `api` is 63/63 suites and 1201/1201 tests with 0 timeouts. No timeout was raised.
+
+### Three things building it found
+
+1. **The engine is already the producer, and already meters it.** §3. Eight of the brief's requirements were already built. The feature is a seam and a resolution, not a generator.
+2. **A generated summary can be nine times the wire limit.** The engine's store permits 5,000 characters, `runLabelSchema` permits 600. Unhandled, a successful generation is a 400 at commit — a run that worked, recorded as one that failed.
+3. **The label cut was wrong for astral text.** Cutting at code points (needed so Swift and TS agree) overruns the UTF-16 length the schema measures, by up to a factor of two. Found by a property test over emoji, not by review.
+
+### Out of scope, and reported rather than fixed
+
+**`RunEvent.refusal` never survives the journal.** `RunEvent`'s hand-written
+`init(from:)` in `apps/macos/Sources/DossierRunLifecycle/RunJournal.swift`
+decodes `meta`, `cents`, `failure` and the rest, but has no line for `refusal`.
+Swift gives an Optional stored property an implicit `nil`, so this compiles and
+the field is silently always nil. Proved, not inferred: a `RunEvent` carrying a
+`RunRefusal` encodes with `headline` present in the JSON and decodes with
+`refusal == nil`.
+
+The consequence is that a budget refusal written to a run journal is lost on
+replay, so the refusal a person could act on disappears when the app restarts.
+It belongs to whoever owns `RunHost.TickReport.refusals` (run-host deferred
+child 7) and is one line to fix; left alone here because the repo's rule is to
+mention unrelated problems rather than fix them, and a drive-by edit to that
+decoder is a conflict for a feature already in flight.
+
+This feature's own `generated` field is decoded explicitly for exactly that
+reason, and `testAGeneratedPairSurvivesTheJournalRoundTrip` goes through JSON
+rather than building the event in memory — which is what makes the class of bug
+visible at all.
