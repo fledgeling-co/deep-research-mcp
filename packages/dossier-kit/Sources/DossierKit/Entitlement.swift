@@ -358,6 +358,47 @@ extension Entitlements {
 
 // MARK: - The StoreKit seam
 
+/// A transaction Apple signed, carried as the signed document and nothing else.
+///
+/// **There is deliberately no accessor for the plan, the expiry or the price.**
+/// A caller that could read those off this could grant from it, and then the
+/// device would be the authority on what it bought — which is the one thing this
+/// whole path exists to prevent. The JWS goes to the server; the server decides;
+/// the phone renders the answer it gets back.
+///
+/// This is the same technique `PurchaseOffer` already uses: make the wrong call
+/// impossible to write, rather than document that it is wrong.
+///
+/// `id` is internal on purpose. It is how the adapter finds this transaction
+/// again in order to *finish* it, which is bookkeeping — never an input to a
+/// decision about entitlement.
+public struct SignedTransaction: Sendable, Equatable {
+    public let jws: String
+    let id: UInt64
+
+    public init(jws: String, id: UInt64) {
+        self.jws = jws
+        self.id = id
+    }
+}
+
+/// What came back from asking to buy.
+///
+/// Four cases because there are four things that happen, and three of them are
+/// not failures. Cancelling is a decision. A deferred purchase is a parent who
+/// has not answered yet. Only `unknown` is "something we do not understand", and
+/// it still never grants anything.
+public enum PurchaseOutcome: Sendable, Equatable {
+    /// Apple took the money. Nothing is entitled until the server says so.
+    case purchased(SignedTransaction)
+    /// The person changed their mind. Not an error, and nothing to report.
+    case cancelled
+    /// Ask to Buy, or SCA. The approval arrives later through `updates()`.
+    case deferred
+    /// Including a transaction whose own signature did not check out on device.
+    case unknown
+}
+
 /// What the paywall needs from StoreKit, and nothing more.
 ///
 /// A protocol rather than a direct `Product.products(for:)` call so every rule
@@ -372,6 +413,11 @@ extension Entitlements {
 /// out-of-order and refund-then-resubscribe rules — is the server's job, because
 /// only the server sees both tills. A device that merged as well would be a
 /// second implementation of the rule with a partial view of the facts.
+///
+/// **Nothing on this protocol produces an `EntitlementRecord`.** It used to, and
+/// that was the defect: a client holding the type the reconciler grants from is
+/// a client one line away from granting. Everything here carries the signed
+/// document instead.
 public protocol SubscriptionPurchasing: Sendable {
     /// The product ids the App Store knows, one per plan.
     func productIds() -> [PlanId: String]
@@ -380,13 +426,38 @@ public protocol SubscriptionPurchasing: Sendable {
     /// Dossier account — it comes back on every transaction and every server
     /// notification for the subscription, and it is what makes "subscribed on
     /// iOS, entitled on the web" true rather than aspirational.
-    func purchase(_ plan: PlanId, accountToken: UUID?) async throws -> EntitlementRecord?
+    ///
+    /// **This does not finish the transaction.** See `finish(_:)`.
+    func purchase(_ plan: PlanId, accountToken: UUID?) async throws -> PurchaseOutcome
 
-    /// What StoreKit already believes this Apple ID owns. Merged with what the
-    /// server knows rather than trusted alone: a device's local view cannot see
-    /// a web subscription, and a paywall driven by StoreKit alone would sell one
-    /// to a Stripe subscriber.
-    func currentEntitlements() async -> [EntitlementRecord]
+    /// What StoreKit already believes this Apple ID owns, as signed documents to
+    /// be submitted — never as records to be trusted. A device's local view
+    /// cannot see a web subscription, so it is one input to the server's answer
+    /// rather than the answer.
+    func currentEntitlements() async -> [SignedTransaction]
+
+    /// Transactions Apple is still redelivering because nothing has finished
+    /// them. Drained at launch: this is the recovery path.
+    func unfinished() async -> [SignedTransaction]
+
+    /// Tell Apple this transaction is done with.
+    ///
+    /// **Called only after the server has granted.** An unfinished transaction is
+    /// redelivered on every launch until it is finished, which is not a leak to
+    /// be tidied away — it is the entire reason a purchase that succeeded at
+    /// Apple and failed to reach us is recoverable rather than lost.
+    func finish(_ transaction: SignedTransaction) async
+
+    /// Transactions arriving for the lifetime of the process: an Ask to Buy a
+    /// parent approves an hour later, a renewal, a purchase made on another
+    /// device.
+    func updates() -> AsyncStream<SignedTransaction>
+
+    /// Ask Apple to re-deliver this Apple ID's transactions.
+    ///
+    /// **Only ever on an explicit tap.** It prompts for the App Store password,
+    /// and a prompt on launch is how a person learns to dismiss prompts.
+    func sync() async throws
 }
 
 /// The product id for a plan, as it is registered in App Store Connect.
