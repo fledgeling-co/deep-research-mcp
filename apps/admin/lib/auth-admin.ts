@@ -3,7 +3,18 @@ import { cookies } from 'next/headers';
 import { SignJWT, jwtVerify } from 'jose';
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { Resend } from 'resend';
+import { adminEmails, assertAdminConfig, isAdminEmail } from './admin-config';
 import { redis } from './redis';
+
+/**
+ * Re-exported so every caller keeps one import site for the admin trust domain.
+ *
+ * The definitions live in `./admin-config` because `instrumentation.ts` needs
+ * `assertAdminConfig` in the Edge runtime and must not reach `node:crypto` to
+ * get it (DOS-admin-build-error). Re-exporting here keeps that a bundling
+ * detail rather than an API change.
+ */
+export { adminEmails, assertAdminConfig, isAdminEmail };
 
 // Distinct trust domain (BP §9.5): ADMIN_JWT_SECRET + a different audience — a
 // user-side key compromise must not mint admin tokens. Admin access is an
@@ -40,35 +51,6 @@ const hash = (v: string) => createHmac('sha256', process.env.ADMIN_JWT_SECRET ??
 
 /** An IP is never a raw key — it is hashed, as CP §6.11 requires of any identifier. */
 const ipKey = (ip: string) => hash(`ip:${ip}`).slice(0, 32);
-
-export function adminEmails(): string[] {
-  return (process.env.ADMIN_EMAILS ?? '')
-    .split(',')
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-}
-
-export function isAdminEmail(email: string): boolean {
-  return adminEmails().includes(email.trim().toLowerCase());
-}
-
-/**
- * Fail loudly at boot rather than quietly at sign-in.
- *
- * An empty `ADMIN_EMAILS` is a console nobody can reach — the safe direction,
- * but it currently presents as "the code never arrived", which an operator will
- * spend an afternoon debugging as an email problem. BP §13 and CP §6.8: env is
- * validated once, centrally, and a security-sensitive value fails closed with a
- * message that says which key is wrong.
- */
-export function assertAdminConfig(): void {
-  const missing: string[] = [];
-  if (!process.env.ADMIN_JWT_SECRET) missing.push('ADMIN_JWT_SECRET');
-  if (adminEmails().length === 0) missing.push('ADMIN_EMAILS');
-  if (missing.length > 0) {
-    throw new Error(`Admin console is not configured: ${missing.join(', ')} unset or empty`);
-  }
-}
 
 /**
  * Count against a bucket and set its TTL in ONE operation.
