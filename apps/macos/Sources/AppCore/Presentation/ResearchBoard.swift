@@ -102,4 +102,25 @@ public struct ResearchBoard: Equatable, Sendable {
     /// Whether anything is drawn above the composer — which is what decides
     /// whether the section rules a line between the two halves.
     public var hasRunSurface: Bool { !inFlight.isEmpty || stopped != nil }
+
+    /// What a run card's Stop records.
+    ///
+    /// Here rather than inline in the view so the guarantee is assertable, since
+    /// the difference between the two stop paths lives entirely in this
+    /// dictionary:
+    ///
+    /// - **This payload** names a run, so `IntentRouter.stop` cancels *that* run.
+    ///   It cannot be ambiguous however many runs are live, because the button
+    ///   was rendered from the run it stops.
+    /// - **The menu's `⌘.`** records `stopRun` with an EMPTY payload and keeps
+    ///   its own guarantee: it cancels the one unfinished run when there is
+    ///   exactly one, and cancels **nothing** when there are several. That is
+    ///   deliberate and is not softened by this feature — an intent with no run
+    ///   in hand has no unambiguous answer, and guessing is how somebody loses
+    ///   the wrong hour of work.
+    ///
+    /// Two paths, two different guarantees, both stated.
+    public static func stopPayload(for run: StatusSnapshot.Run) -> [String: String] {
+        [IntentPayload.runId: run.id]
+    }
 }
