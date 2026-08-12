@@ -39,7 +39,25 @@ deliberate, named action of its own.
   fleet. Do not "improve" that into a state check.
 - Unpairing twice is not an error. Neither is unpairing a Mac whose credential
   the server already revoked.
+- **The recovery-attempt budget must not be reset by unpairing.** The code already
+  knows this and nothing enforces it: `apps/macos/Sources/AppCore/State/ShellSettings.swift:147`
+  carries the comment that the store is *"cleared by unpair — which would silently
+  reset this Mac's attempt budget every time somebody unpaired."* A comment naming
+  a hazard is not a guard against it. Establish what `clear()` actually removes
+  today, and if the attempt budget is inside that blast radius, either move it out
+  or assert in a test that unpair leaves it standing. A silent budget reset is a
+  free-retries hole that no gate would show.
 - The mock gains the frame first, per owner instruction.
+
+## Verified against the tree before this brief was handed over
+
+`clear()` exists at `apps/macos/Sources/AppCore/State/DeviceCredentialStore.swift:174`
+(and a second at :300), is covered by `Tests/AppCoreTests/DeviceCredentialStoreTests.swift`,
+and the file's own comments already reason about unpair semantics at :137, :154 and
+:171. No unpair control exists in any view. So the brief's central claim holds:
+the mechanism is built and only the door is missing. Twelve brief claims this
+round turned out already-closed, so check the rest the same way rather than
+trusting this one line.
 
 ## Read first
 
