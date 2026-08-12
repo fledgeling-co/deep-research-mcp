@@ -10,7 +10,7 @@ import {
  * The app MCP server, hosted in-process (`DOS-app-mcp-publish`, spec D6).
  *
  * An agent on a machine that can reach this deployment points at
- * `<origin>/api/mcp` and gets the same ten tools `npx dossier-app-mcp` serves —
+ * `<origin>/api/mcp` and gets the same tools `npx dossier-app-mcp` serves —
  * the same table, from the same `buildTools`, because the tool table is the
  * documentation and two copies of it drift (`DOS-app-mcp` D2).
  *

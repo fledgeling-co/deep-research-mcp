@@ -92,7 +92,7 @@ describe('notifications', () => {
 });
 
 describe('tools/list', () => {
-  it('serves the same ten tools the fastmcp transport does', async () => {
+  it('serves the same tools the fastmcp transport does', async () => {
     const result = resultOf(await handleRpcMessage(rpc('tools/list'), deps()));
     const tools = result.tools as { name: string }[];
     expect(tools.map((tool) => tool.name)).toEqual(
