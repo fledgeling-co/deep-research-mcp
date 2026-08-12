@@ -122,7 +122,7 @@ describe('the apps/api build fails on source that does not typecheck', () => {
     };
 
     it('type-checks before it emits', () => {
-      const build = pkg.scripts.build;
+      const build = pkg.scripts.build ?? '';
 
       // `--noEmit` ahead of `nest build`, and in that order: the check has to
       // run first so a type failure stops the run *before* `deleteOutDir` wipes
@@ -133,7 +133,7 @@ describe('the apps/api build fails on source that does not typecheck', () => {
     });
 
     it('drives the check off tsconfig.build.json', () => {
-      expect(pkg.scripts.build).toContain('-p tsconfig.build.json');
+      expect(pkg.scripts.build ?? '').toContain('-p tsconfig.build.json');
       expect(existsSync(join(API_DIR, 'tsconfig.build.json'))).toBe(true);
     });
 
