@@ -72,7 +72,7 @@ Proof-red is the only chrome accent. Values below are the measured live tokens.
   --ink-faint:     #63676D;   /* AA on every ground — see below */
 
   /* Proof red — THE accent, the editor's pen */
-  --proof:         oklch(52% 0.19 27);   /* ≈ #C43A2B */
+  --proof:         oklch(52% 0.19 27);   /* = #BE2323 */
   --proof-deep:    oklch(44% 0.18 27);
   --proof-wash:    oklch(96% 0.02 27);
 

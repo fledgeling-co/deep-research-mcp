@@ -6,8 +6,8 @@
 <title>Dossier — icon audit</title>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
-:root{--paper:#FBFBF9;--shade:#F4F4F1;--deep:#ECECE8;--ink:#17181A;--muted:#6E7278;
-  --faint:#6E7175;--rule:rgba(23,24,26,.10);--strong:rgba(23,24,26,.22);--proof:#C43A2B;
+:root{--paper:#FBFBF9;--shade:#F4F4F1;--deep:#ECECE8;--ink:#17181A;--muted:#63676D;
+  --faint:#63676D;--rule:rgba(23,24,26,.10);--strong:rgba(23,24,26,.22);--proof:#BE2323;
   --ok:#1F7A4D;--warn:#9A6A15;--err:#B3261E;
   --sans:"Bricolage Grotesque",system-ui,sans-serif;--mono:"Space Mono",Menlo,monospace}
 *{box-sizing:border-box}
@@ -207,6 +207,7 @@ code{font-family:var(--mono);font-size:.92em}
   <div class="grid2">
     <div>
       <div class="lab" style="margin-bottom:8px">Before · hand-authored only</div>
+      <p class="note" style="margin:0 0 8px">Its accent is the retired <code>#C43A2B</code>, kept deliberately: this pane is the historical record of what the mark was, and repainting it would show a &ldquo;before&rdquo; that never shipped. The accent moved to <code>#BE2323</code> in <code>DOS-icon-proof-value</code> — <code>oklch(52% 0.19 27)</code> is in gamut and resolves exactly there, which is what DESIGN.md §2&rsquo;s 5.87:1 on paper describes. <code>#C43A2B</code> measures 5.08.</p>
       <div class="sizes">
         <div class="sz"><img src="before-corroboration.svg" width="192" height="192"><span>192</span></div>
         <div class="sz"><img src="before-corroboration.svg" width="64" height="64"><span>64</span></div>

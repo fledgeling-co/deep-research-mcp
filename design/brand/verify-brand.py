@@ -41,10 +41,17 @@ NEUTRAL_SPREAD = 12          # max(r,g,b)-min(r,g,b) below this is paper or ink
 RED_HUE_BAND = (-0.02, 0.11)  # hue in turns; red through to a warm orange
 AA_FLOOR = 4.5
 
-# The two reds that may legitimately appear, and where each comes from.
+# The one red that may legitimately appear, and where it comes from.
+#
+# `#C43A2B` used to be listed here too, described as "the icon master, as
+# shipped". It was — and that is precisely why listing it was wrong: a checker
+# that sanctions the value it exists to catch reports a fact about itself
+# rather than about the world. `DOS-icon-proof-value` corrected the generator,
+# so the icon master now paints the same red as the wordmark's full stop and
+# there is one sanctioned red, not two.
 SANCTIONED_REDS = {
-    "#BE2323": "--proof, oklch(52% 0.19 27) resolved; the wordmark's full stop",
-    "#C43A2B": "design/icon/build-icons.py PROOF; the icon master, as shipped",
+    "#BE2323": "--proof, oklch(52% 0.19 27) resolved; the wordmark's full stop "
+               "and design/icon/build-icons.py PROOF",
 }
 
 
@@ -207,9 +214,28 @@ def main() -> int:
     print("\nsanctioned reds")
     for hexv, why in SANCTIONED_REDS.items():
         print(f"  {hexv}  {why}")
-    a, b = ((0xBE, 0x23, 0x23), (0xC4, 0x3A, 0x2B))
-    print(f"  the two differ by {sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5:.0f} in "
-          f"sRGB distance, and by {abs(hue_turns(a) - hue_turns(b)) * 360:.1f} degrees of hue")
+
+    # …and which red the built rasters ACTUALLY paint. Stated by measurement
+    # rather than by a comment, because a comment about staleness goes stale
+    # itself the moment someone rebuilds the assets. `build-brand.py` writes
+    # into packages/mcp/assets, so these rasters only move when it is re-run.
+    print("\n  the reds these rasters actually paint, measured:")
+    for name in LAYOUT:
+        img = Image.open(ASSETS / name).convert("RGB")
+        blobs = red_blobs(img)
+        if not blobs:
+            print(f"    {name:<20} no red region found")
+            continue
+        _, cx, cy = blobs[0]
+        core = census(img.crop((cx - 3, cy - 3, cx + 4, cy + 4)))[0][1]
+        hexv = f"#{core[0]:02X}{core[1]:02X}{core[2]:02X}"
+        nearest = min(SANCTIONED_REDS, key=lambda s: sum(
+            (int(s[i:i + 2], 16) - c) ** 2 for i, c in zip((1, 3, 5), core)))
+        dist = sum((int(nearest[i:i + 2], 16) - c) ** 2
+                   for i, c in zip((1, 3, 5), core)) ** 0.5
+        verdict = "matches" if dist <= 6 else f"{dist:.0f} away from"
+        print(f"    {name:<20} {hexv}  {verdict} {nearest}"
+              + ("" if dist <= 6 else "  -- rebuild: python3 design/brand/build-brand.py"))
 
     return 1 if failures else 0
 
