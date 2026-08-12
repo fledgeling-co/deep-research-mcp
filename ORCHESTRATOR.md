@@ -580,41 +580,52 @@ owns the deposit frame. Neither touches the other's.
 | DOS-standalone-builds | 4 | **MERGED** `ed651b1` | 24/24 serial · app-mcp 244→255 · was NOT a phantom |
 | DOS-fleet-link-surface | 4 | **MERGED** `b17b406` | 24/24 serial · api 1221 · Mongo ran |
 | DOS-journal-refusal | 5 | **RUNNING** `wf_ce9dbec5-24a` | P1 · Swift, `apps/macos` + `dossier-kit` |
-| DOS-api-build-typecheck | 5 | **RUNNING** `wf_84cb896f-0a1` | P1 · `apps/api` build config + deploy paths |
-| DOS-icon-proof-value | 5 | **RUNNING** `wf_2ee1f737-4d0` | P2 · `design/icon` only |
+| DOS-api-build-typecheck | 5 | **MERGED** `4b17b9b` | 24/24 serial · api 1221→**1228** |
+| DOS-icon-proof-value | 5 | **MERGED** `2225ab2` | 24/24 serial · 19 artifacts regenerated |
 | DOS-mac-unpair | 6 | queued (filed mid-round by `DOS-mac-pairing-redeem`) | — |
 | DOS-storekit-completion | 6 | queued | — |
 | DOS-budget-period-picker | 6 | queued | — |
 | DOS-admin-build-error | 6 | queued (filed mid-round by `DOS-mac-networking`) | — |
 | DOS-e2e-worktree-env | 6 | queued (filed mid-round by `DOS-fleet-link-surface`) | — |
 
-**13 of 21 merged.** Merged-tree gates, forced, after every merge. At the current
+**15 of 21 merged.** Merged-tree gates, forced, after every merge. At the current
 head: JS **24/24, `Cached: 0 cached`**, exit 0, **zero** hook timeouts — api
-**1221**, web 427 (+7 skipped), admin **57**, app-mcp **255**. Swift is unchanged
-since `f2f2f4c` (verified by an empty diff over `apps/macos`, `apps/ios`,
-`dossier-kit`, `typefaces`) and stands at its cold figures there: kit **305**,
-typefaces 21, macOS **1054**, iOS 75 ×2.
+**1228**, contract 698, web 427 (+7 skipped), admin 57, app-mcp 255. Swift is
+unchanged since `f2f2f4c` (verified by an empty diff over `apps/macos`,
+`apps/ios`, `dossier-kit`, `typefaces`) and stands at its cold figures there: kit
+**305**, typefaces 21, macOS **1054**, iOS 75 ×2.
 
 Wave 5's three items were chosen for a **clean file split**, which is the only
 reason the last three rounds merged without conflicts: Swift (`apps/macos`,
 `dossier-kit`) · api build config and deploy paths · `design/icon`. No two of
-them can touch the same file. All three wire-verified as `claude-opus-5`.
+them could touch the same file, and none did. All three wire-verified as
+`claude-opus-5`.
 
 The item count moved 16 → 21 because five items were filed *by* round 7's own
 runners while it ran: `DOS-mac-unpair`, `DOS-admin-build-error`,
 `DOS-journal-refusal`, `DOS-api-build-typecheck`, `DOS-e2e-worktree-env`. A round
 that discovers work is working; the register is the output, not a slippage.
 
-**The load discriminator was exercised four times this wave and was right every
-time.** Three gates read 18/24 concurrent and 24/24 serial on an unchanged tree —
-every failure line `Exceeded timeout of 5000 ms for a hook`, **zero** assertions.
-The proof is running it both ways on the same commit, never re-labelling it. One
-of those runs also had to be cleared of a real suspicion first: the branch was
-scoped to `packages/app-mcp` and `api#test` was failing, so `apps/api`'s
-dependency on `dossier-app-mcp` was checked directly — absent from both its
-`package.json` and its source, so the branch could not reach it.
+**`DOS-api-build-typecheck` is the most serious thing round 7 found, and it was
+found while checking something else.** `apps/api`'s build exited **0** on source
+that does not typecheck and emitted JavaScript calling `.toFixed()` on a string.
+The cause was not SWC, as the brief assumed, but one line —
+`nest-cli.json`'s `typeCheck: false`. Exactly **one** artifact-producing path ran
+`build` without `typecheck`, and it was the one that builds the production image;
+that same Dockerfile was *already* failing on a pre-existing TS5083, because
+`turbo prune` carries no root configs.
 
-All merged worktrees removed and **all 32 merged branches deleted**, each verified
+**The load discriminator was exercised seven times this round and was right every
+time.** Gates read 18/24 concurrent and 24/24 serial on unchanged trees — every
+failure line `Exceeded timeout of 5000 ms for a hook`, **zero** assertions, at
+load averages of 119–579 from outside this fleet. The proof is running it both
+ways on the same commit, never re-labelling it. One run had to be cleared of a
+real suspicion first: the branch was scoped to `packages/app-mcp` while
+`api#test` failed, so `apps/api`'s dependency on `dossier-app-mcp` was checked
+directly — absent from both its `package.json` and its source, so the branch
+could not reach it.
+
+All merged worktrees removed and **all merged branches deleted**, each verified
 by merge commit *and* `ahead == 0`, with a negative control. `main` is behind the
 integration branch and is brought forward when the round closes; **`origin/main`
 stays at `0.19.0` and nothing is public.**

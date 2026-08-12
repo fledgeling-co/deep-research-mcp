@@ -42,7 +42,7 @@ packages/mcp run gate`, or `pnpm mcp:gate` from the root.
 Everything else is a normal pnpm workspace: `pnpm gate` at the root runs
 typecheck, lint, test and build across `apps/*` and the other `packages/*`.
 
-## Gates, and the two that lie
+## Gates, and the six that lie
 
 Four surfaces, four gates. `pnpm gate:all` runs every one.
 
@@ -120,6 +120,33 @@ all three apps. Two things about that fix are load-bearing and easy to undo:
   now has an explicit `COPY tsconfig.base.json .`. Without it the image build
   fails on a missing extends target, and it *already did*: the contract's own
   `tsc` build was failing there before this item touched anything.
+
+**A diff can be empty because the file is binary.** Git scans the first 8000
+bytes for a NUL and, finding one, stops diffing the file — it prints
+`Bin 0 -> 7033 bytes` and nothing else, for that commit and every commit after.
+`packages/contract/src/label.test.ts` carried a raw `0x00` in a hostile-input
+array, so the file was committed as binary and every future review of it would
+have shown no changes, whatever changed. Write control characters as escapes
+(`'\\u0000'`), never as raw bytes, and treat a `Bin` line on a source file as a
+defect rather than a curiosity.
+
+That is the sixth, and it is the only one that hides *code* rather than
+mis-reporting a run.
+
+**The generator of a checked value is not covered by the check.** Two of these
+came from the same round. `design/icon/build-icons.py` declared the brand red as
+`#C43A2B` beside a comment naming the oklch it is not, so every icon carried the
+drift while the comment invited the reader to confirm rather than check — and
+`design/brand/verify-brand.py` listed that same wrong red in `SANCTIONED_REDS`,
+so the checker could not fail on the defect it existed to find. `pnpm gate` now
+runs `@dossier/design-tokens:check`, which **re-derives** oklch → sRGB rather
+than storing the answer, and asserts the generator, both of DESIGN.md's
+statements and `tokens.mjs` agree.
+
+The general rule the six share: **prove an instrument can produce both answers
+before believing either.** A predicate that matches nothing and an honest empty
+result are the same output. Where a check is cheap, give it a negative control
+in the same commit.
 
 ## Design contract
 
