@@ -137,10 +137,20 @@ struct QRCode: View {
 /// **Only `.offer` carries plans.** A fleet that is already entitled reaches
 /// this screen and finds no price list to draw, which is what "never sells the
 /// same entitlement twice" means once the button is gone: the server computes
-/// the offer, and the shape of the value is what enforces it here.
+/// the offer, and the shape of the value is what enforces it here. The purchase
+/// endpoint returns that same view, so a successful purchase removes the button
+/// by the same mechanism that was already keeping it away from web subscribers.
+///
+/// The purchase states are the mock's five frames, and they are mutually
+/// exclusive, so the one filled proof-red survives: the purchase button is the
+/// only one, under three labels — offering, working, retrying.
 struct PaywallScreen: View {
     @Environment(\.theme) private var theme
     @ObservedObject var store: AppStore
+
+    /// The plan the button buys. First in the server's list until tapped —
+    /// the mock marks it selected with an ink border.
+    @State private var selected: PlanId?
 
     var body: some View {
         Screen(.paywall, eyebrow: "Or keep using your own Macs, free",
@@ -156,39 +166,32 @@ struct PaywallScreen: View {
                 LoadableState(isLoading: false, error: .offline)
             }
         }
-        .task { await store.refreshEntitlement() }
+        .task {
+            await store.refreshEntitlement()
+            // Before the paywall is usable, drain anything Apple is still
+            // redelivering. This is the recovery path for a purchase that was
+            // taken and never granted — the app having been killed, or the
+            // network having died, are the same situation from here.
+            await store.drainUnfinished()
+        }
     }
 
     @ViewBuilder
     private func offer(_ view: WireEntitlementView) -> some View {
         switch view.offer {
         case let .offer(plans, freeTierNote):
-            Text("Your Macs are asleep. Cloud runs happen on our machines with our provider accounts.")
-                .font(theme.chromeSmall).foregroundStyle(theme.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
-
-            ForEach(plans) { plan in
-                Card {
-                    HStack {
-                        Text(plan.label).font(theme.chromeEmphasis).foregroundStyle(theme.ink)
-                        Spacer()
-                        Text(plan.price).font(theme.mono).foregroundStyle(theme.ink)
-                    }
-                    if !plan.crossPlatformNote.isEmpty {
-                        Text(plan.crossPlatformNote)
-                            .font(theme.monoLabel).foregroundStyle(theme.inkFaint)
-                    }
-                }
+            switch store.purchaseState {
+            case .deferred:
+                deferred
+            case .confirming:
+                confirming
+            case .unconfirmed:
+                unconfirmed
+            case .heldElsewhere:
+                heldElsewhere
+            case .idle, .inFlight:
+                plansAndButton(plans, freeTierNote)
             }
-
-            // The one filled red on this viewport.
-            ActionButton("Subscribe", style: .proof) {}
-                .padding(.top, Spacing.xxs)
-            ActionButton("Use my own endpoint instead", style: .ghost) {}
-
-            Text(freeTierNote)
-                .font(theme.chromeSmall).foregroundStyle(theme.inkFaint)
-                .fixedSize(horizontal: false, vertical: true)
 
         case let .entitled(note, _), let .manageElsewhere(note, _):
             Chip(view.chip.text, tone: view.chip.tone == "ok" ? .ok : nil)
@@ -196,5 +199,126 @@ struct PaywallScreen: View {
                 .font(theme.chromeSmall).foregroundStyle(theme.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    // MARK: - The offer
+
+    @ViewBuilder
+    private func plansAndButton(_ plans: [WirePlanOffer], _ freeTierNote: String) -> some View {
+        let inFlight = { if case .inFlight = store.purchaseState { return true }; return false }()
+        let chosen = selected ?? plans.first?.planId
+
+        Text("Your Macs are asleep. Cloud runs happen on our machines with our provider accounts.")
+            .font(theme.chromeSmall).foregroundStyle(theme.inkMuted)
+            .fixedSize(horizontal: false, vertical: true)
+
+        ForEach(plans) { plan in
+            Card {
+                HStack {
+                    Text(plan.label).font(theme.chromeEmphasis).foregroundStyle(theme.ink)
+                    Spacer()
+                    Text(plan.price).font(theme.mono).foregroundStyle(theme.ink)
+                }
+                if !plan.crossPlatformNote.isEmpty {
+                    Text(plan.crossPlatformNote)
+                        .font(theme.monoLabel).foregroundStyle(theme.inkFaint)
+                }
+            }
+            // The mock marks the chosen plan with an ink border. Drawn as an
+            // overlay rather than by teaching `Card` about selection: it is one
+            // screen's idea, and the shared primitive has no business knowing it.
+            .overlay(
+                RoundedRectangle(cornerRadius: Radius.card)
+                    .strokeBorder(plan.planId == chosen ? theme.ink : .clear, lineWidth: 1)
+            )
+            // The unchosen plans dim while a purchase runs rather than
+            // disappearing: a purchase in flight has not decided anything yet.
+            .opacity(inFlight && plan.planId != chosen ? 0.5 : 1)
+            .onTapGesture { if !inFlight { selected = plan.planId } }
+            .accessibilityAddTraits(plan.planId == chosen ? [.isSelected] : [])
+        }
+
+        // The one filled red on this viewport.
+        ActionButton(store.purchaseState.proofLabel, style: .proof) {
+            guard let chosen else { return }
+            Task { await store.subscribe(chosen) }
+        }
+        .disabled(inFlight || chosen == nil)
+        .padding(.top, Spacing.xxs)
+
+        // A ghost, not a second red. An App Store reviewer looks for it, and it
+        // is not what this screen is asking anyone to do.
+        ActionButton("Restore purchases", style: .ghost) {
+            Task { await store.restorePurchases() }
+        }
+        ActionButton("Use my own endpoint instead", style: .ghost) {}
+
+        Text(freeTierNote)
+            .font(theme.chromeSmall).foregroundStyle(theme.inkFaint)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: - The four states a purchase can be in
+
+    /// Ask to Buy. **Warn, never error** — nothing has been charged and nothing
+    /// has failed. The purchase button is gone rather than disabled, because the
+    /// request has already been made and a second tap is a second request.
+    @ViewBuilder
+    private var deferred: some View {
+        Notice(
+            chip: "Waiting for approval",
+            title: "Apple has asked for approval",
+            detail: "Nothing has been charged. Your subscription starts by itself the moment it "
+                + "is approved — you don't need to keep this screen open.",
+            tone: .warning
+        )
+        ActionButton("Use my own endpoint instead", style: .ghost) {}
+    }
+
+    /// Money taken at Apple, grant not confirmed here, still trying. `--info`
+    /// because this is provenance about where the purchase actually is.
+    @ViewBuilder
+    private var confirming: some View {
+        Notice(
+            chip: "Finishing up",
+            title: "Your purchase went through",
+            detail: "Apple has it. We're still confirming it here. This finishes on its own — "
+                + "including if you close the app or lose signal — and you are never charged twice.",
+            tone: .info
+        )
+    }
+
+    /// The same situation, having stopped retrying. The wash carries the error
+    /// and the fill is spent on the way out of it: an `--error` FILL beside
+    /// `--proof` reads as a second red.
+    @ViewBuilder
+    private var unconfirmed: some View {
+        Notice(
+            chip: "Not confirmed yet",
+            title: "We couldn't reach Dossier",
+            detail: "Apple has your purchase and is holding it. It will be applied automatically "
+                + "once we can confirm it. Nothing is charged twice, and nothing is lost by waiting.",
+            tone: .error
+        )
+        // Retry re-submits the transaction Apple is still holding. It does not
+        // start a second purchase — there is nothing to buy again.
+        ActionButton(store.purchaseState.proofLabel, style: .proof) {
+            Task { await store.drainUnfinished() }
+        }
+        ActionButton("Use my own endpoint instead", style: .ghost) {}
+    }
+
+    /// The refusal the server names rather than returns as a null, so this can
+    /// be a sentence instead of a dead end.
+    @ViewBuilder
+    private var heldElsewhere: some View {
+        Notice(
+            chip: "Already in use",
+            title: "This subscription belongs to another set of devices",
+            detail: "You have not been charged again. Sign in with the account that owns it and "
+                + "it moves here — one subscription, wherever you use it.",
+            tone: .warning
+        )
+        ActionButton("Use my own endpoint instead", style: .ghost) {}
     }
 }

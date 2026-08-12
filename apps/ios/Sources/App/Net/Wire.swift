@@ -160,6 +160,37 @@ struct WireEntitlementView: Decodable {
     let chip: WireStatusChip
 }
 
+/// What the server said about a transaction the phone submitted.
+///
+/// The same shape `GET entitlement` returns, plus one bit. The paywall re-renders
+/// from `view` rather than from what it believes it bought — which is what keeps
+/// "one entitlement" structural: an entitled caller is handed no plan list to
+/// draw, by the server's own reckoning rather than the client's.
+///
+/// `heldElsewhere` is the outcome that needs words rather than an error: the
+/// subscription is real and another set of devices holds it, which signing in
+/// resolves. A dead end would be the wrong thing to draw.
+///
+/// Decoded strictly — `heldElsewhere` is required rather than defaulted. A
+/// response missing it is not a response from a server that understands this
+/// route, and defaulting it to `false` would quietly report a refused binding as
+/// a completed purchase. Failing here is safe: the transaction is not finished
+/// until this call succeeds, so Apple redelivers it.
+struct WireRedemption: Decodable {
+    let view: WireEntitlementView
+    let heldElsewhere: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case heldElsewhere
+    }
+
+    init(from decoder: any Decoder) throws {
+        view = try WireEntitlementView(from: decoder)
+        heldElsewhere = try decoder.container(keyedBy: CodingKeys.self)
+            .decode(Bool.self, forKey: .heldElsewhere)
+    }
+}
+
 struct WireReconciliation: Decodable {
     let entitlement: WireEntitlement?
     let cloud: WireCloudAccess

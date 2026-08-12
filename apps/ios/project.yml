@@ -96,6 +96,29 @@ targets:
         # capabilities the app actually exercises (App Store requirement).
         # There is none here on purpose — the pairing screen displays a QR and
         # accepts a typed code rather than opening the camera.
+    # An explicit scheme, for one reason: keeping the test target attached while
+    # NOT setting a StoreKit configuration on the launch action.
+    #
+    # xcodegen 2.45.4 does support `storeKitConfiguration`, and it was tried. It
+    # emits `<StoreKitConfigurationFileReference identifier="../../Signing/
+    # Dossier.storekit">`, which resolves against neither the project directory
+    # nor the scheme directory to a file that exists — and the test host then
+    # died at launch with "crashed with signal kill before establishing
+    # connection", which is what a launch action pointing at a missing StoreKit
+    # configuration looks like from xcodebuild.
+    #
+    # It is not needed for the evidence this item produces:
+    # `SKTestSession(configurationFileNamed:)` loads the configuration from the
+    # TEST BUNDLE, where it is a resource (below), so the purchase suite runs
+    # either way. What is lost is only the convenience of running the app by
+    # hand in the simulator with products already loaded — a human selects the
+    # configuration in the scheme editor for that, which is a human's task on a
+    # branch that cannot sign a build anyway.
+    #
+    # Stated rather than papered over, as the plan's risk register required.
+    scheme:
+      testTargets:
+        - DossierTests
     info:
       path: Signing/Info-App.plist
       properties:
@@ -145,6 +168,12 @@ targets:
     platform: iOS
     sources:
       - path: Tests/AppTests
+      # The StoreKit configuration, carried INTO the test bundle rather than
+      # only named on the scheme. `SKTestSession(configurationFileNamed:)` loads
+      # it from the bundle at runtime, so a scheme setting alone would leave the
+      # purchase suite unable to find it.
+      - path: Signing/Dossier.storekit
+        buildPhase: resources
     dependencies:
       - target: Dossier
       # Named explicitly rather than inherited through the host app: a test bundle

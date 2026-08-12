@@ -73,9 +73,21 @@ final class AppStore: ObservableObject {
     /// (spec §8).
     private let registrar: any PushRegistrar
 
-    init(api: DossierAPI, registrar: (any PushRegistrar)? = nil) {
+    /// How this phone buys.
+    ///
+    /// Injected, and defaulted to the real adapter, for the same reason
+    /// `registrar` is: the concrete one needs StoreKit and a running app, and the
+    /// four failure paths this item is actually about are far easier to drive
+    /// through a stand-in than through a purchase dialog. The `SKTestSession`
+    /// suite exercises the real one.
+    private let purchases: any SubscriptionPurchasing
+
+    init(api: DossierAPI,
+         registrar: (any PushRegistrar)? = nil,
+         purchases: (any SubscriptionPurchasing)? = nil) {
         self.api = api
         self.isPaired = api.isPaired
+        self.purchases = purchases ?? StoreKitSubscriptions()
         #if canImport(UIKit)
         self.registrar = registrar ?? ApnsPushRegistrar(
             api: api,
@@ -278,6 +290,181 @@ final class AppStore: ObservableObject {
         }
     }
 
+    // MARK: - Buying
+
+    /// What the paywall is in the middle of, as the mock's frames.
+    ///
+    /// Every case except `.idle` is a state the iOS mock draws, and none of them
+    /// is invented here. `.confirming` and `.unconfirmed` are the same situation
+    /// seen twice — a purchase Apple took that has not been granted yet — split
+    /// because the first is retrying and the second has stopped, and the words on
+    /// screen differ.
+    enum PurchaseState: Equatable {
+        case idle
+        /// Apple's sheet is up. The other plans dim; a second tap is a second
+        /// purchase.
+        case inFlight(PlanId)
+        /// Ask to Buy, or SCA. Nothing is charged, and the Subscribe button is
+        /// gone rather than disabled — the request has already been made.
+        case deferred
+        /// Money taken at Apple, grant not confirmed here, still trying.
+        case confirming
+        /// Money taken at Apple, grant not confirmed here, and we have stopped
+        /// trying for now. Apple still holds it and still redelivers it.
+        case unconfirmed
+        /// Real, and another set of devices holds it. Signing in moves it.
+        case heldElsewhere
+
+        /// Whether the paywall draws its one filled red in this state.
+        ///
+        /// The accent budget is one filled proof-red per viewport
+        /// (`IOSScreen.paywall.filledRedMoments`), and the purchase button owns
+        /// it. Three states draw it and they draw the SAME button doing the same
+        /// job under three labels — offering, working, and retrying — which is
+        /// why the declared moment stays one rather than three. The states are
+        /// mutually exclusive, so there is never a second red on screen.
+        ///
+        /// The three that draw none are the three where a second tap would be a
+        /// second request against a decision already made, or where nothing is
+        /// wrong and there is nothing to press.
+        var showsProofButton: Bool {
+            switch self {
+            case .idle, .inFlight, .unconfirmed: return true
+            case .deferred, .confirming, .heldElsewhere: return false
+            }
+        }
+
+        /// The label on that button. The mock's words, not a paraphrase.
+        var proofLabel: String {
+            switch self {
+            case .inFlight: return "Contacting the App Store…"
+            case .unconfirmed: return "Try again"
+            case .idle, .deferred, .confirming, .heldElsewhere: return "Subscribe"
+            }
+        }
+    }
+
+    @Published private(set) var purchaseState: PurchaseState = .idle
+
+    /// Buy a plan.
+    ///
+    /// The order here is the whole security property, and it is deliberately not
+    /// the obvious one:
+    ///
+    ///     purchase → JWS → server verifies and grants → THEN finish
+    ///
+    /// Nothing between those steps grants anything locally. `SignedTransaction`
+    /// carries no readable plan or expiry, so there is no shortcut available even
+    /// to a future caller who wanted one.
+    func subscribe(_ plan: PlanId) async {
+        guard case .idle = purchaseState else { return }
+        purchaseState = .inFlight(plan)
+        do {
+            switch try await purchases.purchase(plan, accountToken: nil) {
+            case let .purchased(transaction):
+                await submit(transaction)
+            case .cancelled:
+                // A decision, not a failure. No error is shown, and the screen
+                // goes back to the offer.
+                purchaseState = .idle
+            case .deferred:
+                purchaseState = .deferred
+            case .unknown:
+                purchaseState = .idle
+            }
+        } catch {
+            // The purchase itself failed at Apple, so there is no transaction and
+            // nothing was charged. This is not the "held, not granted" case.
+            purchaseState = .idle
+        }
+    }
+
+    /// Re-submit what this Apple ID already owns.
+    ///
+    /// `sync()` prompts for the App Store password, which is why it happens only
+    /// here, on an explicit tap, and never on launch.
+    func restorePurchases() async {
+        purchaseState = .confirming
+        try? await purchases.sync()
+        let owned = await purchases.currentEntitlements()
+        for transaction in owned {
+            await submit(transaction)
+        }
+        if owned.isEmpty {
+            // Nothing to restore is an answer, not a failure. The screen returns
+            // to whatever the server says the standing is.
+            purchaseState = .idle
+            await refreshEntitlement()
+        }
+    }
+
+    /// Drain everything Apple is still redelivering, before the paywall renders.
+    ///
+    /// This is the recovery path for both of the failures that look identical
+    /// from the outside — the network died mid-purchase, and the app was killed
+    /// between the purchase and the grant. In each case the transaction was never
+    /// finished, so Apple hands it back at launch and it is submitted again. The
+    /// endpoint is idempotent, so a resubmission converges rather than
+    /// double-granting.
+    func drainUnfinished() async {
+        let pending = await purchases.unfinished()
+        guard !pending.isEmpty else { return }
+        purchaseState = .confirming
+        for transaction in pending {
+            await submit(transaction)
+        }
+    }
+
+    /// Everything Apple delivers for the lifetime of the process.
+    ///
+    /// The Ask-to-Buy approval a parent gives an hour later arrives here, which
+    /// is what makes the deferred frame's promise true: the subscription starts
+    /// by itself, and nobody has to keep the screen open. Renewals and purchases
+    /// made on another device arrive the same way.
+    ///
+    /// Held on the store rather than started from a view's `.task`, because a
+    /// view's task is cancelled when the view goes away — and the whole point of
+    /// this listener is that it is still running when nobody is looking at the
+    /// paywall. Idempotent: calling it twice does not open a second listener.
+    func startWatchingTransactions() {
+        guard transactionWatcher == nil else { return }
+        transactionWatcher = Task { [weak self] in
+            guard let updates = self?.purchases.updates() else { return }
+            for await transaction in updates {
+                await self?.submit(transaction)
+            }
+        }
+    }
+
+    private var transactionWatcher: Task<Void, Never>?
+
+    /// Hand one transaction to the server and act on its answer.
+    ///
+    /// **`finish` is called only after the server has granted**, and that single
+    /// ordering is what makes a purchase recoverable. If this throws, the
+    /// transaction stays unfinished, Apple redelivers it at next launch, and
+    /// `drainUnfinished` submits it again.
+    private func submit(_ transaction: SignedTransaction) async {
+        do {
+            let redemption = try await api.redeemAppleTransaction(jws: transaction.jws)
+            entitlement = .loaded(redemption.view)
+
+            // Finished on both answers, including `heldElsewhere` — and that is
+            // a decision rather than an oversight. A refused binding is a
+            // DURABLE answer: the server has recorded the transaction, and
+            // redelivering it would produce the same answer at every launch for
+            // ever. What resolves it is signing in, not retrying. Leaving it
+            // open would trade a screen that explains itself for a loop that
+            // does not.
+            await purchases.finish(transaction)
+            purchaseState = redemption.heldElsewhere ? .heldElsewhere : .idle
+        } catch {
+            // Apple has the money and is holding it. Nothing is finished, so
+            // nothing is lost.
+            purchaseState = .unconfirmed
+        }
+    }
+
     // MARK: - Plumbing
 
     private func load<T>(_ current: Loadable<T>,
@@ -287,9 +474,7 @@ final class AppStore: ObservableObject {
         } catch {
             return fallback(from: current, error)
         }
-    }
-
-    /// Offline keeps whatever was already read, which is what makes the mock's
+    }    /// Offline keeps whatever was already read, which is what makes the mock's
     /// "14 saved reports · Readable" true rather than aspirational. Every other
     /// failure discards it, because stale data presented as current is the
     /// dishonesty this app is built against.

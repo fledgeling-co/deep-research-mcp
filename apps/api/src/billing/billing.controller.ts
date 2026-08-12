@@ -28,7 +28,7 @@ import { InternalSignatureGuard } from '../auth/internal-signature.guard';
 import { BillingService, type EntitlementView } from './billing.service';
 import { WebhookVerificationError } from './billing.webhooks';
 import { APPLE_WEBHOOKS, STRIPE_WEBHOOKS, type AppleWebhooks, type StripeWebhooks } from './ports';
-import { LinkFleetDto, StartCheckoutDto, StartPortalDto } from './dto/billing.dto';
+import { LinkFleetDto, RedeemAppleTransactionDto, StartCheckoutDto, StartPortalDto } from './dto/billing.dto';
 
 /**
  * Billing, over the wire. Three callers, three different proofs.
@@ -89,6 +89,54 @@ export class BillingController {
   async entitlement(@CallerDevice() caller: DeviceIdentity | null): Promise<EntitlementView> {
     if (caller === null) throw new UnauthorizedException('A device credential is required');
     return this.billing.viewForFleet(caller.fleetId, 'app-store', Date.now());
+  }
+
+  /**
+   * Redeem a transaction the phone just bought at the App Store.
+   *
+   * **This endpoint is the reason the device never grants anything.** The phone
+   * hands over the document Apple signed; the plan, the expiry, the account and
+   * the environment are all read out of that signature here. Nothing in the
+   * request body names any of them — the body has exactly one field, and a
+   * second one naming an account would be an IDOR carrying a valid Apple
+   * signature (CP §4 A01, the same rule `entitlement` follows for the fleet id).
+   *
+   * The reply is the reconciled view, identical in shape to `GET entitlement`,
+   * so the paywall re-renders from the server's own answer rather than from what
+   * it believes it bought. `heldElsewhere` is the one extra bit: the
+   * subscription is real but another device set holds it, which signing in
+   * resolves, and the screen needs to say so rather than show a dead end.
+   *
+   * **A duplicate and a stale delivery are both 200s**, and that is load-bearing
+   * rather than lax. The client leaves the StoreKit transaction unfinished until
+   * this call succeeds, so Apple redelivers it after a dropped connection or a
+   * kill; an endpoint that 409'd on the resubmission would convert the one
+   * recoverable failure into a permanent one. Only a failed *verification* is a
+   * 400.
+   *
+   * Throttled harder than the webhooks: this path does real asymmetric work on
+   * behalf of an unattended caller, where a till's burst is a retry after an
+   * outage that the idempotency log already bounds.
+   */
+  @Post('apple/transaction')
+  @UseGuards(DeviceCredentialGuard)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async redeemAppleTransaction(
+    @CallerDevice() caller: DeviceIdentity | null,
+    @Body() body: RedeemAppleTransactionDto,
+  ): Promise<EntitlementView & { heldElsewhere: boolean }> {
+    if (caller === null) throw new UnauthorizedException('A device credential is required');
+
+    const event = await this.verifiedAsync(() => this.apple.verifyTransaction(body.signedTransaction));
+    if (event === null) {
+      // Verified, and for a product we do not sell. Nothing to grant, and
+      // nothing wrong either — answer with where the fleet actually stands.
+      const view = await this.billing.viewForFleet(caller.fleetId, 'app-store', Date.now());
+      return { ...view, heldElsewhere: false };
+    }
+
+    const outcome = await this.billing.redeemAppleTransaction(event, caller.fleetId, Date.now());
+    return { ...outcome.view, heldElsewhere: outcome.kind === 'held-elsewhere' };
   }
 
   /**

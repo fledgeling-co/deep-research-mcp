@@ -166,11 +166,30 @@ const ENDED_STATUSES = new Set(['canceled', 'unpaid', 'incomplete_expired']);
 // ── Apple ────────────────────────────────────────────────────────────────────
 
 const appleTransactionSchema = z.object({
+  /**
+   * The transaction's own id. Unique per transaction where
+   * `originalTransactionId` is shared by every renewal of one subscription, so
+   * this is the idempotency key for a client-submitted transaction — the role
+   * `notificationUUID` plays for a notification.
+   *
+   * Optional because a notification's transaction info is keyed by its
+   * enclosing `notificationUUID` and does not need it; `verifyTransaction`
+   * requires it explicitly.
+   */
+  transactionId: z.string().min(1).max(128).nullish(),
   originalTransactionId: z.string().min(1).max(128),
   productId: z.string().min(1).max(200),
   expiresDate: z.number().int().nonnegative().nullish(),
   revocationDate: z.number().int().nonnegative().nullish(),
   appAccountToken: z.string().min(1).max(128).nullish(),
+  /** The till's ordering clock, when the transaction carries its own. */
+  signedDate: z.number().int().nonnegative().nullish(),
+  /**
+   * `Auto-Renewable Subscription` for the things we sell. Checked rather than
+   * assumed: a consumable or a non-renewing product reaching the grant path
+   * would be entitled with an expiry nobody set.
+   */
+  type: z.string().max(80).nullish(),
 });
 
 const appleRenewalSchema = z.object({
@@ -216,9 +235,12 @@ const jwsHeaderSchema = z.object({
  *   verifying would leave the actual facts — the expiry, the revocation date —
  *   unauthenticated inside an authenticated envelope.
  *
- * Not exercised by a positive-path test: producing a payload that satisfies this
- * needs an Apple-signed document or a generated CA, and this gate has neither.
- * Every refusal path IS tested. Stated rather than implied — see the report.
+ * Exercised in **both** directions. `billing.apple-chain.spec.ts` generates its
+ * own root → intermediate → leaf chain with `openssl`, pins the generated root
+ * through this class's own constructor argument, and asserts that a well-formed
+ * document is accepted and that each single-fact mutation of it is refused. A
+ * verifier tested only on refusals could be `return false` and pass every one of
+ * them, which is why the positive path is not optional.
  */
 @Injectable()
 export class JwsAppleWebhooks implements AppleWebhooks {
@@ -228,7 +250,70 @@ export class JwsAppleWebhooks implements AppleWebhooks {
     private readonly rootFingerprints = process.env.APPLE_ROOT_CA_FINGERPRINTS,
     private readonly bundleId = process.env.APPLE_BUNDLE_ID,
     private readonly now: () => number = Date.now,
+    private readonly environment = process.env.APPLE_ENVIRONMENT,
   ) {}
+
+  /**
+   * Verify a transaction the CLIENT submitted, rather than one Apple pushed.
+   *
+   * The same chain verification, deliberately: one implementation, because two
+   * would be two chances to drift on the question of whether money is real. The
+   * differences are only what the two documents are:
+   *
+   * - The idempotency key is the transaction's own `transactionId`, where a
+   *   notification's is its `notificationUUID`. Both are unique per delivery, so
+   *   `apply` claims one event per submission and a resubmission grants once.
+   * - `environment` is REQUIRED here rather than merely checked. A sandbox
+   *   transaction is signed by the same chain and carries the same bundle id, so
+   *   every other check passes on one — and sandbox purchases are free. A client
+   *   picks which server it talks to, so running this path unpinned would make
+   *   production entitlements mintable at no cost.
+   * - There is no revocation branch. A refund arrives as a notification; a
+   *   client submitting one would be a device reporting its own refund.
+   */
+  async verifyTransaction(token: string): Promise<BillingEvent | null> {
+    if (this.environment === undefined || this.environment.length === 0) {
+      throw new WebhookVerificationError('APPLE_ENVIRONMENT is not set');
+    }
+
+    const parsed = appleTransactionSchema.safeParse(this.verifyJws(token));
+    if (!parsed.success) throw new WebhookVerificationError('Unrecognised Apple transaction');
+    const transaction = parsed.data;
+
+    const transactionId = transaction.transactionId;
+    if (transactionId === undefined || transactionId === null) {
+      throw new WebhookVerificationError('Transaction carries no transactionId');
+    }
+
+    // Only auto-renewable subscriptions entitle. Anything else reaching here
+    // would be granted with an expiry nobody sold.
+    if (transaction.type != null && transaction.type !== APPLE_SUBSCRIPTION_TYPE) {
+      throw new WebhookVerificationError(`Transaction is a ${transaction.type}, not a subscription`);
+    }
+
+    const planId = planFromProductId(transaction.productId);
+    if (planId === null) {
+      this.logger.warn(`Apple product ${transaction.productId} is not one of ours; ignored`);
+      return null;
+    }
+
+    return {
+      source: 'apple',
+      eventId: transactionId,
+      sequence: transaction.signedDate ?? 0,
+      sourceKey: transaction.originalTransactionId,
+      // From the signed document, never from the request body. A body field
+      // naming an account would be an IDOR with a valid signature on it.
+      accountId: transaction.appAccountToken ?? null,
+      planId,
+      currentPeriodEnd: transaction.expiresDate ?? 0,
+      // Grace lives in renewal info, which a transaction does not carry. The
+      // server owns grace and the device never invents one.
+      graceUntil: null,
+      revokedAt: transaction.revocationDate ?? null,
+      cancelAtPeriodEnd: false,
+    };
+  }
 
   async verifyAndParse(rawBody: Buffer): Promise<BillingEvent | null> {
     const body = z
@@ -364,6 +449,7 @@ export class JwsAppleWebhooks implements AppleWebhooks {
 
     const claims = decodeSegment(payloadPart);
     this.assertBundle(claims);
+    this.assertEnvironment(claims);
     return claims;
   }
 
@@ -382,7 +468,52 @@ export class JwsAppleWebhooks implements AppleWebhooks {
       throw new WebhookVerificationError('Notification is for a different bundle id');
     }
   }
+
+  /**
+   * A signature proves Apple signed it. It does NOT prove the money was real.
+   *
+   * Sandbox transactions are signed by the same certificate chain and carry the
+   * same bundle id, so every other check in this verifier passes on one — and a
+   * sandbox purchase costs nothing to make. `environment` is the only field that
+   * separates them.
+   *
+   * The realistic way this goes wrong is not an attacker. It is App Store
+   * Connect's sandbox notification URL pointed at the production endpoint, at
+   * which point every TestFlight tester's free purchase silently grants a
+   * production entitlement and nobody is doing anything wrong.
+   *
+   * Two shapes, because the two documents put it in different places: a
+   * transaction carries `environment` at the top level, a notification carries
+   * it at `data.environment`.
+   *
+   * Inert when unpinned, matching `assertBundle` — configuring it is a
+   * deployment requirement rather than something that refuses at runtime. But
+   * once pinned it is fail-closed on its own axis: a payload carrying NO
+   * environment at all is refused rather than waved through, because "the field
+   * was missing" is not evidence the money was real. `verifyTransaction`
+   * additionally refuses to run unpinned at all.
+   */
+  private assertEnvironment(claims: unknown): void {
+    if (this.environment === undefined || this.environment.length === 0) return;
+    const parsed = z
+      .object({
+        environment: z.string().optional(),
+        data: z.object({ environment: z.string().optional() }).optional(),
+      })
+      .safeParse(claims);
+    if (!parsed.success) return;
+    const seen = parsed.data.environment ?? parsed.data.data?.environment;
+    if (seen === undefined) {
+      throw new WebhookVerificationError('Payload declares no environment');
+    }
+    if (seen !== this.environment) {
+      throw new WebhookVerificationError(`Payload is from the ${seen} environment`);
+    }
+  }
 }
+
+/** Apple's own spelling for the only product type that entitles here. */
+const APPLE_SUBSCRIPTION_TYPE = 'Auto-Renewable Subscription';
 
 function decodeSegment(segment: string): unknown {
   try {

@@ -13,7 +13,13 @@ import { VAULT_RELEASE_LOG, type VaultReleaseLogStore } from './vault/vault-rele
 import { VaultHistoryController, VaultHistoryService } from './admin/vault-history.controller';
 import { AdminService } from './admin/admin.service';
 import { BillingService } from './billing/billing.service';
-import { FLEET_LINK_STORE, type FleetLinkStore } from './billing/ports';
+import { BillingController } from './billing/billing.controller';
+import {
+  APPLE_WEBHOOKS,
+  FLEET_LINK_STORE,
+  type AppleWebhooks,
+  type FleetLinkStore,
+} from './billing/ports';
 
 /**
  * The container actually resolves, and the controllers actually instantiate.
@@ -225,6 +231,49 @@ describe('the API container', () => {
       await expect(
         app.get(BillingService, { strict: false }).standingFor('flt_nobody', 'acct_nobody'),
       ).resolves.toEqual({ state: 'unlinked' });
+    } finally {
+      await app.close();
+    }
+  });
+
+  /**
+   * `DOS-storekit-completion` adds a route and a method to a port, so it adds
+   * the check it needs — the same bargain the five above struck.
+   *
+   * Two failures live here and nowhere else. `POST billing/apple/transaction`
+   * carries `DeviceCredentialGuard`, whose own dependencies (`DEVICE_STORE` and
+   * `PairingSecrets`) arrive from two different global modules — a guard that
+   * cannot resolve takes the route down without the service ever being touched,
+   * and `billing.redemption.spec.ts` constructs the controller by hand, which is
+   * precisely the path that works whether or not the wiring does.
+   *
+   * And this item adds `verifyTransaction` to the `AppleWebhooks` port, which is
+   * the `DOS-fleet-link-surface` shape exactly: a container resolving an adapter
+   * without the new method would build perfectly, resolve perfectly, and throw
+   * the first time somebody bought a subscription. `app.get` proves a binding
+   * exists and says nothing about its shape.
+   *
+   * Called rather than type-checked, for the reason that case gives. The answer
+   * asserted is the fail-closed one: with no `APPLE_ENVIRONMENT` in this
+   * configuration the verifier must refuse rather than wave a transaction
+   * through, so this doubles as proof that an unconfigured deployment cannot
+   * mint a production entitlement.
+   */
+  it('builds with the App Store redemption route, and its verifier refuses unconfigured', async () => {
+    const app = await NestFactory.create(AppModule, { abortOnError: false });
+    try {
+      await app.init();
+
+      // The controller instantiates, which means DeviceCredentialGuard resolved
+      // both of its dependencies out of the two global modules that hold them.
+      expect(app.get(BillingController, { strict: false })).toBeInstanceOf(BillingController);
+
+      const apple = app.get<AppleWebhooks>(APPLE_WEBHOOKS, { strict: false });
+      // The live binding carries the method the new route dispatches to, and
+      // answers when called — a stub would pass a `typeof` check.
+      await expect(apple.verifyTransaction('a.b.c')).rejects.toThrow(
+        /APPLE_ENVIRONMENT is not set/,
+      );
     } finally {
       await app.close();
     }
