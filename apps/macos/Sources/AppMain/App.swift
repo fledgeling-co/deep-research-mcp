@@ -48,7 +48,17 @@ struct DossierApp: App {
                     // keeps the no-caller-outside-its-own-suite status that made three
                     // shipped features dormant.
                     pairing: store.pairing,
+                    // The fleet this launch joined, for the unpair sheet's title.
+                    // Nil after a relaunch — `PairingState.lastFleetId` is memory
+                    // only, so the sheet asks the plain question rather than naming
+                    // a fleet it would have to invent.
+                    fleetId: store.lastFleetId,
                     budgetEditor: { store.budgetEditor(for: $0) },
+                    // Not `record`. Unpair is two Keychain deletes rather than a
+                    // network call, and routing it through the intent tick would
+                    // leave the credential alive for up to five seconds after the
+                    // person pressed the button (`spec-DOS-mac-unpair` D1).
+                    onUnpair: { store.unpairThisMac() },
                     onIntent: { store.record($0, payload: $1) }
                 )
             }

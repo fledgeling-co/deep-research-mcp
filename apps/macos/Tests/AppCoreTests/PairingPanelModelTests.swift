@@ -132,4 +132,52 @@ final class PairingPanelModelTests: XCTestCase {
         XCTAssertEqual(rendered.filter { $0.contains(sentinel) }.count, 1,
                        "the negative control must show up exactly once, and only where it was planted")
     }
+
+    // MARK: - A6 · unpair is offered on stored bytes, which is what makes the pair coherent
+
+    func testUnpairIsOfferedExactlyWhenBytesAreStored() {
+        let unpaired = PairingPanelModel.resolve(hasCredential: false, phase: .idle, fleetId: nil)
+        XCTAssertFalse(unpaired.offersUnpair, "there is no fleet to leave")
+        XCTAssertTrue(unpaired.pairingIsEnabled)
+
+        let paired = PairingPanelModel.resolve(hasCredential: true, phase: .idle, fleetId: "flt_8Q2W6NKD")
+        XCTAssertTrue(paired.offersUnpair)
+        XCTAssertFalse(paired.offersPairing, "a settled paired Mac draws no pair control")
+    }
+
+    /// The asymmetry, and it is the whole argument for one predicate driving both.
+    ///
+    /// A rejection is a latch that clears on relaunch and a revoked credential is
+    /// byte-identical to a live one, so pairing here would start a second fleet on
+    /// the strength of a 401 that may resolve itself. Leaving is a person's own
+    /// decision and is safe either way.
+    func testARejectedCredentialRefusesPairingAndStillOffersUnpair() {
+        let model = PairingPanelModel.resolve(
+            hasCredential: true,
+            phase: .refused(PairingPanelModel.alreadyPairedReason),
+            fleetId: nil
+        )
+
+        XCTAssertFalse(model.pairingIsEnabled, "pairing on a rejection would abandon the fleet")
+        XCTAssertTrue(model.offersUnpair, "…and refusing to unpair as well would leave no exit at all")
+        XCTAssertEqual(model.notice?.wash, .warning)
+    }
+
+    /// Nothing is stored until the redemption answers, so a pairing in flight has no
+    /// fleet to leave and must not offer to leave one.
+    func testAPairingInFlightOffersNoUnpair() {
+        let model = PairingPanelModel.resolve(hasCredential: false, phase: .pairing(.issuing), fleetId: nil)
+        XCTAssertFalse(model.offersUnpair)
+    }
+
+    /// The sentence beside the control names what stops, so the consequence is
+    /// readable before the sheet opens rather than only inside it.
+    func testTheUnpairReasonNamesWhatStops() {
+        for fragment in ["progress reporting", "agent mode", "cloud key deposits"] {
+            XCTAssertTrue(
+                PairingPanelModel.unpairReason.contains(fragment),
+                "the control's own sentence must name \(fragment)"
+            )
+        }
+    }
 }

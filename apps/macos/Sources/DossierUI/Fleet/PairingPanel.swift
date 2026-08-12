@@ -25,19 +25,29 @@ import AppCore
 /// photograph. There is no field here it could occupy.
 public struct PairingPanel: View {
     @Environment(\.theme) private var theme
+    @State private var showingUnpair = false
 
     private let model: PairingPanelModel
     private let machineName: String
+    private let reportCount: Int?
+    private let fleetId: String?
     private let onPair: () -> Void
+    private let onUnpair: () -> Void
 
     public init(
         model: PairingPanelModel,
         machineName: String,
-        onPair: @escaping () -> Void
+        reportCount: Int? = nil,
+        fleetId: String? = nil,
+        onPair: @escaping () -> Void,
+        onUnpair: @escaping () -> Void = {}
     ) {
         self.model = model
         self.machineName = machineName
+        self.reportCount = reportCount
+        self.fleetId = fleetId
         self.onPair = onPair
+        self.onUnpair = onUnpair
     }
 
     public var body: some View {
@@ -64,7 +74,45 @@ public struct PairingPanel: View {
                 .disabled(!model.pairingIsEnabled)
                 .frame(maxWidth: 240, alignment: .leading)
             }
+
+            if model.offersUnpair { unpair }
         }
+        .sheet(isPresented: $showingUnpair) {
+            UnpairSheet(
+                fleetId: fleetId,
+                reportCount: reportCount,
+                onUnpair: {
+                    showingUnpair = false
+                    onUnpair()
+                },
+                onCancel: { showingUnpair = false }
+            )
+        }
+    }
+
+    // MARK: - The way out
+
+    /// Below the machine row and behind a rule, never on the row beside Rename.
+    ///
+    /// A destructive control a few pixels from a benign one is reached by a slipped
+    /// click, and this is the one action on the screen a person cannot take back from
+    /// here. It is a ghost: the section spends its emphasis on the machines
+    /// themselves, and an action does not earn a fill for being destructive.
+    ///
+    /// The sentence sits beside it so the consequence is readable *before* the sheet
+    /// opens — a control whose only explanation is inside the dialogue it opens has
+    /// made the person commit to reading in order to find out.
+    private var unpair: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            HairlineDivider()
+            Text(PairingPanelModel.unpairReason)
+                .font(theme.chrome)
+                .foregroundStyle(theme.inkFaint)
+                .fixedSize(horizontal: false, vertical: true)
+            ShellButton(PairingPanelModel.unpairTitle, style: .ghost) { showingUnpair = true }
+                .fixedSize()
+        }
+        .padding(.top, Spacing.xs)
     }
 
     // MARK: - The three shapes

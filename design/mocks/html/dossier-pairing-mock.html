@@ -191,7 +191,7 @@ input.bad{border-color:var(--error);border-width:1.5px}
 
 <div class="hdr">
   <h1>Dossier — pairing and fleet states</h1>
-  <p>The states <code class="mono">DOS-pairing</code> needs that the five surface mocks do not carry: rename in place, a code that has expired, <b>the first Mac redeeming its own code</b>, a dispatch target that went offline between listing and dispatch, and the web fleet page behind the <b>Devices</b> nav item. Everything else about these surfaces is settled in <code class="mono">dossier-macos-mock.html</code>, <code class="mono">dossier-ios-mock.html</code> and <code class="mono">dossier-web-mock.html</code> — read those first; this file is the delta, not a replacement.</p>
+  <p>The states <code class="mono">DOS-pairing</code> needs that the five surface mocks do not carry: rename in place, a code that has expired, <b>the first Mac redeeming its own code</b>, a dispatch target that went offline between listing and dispatch, the web fleet page behind the <b>Devices</b> nav item, and <b>unpairing this Mac</b> — the exit the redemption flow created a need for and did not ship. Everything else about these surfaces is settled in <code class="mono">dossier-macos-mock.html</code>, <code class="mono">dossier-ios-mock.html</code> and <code class="mono">dossier-web-mock.html</code> — read those first; this file is the delta, not a replacement.</p>
   <div class="themer">
     <button onclick="document.documentElement.dataset.theme='light'">Light</button>
     <button onclick="document.documentElement.dataset.theme='dark'">Dark</button>
@@ -643,6 +643,134 @@ input.bad{border-color:var(--error);border-width:1.5px}
     </div>
   </div>
   <figcaption><b>Web — <span class="mono">/devices</span>, nothing paired</b><span>The empty state is where the commercial shape is easiest to misread, so it says the free path first and names the subscription as the narrower thing it is.</span></figcaption>
+</figure>
+</div>
+
+<!-- ═════════════════════════ 6 · UNPAIRING THIS MAC ══════════════════════ -->
+<div class="shead">
+  <h2>6 · Unpairing this Mac — the door section 3 refused to be</h2>
+  <p>Section 3's fifth frame already tells a paired Mac to <em>"unpair first if you mean to move it"</em>, and no such control exists — pairing shipped a state the UI cannot leave. This is that control. <b>It is local to this Mac and it says so.</b> <code class="mono">DELETE /v1/devices/:id</code> exists on the API but is unreachable from here: a Mac only ever learns its <code class="mono">fleetId</code> and its credential from <code class="mono">redeem</code>, never its own device id, and this app makes no fleet read. So unpairing removes this machine's <em>proof of membership</em> and tells the fleet nothing — and a confirmation that implied otherwise would be the reassuring kind this frame exists to avoid.</p>
+</div>
+
+<div class="wrapfig">
+<figure>
+  <div class="win" style="max-width:760px">
+    <div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+      <span class="sm" style="font-weight:500;margin-left:6px">Fleet</span></div>
+    <div style="padding:12px 24px 20px">
+      <div class="between" style="padding-bottom:12px;border-bottom:1px solid var(--rule-strong)">
+        <span class="lab">Your machines</span>
+        <span class="mono sm muted">1 paired · 1 can take work</span>
+      </div>
+      <div class="row">
+        <span class="dot dot-ok"></span>
+        <span class="grow"><div style="font-weight:500">Studio Mac <span class="mono xs faint">— this machine</span></div>
+          <div class="mono xs faint">paired 2 Aug · 4 keys · idle</div></span>
+        <button class="btn btn-text xs">Rename</button>
+      </div>
+      <div class="between" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--rule)">
+        <span class="xs faint" style="line-height:1.55;max-width:52ch">This Mac belongs to <span class="mono">flt_8Q2W6NKD</span>. Leaving the fleet stops progress reporting, agent mode and cloud key deposits on this machine.</span>
+        <button class="btn btn-ghost xs" style="flex:none">Unpair this Mac</button>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>macOS — where the control lives</b><span>Below the machine list and behind a rule, <span style="font-weight:600">not on the row beside Rename</span>: a row control sits a few pixels from a benign one and is pressed by a slipped click, and this is the one action on the screen that cannot be taken back from here. It is a ghost button — the section already spends its emphasis on the machines themselves, and a destructive action does not earn a fill for being destructive. The sentence beside it names the fleet and the three things that stop, so the consequence is readable <em>before</em> the control is pressed rather than only in the sheet after it.</span></figcaption>
+</figure>
+</div>
+
+<div class="wrapfig">
+<figure>
+  <div class="card" style="max-width:660px;border-color:var(--rule-strong);box-shadow:var(--shadow)">
+    <div style="font-size:16px;font-weight:600;margin-bottom:5px">Unpair this Mac from <span class="mono" style="font-size:15px">flt_8Q2W6NKD</span>?</div>
+    <p class="sm" style="margin:0 0 16px;color:var(--ink-secondary);line-height:1.55">This Mac stops being able to prove it belongs to the fleet. Nothing is deleted from the fleet, and nothing is deleted from this Mac except the two secrets that prove membership.</p>
+
+    <div class="lab" style="margin-bottom:7px">Stays on this Mac</div>
+    <div style="margin-bottom:15px">
+      <div class="wrapx" style="align-items:flex-start;gap:9px;margin-bottom:6px">
+        <span class="dot dot-ok" style="margin-top:6px"></span>
+        <span class="sm" style="flex:1;color:var(--ink-secondary);line-height:1.5">The <b>38 reports</b> already downloaded here. They are files on this Mac, not fleet records, and they open exactly as they do now.</span>
+      </div>
+      <div class="wrapx" style="align-items:flex-start;gap:9px">
+        <span class="dot dot-ok" style="margin-top:6px"></span>
+        <span class="sm" style="flex:1;color:var(--ink-secondary);line-height:1.5">Your <b>provider keys and their spending limits</b>. They are held under a different Keychain service and are not touched.</span>
+      </div>
+    </div>
+
+    <div class="lab" style="margin-bottom:7px">Stops working on this Mac</div>
+    <div style="margin-bottom:15px">
+      <div class="wrapx" style="align-items:flex-start;gap:9px;margin-bottom:6px">
+        <span class="dot dot-off" style="margin-top:6px"></span>
+        <span class="sm" style="flex:1;color:var(--ink-secondary);line-height:1.5">Run progress reaching your paired phones. Runs still run; the phone stops hearing about them.</span>
+      </div>
+      <div class="wrapx" style="align-items:flex-start;gap:9px;margin-bottom:6px">
+        <span class="dot dot-off" style="margin-top:6px"></span>
+        <span class="sm" style="flex:1;color:var(--ink-secondary);line-height:1.5"><b>Agent mode.</b> Its access token is removed as well, so an agent still holding the old one stops being let in — switching agent mode back on issues a new token to paste.</span>
+      </div>
+      <div class="wrapx" style="align-items:flex-start;gap:9px">
+        <span class="dot dot-off" style="margin-top:6px"></span>
+        <span class="sm" style="flex:1;color:var(--ink-secondary);line-height:1.5">Depositing a key for cloud runs.</span>
+      </div>
+    </div>
+
+    <div class="card" style="border-color:var(--warn);background:var(--warn-wash);padding:12px 14px;margin-bottom:16px">
+      <span class="chip chip-warn">Cannot be undone from this Mac</span>
+      <p class="sm" style="margin:8px 0 6px;color:var(--ink-secondary);line-height:1.5">The fleet <b>keeps this machine's row</b>. This app has no route that removes it, so <span class="mono xs">Studio Mac</span> stays listed on your phone until somebody removes it in the admin console.</p>
+      <p class="sm" style="margin:0;color:var(--ink-secondary);line-height:1.5">Pairing again <b>does not rejoin <span class="mono xs">flt_8Q2W6NKD</span></b>. It creates a new fleet, and your phones stay pointed at the old one.</p>
+    </div>
+
+    <div class="wrapx">
+      <button class="btn btn-primary">Unpair this Mac</button>
+      <button class="btn btn-text">Cancel</button>
+    </div>
+  </div>
+  <figcaption><b>macOS — the confirmation, and the reason it is long</b><span>Every line here was established against the tree rather than written to sound safe. <span style="font-weight:600">Stays</span> comes first because the honest answer is mostly reassuring — reports are ordinary files and provider keys live under a different Keychain service — and leading with loss would overstate what happens. The <span class="mono">--warn</span> block carries the two facts a reassuring dialogue would omit: the fleet keeps the row because <em>this Mac cannot address itself</em> to remove it, and re-pairing mints a <em>new</em> fleet because <code class="mono">POST /v1/pairing/codes</code> with no credential creates one. <span style="font-weight:600">The confirm button is ink-filled, never proof-red.</span> Red here is the corroboration accent of §6 — the colour of a claim being proven — and borrowing it for danger would make one accent mean two things; the sheet spends no red at all, which also leaves the section's one filled red moment where it belongs, on <em>Pair this Mac</em>. The report count is the same listing the Reports section renders; before that listing loads the sentence simply names no number rather than guessing one.</span></figcaption>
+</figure>
+</div>
+
+<div class="wrapfig">
+<figure>
+  <div class="win" style="max-width:760px">
+    <div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+      <span class="sm" style="font-weight:500;margin-left:6px">Fleet</span></div>
+    <div class="pad">
+      <div class="empty">
+        <div class="lab">This Mac isn't paired yet</div>
+        <p class="sm muted" style="max-width:52ch;margin:9px auto 14px;line-height:1.55">Pairing creates your fleet on this machine. It is free, needs no account, and nothing is sent anywhere but your own endpoint. Your phone joins the same fleet afterwards, with a code from here.</p>
+        <div class="card" style="border-color:var(--info);background:var(--info-wash);max-width:52ch;margin:0 auto 16px;text-align:left;padding:11px 13px">
+          <p class="xs" style="margin:0;line-height:1.55;color:var(--ink-secondary)">This Mac left <span class="mono">flt_8Q2W6NKD</span> a moment ago. That fleet still exists and still lists this machine — pairing here starts a <em>new</em> one.</p>
+        </div>
+        <button class="btn btn-red">Pair this Mac</button>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>macOS — unpaired, immediately after unpairing</b><span>The same empty state as section 3's first frame, plus one <span class="mono">--info</span> note that only this launch can draw: the fleet id came from the pairing that happened in this process and is not persisted, so after a relaunch the note is simply absent and the state is the ordinary unpaired one. <span class="mono">--info</span> and not <span class="mono">--warn</span> because nothing is wrong — it marks provenance, which is exactly what DESIGN.md reserves it for. The red fill returns here because the action is available again, and it is once more the viewport's only one.</span></figcaption>
+</figure>
+</div>
+
+<div class="wrapfig">
+<figure>
+  <div class="win" style="max-width:760px">
+    <div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
+      <span class="sm" style="font-weight:500;margin-left:6px">Fleet</span></div>
+    <div style="padding:12px 24px 20px">
+      <div class="row">
+        <span class="dot dot-warn"></span>
+        <span class="grow"><div style="font-weight:500">Studio Mac <span class="mono xs faint">— this machine</span></div>
+          <div class="mono xs faint">paired 2 Aug · credential refused 09:14:02</div></span>
+        <button class="btn btn-text xs">Rename</button>
+      </div>
+      <div class="card" style="margin:14px 0 0;border-color:var(--warn);background:var(--warn-wash)">
+        <span class="chip chip-warn">Credential refused</span>
+        <div class="sm" style="font-weight:500;margin:7px 0 3px">The fleet rejected this Mac's credential.</div>
+        <p class="xs" style="margin:0 0 12px;line-height:1.55;color:var(--ink-secondary)">This can be a bad minute at the server rather than a revoked machine, so nothing has been deleted and the app will try again on its next launch. Pairing is still refused — a refusal is not proof this Mac is out of the fleet, and pairing on the strength of one would start a second fleet. Unpairing is the deliberate way out, and it works from here.</p>
+        <div class="wrapx">
+          <button class="btn btn-ghost" disabled>Pair this Mac</button>
+          <button class="btn btn-ghost">Unpair this Mac</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>macOS — unpairing a Mac the fleet has already refused</b><span>The state that makes the pair of controls coherent. <span style="font-weight:600">Pair stays disabled and Unpair stays enabled</span>, and the asymmetry is the whole argument: pairing on a rejection would silently start a second fleet on the strength of a 401 that may clear by itself, whereas unpairing is a person choosing to leave and is safe whether the credential was revoked or merely refused for a minute. Unpairing here removes bytes the server may already have forgotten, which is not an error and is not reported as one — nor is pressing it twice. The row dot is <span class="mono">--warn</span>, not <span class="mono">--error</span>: the machine is not broken, its proof is being declined.</span></figcaption>
 </figure>
 </div>
 

@@ -105,4 +105,49 @@ final class PairingPanelTests: XCTestCase {
             XCTAssertNotEqual(wash, .info, "DESIGN.md reserves --info for where a claim came from")
         }
     }
+
+    // MARK: - A10 · the unpair sheet spends no proof-red
+
+    /// A source scan, because the rule is about a *style token appearing at all* and
+    /// no rendered assertion can see the absence of one.
+    ///
+    /// Red is the corroboration accent of DESIGN.md §6 — the colour of a claim being
+    /// proven. Borrowing it for a destructive confirmation would make one accent mean
+    /// two things, and would put a second filled red moment in a section whose one
+    /// red moment belongs on *Pair this Mac*, where the action is available.
+    func testTheUnpairSheetUsesNoProofFill() throws {
+        let sheet = try String(contentsOf: uiSources.appendingPathComponent("Fleet/UnpairSheet.swift"), encoding: .utf8)
+
+        XCTAssertFalse(
+            sheet.contains("style: .proof"),
+            "the confirm is an ink fill; a proof fill here spends the corroboration accent on danger"
+        )
+        XCTAssertFalse(sheet.contains("theme.proof"), "and no proof tint by another route")
+        XCTAssertTrue(
+            sheet.contains("style: .primary"),
+            "…while still being a committed-looking control rather than a ghost"
+        )
+    }
+
+    /// The control for the scan above.
+    ///
+    /// A `contains` that matches nothing and a file with nothing to find produce the
+    /// same green. This requires the same probe to locate the `.proof` that is
+    /// genuinely there, on the pair action, so the sheet's clean pass is evidence.
+    func testTheProofScanCanFindAProofFill() throws {
+        let panel = try String(contentsOf: uiSources.appendingPathComponent("Fleet/PairingPanel.swift"), encoding: .utf8)
+        XCTAssertTrue(
+            panel.contains(".proof"),
+            "the probe must find the pair action's red fill, or its verdict on the sheet means nothing"
+        )
+    }
+
+    private var uiSources: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()   // …/Tests/DossierUITests
+            .deletingLastPathComponent()   // …/Tests
+            .deletingLastPathComponent()   // …/apps/macos
+            .appendingPathComponent("Sources")
+            .appendingPathComponent("DossierUI")
+    }
 }
