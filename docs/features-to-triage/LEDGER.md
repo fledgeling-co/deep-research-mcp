@@ -202,9 +202,9 @@ closed items and nothing removed the row. Verified against the tree on 12 August
 | DOS-api-report-body | No route serves a report's text | **P0** | [brief](DOS-api-report-body.md) | — | `b087fe2` |
 | DOS-run-attention | Four producers, no renderer | P1 | [brief](DOS-run-attention.md) | — | `4f2c794` |
 | DOS-stranded-reservations | Money held against runs that never ran | P1 | [brief](DOS-stranded-reservations.md) | — | `6130677` |
-| DOS-mac-networking | The Mac has intents nothing performs | **P0** | [brief](DOS-mac-networking.md) | `DOS-mac-pairing-redeem` ✓ | running |
-| DOS-run-store-concurrency | A lost-update window durability made wider | P1 | [brief](DOS-run-store-concurrency.md) | — | running |
-| DOS-retention-sweepers | Two stores that only ever grow | P1 | [brief](DOS-retention-sweepers.md) | — | running |
+| DOS-mac-networking | The Mac has intents nothing performs | **P0** | [brief](DOS-mac-networking.md) | `DOS-mac-pairing-redeem` ✓ | `1a9bdfc` |
+| DOS-run-store-concurrency | A lost-update window durability made wider | P1 | [brief](DOS-run-store-concurrency.md) | — | `e2c2e03` |
+| DOS-retention-sweepers | Two stores that only ever grow | P1 | [brief](DOS-retention-sweepers.md) | — | `39415b1` |
 | DOS-run-in-flight | Two built screens nobody can reach | P1 | [brief](DOS-run-in-flight.md) | — | queued |
 | DOS-run-title-summary | The AI title and one-line summary the owner asked for | P1 | [brief](DOS-run-title-summary.md) | — | queued |
 | DOS-mac-unpair | The Mac can pair and cannot leave | P1 | [brief](DOS-mac-unpair.md) | `DOS-mac-pairing-redeem` ✓ | queued |
@@ -215,11 +215,51 @@ closed items and nothing removed the row. Verified against the tree on 12 August
 | DOS-fleet-link-surface | Who holds this fleet, and who held it before | P2 | [brief](DOS-fleet-link-surface.md) | — | queued |
 | DOS-icon-proof-value | The icon generator's red is not the brand's red | P2 | [brief](DOS-icon-proof-value.md) | — | queued |
 | DOS-standalone-builds | A package that only builds inside turbo | P2 | [brief](DOS-standalone-builds.md) | — | queued |
+| DOS-admin-build-error | A build that prints an error and succeeds | P2 | [brief](DOS-admin-build-error.md) | — | queued |
 
 **`DOS-mac-unpair` was added mid-round**, by `DOS-mac-pairing-redeem`: giving the
 Mac a way *into* a fleet created a state the UI cannot leave. `clear()` was
 already built and tested; only the control was missing, and before pairing worked
 that cost nothing.
+
+### What wave 2 found
+
+**Eight stale brief claims, and the pattern is now established rather than
+anecdotal.** `DOS-mac-networking` found **three of its brief's four items already
+closed** — progress reporting went live the moment `DOS-mac-pairing-redeem`
+merged (`RunProgressReporter.cloud()` is the default in `RunHost.swift:143` and
+`HostAssembly.swift:67`, and reads the credential at *send* time); the macOS mock
+already drew the deposit surface; and `attachFleet` is not performable at any
+endpoint, because the Mac holds a device credential rather than an account
+session. All three verified against the tree here. **A brief mined from spec
+deferrals decays as the rounds that close those deferrals land.**
+
+**Two contract cases were encoding the defect.** `DOS-run-store-concurrency`
+found `upserts on { fleetId, id } — the second write updates rather than inserts`
+and its question twin each writing the same unstored fixture twice and asserting
+the second silently won. That *is* the lost update, written down as expected
+behaviour. Third time this fleet has met a suite that agrees with a bug; first
+time it was caught before shipping.
+
+**`.lean()` skips schema defaults**, so a row stored before `revision` existed
+would read back `undefined` — and without a filter clause matching the missing
+path, **every already-stored run would have become permanently unwritable**. A
+migration defect no new-data test could see.
+
+**DR-0001's reversal-cost claim is contradicted by the code.** It says changing
+`REPORT_ANON_RETENTION_DAYS` *"changes already-published reports too — in both
+directions"* and calls that the single most important thing to know before
+changing the value. `anonymousRetentionDays()` has exactly one production caller,
+`publishReport` at `store.ts:442`, which stamps `expiresAt` at publish time — so
+a change reaches later publications only. Verified independently. **DR-0001 is
+the owner's and is left unedited**; the correction is in DR-0003.
+
+**A rebase conflict nearly shipped.** `git rebase … | tail -2 && pnpm turbo …`
+returns *`tail`'s* exit status, so the chain marched past a failed rebase and
+gated a tree with conflict markers in it. `api#typecheck` caught it (TS1185 ×3).
+That is the masked-exit-code trap this repo documents and every round-7 runner
+prompt warns about — written by the orchestrator that then made the mistake.
+Capture `$?` immediately, or put the gate last.
 
 ### What wave 1 found
 
