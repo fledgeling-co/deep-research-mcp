@@ -396,19 +396,44 @@ the tail.
 ## 10. The API change, named
 
 Per the fleet rule that an `apps/api` change is named in the spec and kept
-minimal. Four files:
+minimal. Four files were planned; **three changed**, and the fourth is worth
+recording as a thing that turned out not to be needed:
 
 | File | Change |
 |---|---|
-| `billing.webhooks.ts` | Extract the JWS verifier so one implementation serves both paths; add `assertEnvironment` |
+| `billing.webhooks.ts` | `verifyTransaction` on the existing `JwsAppleWebhooks`, behind the same `verifyJws`; `assertEnvironment` added |
 | `billing.controller.ts` | `POST v1/billing/apple/transaction` |
-| `billing.service.ts` | `redeemAppleTransaction`; harden `bindToFleet` per §5.5 |
-| `billing.module.ts` | Provider wiring |
+| `billing.service.ts` | `redeemAppleTransaction`; `bindToFleet` hardened; `claimForAccount` added |
+| ~~`billing.module.ts`~~ | **No change.** The route injects `APPLE_WEBHOOKS`, which the global `PersistenceModule` already provides and already binds to this class. A new provider would have been a second verifier. |
 
-**Nest DI has bitten this repo twice and no gate covers it**, so a test boots the
-real container (`Test.createTestingModule` compiled against `BillingModule`) and
-resolves the controller. A provider that is declared but not exported, or
-injected by a symbol nobody provides, fails at boot and nowhere else.
+The verifier was **not** extracted into a separate `AppleJwsVerifier` class as the
+plan proposed. Adding the method to the class that already owns the policy
+achieves the same property the extraction was for — one implementation of "is
+this transaction real", not two — with no moved code, so the existing refusal
+suite continues to cover the untouched original.
+
+### 10.1 The Nest DI gate already existed
+
+The brief and the fleet's standing instruction both say Nest DI "has bitten this
+repo twice and no gate covers it." **The second half is out of date.**
+`apps/api/src/app.module.spec.ts` boots the real `AppModule` through
+`NestFactory.create`, and four items have since added a case to it — it is the
+established place for this check, and its own header already reasons that
+`@nestjs/testing` is not a dependency and adding one would touch the lockfile.
+
+So this item added its case there rather than building a second harness. The
+first attempt did build one, and it failed: a hand-rolled module importing
+`PersistenceModule.forRoot()` and `BillingModule` cannot resolve
+`DeviceCredentialGuard`, because `PairingSecrets` comes from the **global**
+`SecretsModule` that only the real root module imports. Booting a model of the
+container proved something about the model. That is the argument for the real
+one, and it is why the case now asserts:
+
+- `BillingController` instantiates, so the guard resolved both of its
+  dependencies out of the two different global modules that hold them;
+- `APPLE_WEBHOOKS` resolves to something whose `verifyTransaction` **answers**
+  when called — the `DOS-fleet-link-surface` shape, where a port gains a method
+  and `app.get` proves a binding exists while saying nothing about its shape.
 
 ## 11. Found in passing
 
@@ -423,6 +448,24 @@ injected by a symbol nobody provides, fails at boot and nowhere else.
 - **Not fixed, reported:** `bindToFleet` had no production callers before this
   item, and `admin.service.spec.ts` reaches into it to build fixtures. Wiring it
   means its behaviour is now load-bearing in production for the first time.
+- **Corrected, not fixed:** the "no gate covers Nest DI" claim above. See §10.1.
+- **Worked around, reported:** `xcodegen` 2.45.4 accepts `storeKitConfiguration`
+  on a scheme and emits
+  `<StoreKitConfigurationFileReference identifier="../../Signing/Dossier.storekit">`,
+  which resolves against neither the project directory nor the scheme directory
+  to a file that exists — the real one is at `apps/ios/Signing/Dossier.storekit`.
+  Removed from the scheme; `SKTestSession(configurationFileNamed:)` reads the
+  configuration from the **test bundle**, where it is a resource, so the suite is
+  unaffected. What is lost is only the convenience of running the app by hand in
+  the simulator with products loaded, which is a human's task on a branch that
+  cannot sign a build anyway.
+- **Measured, not a defect:** `Transaction.unfinished` is eventually consistent.
+  Two purchase-suite cases read it once, immediately, and were asserting the
+  timing rather than the behaviour; both now poll with a bounded deadline and
+  fail by name if nothing arrives.
+- **Not this item's to fix:** `PaywallScreen`'s "Use my own endpoint instead"
+  is still an empty closure, on every frame. It belongs to the bring-your-own
+  endpoint work, not to the till.
 
 ## 12. Deferred children
 
