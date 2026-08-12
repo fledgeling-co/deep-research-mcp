@@ -51,3 +51,4 @@ unnoticed:
 |---|---|---|
 | [DR-0001 — anonymous-report retention](DR-0001-anonymous-report-retention.md) | Provisional | the product owner (APPS-00 open question 3) |
 | [DR-0002 — report pages are `noindex`](DR-0002-report-pages-are-noindex.md) | Accepted | engineering |
+| [DR-0003 — sweeper retention windows](DR-0003-sweeper-retention-windows.md) | Provisional | the product owner |
