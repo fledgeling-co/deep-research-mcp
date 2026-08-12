@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest';
+import fixtures from './label.fixtures.json';
+import {
+  LABEL_UNAVAILABLE_REASONS,
+  MAX_LABEL_SUMMARY,
+  MAX_LABEL_TITLE,
+  NO_REPORT_SUMMARY,
+  NO_SUMMARY_MODEL_SUMMARY,
+  PROVISIONAL_SUMMARY,
+  UNAVAILABLE_SUMMARIES,
+  UNAVAILABLE_SUMMARY,
+  applyGeneratedPair,
+  labelFromQuestion,
+  resolveSettledLabel,
+  runLabelSchema,
+  type LabelUnavailableReason,
+  type RunLabel,
+} from './label';
+
+/**
+ * The producer half of the label model.
+ *
+ * `ledger.test.ts` already covers `labelFromQuestion`, `upgradeLabel` and the
+ * schema's blank-refusal. What is tested here is the part that decides whether
+ * a row ever stops saying "pending", and the part that is the ONLY way a label
+ * becomes `generated` — which is the one provenance a bug could use to put a
+ * fabricated sentence on a spend register.
+ */
+
+const asLabel = (raw: { title: string; summary: string; provenance: string }): RunLabel =>
+  runLabelSchema.parse(raw);
+
+describe('the unavailable reasons', () => {
+  it('pins every sentence to the cross-language fixture', () => {
+    for (const reason of LABEL_UNAVAILABLE_REASONS) {
+      expect(UNAVAILABLE_SUMMARIES[reason]).toBe(fixtures.summaries[reason]);
+    }
+    expect(PROVISIONAL_SUMMARY).toBe(fixtures.provisionalSummary);
+  });
+
+  it('covers every reason with a distinct, non-blank sentence', () => {
+    const sentences = LABEL_UNAVAILABLE_REASONS.map((r) => UNAVAILABLE_SUMMARIES[r]);
+    // Distinct is the whole point: three reasons collapsing onto one sentence
+    // is the "small lie by implication" this feature exists to avoid.
+    expect(new Set(sentences).size).toBe(LABEL_UNAVAILABLE_REASONS.length);
+    for (const s of sentences) expect(s.trim().length).toBeGreaterThan(0);
+  });
+
+  it('keeps the named constants and the record in step', () => {
+    expect(UNAVAILABLE_SUMMARIES['generation-failed']).toBe(UNAVAILABLE_SUMMARY);
+    expect(UNAVAILABLE_SUMMARIES['no-report']).toBe(NO_REPORT_SUMMARY);
+    expect(UNAVAILABLE_SUMMARIES['no-summary-model']).toBe(NO_SUMMARY_MODEL_SUMMARY);
+  });
+});
+
+describe('resolveSettledLabel', () => {
+  for (const row of fixtures.resolution) {
+    it(row.name, () => {
+      const out = resolveSettledLabel(
+        asLabel(row.current),
+        row.reason as LabelUnavailableReason,
+      );
+      expect(out).toEqual(asLabel(row.expected));
+    });
+  }
+
+  it('is total: every provenance x reason yields a valid label', () => {
+    const provenances = ['generated', 'provisional', 'unavailable'] as const;
+    for (const provenance of provenances) {
+      for (const reason of LABEL_UNAVAILABLE_REASONS) {
+        const current = asLabel({ title: 'A title', summary: 'A summary', provenance });
+        const out = resolveSettledLabel(current, reason);
+        expect(runLabelSchema.safeParse(out).success).toBe(true);
+        expect(out.title.trim().length).toBeGreaterThan(0);
+        expect(out.summary.trim().length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('never leaves a settled run saying "pending"', () => {
+    // The promise `provisional` makes. A settled row that still says a summary
+    // is coming is an unlabelled debit in a politer hat.
+    for (const reason of LABEL_UNAVAILABLE_REASONS) {
+      const out = resolveSettledLabel(labelFromQuestion('What does X cost?'), reason);
+      expect(out.provenance).toBe('unavailable');
+      expect(out.summary).not.toBe(PROVISIONAL_SUMMARY);
+    }
+  });
+
+  it('never invents a summary from the question', () => {
+    const question = 'Do vector DBs hold 10 million vectors in memory, and at what cost?';
+    for (const reason of LABEL_UNAVAILABLE_REASONS) {
+      const out = resolveSettledLabel(labelFromQuestion(question), reason);
+      // The summary is a stated fact about the absence, never a sentence
+      // reconstructed from what the person typed.
+      expect(Object.values(UNAVAILABLE_SUMMARIES)).toContain(out.summary);
+      expect(out.summary).not.toContain('vector');
+    }
+  });
+
+  it('keeps the title, so the row is legible as the same row', () => {
+    const before = labelFromQuestion('Managed Postgres pricing, by workload shape');
+    const after = resolveSettledLabel(before, 'no-report');
+    expect(after.title).toBe(before.title);
+  });
+
+  it('is idempotent', () => {
+    const once = resolveSettledLabel(labelFromQuestion('A question'), 'no-report');
+    const twice = resolveSettledLabel(once, 'generation-failed');
+    expect(twice).toEqual(once);
+  });
+});
+
+describe('applyGeneratedPair', () => {
+  for (const row of fixtures.generated) {
+    it(row.name, () => {
+      const out = applyGeneratedPair(asLabel(row.current), row.title, row.summary);
+      expect(out).toEqual(asLabel(row.expected));
+    });
+  }
+
+  it('cuts an over-long summary to the wire limit rather than failing the schema', () => {
+    // The defect this guards: the engine's store permits 5,000 characters and
+    // the wire permits 600, so a perfectly good generated summary would 400 at
+    // the commit endpoint — a run that worked, recorded as one that failed.
+    const long = 'word '.repeat(2_000);
+    const out = applyGeneratedPair(labelFromQuestion('A question'), 'A title', long);
+    expect(out.provenance).toBe('generated');
+    expect([...out.summary].length).toBeLessThanOrEqual(MAX_LABEL_SUMMARY);
+    expect(runLabelSchema.safeParse(out).success).toBe(true);
+    expect(fixtures.limits.summaryLimit).toBe(MAX_LABEL_SUMMARY);
+  });
+
+  it('cuts an over-long title to the wire limit', () => {
+    const long = 'word '.repeat(2_000);
+    const out = applyGeneratedPair(labelFromQuestion('A question'), long, 'A summary');
+    expect(out.provenance).toBe('generated');
+    expect([...out.title].length).toBeLessThanOrEqual(MAX_LABEL_TITLE);
+    expect(runLabelSchema.safeParse(out).success).toBe(true);
+    expect(fixtures.limits.titleLimit).toBe(MAX_LABEL_TITLE);
+  });
+
+  it('is the only route to a generated provenance, and refuses a blank pair', () => {
+    const current = labelFromQuestion('A question');
+    for (const [title, summary] of [['', ''], ['  ', 'ok'], ['ok', '\t\n']]) {
+      const out = applyGeneratedPair(current, title as string, summary as string);
+      expect(out.provenance).toBe('unavailable');
+      expect(out.summary).toBe(UNAVAILABLE_SUMMARY);
+    }
+  });
+
+  it('always yields a schema-valid label, whatever it is handed', () => {
+    const current = labelFromQuestion('A question');
+    const nasty = ['', ' ', '\u0000', '𝕏'.repeat(500), 'word '.repeat(5_000)];
+    for (const title of nasty) {
+      for (const summary of nasty) {
+        expect(runLabelSchema.safeParse(applyGeneratedPair(current, title, summary)).success)
+          .toBe(true);
+      }
+    }
+  });
+
+  it('replaces one generated pair with a better one', () => {
+    const first = applyGeneratedPair(labelFromQuestion('q'), 'First', 'First summary.');
+    const second = applyGeneratedPair(first, 'Second', 'Second summary.');
+    expect(second.title).toBe('Second');
+    expect(second.provenance).toBe('generated');
+  });
+});

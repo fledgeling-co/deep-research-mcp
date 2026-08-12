@@ -316,6 +316,34 @@ public final class RunEngine: @unchecked Sendable {
 
     // MARK: - Outcomes
 
+    /// Record the generated title and one-line summary for a run.
+    ///
+    /// **This is the seam `DOS-run-host` §9.3 deferred**, and it carries a pair
+    /// rather than producing one. Nothing in this app calls a model: the engine
+    /// already generates this on every completed run and already meters it,
+    /// reserving `UTILITY_CALL_BAND` under `title:<runId>` *before* the call and
+    /// skipping entirely when no utility model is configured. A second call
+    /// here would bill a provider key with nothing on any screen to say so,
+    /// which is precisely the surprise the budget work exists to prevent.
+    ///
+    /// Passing an empty pair is how a caller records that generation ran and
+    /// failed — `applyGeneratedPair` turns it into a stated `unavailable`
+    /// rather than a `generated` label with nothing in it. **No summary is ever
+    /// invented for a run with no output.**
+    ///
+    /// Journalled rather than written to the record directly, because the
+    /// record is *"a CACHE of the journal, never a second source of truth"* and
+    /// `SpendLedger` projects the money straight off these events.
+    public func titleGenerated(runId: String, title: String, summary: String) {
+        commit(runId) { seq, at in
+            RunEvent(
+                seq: seq, at: at, kind: .titleGenerated,
+                detail: title.isEmpty ? "title generation failed" : "titled",
+                generated: RunEvent.GeneratedPair(title: title, summary: summary)
+            )
+        }
+    }
+
     public func succeeded(runId: String, memberId: String, detail: String) -> [EngineAction] {
         commit(runId) { seq, at in
             RunEvent(seq: seq, at: at, kind: .memberDone, memberId: memberId, detail: detail)
