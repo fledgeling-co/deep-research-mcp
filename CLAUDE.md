@@ -84,6 +84,18 @@ then fails at *link* time with `Undefined symbols`, naming an init that still
 reads correctly in the source. The tell is a link error rather than a compile
 error, in a file nobody touched. It has fired four times.
 
+**A vitest suite can be counted twice.** `render.test.ts` imported its fixture
+from `./runs.test.js` — a *test* module — and vitest registers the tests of
+anything a spec imports, so `runs.test.ts` ran twice and `packages/app-mcp`
+reported **241** where the truth was **219**. Found by `DOS-app-mcp-tools`, which
+moved the fixture to a non-test module. Import fixtures from `*.fixture.ts`,
+never from a sibling spec, and treat a test count that jumps without new tests as
+the symptom.
+
+That is a fourth way a gate here lies, and the odd one out: turbo's replay and
+swift-testing's green zero both *under*-report work, and this one *over*-reports
+it.
+
 ## Design contract
 
 `design/DESIGN.md` is authoritative on pixels and is **derived, not invented** —
