@@ -27,28 +27,95 @@ export const RUN_NOTICE_STORE = Symbol('RunNoticeStore');
 export const RUN_NOTIFIER = Symbol('RunNotifier');
 export const RUN_ACTIVITY_NOTIFIER = Symbol('RunActivityNotifier');
 
+/**
+ * The revision a document carries before it has ever been stored.
+ *
+ * Zero means *I did not read this from the store*, so a `save` carrying it is an
+ * insert and conflicts if the row is already there. A stored revision is always
+ * at least 1, which is what makes the two cases distinguishable without a second
+ * method and without a flag.
+ */
+export const UNSTORED_REVISION = 0;
+
+/**
+ * A write that was based on a document which has since moved on.
+ *
+ * The whole point of this type is that it is **not silent**. A whole-document
+ * write with no condition on it lets two writers that read the same revision
+ * both report success while one of the two changes is gone — a run reporting
+ * progress on a timer and a runner raising a clarifying question are exactly
+ * that pair, and the lost one is the question the run is then waiting on for
+ * ever.
+ *
+ * Losing is therefore an error the caller can act on rather than an outcome it
+ * cannot see. `RunsService` re-reads and re-applies; a conflict that survives
+ * that surfaces as 409, which is a request worth repeating rather than a bug
+ * report.
+ */
+export class RevisionConflictError extends Error {
+  constructor(
+    readonly collection: 'run' | 'question',
+    readonly id: string,
+    readonly expected: number,
+  ) {
+    super(
+      expected === UNSTORED_REVISION
+        ? `${collection} ${id} already exists`
+        : `${collection} ${id} has moved on from revision ${expected}`,
+    );
+    this.name = 'RevisionConflictError';
+  }
+}
+
 export type RunDoc = Run & {
   /** The authorisation scope for every query, taken from the credential. */
   fleetId: string;
+  /**
+   * Optimistic-concurrency token, advanced by every accepted write.
+   *
+   * Storage bookkeeping rather than client data: `toRun` is an explicit mapper
+   * and does not carry it over the wire.
+   */
+  revision: number;
 };
 
 export interface RunStore {
   listByFleet(fleetId: string, limit: number): Promise<RunDoc[]>;
   find(fleetId: string, runId: string): Promise<RunDoc | null>;
-  /** Upsert on `{ fleetId, id }`. */
-  upsert(doc: RunDoc): Promise<RunDoc>;
+  /**
+   * Writes a run on `{ fleetId, id }`, **only if it is still at the revision the
+   * caller read**, and returns it at its new revision.
+   *
+   * `UNSTORED_REVISION` inserts. Anything else updates, and matches nothing
+   * unless the stored document is still exactly there.
+   *
+   * A write that does not match raises `RevisionConflictError` and stores
+   * nothing. That is the guarantee, and it is stated here rather than in an
+   * adapter because both adapters have to honour it: a store that quietly
+   * applied a stale write would satisfy every other line of this port.
+   */
+  save(doc: RunDoc): Promise<RunDoc>;
 }
 
 export type QuestionDoc = ClarifyingQuestion & {
   fleetId: string;
   /** Which devices it was delivered to, and which of them is the origin. */
   deliveredTo: { deviceId: string; deviceName: string; isOrigin: boolean }[];
+  /** Same token, same rule — see `RunDoc.revision`. */
+  revision: number;
 };
 
 export interface QuestionStore {
   open(fleetId: string, runId: string): Promise<QuestionDoc | null>;
   find(fleetId: string, questionId: string): Promise<QuestionDoc | null>;
-  upsert(doc: QuestionDoc): Promise<QuestionDoc>;
+  /**
+   * The same conditional write as `RunStore.save`, and here for the same reason
+   * rather than for symmetry: two devices may answer one question inside a
+   * single round trip, and "read it, see it is unanswered, write the answer" is
+   * a check that a second writer can walk straight through. The loser conflicts,
+   * re-reads, and finds the answer that did land.
+   */
+  save(doc: QuestionDoc): Promise<QuestionDoc>;
 }
 
 /**

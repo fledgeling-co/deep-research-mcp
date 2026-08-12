@@ -18,6 +18,7 @@ import type {
   RunNotifier,
   RunStore,
 } from '../runs/ports';
+import { RevisionConflictError, UNSTORED_REVISION } from '../runs/ports';
 import { buildStoredNotice, tallyDeaths, type NoticeDeliveryPatch } from './run-notice.shape';
 
 /**
@@ -35,6 +36,37 @@ import { buildStoredNotice, tallyDeaths, type NoticeDeliveryPatch } from './run-
 
 function key(fleetId: string, id: string): string {
   return `${fleetId}::${id}`;
+}
+
+/**
+ * Compare the stored revision, then set — or refuse.
+ *
+ * Shared by both stores below because the rule is one rule; two copies of it is
+ * how the run half and the question half come to disagree about what a stale
+ * write does. Returns the error rather than throwing so each caller can reject
+ * its own promise without a `try` around a synchronous map access.
+ *
+ * The stored document is the caller's, cloned, with its revision advanced. The
+ * caller's own object is never the one in the map (a caller mutating what it
+ * passed would otherwise reach into the store), and the revision it holds is
+ * deliberately NOT updated in place: the next write has to come from a read, and
+ * a caller silently carrying a fresh revision on a stale document is the exact
+ * shape this guards against.
+ */
+function compareAndSet<T extends { id: string; revision: number }>(
+  rows: Map<string, T>,
+  rowKey: string,
+  doc: T,
+  collection: 'run' | 'question',
+): T | RevisionConflictError {
+  const current = rows.get(rowKey);
+  const currentRevision = current?.revision ?? UNSTORED_REVISION;
+  if (currentRevision !== doc.revision) {
+    return new RevisionConflictError(collection, doc.id, doc.revision);
+  }
+  const stored = { ...structuredClone(doc), revision: doc.revision + 1 };
+  rows.set(rowKey, stored);
+  return stored;
 }
 
 export class MemoryRunStore implements RunStore {
@@ -56,13 +88,22 @@ export class MemoryRunStore implements RunStore {
     return Promise.resolve(found === null ? null : structuredClone(found));
   }
 
-  upsert(doc: RunDoc): Promise<RunDoc> {
-    const stored = structuredClone(doc);
-    this.runs.set(key(doc.fleetId, doc.id), stored);
-    return Promise.resolve(structuredClone(stored));
+  /**
+   * The conditional write, in memory.
+   *
+   * Trivially atomic here — nothing awaits between the read and the set, so the
+   * comparison and the write cannot be interleaved. That is exactly why the rule
+   * has to be stated on the port rather than discovered from this
+   * implementation: the memory store would behave correctly under an
+   * unconditional write too, and the Mongo store would not.
+   */
+  save(doc: RunDoc): Promise<RunDoc> {
+    const stored = compareAndSet(this.runs, key(doc.fleetId, doc.id), doc, 'run');
+    return stored instanceof RevisionConflictError
+      ? Promise.reject(stored)
+      : Promise.resolve(structuredClone(stored));
   }
 }
-
 export class MemoryQuestionStore implements QuestionStore {
   private readonly questions = new Map<string, QuestionDoc>();
 
@@ -79,10 +120,11 @@ export class MemoryQuestionStore implements QuestionStore {
     return Promise.resolve(found === null ? null : structuredClone(found));
   }
 
-  upsert(doc: QuestionDoc): Promise<QuestionDoc> {
-    const stored = structuredClone(doc);
-    this.questions.set(key(doc.fleetId, doc.id), stored);
-    return Promise.resolve(structuredClone(stored));
+  save(doc: QuestionDoc): Promise<QuestionDoc> {
+    const stored = compareAndSet(this.questions, key(doc.fleetId, doc.id), doc, 'question');
+    return stored instanceof RevisionConflictError
+      ? Promise.reject(stored)
+      : Promise.resolve(structuredClone(stored));
   }
 }
 

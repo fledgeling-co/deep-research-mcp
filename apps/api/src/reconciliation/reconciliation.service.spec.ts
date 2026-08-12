@@ -16,6 +16,7 @@ import { MemoryLedgerStore } from '../persistence/ledger.memory.store';
 import { MemoryRunStore } from '../persistence/run.memory.stores';
 import { MemoryVaultStore } from '../persistence/vault.memory.store';
 import type { RunDoc } from '../runs/ports';
+import { UNSTORED_REVISION } from '../runs/ports';
 import { EnvVaultKeyring } from '../vault/vault.keyring';
 import { VaultService } from '../vault/vault.service';
 import { ReconciliationService } from './reconciliation.service';
@@ -128,6 +129,8 @@ function runDoc(over: { id: string; state: RunState; fleetId?: string }): RunDoc
     estimate: { lowUsd: 3, highUsd: 7 },
     reason: null,
     reportSlug: null,
+    // Unstored: every use of this factory plants a run that is not there yet.
+    revision: UNSTORED_REVISION,
   };
 }
 
@@ -178,7 +181,7 @@ describe('ReconciliationService', () => {
   it('leaves a live run’s reservation completely untouched', async () => {
     const { budgets, runs, reconciliation, usage, entries } = harness();
     await budgets.commit(FLEET, commitBody({ runId: 'run_live' }), LONG_AGO);
-    await runs.upsert(runDoc({ id: 'run_live', state: 'running' }));
+    await runs.save(runDoc({ id: 'run_live', state: 'running' }));
 
     const usageBefore = await usage.find(FLEET, 'gemini', periodOf(LONG_AGO));
     const rowBefore = await entries.find(FLEET, 'run_live');
@@ -198,7 +201,7 @@ describe('ReconciliationService', () => {
     async (state) => {
       const { budgets, runs, reconciliation, usage } = harness();
       await budgets.commit(FLEET, commitBody({ runId: 'run_x' }), LONG_AGO);
-      await runs.upsert(runDoc({ id: 'run_x', state }));
+      await runs.save(runDoc({ id: 'run_x', state }));
 
       const result = await reconciliation.reconcile({ ...sweep, apply: true });
 
@@ -418,7 +421,7 @@ describe('ReconciliationService', () => {
     });
     await creditStore.grant({ fleetId: FLEET, purchaseId: 'p1', cents: 5000 });
     await creditStore.commit({ fleetId: FLEET, runId: 'run_split', cents: 100 });
-    await runs.upsert(runDoc({ id: 'run_split', state: 'running' }));
+    await runs.save(runDoc({ id: 'run_split', state: 'running' }));
 
     const result = await reconciliation.reconcile({ ...sweep, apply: true });
 
