@@ -187,6 +187,40 @@ final class NetworkingTests: XCTestCase {
         XCTAssertEqual(rows.first?.position.meter, .inkFill)
     }
 
+    /// The same hazard as the test above, on the field next to it.
+    ///
+    /// `WireBudget.period` is declared `String` rather than `DossierKit`'s
+    /// `BudgetPeriod`, and that is load-bearing rather than lazy: `BudgetPeriod`
+    /// is a `String`-raw `Codable` enum, so a period this build does not know
+    /// would throw and fail the WHOLE `GET /v1/budgets` response — every other
+    /// provider's budget with it — which is precisely what a missing
+    /// `KeyStorageState` case did in `DOS-ios-shell`.
+    ///
+    /// The contract carries three periods today and may carry a fourth before
+    /// this build is replaced; a phone on the App Store cannot be updated in
+    /// step with the server. So this pins the leniency
+    /// (`spec-DOS-budget-period-picker` §6): an unseen period must leave the row
+    /// fully renderable, because the labels it draws — `periodLabel` and
+    /// `periodResetLabel` — arrive on the wire already computed.
+    func testABudgetsResponseWithAnUnknownPeriodStillDecodes() async throws {
+        let transport = RecordingTransport()
+        transport.body = Data(#"""
+        {"rows":[{"provider":"gemini","providerLabel":"Gemini","consoleUrl":"https://x",
+        "optionalNote":null,"keyState":"held-locally","maskedKey":"AI••••3f9a",
+        "budget":{"limitCents":6000,"period":"lunar-fortnight","warnThreshold":0.8},
+        "settledCents":4120,"committedCents":0,"periodStart":0,"periodEnd":0,
+        "periodLabel":"Aug","periodResetLabel":"resets 11 Sep","notice":{"periodStart":0,
+        "warnedAt":null,"breachedAt":null}}],"now":0}
+        """#.utf8)
+
+        let rows = try await api(transport: transport).budgets().rows
+        XCTAssertEqual(rows.first?.budget?.period, "lunar-fortnight", "it decodes verbatim")
+        // The row is not merely decodable — it is fully drawable, off wire text.
+        XCTAssertEqual(rows.first?.pair, "$41.20 / $60")
+        XCTAssertEqual(rows.first?.position.meter, .inkFill)
+        XCTAssertEqual(rows.first?.periodResetLabel, "resets 11 Sep")
+    }
+
     // MARK: - How an identifier becomes a URL
 
     /// The other half of the pin. `DossierRunLifecycleTests/ProgressWireTests`

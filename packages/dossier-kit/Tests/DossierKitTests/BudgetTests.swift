@@ -342,6 +342,43 @@ final class BudgetParityTests: XCTestCase {
         XCTAssertNil(BudgetPeriods.window(.providerCycle, now: Date(), timeZone: zone))
     }
 
+    /// Why no wire type decodes `period` as this enum
+    /// (`spec-DOS-budget-period-picker` §3).
+    ///
+    /// `BudgetPeriod` is a `String`-raw `Codable` enum, so a value outside its
+    /// three cases **throws** — and a throw inside a decoder takes down the whole
+    /// response, not the one field. That is why `apps/ios` declares
+    /// `WireBudget.period` as `String` rather than as this type, and why
+    /// `BudgetLimitStore.Row.period` on the Mac is a `String` too.
+    ///
+    /// Both are deliberate and neither is obvious from the declaration, which is
+    /// exactly how they get "tidied" into the failure `DOS-ios-shell` already
+    /// shipped: one missing `KeyStorageState` case failed the entire
+    /// `GET /v1/budgets` response and emptied the spend screen. This test states
+    /// the hazard next to the type, so the next person to reach for the enum on
+    /// a wire type reads the reason first.
+    func testTheRawEnumThrowsOnAnUnknownPeriodWhichIsWhyTheWireCarriesAString() throws {
+        XCTAssertNil(BudgetPeriod(rawValue: "lunar-fortnight"))
+
+        // The decoder half, demonstrated rather than described.
+        struct Strict: Decodable { let period: BudgetPeriod }
+        struct Lenient: Decodable { let period: String }
+        let json = Data(#"{"period":"lunar-fortnight"}"#.utf8)
+
+        XCTAssertThrowsError(try JSONDecoder().decode(Strict.self, from: json)) { error in
+            guard case DecodingError.dataCorrupted = error else {
+                return XCTFail("an unknown raw value must fail as a corrupted-data decode")
+            }
+        }
+        // The shape the wire types actually use, and the reason they use it.
+        XCTAssertEqual(try JSONDecoder().decode(Lenient.self, from: json).period, "lunar-fortnight")
+
+        // All three declared periods still decode, so leniency has cost nothing.
+        for period in ["calendar-month", "rolling-30d", "provider-cycle"] {
+            XCTAssertNotNil(BudgetPeriod(rawValue: period))
+        }
+    }
+
     // MARK: - Providers
 
     func testProvidersMatchTheSharedFixture() throws {

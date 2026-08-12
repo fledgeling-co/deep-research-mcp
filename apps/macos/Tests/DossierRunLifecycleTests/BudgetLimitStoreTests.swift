@@ -168,6 +168,46 @@ final class BudgetLimitStoreTests: XCTestCase {
         XCTAssertEqual(store().limits(), [])
     }
 
+    /// A period this Mac has never heard of keeps the **ceiling** and loses only
+    /// the editor's reopen state.
+    ///
+    /// This is the degradation, asserted rather than assumed
+    /// (`spec-DOS-budget-period-picker` §6). `Row.period` is a `String` and
+    /// `stored(for:)` guards with `BudgetPeriod(rawValue:)`, so an unknown value
+    /// drops one row's *editor state* — it does not throw, and `limits()` never
+    /// reads the period at all, so the budget carries on being enforced.
+    ///
+    /// The failure this rules out is the one this repo has now paid for three
+    /// times: `DOS-ios-shell` (one missing `KeyStorageState` case emptied the
+    /// whole spend screen), `DOS-mac-unrendered-states` (an unknown
+    /// `Attention.Kind` degraded the entire `StatusSnapshot` to `.empty`), and
+    /// the `LedgerState` fourth-state refusal. Making `Row.period` a
+    /// `BudgetPeriod` would look like tidying and would lose every ceiling on
+    /// the machine the first time a newer Mac wrote a period this one lacks.
+    func testAnUnknownStoredPeriodKeepsTheCeilingAndDropsOnlyTheEditorState() throws {
+        try Data("""
+        {"version":1,"rows":[
+          {"provider":"vercel","limitCents":2500,"warnThreshold":0.8,"period":"lunar-fortnight"},
+          {"provider":"openai","limitCents":6000,"warnThreshold":0.8,"period":"calendar-month"}
+        ]}
+        """.utf8).write(to: paths.budgetsFile)
+
+        // The money half survives: both ceilings are still refused against.
+        XCTAssertEqual(
+            store().limits().sorted { $0.limitCents < $1.limitCents },
+            [
+                BudgetLimit(provider: .vercel, limitCents: 2500),
+                BudgetLimit(provider: .openai, limitCents: 6000),
+            ].sorted { $0.limitCents < $1.limitCents },
+            "an unrenderable period must not disarm a budget"
+        )
+
+        // Only the unreadable row's editor state is lost, and its neighbour is
+        // untouched — the blast radius is one row, never the file.
+        XCTAssertNil(store().stored(for: .vercel))
+        XCTAssertEqual(store().stored(for: .openai)?.period, .calendarMonth)
+    }
+
     /// The file the shell may not write. It needs no new guard — `IntentWriter`
     /// computes its own destination and `RunStoreBoundary` refuses anything
     /// outside `intents/` — and this asserts that the destination it would be
