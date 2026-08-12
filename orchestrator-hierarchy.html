@@ -286,8 +286,9 @@
     <h1 class="wordmark">dossier<span class="stop">.</span></h1>
     <span class="role">fleet ledger &#8212; client apps</span>
     <span class="meta">
-      <b>ai/monorepo-and-design-contract</b> @ 374db3e<br>
-      489 commits since main &#183; 9 August 2026
+      <b>ai/monorepo-and-design-contract</b> @ 52b2e5e<br>
+      637 commits ahead of origin/main (v0.19.0) &#183; 12 August 2026<br>
+      rounds 1&#8211;6 drawn below; round 7 in docs/features-to-triage/LEDGER.md
     </span>
   </header>
 
@@ -829,7 +830,7 @@
       <li><strong>No rendered-UI review of the Mac's new screens</strong><span>There is no SwiftUI snapshot harness in this repo, and design-review's probes target the HTML mocks. A WCAG sweep over the painted text pairs was substituted, with negative controls &#8212; stronger than nothing, weaker than a screenshot.</span></li>
       <li><strong>npm publish was never run</strong><span>dossier-app-mcp ships its artifact, its release workflow and a pack test that installs the tarball outside the workspace. That npx works from a genuinely clean machine cannot be proved until a human cuts the tag.</span></li>
       <li><strong>The App Group is unprovisioned</strong><span>It needs a Team ID, so the iOS push and Live Activity paths cannot be verified on device from here.</span></li>
-      <li><strong>Nothing is pushed</strong><span>All 489 commits sit on ai/monorepo-and-design-contract, unmerged to main.</span></li>
+      <li><strong>Nothing is public</strong><span>637 commits sit ahead of origin/main, which is untouched at v0.19.0. Local main was fast-forwarded to the integration branch on 12 August on the owner&#8217;s decision, so &#8220;commits since main&#8221; stopped measuring what it says &#8212; the honest baseline is origin/main.</span></li>
     </ul>
   </section>
 
