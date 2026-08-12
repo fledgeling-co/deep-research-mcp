@@ -304,5 +304,126 @@ export function describeLedgerStoreContract(label: string, harness: LedgerHarnes
       await store.record(doc);
       expect(doc).toEqual(before);
     });
+
+    // ── the labelled reversal (DOS-stranded-reservations) ────────────────────
+
+    /**
+     * A release zeroes the money and keeps the words.
+     *
+     * The title surviving is the acceptance criterion, not a nicety: a charge
+     * cannot be unlabelled and neither can its reversal, so a reader of the
+     * ledger must still be able to see what the money had been held for.
+     */
+    it('releases a committed run row, zeroing it and keeping its label', async () => {
+      await store.record(
+        makeRunRow({
+          title: 'Competitor pricing sweep',
+          summary: 'A research run',
+          amountCents: 250 as Cents,
+          charges: [{ provider: 'gemini', cents: 250 }] as LedgerCharge[],
+        }),
+      );
+
+      const released = await store.release({
+        fleetId: FLEET,
+        runId: 'run_1',
+        summary: 'Released — this run never ran.',
+      });
+
+      expect(released?.state).toBe('settled');
+      expect(released?.amountCents).toBe(0);
+      expect(released?.title).toBe('Competitor pricing sweep');
+      expect(released?.summary).toBe('Released — this run never ran.');
+      expect(released?.kind === 'run' ? released.charges : null).toEqual([]);
+    });
+
+    it('drops a released row out of the period total', async () => {
+      await store.record(makeRunRow({ amountCents: 250 as Cents }));
+      await store.release({ fleetId: FLEET, runId: 'run_1', summary: 'Released.' });
+      expect(
+        await store.summarise({ fleetId: FLEET, periodStart: PERIOD_START, periodEnd: PERIOD_END }),
+      ).toEqual({ totalCents: 0, runCount: 1 });
+    });
+
+    /**
+     * A settled row records money that really moved. A reconciliation that
+     * could rewrite one would be able to erase a real charge.
+     */
+    it('refuses to release a row that already settled', async () => {
+      await store.record(makeRunRow());
+      await store.settle({
+        fleetId: FLEET,
+        runId: 'run_1',
+        amountCents: 180 as Cents,
+        charges: [{ provider: 'gemini', cents: 180 }] as LedgerCharge[],
+      });
+
+      expect(
+        await store.release({ fleetId: FLEET, runId: 'run_1', summary: 'Released.' }),
+      ).toBeNull();
+
+      const row = await store.find(FLEET, 'run_1');
+      expect(row?.amountCents).toBe(180);
+      expect(row?.state).toBe('settled');
+    });
+
+    /**
+     * A cancelled run's commitment stands by design — DOS-keys-budgets §6.
+     * Releasing it would be this feature quietly reversing that rule.
+     */
+    it('refuses to release a cancelled row', async () => {
+      await store.record(makeRunRow());
+      await store.cancel({ fleetId: FLEET, runId: 'run_1', summary: 'Stopped after 4 minutes.' });
+
+      expect(
+        await store.release({ fleetId: FLEET, runId: 'run_1', summary: 'Released.' }),
+      ).toBeNull();
+
+      const row = await store.find(FLEET, 'run_1');
+      expect(row?.state).toBe('cancelled');
+      expect(row?.amountCents).toBe(250);
+      expect(row?.summary).toBe('Stopped after 4 minutes.');
+    });
+
+    /**
+     * The two id namespaces are different — a run id for a run, a payment id
+     * for a purchase — but one row shape holds both, so a collision is
+     * representable and must not let a reconciliation rewrite a payment.
+     */
+    it('refuses to release a credit purchase whose id collides with a run id', async () => {
+      await store.record(makePurchaseRow({ entryId: 'run_1', fleetId: FLEET }));
+
+      expect(
+        await store.release({ fleetId: FLEET, runId: 'run_1', summary: 'Released.' }),
+      ).toBeNull();
+
+      const row = await store.find(FLEET, 'run_1');
+      expect(row?.kind).toBe('credit-purchase');
+    });
+
+    it('returns null releasing a row that does not exist', async () => {
+      expect(
+        await store.release({ fleetId: FLEET, runId: 'nobody', summary: 'Released.' }),
+      ).toBeNull();
+    });
+
+    /** Running the sweep twice must amend once. */
+    it('returns null on a second release and leaves the row alone', async () => {
+      await store.record(makeRunRow());
+      const first = await store.release({ fleetId: FLEET, runId: 'run_1', summary: 'First.' });
+      const second = await store.release({ fleetId: FLEET, runId: 'run_1', summary: 'Second.' });
+
+      expect(first?.amountCents).toBe(0);
+      expect(second).toBeNull();
+      expect((await store.find(FLEET, 'run_1'))?.summary).toBe('First.');
+    });
+
+    it('scopes a release to the fleet that owns the row', async () => {
+      await store.record(makeRunRow());
+      expect(
+        await store.release({ fleetId: OTHER_FLEET, runId: 'run_1', summary: 'Released.' }),
+      ).toBeNull();
+      expect((await store.find(FLEET, 'run_1'))?.amountCents).toBe(250);
+    });
   });
 }

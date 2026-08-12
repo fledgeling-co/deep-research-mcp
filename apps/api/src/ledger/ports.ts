@@ -131,6 +131,28 @@ export interface LedgerStore {
    */
   cancel(input: { fleetId: string; runId: string; summary: string }): Promise<LedgerDoc | null>;
 
+  /**
+   * Record that a reservation was released because its run never ran.
+   *
+   * **Not a refund, and the distinction is the whole of `DOS-stranded-reservations`.**
+   * `cancel` above records a run that stopped after it started, where the
+   * committed estimate stands. This records money held against a run that never
+   * existed — no work, no tokens, no report — so the amount goes to zero and
+   * the charges empty.
+   *
+   * **Conditional on `committed`**, in the update's own filter rather than in a
+   * check before it. A settled row records money that really moved and a
+   * cancelled row records a commitment that deliberately stands; a
+   * reconciliation may rewrite neither. That condition is also what makes a
+   * second sweep amend nothing and return `null`.
+   *
+   * `title` and `provenance` survive; only the summary is replaced. A charge
+   * cannot be unlabelled and neither can its reversal (APPS-00 § The ledger is
+   * legible), so the words saying what the run was for stay and the summary
+   * says why the money went back.
+   */
+  release(input: { fleetId: string; runId: string; summary: string }): Promise<LedgerDoc | null>;
+
   /** Upgrade a provisional label once generation lands. Never a downgrade. */
   setLabel(input: { fleetId: string; runId: string; label: RunLabel }): Promise<LedgerDoc | null>;
 
