@@ -111,10 +111,11 @@ public final class PairingCoordinator: @unchecked Sendable {
     /// this side — the server offers no "have I already minted one for this device".
     private func completeRedemption(_ result: RedeemOutcome) {
         switch result {
-        case let .paired(_, credentialValue):
+        case let .paired(fleetId, credentialValue):
             do {
                 try credential.adopt(credentialValue)
-                finish(.idle)
+                lock.withLock { inFlight = false }
+                state.paired(fleetId: fleetId)
             } catch {
                 // The error is not interpolated: a Keychain failure stringifies with
                 // an OSStatus and this sentence is rendered.

@@ -128,6 +128,12 @@ public struct SectionDetail: View {
     /// with the sidebar's state, and giving it write access to that state would
     /// let any section move the sidebar for any reason.
     private let onNavigate: (ShellSection) -> Void
+    /// The Fleet section's pairing panel, or nil where nothing has resolved one.
+    ///
+    /// Optional so every existing construction site of this view is unchanged — and
+    /// because a Mac whose pairing position has not been read yet should draw the
+    /// section it always drew rather than guess at one.
+    private let pairing: PairingPanelModel?
 
     public init(
         section: ShellSection,
@@ -139,6 +145,7 @@ public struct SectionDetail: View {
         reports: ReportsSurface = .unloaded,
         snapshot: StatusSnapshot = .empty,
         standings: [ProviderStanding] = [],
+        pairing: PairingPanelModel? = nil,
         budgetEditor: @escaping (ProviderDescriptorLite) -> BudgetEditorModel
             = { BudgetEditorModel(descriptor: $0, limitCents: 0) },
         onNavigate: @escaping (ShellSection) -> Void = { _ in },
@@ -153,6 +160,7 @@ public struct SectionDetail: View {
         self.reports = reports
         self.snapshot = snapshot
         self.standings = standings
+        self.pairing = pairing
         self.budgetEditor = budgetEditor
         self.onNavigate = onNavigate
         self.onIntent = onIntent
@@ -192,6 +200,32 @@ public struct SectionDetail: View {
     private var content: some View {
         if section == .settings {
             SettingsView(settings: settings, sync: sync)
+        } else if section == .fleet, let pairing {
+            // The pairing half of this section is real now; the fleet LIST — other
+            // devices, rename, unpair — is still `DOS-pairing`'s, so its shell line
+            // stays below.
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.md) {
+                    PairingPanel(model: pairing, machineName: snapshot.machine.name) {
+                        onIntent(.pairThisMac, [:])
+                    }
+                    // Only once this Mac is in a fleet. "Only this Mac" is a claim
+                    // about a fleet, and before pairing there is not one to describe.
+                    if case .unpaired = pairing.state {} else {
+                        HairlineDivider()
+                        if let copy = section.emptyState {
+                            EmptyBlock(copy) { onIntent(.shellDidActivate, [:]) }
+                        }
+                        if let owner = section.ownedBy {
+                            Text("This section is the shell. \(owner) fills it in.")
+                                .font(theme.mono)
+                                .foregroundStyle(theme.inkFaint)
+                        }
+                    }
+                }
+                .padding(Spacing.lg)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         } else if section == .reports {
             // Unconditional, unlike the three sections below, and the difference
             // is the point. Those fall through to the shell's empty state until

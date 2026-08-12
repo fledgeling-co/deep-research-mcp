@@ -48,12 +48,32 @@ public final class PairingState: @unchecked Sendable {
 
     private let lock = NSLock()
     private var phase: PairingPhase = .idle
+    private var fleetId: String?
 
     public init() {}
 
     public var current: PairingPhase { lock.withLock { phase } }
 
+    /// The fleet this Mac joined, **for this launch only**.
+    ///
+    /// Held in memory and deliberately not persisted. `spec-DOS-pairing` §3.7 makes
+    /// the credential the whole of this machine's authority over a fleet, so a fleet
+    /// id written beside it would be a second thing claiming to say which fleet this
+    /// Mac belongs to — and the two can disagree. It is shown because a person may
+    /// need to read it aloud, and after a relaunch the panel simply says paired
+    /// without it. Reading it back is the fleet read, which is `DOS-pairing`'s.
+    public var lastFleetId: String? { lock.withLock { fleetId } }
+
     public func publish(_ phase: PairingPhase) {
         lock.withLock { self.phase = phase }
+    }
+
+    /// Success: the fleet is recorded for display and the phase returns to idle,
+    /// because from here on the credential is what says this Mac is paired.
+    public func paired(fleetId: String) {
+        lock.withLock {
+            self.fleetId = fleetId
+            self.phase = .idle
+        }
     }
 }
