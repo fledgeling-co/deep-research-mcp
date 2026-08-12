@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "node -r @swc-node/register src/main.ts",
-    "build": "nest build",
+    "build": "tsgo --noEmit -p tsconfig.build.json && nest build",
     "start": "node dist/main.js",
     "lint": "eslint .",
     "typecheck": "tsgo --noEmit",
