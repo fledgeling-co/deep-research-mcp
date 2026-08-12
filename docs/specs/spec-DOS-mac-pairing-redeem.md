@@ -1,7 +1,7 @@
 # spec-DOS-mac-pairing-redeem — the Mac redeems its own code
 
 **Id:** DOS-mac-pairing-redeem (pre-allocated by `ORCHESTRATOR.md`; not taken from the ledger)
-**Surface:** macos + design · **Priority:** P0 · **Status:** Ready for Plan
+**Surface:** macos + design · **Priority:** P0 · **Status:** Ready for Work
 **Created:** 2026-08-12 · **Last updated:** 2026-08-12
 **Brief:** `docs/features-to-triage/DOS-mac-pairing-redeem.md`
 **Deferred by:** `spec-DOS-macos-credential.md` §8, first row
@@ -284,3 +284,12 @@ re-run `/triage DOS-mac-pairing-redeem` before the planner picks this up.*
 **Ledger row this item would have written, had the ledger not been the orchestrator's:**
 
 `| DOS-mac-pairing-redeem | The Mac redeems its own code | 2026-08-12 | Ready for Plan |`
+
+## Plan — 2026-08-12
+
+Implementation plan: `docs/plans/plan-DOS-mac-pairing-redeem.md` (Plan size: Standard,
+lower end — seven slices, Swift only).
+
+No scope narrowing: every triage assumption maps to a slice, checked mechanically in the
+plan's §3. Every existing path the plan names was verified present and every
+to-be-created path verified absent before the status moved.
