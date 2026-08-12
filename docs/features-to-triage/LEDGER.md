@@ -209,7 +209,7 @@ closed items and nothing removed the row. Verified against the tree on 12 August
 | DOS-run-title-summary | The AI title and one-line summary the owner asked for | P1 | [brief](DOS-run-title-summary.md) | — | `f2f2f4c` |
 | DOS-mac-unpair | The Mac can pair and cannot leave | P1 | [brief](DOS-mac-unpair.md) | `DOS-mac-pairing-redeem` ✓ | `8bea730` |
 | DOS-app-mcp-tools | Stop a run, and read a credit balance | P2 | [brief](DOS-app-mcp-tools.md) | — | `5a39653` |
-| DOS-storekit-completion | The paywall button that takes no money | P2 | [brief](DOS-storekit-completion.md) | — | queued |
+| DOS-storekit-completion | The paywall button that takes no money | P2 | [brief](DOS-storekit-completion.md) | — | `9b09fe5` |
 | DOS-budget-period-picker | One period, and two on the wire that throw | P2 | [brief](DOS-budget-period-picker.md) | — | `2a81a86` |
 | DOS-vault-history | A key was released, and nothing says to whom | P2 | [brief](DOS-vault-history.md) | — | `f387f84` |
 | DOS-fleet-link-surface | Who holds this fleet, and who held it before | P2 | [brief](DOS-fleet-link-surface.md) | — | `b17b406` |
