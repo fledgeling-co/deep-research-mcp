@@ -171,4 +171,18 @@ describe('the attach-machines panel', () => {
     const html = render('linked');
     expect(html.match(/<button/g)).toHaveLength(1);
   });
+
+  /**
+   * A CSS-module class that does not exist is `undefined`, and joining it into
+   * a template literal puts the literal word into the class attribute — the
+   * hazard the admin console's page states in a comment, and one this panel hit
+   * during its own build by reaching for a `num` class `devices.module.css` does
+   * not have. It renders, it looks right in a screenshot, and the styling is
+   * silently absent.
+   */
+  it('emits no undefined class in any state', () => {
+    for (const state of ['unlinked', 'linked', 'owned-elsewhere'] as const) {
+      expect(render(state)).not.toContain('undefined');
+    }
+  });
 });

@@ -143,9 +143,7 @@ export function FleetLinkPanel({ initial }: { initial: FleetLinkStanding }): Rea
             `FleetTenancy.releasedAt` is non-nullable to prevent, so the live
             tenancy never uses the range form the ended ones do. */}
         {attachedAt !== null && (
-          <p className={`${styles.listFoot} ${styles.num}`}>
-            Attached {formatLongDateUTC(new Date(attachedAt))}
-          </p>
+          <p className={styles.listFoot}>Attached {formatLongDateUTC(new Date(attachedAt))}</p>
         )}
         <p className={styles.emptyCopy}>
           {adopted !== null && adopted > 0
