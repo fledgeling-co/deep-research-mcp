@@ -1,6 +1,6 @@
 # spec-DOS-api-build-typecheck — a build that emits a broken artifact and exits 0
 
-**Status:** Ready for Work · **Priority:** P1 · **Surface:** tooling · `apps/api`
+**Status:** Done (on branch, not merged) · **Priority:** P1 · **Surface:** tooling · `apps/api`
 **Brief:** `docs/features-to-triage/DOS-api-build-typecheck.md`
 **Observed by:** `DOS-standalone-builds` §2 (the survey table's one silently-green row)
 
@@ -231,3 +231,93 @@ together mean "the build fails on source that does not typecheck":
   and touching it would change `apps/web`'s deploy in a P1 about `apps/api`.
 - **`apps/web/Dockerfile`** also runs `build` without `typecheck`, but `next
   build` type-checks, so it is not exposed. Left alone.
+
+---
+
+## 7. Progress
+
+Delivered on `feature/DOS-api-build-typecheck`, three commits, **not merged**.
+
+### 7.1 The demonstration, before and after
+
+Identical probe file, identical commands, same worktree.
+
+```
+BEFORE                                        AFTER
+$ pnpm --filter api typecheck                 $ pnpm --filter api typecheck
+  EXIT=1  TS2322                                EXIT=1  TS2322
+$ pnpm --filter api build                     $ pnpm --filter api build
+  Successfully compiled: 199 files with swc     src/…(2,9): error TS2322: …
+  EXIT=0   <-- the defect                       EXIT=1   <-- fixed
+  dist/…/__typeblind_probe.js EMITTED           nothing emitted; previous dist intact
+```
+
+The emitted file, before:
+
+```js
+function probe() {
+    const n = 'this is a string, not a number';
+    return n.toFixed(2);
+}
+```
+
+### 7.2 The deploy path, proved end to end
+
+The pruned Docker context was rebuilt outside Docker, following the Dockerfile's
+own stage order (`out/json` → `pnpm install --frozen-lockfile` → `out/full`):
+
+| Case | `pnpm turbo run build --filter=api` |
+|---|---|
+| pruned context, **no** `COPY tsconfig.base.json` | **exit 2** — `@dossier/contract:build: error TS5083: Cannot read file '…/tsconfig.base.json'` |
+| pruned context, **with** the COPY | **exit 0** — 2 tasks, `Cached: 0 cached` |
+| pruned context, with the COPY, type error added | **exit 1** — `TS2322` |
+
+The middle row is the fix working; the first row is a **pre-existing break this
+item did not cause**: the contract's own `tsc` build already could not resolve
+`tsconfig.base.json` in the pruned context, so `docker build` on
+`apps/api/Dockerfile` was failing before the type check was ever added. The last
+row is the deploy path now failing closed on bad types, which is the point.
+
+### 7.3 Gate
+
+`pnpm exec turbo run lint typecheck build test --force --concurrency=1`
+→ **exit 0**, `Tasks: 24 successful, 24 total`, `Cached: 0 cached, 24 total`.
+
+Counts: api **1228** (baseline 1221 + the 7 new), contract 698, web 427,
+admin 57, app-mcp 255.
+
+`--concurrency=1` is a **contention** accommodation, measured rather than
+assumed. The first forced run at full concurrency failed `api#test` with 52
+failures, the second with 95 — **every one of them `Exceeded timeout of 5000 ms
+for a hook`, not one an assertion**, all in Mongo-backed suites, with the machine
+at load average 526–579 from work outside this fleet. Mongo was up throughout
+(`nc -z 127.0.0.1 27017` open; the harness printed `[mongo] reachable`). Run
+serially on the same tree at load 526, `jest --runInBand` passed **1228/1228,
+exit 0**. No timeout was raised.
+
+### 7.4 The guard caught its own author
+
+The first gate run failed `api#typecheck` on `test/build-typecheck.spec.ts`:
+`noUncheckedIndexedAccess` makes `pkg.scripts.build` `string | undefined`. Fixed
+in its own commit. Worth recording because it is the instrument in this item
+doing exactly what the item is about — the type check finding a defect that the
+transform would have shipped.
+
+### 7.5 Reviews
+
+`external-model-clis: off` (ORCHESTRATOR.md) — **codex: opted out
+(ORCHESTRATOR.md) -> claude** at all three points the pipeline routes
+out-of-family (spec review, plan review, completeness critic). The design call
+between `nest-cli`'s `typeCheck: true` and `tsgo -p tsconfig.build.json` went to
+`claude-fable-5` at high effort with the measurements attached; it chose the
+same option for the same reason (one checker, not two) and contributed the
+`turbo prune` finding that root configs are never carried — which is why the
+`COPY` exists. It also flagged `npx turbo@latest` as an unpinned major, recorded
+in §6 and left alone.
+
+### 7.6 Deferred
+
+Nothing deferred from this item. Two things reported and deliberately not
+touched, both in §6: the unpinned `npx turbo@latest prune` in both Dockerfiles,
+and `apps/web/Dockerfile`'s build-without-typecheck, which is not exposed
+because `next build` type-checks.
