@@ -12,12 +12,14 @@ import { fetchSubjectView } from '@/lib/api-admin';
 import {
   absoluteTime,
   entitlementTone,
+  heldSince,
   meterPercent,
   presentDevice,
   providerLabel,
   providerTone,
   relativeTime,
   sourceLabel,
+  unstampedNote,
   type ChipTone,
 } from '@/lib/present';
 import { ConsoleNav } from '../../../console-nav';
@@ -141,6 +143,7 @@ export default async function SubjectPage({
           <section className={styles.card}>
             <div className={styles.cardHead}>
               <h2 className={styles.h2}>Attached to</h2>
+              {view.heldBy !== null && <Chip tone="ok">held now</Chip>}
             </div>
             {view.heldBy === null ? (
               <p className={styles.empty}>
@@ -152,14 +155,22 @@ export default async function SubjectPage({
                 <p className={styles.empty}>
                   Held by{' '}
                   <Link
-                    href={`/subject/account/${encodeURIComponent(view.heldBy)}`}
+                    href={`/subject/account/${encodeURIComponent(view.heldBy.accountId)}`}
                     className={styles.inlineLink}
                   >
-                    <span className={styles.num}>{view.heldBy}</span>
+                    <span className={styles.num}>{view.heldBy.accountId}</span>
                   </Link>
                   . Cloud runs on these machines read that account&rsquo;s subscription.
                 </p>
-                <DetachForm fleetId={subject.id} heldBy={view.heldBy} />
+                {/* An OPEN interval. `heldSince` has no parameter an end date
+                    could arrive through, so this panel cannot render the
+                    `X → Y` form the ended tenancies below use — which is what
+                    keeps a live row from reading like a closed one. */}
+                <p className={`${styles.rowSub} ${styles.num}`}>{heldSince(view.heldBy)}</p>
+                {unstampedNote(view.unstampedRecords) !== null && (
+                  <p className={styles.hint}>{unstampedNote(view.unstampedRecords)}</p>
+                )}
+                <DetachForm fleetId={subject.id} heldBy={view.heldBy.accountId} />
               </>
             )}
           </section>

@@ -4,12 +4,14 @@ import {
   DEVICE_STALE_AFTER_MS,
   absoluteTime,
   entitlementTone,
+  heldSince,
   meterPercent,
   presentDevice,
   providerLabel,
   providerTone,
   relativeTime,
   sourceLabel,
+  unstampedNote,
 } from './present';
 
 const NOW = 1_786_233_600_000; // 2026-08-09T00:00:00Z
@@ -164,5 +166,64 @@ describe('absoluteTime', () => {
     // Two operators in two timezones must read one string for one event, and
     // `toLocaleString` in a server render is a hydration mismatch (CP §3).
     expect(absoluteTime(NOW)).toBe('2026-08-09 00:00 UTC');
+  });
+});
+
+describe('heldSince — the live tenancy', () => {
+  const holder = { accountId: 'acct_alice', linkedAt: NOW };
+
+  it('states when the current holder took the fleet', () => {
+    expect(heldSince(holder)).toBe('Held since 2026-08-09 00:00 UTC');
+  });
+
+  /**
+   * The defect this whole item is most likely to ship: a live row rendered so
+   * it reads like a closed one. `heldSince` cannot produce the range form,
+   * because it has no parameter an end date could arrive through — this asserts
+   * the output, and the signature is what guarantees it.
+   */
+  it('renders an open interval and never a range', () => {
+    const rendered = heldSince(holder);
+    expect(rendered).not.toContain('→');
+    expect(rendered).not.toContain('->');
+    expect(rendered).toContain('since');
+  });
+
+  /** Two live tenancies differ only by date, never by openness. */
+  it('stays open for a tenancy of any age', () => {
+    for (const linkedAt of [0, NOW - 400 * 24 * 60 * 60_000, NOW]) {
+      expect(heldSince({ accountId: 'acct_alice', linkedAt })).not.toContain('→');
+    }
+  });
+});
+
+describe('unstampedNote — the records nothing can decide about', () => {
+  /** An absent problem is not a row; a "0 records" line is one people skip. */
+  it('says nothing at all when there is nothing undecided', () => {
+    expect(unstampedNote(0)).toBeNull();
+    expect(unstampedNote(-1)).toBeNull();
+  });
+
+  /**
+   * It says WHY, not only how many. A bare number beside a blank cell reads as
+   * "never adopted", which is the exact misreading both rejected backfills were
+   * rejected to avoid: these rows are not known to be un-adopted, they are not
+   * known either way.
+   */
+  it('reports undecidable as undecidable, not as never', () => {
+    const note = unstampedNote(3) ?? '';
+    expect(note).toContain('3 subscription records');
+    expect(note).toContain('cannot say');
+    expect(note).not.toContain('never');
+    // And it says what a detach would do with them, which is nothing.
+    expect(note).toContain('leaves them where they are');
+  });
+
+  it('agrees with itself about one record', () => {
+    const note = unstampedNote(1) ?? '';
+    expect(note).toContain('1 subscription record ');
+    expect(note).toContain('was written');
+    expect(note).not.toContain('records');
+    expect(note).not.toContain('they');
   });
 });

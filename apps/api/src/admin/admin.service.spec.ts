@@ -498,7 +498,7 @@ describe('AdminService', () => {
       // `billing.stores.contract.ts` plants one, because no current write path
       // can produce it — that is the whole reason it cannot be decided about.
       const legacy: Omit<EntitlementDoc, 'adoptedAt'> = {
-        source: 'app-store',
+        source: 'apple',
         sourceKey: 'sub_legacy',
         accountId: 'acct_1',
         fleetId: 'flt_1',
