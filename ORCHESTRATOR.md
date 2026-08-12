@@ -585,12 +585,21 @@ owns the deposit frame. Neither touches the other's.
 
 ### Four things round 7 has already established
 
-**1. The fan-out tool is called `Task`, not `Agent`.** `DOS-stranded-reservations`
-reported that no fan-out tool existed and ran every phase in-session on Opus, so
-the lane table in its prompt was inert. That report is **wrong**:
-`DOS-run-attention` used `Task` in the same wave and its leaf reader landed on
-`haiku`, verified from the transcript. Name the tool in wave-2 prompts — a runner
-that greps for `Agent` finds nothing and silently gives up its whole cost lane.
+**1. Fan-out is NOT reliably available to a workflow-inner runner, and the lane
+table is therefore aspirational.** Of round 7's four runners, **one** had the
+`Task` tool and used it — `DOS-run-attention`'s leaf reader landed on `haiku`,
+verified from the transcript. The other three report having no fan-out tool at
+all and ran every phase in-session on Opus at high effort. So this is not a
+naming problem with a fix; availability simply varies, and a runner cannot be
+told to depend on it.
+
+Two consequences worth planning around. The **cost model is Opus-for-everything**
+in practice, not the mixed-lane model the routing table describes — budget for
+that rather than for the table. And any instruction that *requires* fan-out
+(`ship-feature`'s parallel stages) degrades to a serial in-session pass, which is
+slower but not wrong. Keep the lane block in the prompt — it costs little and
+pays off in the runs where the tool is present — but do not treat an
+"unexercised lanes" note in a report as a runner failure.
 
 **2. Briefs written from spec deferrals go stale, and this round has paid five
 times.** Four register entries were already closed before the round started, and
