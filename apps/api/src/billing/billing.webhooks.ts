@@ -235,9 +235,12 @@ const jwsHeaderSchema = z.object({
  *   verifying would leave the actual facts — the expiry, the revocation date —
  *   unauthenticated inside an authenticated envelope.
  *
- * Not exercised by a positive-path test: producing a payload that satisfies this
- * needs an Apple-signed document or a generated CA, and this gate has neither.
- * Every refusal path IS tested. Stated rather than implied — see the report.
+ * Exercised in **both** directions. `billing.apple-chain.spec.ts` generates its
+ * own root → intermediate → leaf chain with `openssl`, pins the generated root
+ * through this class's own constructor argument, and asserts that a well-formed
+ * document is accepted and that each single-fact mutation of it is refused. A
+ * verifier tested only on refusals could be `return false` and pass every one of
+ * them, which is why the positive path is not optional.
  */
 @Injectable()
 export class JwsAppleWebhooks implements AppleWebhooks {

@@ -138,13 +138,13 @@ describe('JwsAppleWebhooks', () => {
   const ROOT = 'AA:BB:CC:DD';
 
   /**
-   * Every refusal path, and no positive path.
+   * The refusals that need no valid document to express.
    *
-   * Producing a payload this verifier accepts needs an Apple-signed document or
-   * a generated certificate authority, and this gate has neither. That gap is
-   * recorded rather than hidden — see the spec's "what could not be verified".
-   * What IS tested is every way in, because the security of this endpoint is
-   * entirely in what it refuses.
+   * The positive path — and every refusal that is a *mutation* of an accepted
+   * document — lives in `billing.apple-chain.spec.ts`, which generates its own
+   * certificate authority. Until that existed this suite was refusals only, and
+   * a verifier tested only on refusals could be `return false` and pass all of
+   * them. The two files are the pair; neither is evidence alone.
    */
   const verifier = new JwsAppleWebhooks(ROOT, 'app.dossier.ios', () => NOW);
 
