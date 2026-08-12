@@ -1,6 +1,6 @@
 # spec-DOS-run-attention — one Attention row, the two producers it still lacks, and the invariant that keeps the dot honest
 
-**Status:** Ready for Work · **Surface:** macos · **Priority:** P1
+**Status:** In Review · **Surface:** macos · **Priority:** P1
 **Brief:** `docs/features-to-triage/DOS-run-attention.md`
 **Deferred by:** `DOS-run-host` (§9.7), `DOS-spend-commit` (§8),
 `DOS-macos-progress` (§12.5), `DOS-mac-unrendered-states`
@@ -258,7 +258,62 @@ so a sibling cannot conflict with this branch.
 
 ## 6. Verification record
 
-Filled from the gates at the end of the run — see §8.
+Run at `0e402ec`, on the branch, after `rm -rf apps/macos/.build packages/dossier-kit/.build`.
+
+| Gate | Command | Result |
+|---|---|---|
+| Swift | `pnpm swift:gate` | dossier-kit **`Executed 290 tests, with 0 failures`**; typefaces **`Executed 21 tests, with 0 failures`**; macOS **`Executed 898 tests, with 0 failures`**; iOS **`Executed 75 tests, with 0 failures`** ×2 (iPhone, iPad); `** BUILD SUCCEEDED **` ×2, `** TEST SUCCEEDED **` ×2, 0 `error:` lines |
+| JS workspace | `pnpm exec turbo run lint typecheck build test --force` | `Tasks: 20 successful, 24 total` · **`Cached: 0 cached, 24 total`** — one pre-existing failure, below |
+| Published engine | not run | `git diff ai/monorepo-and-design-contract...HEAD -- packages/mcp` is **0 lines**. A12. |
+
+macOS went 869 → 898; the 29 are this item's.
+
+### The JS gate's one failure is on the base branch, and this branch has no JavaScript in it
+
+`web:test > lib/env-completeness.test.ts > "reads process.env somewhere, so an
+empty sweep cannot pass as clean"` fails with `Test timed out in 5000ms`. It is a
+whole-repo filesystem sweep, and its two sibling sweeps in the same file pass at
+3.7s and 3.6s — so the suite is sitting just under its own limit and this case
+has crossed it.
+
+**Not dismissed as a flake — reproduced, and then controlled for.** Three
+hypotheses were tested rather than one:
+
+1. *The Swift gate's build directories inflate the tree the sweep walks.*
+   553 MB of `.build` had been created in this worktree. Removed them, re-ran:
+   **still fails.** Not the cause.
+2. *This branch caused it.* `git diff base...HEAD --name-only` filtered to
+   `.ts|.tsx|.js|.mjs|.json` returns **0 files**. The branch is Swift, two
+   markdown docs and one HTML mock.
+3. *It is pre-existing.* Ran the same test in the **main worktree, on
+   `ai/monorepo-and-design-contract` itself**: `Tests 1 failed | 370 passed`,
+   the same test, the same timeout. **Confirmed pre-existing.**
+
+Left alone rather than fixed: `apps/web` is outside this item's scope and a
+timeout raised to make a red gate green is the kind of change that should be
+made by whoever owns the sweep. Filed as a deferred child (§9) with the
+measurement, so the next runner does not spend the diagnosis again.
+
+A second failure — `app/api/mcp/route.test.ts` — appears only when `apps/web`'s
+suite is run standalone in a cold worktree, and not under the full gate: it is
+the `dossier-app-mcp/dist` ordering fragility `DOS-macos-credential` §7 and
+`DOS-mac-unrendered-states` §6 already recorded, where the dist is absent until
+turbo's build task has run.
+
+### The rendered check (A10)
+
+`#attention` served over HTTP and probed in both schemes, with **the theme
+asserted in the same probe that reports the result** — the round-6 lesson, where
+a multi-statement `setAttribute` silently errored and a light-scheme measurement
+was reported as dark.
+
+| Scheme | Measured under | Nodes | Contrast failures | Minimum | Filled red in section |
+|---|---|---|---|---|---|
+| Light | `data-theme="light"` | 12 | **0** | 5.49 | `["Start research"]` |
+| Dark | `data-theme="dark"` | 12 | **0** | 5.67 | `["Start research"]` |
+
+Four rows render with the expected titles. The section's only filled-red moment
+is `Start research`, in both schemes.
 
 ## 7. Design rules this feature draws, and how each is held
 
@@ -272,9 +327,35 @@ Filled from the gates at the end of the run — see §8.
 | `--info` marks provenance, never run status | `AttentionRow` has no info tone and none is added; `delivery` is a warning. |
 | Reading register serif, chrome grotesk, numbers mono | The row's title and detail use the existing `AttentionRow` treatment unchanged; the mock's new rows reuse `.sm` / `.xs muted` / `.chip`. |
 
-## 8. Progress
+## 8. Progress — delivered
 
-Filled as slices land.
+Four commits on `feature/DOS-run-attention`, each committed as it went green.
+
+| Commit | Slice |
+|---|---|
+| `baef7aa` | The mock, alone: `#attention` gains the budget row and the delivery row, and its note states the rule the list is held to. |
+| `0db3961` | Spec and plan, before any implementation. |
+| `ffe9352` | The `delivery` kind, the exhaustive tone switch, `BudgetAttention`, the delivery channel in `HostNotices`, and the invariant. |
+| `0e402ec` | The gap-fix: A4 driven end to end through the host, and A11's structural half. |
+
+### Three things found while building that the brief did not name
+
+1. **The brief was stale, and the stale half was the half it led with.** It says
+   "four producers, no renderer". The renderer, the row, the lenient decoder and
+   three of the four producers all shipped in round 6. Had this been built to the
+   brief it would have produced a second renderer — the exact outcome the brief's
+   own "What done looks like" section warns against.
+2. **The fourth producer did not need `DOS-mac-networking`.**
+   `TickReport.progressReportErrors` is a failed networking call, it has been
+   computed on every tick since it was written, and it was read by nothing
+   outside the test suite. The brief deferred it to a feature that has not
+   landed; the value was already there.
+3. **The gap was not a missing kind, it was a missing producer — and the two look
+   identical from the enum.** `.budget` has had a title and a chip since
+   `AttentionRow` was written. Reading the enum suggests a working feature;
+   grepping for a value that reaches it finds none. A renderable case with no
+   producer is as invisible as a producer with no renderer, and this feature had
+   one of each.
 
 ## 9. Deferred children
 
@@ -284,6 +365,7 @@ Filled as slices land.
 | **A delivery error a person can act on** | The row states the host's sentence. *"The fleet rejected this Mac's credential"* has an obvious action — re-pair — and no control here offers it. Routing it needs the pairing surface, which a sibling owns this wave. |
 | **Dismissing a notice** | Inherited unchanged from `DOS-mac-unrendered-states` D6. Still building ahead of evidence. |
 | **The window's own attention surface** | The rows render in the popover, which is where the mock draws them. Whether the main window should repeat them is a design question the mocks do not currently answer. |
+| **`apps/web`'s env sweep has outgrown its timeout** | `lib/env-completeness.test.ts > "reads process.env somewhere"` times out at 5,000 ms on a whole-repo filesystem walk; its two sibling sweeps pass at 3.7 s and 3.6 s, so the file is sitting on its limit and one case has crossed. Reproduced on `ai/monorepo-and-design-contract` itself, in the main worktree, with no branch changes present (§6). Whoever owns the sweep should decide between a longer timeout and a narrower walk — raising a limit to turn a gate green is not a change this item should make to a file it does not touch. |
 
 ## 10. What cannot be verified here
 
