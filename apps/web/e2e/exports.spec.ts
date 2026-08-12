@@ -11,6 +11,7 @@ import {
   type PairedDevice,
   type SeedOptions,
 } from './support/reports';
+import { signIn } from './support/session';
 
 // Acceptance suite for DOS-exports, against a running app and a real database.
 //
@@ -28,14 +29,6 @@ let connection: Connection;
 const seedReport = (options: SeedOptions = {}): Promise<string> => seed(connection, options);
 
 const ORIGIN = `http://localhost:${process.env.E2E_WEB_PORT ?? '3100'}`;
-
-/** A browser session, through the app's own dev-login rather than a test shortcut. */
-async function signIn(request: APIRequestContext): Promise<void> {
-  const res = await request.post('/api/auth/dev-login');
-  expect(res.status(), 'dev-login must be enabled for this suite (DEV_LOGIN_ENABLED=true)').toBe(
-    200,
-  );
-}
 
 /** Claim a device to the signed-in account — what gives a device an address. */
 async function claim(request: APIRequestContext, device: PairedDevice): Promise<void> {

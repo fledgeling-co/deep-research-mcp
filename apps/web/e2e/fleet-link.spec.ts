@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { signIn } from './support/session';
 
 /**
  * Acceptance for `DOS-fleet-account-link`, traced to `spec-DOS-fleet-account-link.md` §9.
@@ -17,14 +18,6 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 const API_URL = `http://localhost:${process.env.E2E_API_PORT ?? '3101'}`;
 const BILLING_SECRET =
   process.env.INTERNAL_BILLING_SECRET ?? 'e2e-only-internal-billing-secret-not-for-production';
-
-/** A browser session, through the app's own dev-login rather than a test shortcut. */
-async function signIn(request: APIRequestContext): Promise<void> {
-  const res = await request.post('/api/auth/dev-login');
-  expect(res.status(), 'dev-login must be enabled for this suite (DEV_LOGIN_ENABLED=true)').toBe(
-    200,
-  );
-}
 
 /** Give this browser a fleet of its own, exactly as a first visit would. */
 async function bootstrapFleet(page: Page): Promise<void> {

@@ -13,8 +13,14 @@ import mongoose, { type Connection } from 'mongoose';
 // would be testing the schema against itself rather than testing what the
 // routes do with what is actually in the database.
 
-export const REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6399';
-export const MONGODB_URI = process.env.MONGODB_URI ?? 'mongodb://localhost:27099/dossier_e2e';
+// The database the suite seeds and the database the web app reads must be the
+// same one, so both come from `env.ts` and neither has a default of its own.
+// They previously defaulted to ports 27099/6399 — documented in the config as
+// docker containers to create, and in practice nothing listened on either, so
+// the seeder connected to nowhere.
+export { E2E_REDIS_URL as REDIS_URL, E2E_MONGODB_URI as MONGODB_URI } from './env';
+import { E2E_MONGODB_URI } from './env';
+
 export const API_BASE = `http://localhost:${process.env.E2E_API_PORT ?? '3101'}`;
 
 const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -60,7 +66,7 @@ export const siblingOwner = (
 });
 
 export async function connect(): Promise<Connection> {
-  return mongoose.createConnection(MONGODB_URI).asPromise();
+  return mongoose.createConnection(E2E_MONGODB_URI).asPromise();
 }
 
 export async function seedReport(
