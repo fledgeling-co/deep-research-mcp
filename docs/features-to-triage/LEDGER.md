@@ -205,13 +205,13 @@ closed items and nothing removed the row. Verified against the tree on 12 August
 | DOS-mac-networking | The Mac has intents nothing performs | **P0** | [brief](DOS-mac-networking.md) | `DOS-mac-pairing-redeem` ✓ | `1a9bdfc` |
 | DOS-run-store-concurrency | A lost-update window durability made wider | P1 | [brief](DOS-run-store-concurrency.md) | — | `e2c2e03` |
 | DOS-retention-sweepers | Two stores that only ever grow | P1 | [brief](DOS-retention-sweepers.md) | — | `39415b1` |
-| DOS-run-in-flight | Two built screens nobody can reach | P1 | [brief](DOS-run-in-flight.md) | — | queued |
+| DOS-run-in-flight | Two built screens nobody can reach | P1 | [brief](DOS-run-in-flight.md) | — | `c38f85c` |
 | DOS-run-title-summary | The AI title and one-line summary the owner asked for | P1 | [brief](DOS-run-title-summary.md) | — | queued |
 | DOS-mac-unpair | The Mac can pair and cannot leave | P1 | [brief](DOS-mac-unpair.md) | `DOS-mac-pairing-redeem` ✓ | queued |
-| DOS-app-mcp-tools | Stop a run, and read a credit balance | P2 | [brief](DOS-app-mcp-tools.md) | — | queued |
+| DOS-app-mcp-tools | Stop a run, and read a credit balance | P2 | [brief](DOS-app-mcp-tools.md) | — | `5a39653` |
 | DOS-storekit-completion | The paywall button that takes no money | P2 | [brief](DOS-storekit-completion.md) | — | queued |
 | DOS-budget-period-picker | One period, and two on the wire that throw | P2 | [brief](DOS-budget-period-picker.md) | — | queued |
-| DOS-vault-history | A key was released, and nothing says to whom | P2 | [brief](DOS-vault-history.md) | — | queued |
+| DOS-vault-history | A key was released, and nothing says to whom | P2 | [brief](DOS-vault-history.md) | — | `f387f84` |
 | DOS-fleet-link-surface | Who holds this fleet, and who held it before | P2 | [brief](DOS-fleet-link-surface.md) | — | queued |
 | DOS-icon-proof-value | The icon generator's red is not the brand's red | P2 | [brief](DOS-icon-proof-value.md) | — | queued |
 | DOS-standalone-builds | A package that only builds inside turbo | P2 | [brief](DOS-standalone-builds.md) | — | queued |
@@ -221,6 +221,42 @@ closed items and nothing removed the row. Verified against the tree on 12 August
 Mac a way *into* a fleet created a state the UI cannot leave. `clear()` was
 already built and tested; only the control was missing, and before pairing worked
 that cost nothing.
+
+### What wave 3 found
+
+**A leak through an identifier's structure, which every field-level check would
+have passed.** `DOS-vault-history`'s row id was built as `vrl_<at>_<runId>` — so
+the run id travelled to the admin *inside the id that exists to replace it*. Now
+`randomUUID()`, in production at `vault.service.ts:286` and not only in the
+fixture. Its A12-shaped test greps the **serialised bytes**, which is why it sees
+structure and not just fields.
+
+**A test count that was inflated rather than skipped.** `render.test.ts` imported
+its fixture from `./runs.test.js` — a *test* module — and vitest registers the
+tests of anything a spec imports, so `runs.test.ts` ran twice and
+`packages/app-mcp` reported **241** where the truth was **219**. The fourth lying
+gate in this repo, and the odd one out: turbo's replay and swift-testing's green
+zero both *under*-report; this one *over*-reports.
+
+**`stop_research` is destructive without being expensive.** MCP has two axes and
+this package used one: `readOnlyHint: false` is what both writes share,
+`destructiveHint` is what separates them. `create_research` is additive and keeps
+`SPENDS MONEY`; `stop_research` is subtractive and must not carry it. Its
+description states that stopping does **not** refund, because an agent reading
+`destructiveHint: true` as "undoes the charge" would stop runs to recover money
+already spent.
+
+**Eleven stale brief claims.** `DOS-run-in-flight` found three of four already
+built — and that the router's targeted-stop branch had been *reachable since
+`DOS-run-host` merged and never once called*, so the item was one routing change
+and one caller rather than two screens.
+
+**Why `apps/ios/scripts/gate.sh` can print `** TEST FAILED **` and exit 0.** Each
+iOS suite runs **twice**: once piped through `grep` for the counts with its status
+discarded by `|| true`, then again bare so the exit status comes from `xcodebuild`
+rather than from reading its output. Deliberate and documented in the script — but
+printed output and enforced status can disagree, and it doubles the slowest part
+of the gate.
 
 ### What wave 2 found
 
