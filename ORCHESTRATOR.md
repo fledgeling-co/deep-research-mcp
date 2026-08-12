@@ -566,10 +566,10 @@ owns the deposit frame. Neither touches the other's.
 
 | ID | Wave | Status | Run | Worktree / branch |
 |---|---|---|---|---|
+| DOS-stranded-reservations | 1 | **MERGED** `6130677` | `wf_909f4459-c14` | gate 24/24 · `Cached: 0 cached` · api 1075 |
 | DOS-mac-pairing-redeem | 1 | **RUNNING** | `wf_32dc37e1-388` | `.worktrees/DOS-mac-pairing-redeem` · `feature/DOS-mac-pairing-redeem` |
-| DOS-api-report-body | 1 | **RUNNING** | `wf_24160cb6-80a` | `.worktrees/DOS-api-report-body` · `feature/DOS-api-report-body` |
-| DOS-run-attention | 1 | **RUNNING** | `wf_05a3fa2a-87f` | `.worktrees/DOS-run-attention` · `feature/DOS-run-attention` |
-| DOS-stranded-reservations | 1 | **RUNNING** | `wf_909f4459-c14` | `.worktrees/DOS-stranded-reservations` · `feature/DOS-stranded-reservations` |
+| DOS-api-report-body | 1 | **RUNNING** (attempt 2) | `wf_35109397-f70` | attempt 1 `wf_24160cb6-80a` died on a connection error, 0 commits |
+| DOS-run-attention | 1 | **ready — gating** | `wf_05a3fa2a-87f` | `.worktrees/DOS-run-attention` · rebased, 5 commits |
 | DOS-mac-networking | 2 | queued — needs `DOS-mac-pairing-redeem` **merged** | — | — |
 | DOS-run-in-flight | 2 | queued | — | — |
 | DOS-run-store-concurrency | 2 | queued | — | — |
@@ -582,6 +582,46 @@ owns the deposit frame. Neither touches the other's.
 | DOS-budget-period-picker | 4 | queued | — | — |
 | DOS-icon-proof-value | 4 | queued | — | — |
 | DOS-standalone-builds | 4 | queued | — | — |
+
+### Four things round 7 has already established
+
+**1. The fan-out tool is called `Task`, not `Agent`.** `DOS-stranded-reservations`
+reported that no fan-out tool existed and ran every phase in-session on Opus, so
+the lane table in its prompt was inert. That report is **wrong**:
+`DOS-run-attention` used `Task` in the same wave and its leaf reader landed on
+`haiku`, verified from the transcript. Name the tool in wave-2 prompts — a runner
+that greps for `Agent` finds nothing and silently gives up its whole cost lane.
+
+**2. Briefs written from spec deferrals go stale, and this round has paid five
+times.** Four register entries were already closed before the round started, and
+`DOS-run-attention` found its brief's central claim wrong: `DOS-mac-unrendered-states`
+(`374db3e`) had already built the Attention row, the lenient decoder,
+`HostNotices` and the `#blocked` card, so three of the four producers *and* the
+renderer existed. Building the brief literally would have shipped the second
+renderer the brief itself forbids. Verified here: `HostNotices.swift` and
+`case budget` are both on base. **Check a deferred claim against the tree before
+briefing it**, and expect the runner to check it again.
+
+**3. A red gate under fleet load is not a red gate.** A forced run on
+`DOS-stranded-reservations`' rebased head read **18/24**: eight `*.mongo.spec.ts`
+suites timed out at ~18 s on connect, and `apps/web`'s `env-completeness` sweep
+timed out at 5446 ms against a 5000 ms limit. Both are load. Proved from both
+ends rather than assumed — the same web test passes in **2005 ms** on the base
+with a quiet machine, and the same branch gated **24/24, `Cached: 0 cached`**
+once the fleet quieted. `DOS-run-attention` independently diagnosed it as
+"pre-existing red on base" and was mistaken for the same reason: it measured
+under load. Do not raise the timeout to green a gate; **do** re-run it quiet.
+
+**4. The readiness gate carried five defects, every one found by probing.**
+`ahead == 0` reported four fresh branches as MERGED · a whole-line match missed
+all seven round-5 merges · `^<ID>(:|$)` missed 21 of 44 because rounds 1–4 merged
+as `Merge <ID>: <title>` · worktree-quiet called a live runner READY · and
+`set -o pipefail` with `grep -q` turned a **successful** match into a failed
+pipeline, so the predicate answered "not merged" for everything, always. That
+last one survived a both-directions probe because the probe ran interactively,
+where pipefail is not set. **The gate is an aid; a runner's completion
+notification is the authority.**
+
 
 **Wave 1 file split, stated here because runners cannot be messaged mid-flight:**
 `DOS-mac-pairing-redeem` owns `design/mocks/html/dossier-pairing-mock.html`;
