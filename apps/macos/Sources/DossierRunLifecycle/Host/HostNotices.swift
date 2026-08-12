@@ -21,6 +21,12 @@ import AppCore
 /// clears them, which is a rule a person can hold in their head, and it invents
 /// no expiry.
 ///
+/// A **delivery failure** is an event too, and is held the same way. It is the
+/// other half of the progress reporter's answer: `progressReportsSuppressed` is
+/// what was never sent, `progressReportErrors` is what went out and came back
+/// badly. Both were computed on every tick and discarded by the only caller —
+/// the suppressions until this type existed, the errors until now.
+///
 /// A `dismissNotice` intent is the honest alternative and is deliberately not
 /// built: it is a new kind, a new payload, a new control and a new mock for a
 /// state the composer already makes rare, and building it now would be building
@@ -29,36 +35,61 @@ public final class HostNotices: @unchecked Sendable {
 
     /// Five. Enough that a person who was away sees what happened, few enough
     /// that a popover does not become a log.
+    ///
+    /// **Shared across both event channels, not five each.** Five is the budget
+    /// for the list as a whole; two channels holding five apiece would make it
+    /// the log this cap exists to prevent.
     public static let maximumRefusals = 5
 
     private let lock = NSLock()
     private var refusals: [String] = []
+    private var deliveryErrors: [String] = []
 
     public init() {}
 
-    /// Records this tick's refusals and returns the rows to publish, given this
+    /// Records this tick's events and returns the rows to publish, given this
     /// tick's suppressions.
     ///
-    /// One call rather than two, because the two halves are published together
-    /// and a caller that recorded and then forgot to read would silently drop the
+    /// One call rather than three, because the parts are published together and
+    /// a caller that recorded and then forgot to read would silently drop the
     /// thing this type exists to keep.
-    public func rows(refusals newRefusals: [String], suppressed: [String]) -> [StatusSnapshot.Attention] {
-        let held: [String] = lock.withLock {
-            for message in newRefusals where !refusals.contains(message) {
-                refusals.append(message)
+    public func rows(
+        refusals newRefusals: [String],
+        deliveryErrors newErrors: [String] = [],
+        suppressed: [String]
+    ) -> [StatusSnapshot.Attention] {
+        let (heldRefusals, heldErrors): ([String], [String]) = lock.withLock {
+            refusals = Self.latch(refusals, adding: newRefusals)
+            deliveryErrors = Self.latch(deliveryErrors, adding: newErrors)
+
+            // Trimmed against the shared budget, oldest first across both
+            // channels together. A tick that produced five refusals and one
+            // rejected report keeps the report, because it is the newest thing
+            // that happened.
+            let overflow = refusals.count + deliveryErrors.count - Self.maximumRefusals
+            if overflow > 0 {
+                let fromRefusals = min(overflow, refusals.count)
+                refusals.removeFirst(fromRefusals)
+                let remaining = overflow - fromRefusals
+                if remaining > 0 { deliveryErrors.removeFirst(min(remaining, deliveryErrors.count)) }
             }
-            if refusals.count > Self.maximumRefusals {
-                refusals.removeFirst(refusals.count - Self.maximumRefusals)
-            }
-            return refusals
+            return (refusals, deliveryErrors)
         }
 
         // Newest first. A person opening the popover is looking for what just
         // happened, and the oldest of five is the least likely answer.
-        var rows = held.reversed().enumerated().map { index, message in
+        var rows = heldRefusals.reversed().enumerated().map { index, message in
             StatusSnapshot.Attention(
                 id: "refusal-\(index)",
                 kind: .refusal,
+                message: message
+            )
+        }
+
+        rows += heldErrors.reversed().enumerated().map { index, message in
+            StatusSnapshot.Attention(
+                id: "delivery-\(index)",
+                kind: .delivery,
                 message: message
             )
         }
@@ -75,5 +106,15 @@ public final class HostNotices: @unchecked Sendable {
         }
 
         return rows
+    }
+
+    /// Append what is new, keeping what is held. Deduplicated by message: the
+    /// same thing failing twice is one thing that failed.
+    private static func latch(_ held: [String], adding incoming: [String]) -> [String] {
+        var result = held
+        for message in incoming where !result.contains(message) {
+            result.append(message)
+        }
+        return result
     }
 }

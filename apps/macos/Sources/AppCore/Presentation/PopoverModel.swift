@@ -93,6 +93,11 @@ public struct PopoverModel: Equatable, Sendable {
             case .failure: return "A run stopped"
             case .refusal: return "A request was refused"
             case .suppressed: return "Progress is not reaching your other devices"
+            // Deliberately not the same sentence as `suppressed`. That one is
+            // about nothing being sent; this one is about something being sent
+            // and not arriving, and a person who reads both needs to be able to
+            // tell which happened.
+            case .delivery: return "A progress report did not get through"
             // Written by a newer build than this one. Stated rather than dropped:
             // a row this build cannot name is still a row somebody was meant to
             // see, and hiding it would be worse than heading it plainly.
@@ -107,6 +112,7 @@ public struct PopoverModel: Equatable, Sendable {
             case .failure: return "Stopped"
             case .refusal: return "Refused"
             case .suppressed: return "Not sent"
+            case .delivery: return "Failed"
             case .unrecognised: return "Notice"
             }
         }
@@ -114,8 +120,19 @@ public struct PopoverModel: Equatable, Sendable {
         /// A suppression is not a warning. Nothing went wrong, the runs carry on
         /// here, and `RunProgressReporter` says so in its own words: *"Distinct
         /// from an error: nothing went wrong."*
+        ///
+        /// **Exhaustive on purpose.** This was `kind != .suppressed`, which meant
+        /// every kind added after it became a warning without anyone choosing.
+        /// A switch makes the tone a decision the compiler asks for, the way
+        /// `title` and `chipTitle` already do.
         static func isWarning(_ kind: StatusSnapshot.Attention.Kind) -> Bool {
-            kind != .suppressed
+            switch kind {
+            case .suppressed: return false
+            // A report that came back badly is something a person expected to
+            // happen and did not.
+            case .budget, .question, .failure, .refusal, .delivery, .unrecognised:
+                return true
+            }
         }
     }
 

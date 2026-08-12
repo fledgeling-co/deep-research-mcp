@@ -53,8 +53,13 @@ public final class RunHost: @unchecked Sendable {
         /// Why reports were withheld — no credential, no endpoint, the route's
         /// ceiling. Distinct from an error: nothing went wrong.
         public var progressReportsSuppressed: [String] = []
-        /// Reports that went out and came back badly. Carried the same way
-        /// `publishError` is: the tick still did its work.
+        /// Reports that went out and came back badly.
+        ///
+        /// The other half of the reporter's answer: `progressReportsSuppressed`
+        /// is what was never sent, this is what was sent and rejected. Reaches
+        /// the attention list as a `.delivery` row — a distinct kind, because the
+        /// run itself is fine and a suppression's "nothing went wrong" is the
+        /// opposite claim.
         public var progressReportErrors: [String] = []
 
         /// The refusals a person would want to see.
@@ -226,6 +231,7 @@ public final class RunHost: @unchecked Sendable {
             now: at,
             notices: notices.rows(
                 refusals: report.refusals,
+                deliveryErrors: report.progressReportErrors,
                 suppressed: report.progressReportsSuppressed
             )
         )
