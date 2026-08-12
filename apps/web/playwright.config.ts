@@ -67,6 +67,14 @@ export default defineConfig({
         // against an unconfigured stack rather than against the feature.
         // Not a secret: this value only ever exists on a developer's machine.
         INTERNAL_BILLING_SECRET: 'e2e-only-internal-billing-secret-not-for-production',
+        // The api → web report-body hop. Both sides must hold the SAME value,
+        // and the api additionally needs to know where the web app is. Without
+        // both, `HttpReportBody` reports `unconfigured` and every case in
+        // report-body.spec.ts would assert 503 against a stack that was never
+        // wired — a suite agreeing with its own misconfiguration.
+        // Not a secret: this value only ever exists on a developer's machine.
+        WEB_INTERNAL_URL: `http://localhost:${WEB_PORT}`,
+        INTERNAL_REPORT_SECRET: 'e2e-only-internal-report-secret-not-for-production',
       },
       reuseExistingServer: true,
       timeout: 60_000,
@@ -79,6 +87,7 @@ export default defineConfig({
         DOSSIER_API_URL: `http://localhost:${API_PORT}`,
         API_INTERNAL_URL: `http://localhost:${API_PORT}`,
         INTERNAL_BILLING_SECRET: 'e2e-only-internal-billing-secret-not-for-production',
+        INTERNAL_REPORT_SECRET: 'e2e-only-internal-report-secret-not-for-production',
       },
       reuseExistingServer: true,
       timeout: 60_000,
