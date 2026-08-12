@@ -17,6 +17,14 @@
  */
 
 import { z } from 'zod';
+import {
+  clampReportText,
+  DEFAULT_MAX_CHARS,
+  isMarkdownArtifactKind,
+  MARKDOWN_ARTIFACT_KINDS,
+  MAX_MAX_CHARS,
+  type MarkdownArtifactKind,
+} from '@dossier/contract';
 import type { DossierClient } from './client.js';
 import { safeSegment } from './client.js';
 
@@ -73,12 +81,20 @@ export function reportSlug(value: string): string {
 export const ARTIFACT_KINDS = ['source', 'distilled', 'html'] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 
-/** The two an agent can usefully read into its own context. */
-export const MARKDOWN_KINDS = ['source', 'distilled'] as const;
-export type MarkdownKind = (typeof MARKDOWN_KINDS)[number];
+/**
+ * The two an agent can usefully read into its own context.
+ *
+ * Re-exported from `@dossier/contract` rather than defined here. `apps/api`'s
+ * `/v1/reports/:slug/body/:kind` returns the same two artifacts as text to the
+ * Mac and the phone, and one rule in two processes is the case CP §6.10 keeps a
+ * shared package for. The names here are unchanged, so every call site in this
+ * package — and `tools.ts`'s `z.enum(MARKDOWN_KINDS)` — is untouched.
+ */
+export const MARKDOWN_KINDS = MARKDOWN_ARTIFACT_KINDS;
+export type MarkdownKind = MarkdownArtifactKind;
 
 export function isMarkdownKind(value: string): value is MarkdownKind {
-  return (MARKDOWN_KINDS as readonly string[]).includes(value);
+  return isMarkdownArtifactKind(value);
 }
 
 export type ArtifactEntry = {
@@ -296,15 +312,12 @@ export function availabilityOf(report: Report, now: Date): Availability {
 /**
  * The ceiling on text returned into a tool result.
  *
- * A ~60,000-token report is roughly 300 KB of markdown. This is well under
- * that, on purpose: the engine's own `research_read` exists because returning a
- * whole report inline is how a caller's context dies, and this server inherits
- * the rule rather than rediscovering it. Truncation is always stated, never
- * silent — a caller that does not know it was cut will reason about a report it
- * has only the beginning of.
+ * Re-exported from `@dossier/contract`, where the rule now lives so that this
+ * server and `apps/api`'s body route cannot clamp at different lengths or
+ * describe the same truncation with different sentences. The reasoning behind
+ * the numbers is recorded there.
  */
-export const DEFAULT_MAX_CHARS = 40_000;
-export const MAX_MAX_CHARS = 200_000;
+export { DEFAULT_MAX_CHARS, MAX_MAX_CHARS };
 
 export type ReadFileResult = {
   slug: string;
@@ -326,7 +339,6 @@ export async function readReportFile(
 ): Promise<ReadFileResult | ReportsFailure> {
   const id = reportSlug(slug);
   const path = artifactPath(id, kind);
-  const ceiling = Math.min(Math.max(Math.trunc(maxChars), 1_000), MAX_MAX_CHARS);
 
   const result = await client.text(path, { origin: 'cloud', as: 'text' });
   if (!result.ok) {
@@ -348,18 +360,14 @@ export async function readReportFile(
   }
 
   const full = result.value.text;
-  const truncated = full.length > ceiling;
   return {
     slug: id,
     kind,
     filename: filenameFor(id, kind),
     downloadUrl: client.urlFor('cloud', path),
-    text: truncated ? full.slice(0, ceiling) : full,
-    totalChars: full.length,
-    truncated,
-    truncationNote: truncated
-      ? `Truncated: showing the first ${ceiling} of ${full.length} characters. Raise maxChars, or ` +
-        'open the download URL for the whole file.'
-      : null,
+    // One call decides the text, the total and the note together, so this
+    // result cannot report a truncation it did not perform or perform one it
+    // did not report.
+    ...clampReportText(full, maxChars),
   };
 }

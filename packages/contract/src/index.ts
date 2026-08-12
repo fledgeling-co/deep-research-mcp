@@ -29,5 +29,6 @@ export * from './vault';
 // subpath instead, which only server code can import.
 export * from './credits';
 export * from './export';
+export * from './report-body';
 export * from './admin';
 export * from './push';
