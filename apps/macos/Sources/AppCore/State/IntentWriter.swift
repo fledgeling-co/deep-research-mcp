@@ -99,6 +99,16 @@ public struct Intent: Codable, Equatable, Sendable, Identifiable {
         case depositKey
         /// Destroy the cloud copy of a provider key. Payload: `provider`.
         case revokeKey
+        /// Pair this Mac: issue a code and redeem it, so this machine ends up in a
+        /// fleet it can authenticate to.
+        ///
+        /// **The payload is empty, and there is no key it could use.** Everything the
+        /// two requests need — the endpoint, this Mac's name, the installation id — is
+        /// state the host already holds, and the credential that comes back goes to
+        /// the Keychain. An intent is a plain JSON document in a directory the writer
+        /// polls; the rule `providerKeyChanged` states one case up applies here with
+        /// more force, because this is the one action whose *output* is a secret.
+        case pairThisMac
     }
 }
 

@@ -62,6 +62,7 @@ public final class ShellSettings {
         public static let appearance = "shell.appearance"
         public static let endpoint = "shell.endpointURL"
         public static let agentMode = "shell.agentModeEnabled"
+        public static let installationId = "shell.installationId"
     }
 
     /// Defaults to **off**, unlike every other switch here.
@@ -127,6 +128,40 @@ public final class ShellSettings {
               url.host?.isEmpty == false
         else { return false }
         return true
+    }
+
+    /// The contract's floor and ceiling for `installationId`, named here so a test
+    /// asserts the bound rather than a magic number.
+    public static let installationIdLength = 8...128
+
+    /// This install's own id, minted once and kept.
+    ///
+    /// `POST /v1/pairing/redeem` takes it, and it is what the mock's *"then this
+    /// device waits 15 minutes"* counts against. `apps/api` documents it as
+    /// **trusted for UX and NOT for security** — the service also counts per address,
+    /// precisely because a value the client picks can be rotated.
+    ///
+    /// So it lives here, in ordinary settings, and **not** in the credential
+    /// Keychain. Two reasons, and the second is the one that would have bitten:
+    /// a non-secret does not belong in a store whose whole job is secrets, and that
+    /// store is cleared by unpair — which would silently reset this Mac's attempt
+    /// budget every time somebody unpaired.
+    ///
+    /// It is still minted from the CSPRNG. It costs nothing to do so, and a
+    /// guessable or colliding value would let one machine consume another's
+    /// allowance. `DeviceCredential.randomToken()` is that generator, already in this
+    /// module and already tested — never `Int.random(in:)` over a character set.
+    ///
+    /// A method rather than a property because reading it can **write**, which is the
+    /// same signal `DeviceCredential.accessToken()` sends for the same reason.
+    public func installationId() -> String {
+        if let existing = store.string(forKey: Key.installationId),
+           Self.installationIdLength.contains(existing.count) {
+            return existing
+        }
+        let minted = DeviceCredential.randomToken()
+        store.set(minted, forKey: Key.installationId)
+        return minted
     }
 }
 

@@ -12,7 +12,7 @@ import DossierRunners
 ///
 /// ## The switch is total, and it consumes what it does not own
 ///
-/// Thirteen kinds exist and this host acts on four. Leaving the other nine in the
+/// Thirteen kinds exist and this host acts on five. Leaving the other eight in the
 /// directory is not neutral — `IntentInbox.pending()` re-reads and re-decodes
 /// every file on every tick, so an unconsumed intent is a cost paid twelve times a
 /// minute for ever, and pressing "Set budget" a hundred times leaves a hundred
@@ -49,6 +49,18 @@ public final class IntentRouter: @unchecked Sendable {
         case refusedBudget(String)
         /// Consumed here, owned elsewhere.
         case ownedElsewhere(Intent.Kind)
+        /// This Mac has begun pairing itself. **Carries no credential and has no case
+        /// in this enum that could** — these values reach `RunHost.TickReport`, which
+        /// is a diagnostic surface, so a credential-carrying case would leak by
+        /// construction rather than by mistake.
+        case pairingStarted
+        /// Nothing was attempted. The sentence is the one the panel renders.
+        case refusedPairing(String)
+        /// Already paired, or already pairing. Two cases rather than one, because
+        /// "this Mac is in a fleet" and "the pairing you asked for is running" are
+        /// different facts and the surface says different things about them.
+        case alreadyPaired
+        case alreadyPairing
     }
 
     public struct Routing: Equatable, Sendable {
@@ -63,15 +75,22 @@ public final class IntentRouter: @unchecked Sendable {
     /// a router with no store must still consume the intent rather than leaving
     /// it in the directory to be re-read twelve times a minute for ever.
     private let budgets: BudgetLimitStore?
+    /// What pairs this Mac. Optional for the same reason `budgets` is: most callers of
+    /// this type have no opinion about pairing, and a router without one must still
+    /// **consume** the intent rather than leave it to be re-read twelve times a minute
+    /// for ever.
+    private let pairing: PairingCoordinator?
 
     public init(
         dispatcher: RunDispatcher,
         machine: @escaping @Sendable () -> StatusSnapshot.Machine,
-        budgets: BudgetLimitStore? = nil
+        budgets: BudgetLimitStore? = nil,
+        pairing: PairingCoordinator? = nil
     ) {
         self.dispatcher = dispatcher
         self.machine = machine
         self.budgets = budgets
+        self.pairing = pairing
     }
 
     public func route(_ intent: Intent) -> Routing {
@@ -90,6 +109,9 @@ public final class IntentRouter: @unchecked Sendable {
         case .setBudget:
             return setBudget(intent)
 
+        case .pairThisMac:
+            return pairThisMac()
+
         // Consumed, unhandled, owner named. Each of these is a real request that
         // this host has no code to honour, and the honest arrangement is that the
         // feature which owns the answer grows a route here rather than a second
@@ -107,6 +129,25 @@ public final class IntentRouter: @unchecked Sendable {
 
     private func unowned(_ kind: Intent.Kind) -> Routing {
         Routing(outcome: .ownedElsewhere(kind), actions: [])
+    }
+
+    // MARK: - Pairing
+
+    /// The first kind that routes to real work rather than to `ownedElsewhere`, which
+    /// is the point of the whole item: three shipped features have been switched off
+    /// behind a Mac that could issue a code and never redeem one.
+    ///
+    /// Nothing is journalled. Pairing is not a run event, and putting "this Mac joined
+    /// a fleet" into a run's durable history would attribute a machine-level change to
+    /// whichever run happened to be open.
+    private func pairThisMac() -> Routing {
+        guard let pairing else { return unowned(.pairThisMac) }
+        switch pairing.start() {
+        case .started:       return Routing(outcome: .pairingStarted, actions: [])
+        case .alreadyPaired: return Routing(outcome: .alreadyPaired, actions: [])
+        case .alreadyPairing: return Routing(outcome: .alreadyPairing, actions: [])
+        case let .refused(sentence): return Routing(outcome: .refusedPairing(sentence), actions: [])
+        }
     }
 
     // MARK: - Budgets

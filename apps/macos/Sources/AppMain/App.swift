@@ -43,6 +43,11 @@ struct DossierApp: App {
                     reports: store.reportsSurface,
                     snapshot: store.snapshot,
                     standings: store.standings,
+                    // The Fleet section's pairing panel. Without this the section
+                    // draws only the shell's empty state, and `DeviceCredential.adopt`
+                    // keeps the no-caller-outside-its-own-suite status that made three
+                    // shipped features dormant.
+                    pairing: store.pairing,
                     budgetEditor: { store.budgetEditor(for: $0) },
                     onIntent: { store.record($0, payload: $1) }
                 )

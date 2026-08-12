@@ -42,6 +42,9 @@ final class ShellStore: ObservableObject {
     /// progress host, the local MCP host and the vault row all take, so there is
     /// one answer about whether this Mac is paired rather than three.
     let credential: DeviceCredential
+    /// Where the host publishes how far a pairing has got. The shell only ever
+    /// READS it, except for the optimistic acknowledgement in `record` below.
+    private let pairingState: PairingState
 
     private let reader: StatusReader
     private let writer: IntentWriter
@@ -99,6 +102,14 @@ final class ShellStore: ObservableObject {
     /// it puts the credential's position where every other thing a view reads
     /// already lives.
     @Published private(set) var credentialState: DeviceCredentialState = .absent
+    /// What the Fleet section's pairing panel draws, re-resolved on the same tick.
+    ///
+    /// Both halves of it are cheap reads of state this Mac already holds — the
+    /// Keychain lookup `credentialState` already rides, and an in-memory phase the
+    /// host publishes — so a Mac that finishes pairing while the window is open
+    /// corrects itself within five seconds rather than at the next launch.
+    @Published private(set) var pairing: PairingPanelModel =
+        PairingPanelModel(state: .unpaired, offersPairing: true, pairingIsEnabled: true)
     /// The last line the local server printed. Diagnostics from a listening
     /// server, never the output of an executing run — so the row shows it as
     /// mono faint and not as the dark terminal block.
@@ -116,7 +127,11 @@ final class ShellStore: ObservableObject {
         settings: ShellSettings = ShellSettings(store: UserDefaultsKeyValueStore()),
         cloudSync: CloudSyncSettings = CloudSyncSettings(store: UserDefaultsKeyValueStore()),
         credential: DeviceCredential = .shared,
-        host: RunHost = RunHost.budgeted(),
+        pairingState: PairingState = .shared,
+        // `pairing:` is what gives `Intent.Kind.pairThisMac` somewhere to go. Without
+        // it the router consumes the intent and names it as owned elsewhere, which is
+        // correct behaviour for a host with no pairing and silent death for this one.
+        host: RunHost = RunHost.budgeted(pairing: .live()),
         budgetStore: BudgetLimitStore = BudgetLimitStore(),
         keys: ProviderKeyStore = ProviderKeyStore(),
         agentHost: AppMCPHostController? = nil,
@@ -128,6 +143,7 @@ final class ShellStore: ObservableObject {
         self.settings = settings
         self.cloudSync = cloudSync
         self.credential = credential
+        self.pairingState = pairingState
         self.budgetStore = budgetStore
         self.keys = keys
         self.now = now
@@ -164,6 +180,11 @@ final class ShellStore: ObservableObject {
             budgets: load.snapshot.budgets
         )
         credentialState = credential.state
+        pairing = PairingPanelModel.resolve(
+            hasCredential: credential.hasStoredCredential,
+            phase: pairingState.current,
+            fleetId: pairingState.lastFleetId
+        )
     }
 
     func start() {
@@ -261,6 +282,11 @@ final class ShellStore: ObservableObject {
         // — while the window is open corrects itself within five seconds rather
         // than at the next launch.
         credentialState = credential.state
+        pairing = PairingPanelModel.resolve(
+            hasCredential: credential.hasStoredCredential,
+            phase: pairingState.current,
+            fleetId: pairingState.lastFleetId
+        )
     }
 
     // MARK: - The Reports section
@@ -355,6 +381,16 @@ final class ShellStore: ObservableObject {
     func record(_ kind: Intent.Kind, payload: [String: String] = [:]) {        do {
             try writer.record(kind, payload: payload)
             lastIntentError = nil
+            // The one thing the shell publishes rather than reads, and it performs
+            // nothing: the host can take up to a tick to pick the intent up, and a
+            // button that looks unpressed for five seconds reads as a product that
+            // did not hear it. `requested` is TRUE in that gap — we have asked — and
+            // the host overwrites it with the step it is actually on. If the host
+            // never picks it up the panel keeps saying "requested", which is still
+            // true, rather than claiming progress that is not happening.
+            if kind == .pairThisMac, case .idle = pairingState.current {
+                pairingState.publish(.pairing(.requested))
+            }
         } catch {
             lastIntentError = "Could not record the request: \(error)"
         }
