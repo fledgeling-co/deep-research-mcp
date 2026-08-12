@@ -230,34 +230,33 @@ describe('ReconciliationService', () => {
   });
 
   /**
-   * The same claim, forced through the release path rather than through the
-   * enumeration.
+   * The same claim, forced through the service's release path.
    *
    * The case above passes trivially once the reservation is gone, so it cannot
-   * tell a conditional store update from a lucky ordering. Here the money is
-   * released out from under a sweep that has already decided, which is the
-   * concurrent shape: the second release must return null and credit nothing.
+   * tell a conditional store update from a lucky ordering. This one puts the
+   * store in the state a concurrent sweep actually produces — the reservation
+   * was there when it was enumerated and gone by the time the release ran — and
+   * asserts the service reports it rather than counting money it did not free.
    */
-  it('credits nothing when the money moves between the verdict and the release', async () => {
-    const { budgets, reconciliation, usage, creditStore } = harness();
+  it('reports already-released when the money moves between the verdict and the release', async () => {
+    const { budgets, usage, creditStore, entries, audit, ledger, runs } = harness();
     await budgets.commit(FLEET, commitBody({ runId: 'run_gone' }), LONG_AGO);
 
-    const period = periodOf(LONG_AGO);
-    // Somebody else releases it first.
-    await usage.release({ fleetId: FLEET, provider: 'gemini', periodStart: period, runId: 'run_gone' });
-    // And the sweep's own release now finds nothing.
-    const again = await usage.release({
-      fleetId: FLEET,
-      provider: 'gemini',
-      periodStart: period,
-      runId: 'run_gone',
-    });
+    // Enumerates normally; releases nothing, exactly as a store whose row was
+    // released a moment ago by another caller would behave.
+    const raced: typeof usage = Object.create(usage);
+    raced.release = () => Promise.resolve(null);
 
-    expect(again).toBeNull();
-    const row = await usage.find(FLEET, 'gemini', period);
-    expect(row?.committedCents).toBe(0);
-    expect(row?.settledCents).toBe(0);
-    expect(await creditStore.find(FLEET)).toBeNull();
+    const reconciliation = new ReconciliationService(runs, raced, creditStore, audit, ledger);
+    const result = await reconciliation.reconcile({ ...sweep, apply: true });
+
+    expect(result.examined).toBe(1);
+    expect(result.released).toBe(0);
+    expect(result.releasedCents).toBe(0);
+    expect(result.reservations[0]?.verdict).toBe('already-released');
+    // And the row is not amended for a release that did not happen.
+    expect((await entries.find(FLEET, 'run_gone'))?.state).toBe('committed');
+    expect(await audit.recent(50)).toEqual([]);
   });
 
   // ── A5 · the cutoff ────────────────────────────────────────────────────────
