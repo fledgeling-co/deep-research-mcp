@@ -4,6 +4,7 @@ import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 import { DeliveryHealthController, DeliveryHealthService } from './delivery-health.controller';
 import { SuspensionModule } from './suspension.module';
+import { VaultHistoryController, VaultHistoryService } from './vault-history.controller';
 
 /**
  * The support console's API surface.
@@ -20,11 +21,15 @@ import { SuspensionModule } from './suspension.module';
  * routes on the first: it shares the guard and the module and reads only
  * `RUN_NOTICE_STORE`, and a separate file is what keeps two concurrent items off
  * one merge surface (`DOS-delivery-observability`).
+ *
+ * `VaultHistoryController` is a third, for the same reason and with the same
+ * shape: it reads the vault release log and writes one audit row, and it adds
+ * nothing to `AdminService` (`DOS-vault-history`).
  */
 @Module({
   imports: [BillingModule, SuspensionModule],
-  controllers: [AdminController, DeliveryHealthController],
-  providers: [AdminService, DeliveryHealthService],
+  controllers: [AdminController, DeliveryHealthController, VaultHistoryController],
+  providers: [AdminService, DeliveryHealthService, VaultHistoryService],
   exports: [AdminService],
 })
 export class AdminModule {}

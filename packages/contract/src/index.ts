@@ -21,6 +21,7 @@ export * from './ledger';
 export * from './entitlement';
 export * from './sync';
 export * from './vault';
+export * from './vault-history';
 
 // `./sync-crypto` is deliberately NOT re-exported here. It imports `node:crypto`,
 // and this barrel is imported by `apps/web` client components — a browser bundle

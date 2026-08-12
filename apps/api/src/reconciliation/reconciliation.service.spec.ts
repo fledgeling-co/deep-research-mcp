@@ -15,6 +15,7 @@ import { MemoryCreditStore, UnconnectedCreditPayments } from '../persistence/cre
 import { MemoryLedgerStore } from '../persistence/ledger.memory.store';
 import { MemoryRunStore } from '../persistence/run.memory.stores';
 import { MemoryVaultStore } from '../persistence/vault.memory.store';
+import { MemoryVaultReleaseLogStore } from '../persistence/vault-release-log.memory.store';
 import type { RunDoc } from '../runs/ports';
 import { UNSTORED_REVISION } from '../runs/ports';
 import { EnvVaultKeyring } from '../vault/vault.keyring';
@@ -77,7 +78,7 @@ function harness() {
     new FixedZone(),
     ledger,
     credits,
-    new VaultService(new MemoryVaultStore(), new EnvVaultKeyring(null)),
+    new VaultService(new MemoryVaultStore(), new EnvVaultKeyring(null), new MemoryVaultReleaseLogStore()),
   );
   const reconciliation = new ReconciliationService(runs, usage, creditStore, audit, ledger);
 

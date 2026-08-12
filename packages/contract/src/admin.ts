@@ -150,6 +150,12 @@ export function applySuspension(cloud: CloudAccess, suspended: boolean): CloudAc
  * never ran (`DOS-stranded-reservations`). It is written per fleet whose money
  * actually moved, and only on a call that applied — a dry run changes nothing
  * and has nothing to record.
+ *
+ * `vault.history` records a read of one key's release log. It is the strongest
+ * case in this enum for auditing a read: the subject of that view is *who has
+ * been reading a secret*, and an operator trawling it leaves no other trace.
+ * The delivery-health view is audited by contrast — it names no subject, so an
+ * audit row would need an `AdminSubject` that does not exist.
  */
 export const ADMIN_AUDIT_ACTIONS = [
   'subject.lookup',
@@ -157,6 +163,7 @@ export const ADMIN_AUDIT_ACTIONS = [
   'subject.reinstate',
   'fleet.detach',
   'reservations.reconcile',
+  'vault.history',
 ] as const;
 export const adminAuditActionSchema = z.enum(ADMIN_AUDIT_ACTIONS);
 export type AdminAuditAction = z.infer<typeof adminAuditActionSchema>;

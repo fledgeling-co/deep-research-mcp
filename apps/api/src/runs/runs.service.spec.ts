@@ -17,6 +17,7 @@ import { MemoryCreditStore, UnconnectedCreditPayments } from '../persistence/cre
 import { VaultService } from '../vault/vault.service';
 import { EnvVaultKeyring } from '../vault/vault.keyring';
 import { MemoryVaultStore } from '../persistence/vault.memory.store';
+import { MemoryVaultReleaseLogStore } from '../persistence/vault-release-log.memory.store';
 
 const FLEET = 'fleet-1';
 const NOW = 1_700_000_000_000;
@@ -80,7 +81,11 @@ async function build(entitlements: unknown = new AlwaysEntitled()) {
     // An empty vault with no key-encryption key: nothing is held for cloud
     // execution, so no row derives `held-in-cloud`. These tests are about
     // dispatch, and the vault's own behaviour is `vault.service.spec.ts`.
-    new VaultService(new MemoryVaultStore(), new EnvVaultKeyring(null)),
+    new VaultService(
+      new MemoryVaultStore(),
+      new EnvVaultKeyring(null),
+      new MemoryVaultReleaseLogStore(),
+    ),
   );
   const service = new RunsService(runs, questions, notifier, activity, devices, fleet, budgets);
 

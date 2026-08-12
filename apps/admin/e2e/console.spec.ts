@@ -23,6 +23,11 @@ const GUARDED_PAGES = [
   '/deliveries',
   '/subject/account/acct_1',
   '/subject/fleet/fleet_1',
+  // The deepest route in the console, and the most sensitive: who has been
+  // reading one held provider key. A nested dynamic segment is exactly where a
+  // matcher can silently stop covering, and this page's failure mode is
+  // unauthenticated access to a key's access log.
+  '/subject/fleet/fleet_1/vault/gemini',
 ];
 
 test.describe('the console is closed to an unauthenticated visitor', () => {
@@ -46,6 +51,26 @@ test.describe('the console is closed to an unauthenticated visitor', () => {
     expect(url.search).toBe('');
     expect(url.pathname).toBe('/login');
     expect(page.url()).not.toContain('acct_secret_1');
+  });
+
+  /**
+   * The same, on the vault history route, because it carries TWO things worth
+   * not leaking: the subject and which provider an operator was asking about.
+   *
+   * A redirect that preserved the path in a query string would put "somebody
+   * was looking at this fleet's Gemini key access log" into a URL — on the one
+   * app in this product that must not do that, and about the one record whose
+   * whole design is that the response identifies nobody.
+   */
+  test('leaks neither the subject nor the provider when refusing the key history', async ({
+    page,
+  }) => {
+    await page.goto('/subject/fleet/fleet_secret_2/vault/gemini');
+    const url = new URL(page.url());
+    expect(url.pathname).toBe('/login');
+    expect(url.search).toBe('');
+    expect(page.url()).not.toContain('fleet_secret_2');
+    expect(page.url()).not.toContain('gemini');
   });
 
   /**
