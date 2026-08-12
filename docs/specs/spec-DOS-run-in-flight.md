@@ -275,3 +275,101 @@ It touches no other file, no JavaScript, and nothing under `packages/mcp`.
 | 4 | `Panel · N paid + M free` | `DOS-run-host` §9.9. |
 | 5 | "Notify me when it lands" | The mock's second button on the running frame. It is a notification feature with no producer, and a dead button is worse than an absent one (`DOS-run-host` §3.8's precedent). |
 | 6 | Persisting the stopped-card acknowledgement | D5. Needs a write path the shell's file contract does not grant it. |
+
+---
+
+## 7. Verification record
+
+**Swift gate, cold** — the three real build directories cleared first
+(`apps/macos/.build`, `packages/dossier-kit/.build`, `packages/typefaces/.build`;
+`rm -rf .build` at the repo root deletes a path that does not exist). Exit 0.
+
+```
+dossier-kit    Executed 290 tests, with 0 failures (0 unexpected)
+typefaces      Executed  21 tests, with 0 failures (0 unexpected)
+macOS          Executed 1040 tests, with 0 failures (0 unexpected)   ** BUILD SUCCEEDED **
+iOS iPhone     Executed  75 tests, with 0 failures (0 unexpected)    ** TEST SUCCEEDED **
+iOS iPad       Executed  75 tests, with 0 failures (0 unexpected)    ** TEST SUCCEEDED **
+```
+
+macOS is 1017 + 23, and the 23 are exactly this feature's two new suites.
+
+**JS gate** — `pnpm exec turbo run lint typecheck build test --force`, run alone
+and never beside the Swift gate. Exit 0.
+
+```
+Tasks:    24 successful, 24 total
+Cached:    0 cached, 24 total
+api:test  Tests: 285 skipped, 876 passed, 1161 total
+```
+
+This branch changes **no JavaScript** — `git diff --name-only` over
+`.ts/.tsx/.js/.jsx/.mjs/.cjs/.json/.yaml` returns zero files — so the JS gate is
+a statement about the base, reported because it was asked for rather than
+because this change could move it. `pnpm-lock.yaml` is untouched: the worktree
+was populated with `pnpm install --frozen-lockfile`, which cannot rewrite it, and
+a divergent lockfile across rebasing branches is the merge hazard
+`ORCHESTRATOR.md` names.
+
+**`packages/mcp`: 0 diff lines.** Verified directly, not assumed.
+
+**`codex: opted out (ORCHESTRATOR.md) -> claude`** for all three out-of-family
+gates (triage spec review, plan review, Phase D completeness critic). The fleet
+is Anthropic-only; a correct run needing no escalation. Re-grepped before
+reporting, per the kill-switch note.
+
+**No fan-out tool.** This session had no `Task` tool, so every phase ran
+in-session on Opus at high effort — the outcome three of round 7's four runners
+reported, and a correct run rather than a failure.
+
+### The one red gate, measured from both ends rather than labelled flaky
+
+The **first** cold Swift gate printed `** TEST FAILED **` and
+`Failed to install or launch the test runner (Mach error -308 — server died)`,
+from `IDELaunchiPhoneSimulatorLauncher`, after 62 seconds — and still exited 0.
+
+That is not a masked failure, and the mechanism is worth recording because it
+looks exactly like one. `apps/ios/scripts/gate.sh` runs each test step **twice**:
+once piped to `grep … || true`, where the exit status is discarded and the counts
+are printed, and once with output discarded, where `set -e` takes the status from
+`xcodebuild` itself. The `-308` killed the *piped* iPhone attempt, so that step
+printed a failure and no counts; the enforced re-run passed, which is why the
+script reached the iPad step at all and why the gate exited 0.
+
+The cost was evidence, not correctness: the iPhone's count was never printed.
+Re-run alone on a quieter machine, the iOS gate produced `Executed 75 tests` for
+both simulators and `iOS gate green`, and the final cold gate above reproduced
+it. Labelled **load**, not flake, on two-sided evidence — it failed under fleet
+load and passed clean twice — and on the fact that this branch changes no iOS
+file at all. No timeout was raised.
+
+### Two things found while building that the spec had not
+
+1. **`NewResearchView.body` is a `ScrollView`.** Stacking the run cards above it
+   inside the section's own scroll view would have nested one `ScrollView` in
+   another, giving the inner one unbounded height — the composer would scroll
+   inside a scrolling section. Fixed by extracting `formContent` and leaving
+   `body` as `ScrollView { formContent }`: no signature changes, no initialiser
+   parameter added, and nothing else renders differently.
+
+2. **`EmptyBlock` renders its action with `style: .proof`.** The first-run
+   block's "Start research" is therefore a filled red, exactly as the composer's
+   is. It matters only because this feature is the first to compose the two
+   halves in one section — and they are mutually exclusive by construction, so
+   the budget is one either way. This is why `ResearchBoard.accentBudget` is
+   asserted over the whole composition rather than over any single card.
+
+## 8. Progress — delivered
+
+Delivered on `feature/DOS-run-in-flight`, **stopped before merge** as instructed.
+
+| Commit | What |
+|---|---|
+| `b1de53a` | The spec |
+| `710d6c3` | The plan |
+| `2028a0b` | Slice 1 — `ResearchBoard` and its 15 cases |
+| `d40a463` | Slices 2–3 — `ResearchSection`, the routing change, the targeted stop |
+| `c93e02e` | The accent budget over the composition |
+
+Every acceptance criterion in §4 is met. `App.swift` is **not in the diff** —
+its `stopRun` comment is untouched and still true, which §D2 required.
