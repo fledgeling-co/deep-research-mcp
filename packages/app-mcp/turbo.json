@@ -1,0 +1,26 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // `test` here also BUILDS this package, and nothing said so.
+    //
+    // `src/pack.test.ts` runs `pnpm pack`, `prepack` is `node scripts/build.mjs`,
+    // and that is the same script `app-mcp#build` runs — the one whose first act
+    // is `rm -rf dist`. With only `^build` between them turbo was free to run the
+    // two at once, and did: measured at 2,301 ms of overlap between two processes
+    // clearing and refilling one directory. That is the cold-worktree flake
+    // `DOS-macos-credential` §7.1 recorded, and the gate has been passing through
+    // it rather than over it.
+    //
+    // `^build` is restated because `dependsOn` REPLACES the root's rather than
+    // extending it; dropping it here would take `@dossier/contract` out of
+    // `test`'s dependencies and trade this race for a worse one.
+    //
+    // Scoped to this package because this is the only package whose test rebuilds
+    // it. In the root config it would serialise `test` behind `build` everywhere,
+    // spending gate parallelism on a problem one package has.
+    "test": {
+      "dependsOn": ["^build", "build"]
+    }
+  }
+}
