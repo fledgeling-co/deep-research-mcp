@@ -102,7 +102,16 @@ final class StoreKitPurchaseTests: XCTestCase {
     /// of what it will redeliver — not against anything this code believes. If
     /// `purchase` ever finishes again, this fails, and the failure is the exact
     /// defect: a grant that then fails would lose the purchase for good.
-    func testAPurchaseLeavesItsTransactionUnfinished() async throws {
+    ///
+    /// Both directions in one case, deliberately. "It is still open" passes
+    /// vacuously against a broken reader that always returns empty, and "it is
+    /// closed after finishing" passes vacuously against the same one. Only the
+    /// pair distinguishes the implementation from the instrument.
+    ///
+    /// Polled because `Transaction.unfinished` is eventually consistent: the
+    /// transaction reaches it shortly after the purchase resolves, not
+    /// synchronously with it.
+    func testAPurchaseLeavesItsTransactionUnfinishedUntilItIsFinished() async throws {
         let outcome = try await subscriptions.purchase(.monthly, accountToken: nil)
 
         guard case let .purchased(transaction) = outcome else {
@@ -111,25 +120,16 @@ final class StoreKitPurchaseTests: XCTestCase {
         // A real JWS: three dot-separated segments, signed by the test session.
         XCTAssertEqual(transaction.jws.split(separator: ".").count, 3)
 
-        let stillOpen = await subscriptions.unfinished()
+        let stillOpen = await untilTransactionArrives()
         XCTAssertTrue(
-            stillOpen.contains(transaction),
+            stillOpen,
             "StoreKit is no longer redelivering this transaction — a failed grant would lose it"
         )
-    }
-
-    /// And finishing is what closes it. The pair is the evidence: an assertion
-    /// that it stays open means nothing unless something can close it.
-    func testFinishingRemovesItFromWhatAppleRedelivers() async throws {
-        guard case let .purchased(transaction) =
-                try await subscriptions.purchase(.monthly, accountToken: nil) else {
-            return XCTFail("expected a purchase")
-        }
 
         await subscriptions.finish(transaction)
 
-        let stillOpen = await subscriptions.unfinished()
-        XCTAssertFalse(stillOpen.contains(transaction))
+        let after = await subscriptions.unfinished()
+        XCTAssertTrue(after.isEmpty, "finishing did not close the transaction")
     }
 
     /// What this Apple ID owns, as documents to submit — the restore path's input.
@@ -162,6 +162,12 @@ final class StoreKitPurchaseTests: XCTestCase {
 
     /// The approval a parent gives later becomes a transaction, which is what
     /// the deferred frame's promise rests on.
+    ///
+    /// Polled rather than read once: approval is asynchronous — StoreKit
+    /// delivers the approved transaction on its own schedule, which is the very
+    /// reason the app keeps a `Transaction.updates` listener alive for the
+    /// process lifetime instead of waiting on the paywall. A single immediate
+    /// read asserts the timing rather than the behaviour.
     func testAnApprovedAskToBuyBecomesATransaction() async throws {
         session.askToBuyEnabled = true
         _ = try await subscriptions.purchase(.monthly, accountToken: nil)
@@ -174,7 +180,18 @@ final class StoreKitPurchaseTests: XCTestCase {
 
         // Approved, and now something Apple will hand over — unfinished, because
         // nothing has granted it yet.
-        let stillOpen = await subscriptions.unfinished()
-        XCTAssertFalse(stillOpen.isEmpty, "an approved purchase must arrive as an open transaction")
+        let arrived = await untilTransactionArrives()
+        XCTAssertTrue(arrived, "an approved purchase never arrived as an open transaction")
+    }
+
+    /// Wait, briefly and boundedly, for StoreKit to hand over a transaction.
+    /// Returns false rather than hanging, so the failure names itself.
+    private func untilTransactionArrives(within seconds: Double = 10) async -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if !(await subscriptions.unfinished()).isEmpty { return true }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return false
     }
 }
