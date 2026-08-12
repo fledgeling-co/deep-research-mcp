@@ -83,15 +83,30 @@ carrying the comment `generated` already carries two lines above it.
 | `titleGenerated` | `generated` (both `GeneratedPair` fields) |
 
 **4.3 — the guard that closes the class.** A maximally-populated `RunEvent` is
-encoded, and the test asserts the **set of keys in the JSON** against a written-out
-list, then asserts full `==` equality after the round trip. Adding a stored
-property makes the synthesised encoder emit a new key, which fails the key-set
-assertion, which forces the author to populate the fixture, which fails the
-equality assertion until the decoder reads it. The next `refusal` is caught by
-the suite rather than by a reader noticing.
+put through three assertions that form a ratchet:
+
+1. **`Mirror` over the event's stored properties** equals a written-out set of 12.
+2. The **encoded JSON key set** equals the same 12.
+3. **Whole-value `==`** after the round trip.
+
+Adding a stored property fails (1), naming the field; populating the fixture then
+moves (2); and (3) stays red until `init(from:)` reads it.
+
+**The obvious version of this guard does not work, and it fails in the same way
+the bug happened.** Asserting only the JSON key set is blind to exactly the case
+it exists for: the synthesised encoder uses `encodeIfPresent`, so a newly added
+`Optional` that nobody populated in the fixture emits **no key**, the key set is
+unchanged, both sides decode to `nil`, and equality passes. A new Optional is
+what `refusal` was. `Mirror` sees stored properties whether or not they are nil,
+which is why assertion (1) is the one that actually closes the class.
+
+**Verified by experiment, not by argument.** A temporary
+`probeTemporaryDeleteMe: String?` was added to `RunEvent` and left undecoded; the
+suite went red naming it, and the probe was reverted. Recorded because a guard
+nobody has seen fire is a guard nobody should trust.
 
 This is the part that is not a one-line fix. A decoder line prevents this bug;
-the key-set assertion prevents its class.
+the ratchet prevents its class.
 
 ## 5. The audit — every hand-written `init(from:)` in scope
 
