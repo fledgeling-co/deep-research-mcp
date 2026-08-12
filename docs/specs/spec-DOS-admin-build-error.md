@@ -1,6 +1,6 @@
 # spec-DOS-admin-build-error — a build that prints an error and succeeds
 
-**Status:** In progress · **Priority:** P2 · **Surface:** tooling · `apps/admin`
+**Status:** Done (on branch, not merged) · **Priority:** P2 · **Surface:** tooling · `apps/admin`
 **Brief:** `docs/features-to-triage/DOS-admin-build-error.md`
 **Observed by:** `DOS-mac-networking`, confirmed against two independent gate logs
 **Sibling:** `spec-DOS-api-build-typecheck.md` — the same family, one stage later
@@ -197,3 +197,90 @@ milliseconds, names the offending import path, and cannot be fooled by a rename.
 It also carries a **negative control**: a test that asserts the walker *does* find
 `node:crypto` from `auth-admin.ts`, so a walker that silently reaches nothing cannot
 pass as a clean result — the rule CLAUDE.md draws from all six lying gates.
+
+---
+
+## 7. Progress — measured
+
+### The build output, before and after
+
+`pnpm exec turbo run build --filter=admin --force`, both times `Cached: 0 cached, 3 total`.
+
+| | before | after |
+|---|---|---|
+| exit code | `0` | `0` |
+| `grep -c 'had an error'` | **1** | **0** |
+| `grep -c 'Import traces'` | **1** | **0** |
+| `grep -c 'node-module-in-edge-runtime'` | **1** | **0** |
+| `grep -ci 'error'` | **4** | **3** — and all three are the worktree's own path, `.worktrees/DOS-admin-build-error/…`. Discounting it: **0**. |
+| `grep -ci 'warning'` | 2 | **0** |
+
+The after-build prints the same route table and nothing between
+`Generating static pages` and `Finalizing page optimization`.
+
+### The emitted Edge instrumentation bundle
+
+From `.next/server/instrumentation/middleware-manifest.json`:
+
+| | before | after |
+|---|---|---|
+| chunks | **5** | **2** |
+| `[root-of-the-server]` chunk | 217,977 bytes | **does not exist** |
+| `node_modules__pnpm_*` chunk | present (jose et al.) | **gone** |
+| `react-dom` chunk | present | **gone** |
+| total emitted | — | **10,503 bytes** |
+| `node:crypto` / `ioredis` / `jose` occurrences | 1 / — / 3 | **0 / 0 / 0** |
+
+The boundary is now structural rather than optimiser-dependent.
+
+### The guard, proved in both directions
+
+`apps/admin/instrumentation.test.ts`, 3 tests, in `pnpm --filter admin test`
+(the `admin#test` task of `pnpm gate`).
+
+- **Green on the fix** — no `node:` builtin or Node-only package reachable from
+  `instrumentation.ts`.
+- **Negative control passes** — the same walker pointed at `lib/auth-admin.ts`
+  finds `node:crypto`, `ioredis` and `resend`, so a walker that silently resolved
+  nothing cannot pass as a clean result.
+- **Mutation-tested** — `instrumentation.ts` was reverted to
+  `from './lib/auth-admin'` and the suite went **red, exit 1**, reporting
+  `["jose","node:crypto","resend","ioredis"]`. Then restored. A guard that has
+  only ever been green is not known to be a guard.
+
+### Gate
+
+`pnpm exec turbo run lint typecheck build test --force` — **exit 0**.
+
+```
+ Tasks:    24 successful, 24 total
+Cached:    0 cached, 24 total
+```
+
+| package | tests | baseline |
+|---|---|---|
+| `api` | 1228 passed | 1228 ✓ |
+| `@dossier/contract` | 698 passed | 698 ✓ |
+| `web` | 427 passed, 7 skipped | 427 ✓ |
+| `admin` | **60 passed** | 57 → +3, the new guard ✓ |
+| `dossier-app-mcp` | 255 passed, 1 skipped | 255 ✓ |
+
+`grep -c 'had an error'` over the whole gate log: **0**.
+`git diff --stat <base> -- packages/mcp`: empty. `pnpm-lock.yaml`: unchanged.
+
+### One thing the fix immediately caught
+
+The first build after the change exited **1** — on a genuine `TS2345` in the new
+test file (`noUncheckedIndexedAccess` on a regex capture group). Fixed, and worth
+recording for two reasons: it is direct evidence for §3's claim that `next build`
+type-checks and exits non-zero on a real error, and it is the brief's thesis
+demonstrated within the hour — the first real error to appear in that output was
+visible precisely because the false one had stopped being printed.
+
+### Deferred children
+
+| Child | Reason |
+|---|---|
+| The other four import traces (`#1`, `#4`, `#5`, and the Node `#3`) | Node-runtime and legitimate. `verify/route.ts` declares `export const runtime = 'nodejs'`; the Server Components are Node by definition. Changing correct code to shorten a reachability listing is not a fix. |
+| A repo-wide guard for other Edge entries | `apps/admin` has exactly one Edge entry today (instrumentation; `proxy.ts` builds to the Node runtime in Next 16 — `.next/server/middleware.js` uses the Node turbopack runtime and the top-level `middleware-manifest.json` is empty). A generalised walker belongs with the second Edge entry, not before it. |
+| Upstreaming the label to Next | `Ecmascript file had an error` printing above a warning is a Turbopack defect. Reporting it is worth doing and is not this repo's code. |

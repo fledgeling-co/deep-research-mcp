@@ -148,6 +148,32 @@ before believing either.** A predicate that matches nothing and an honest empty
 result are the same output. Where a check is cheap, give it a negative control
 in the same commit.
 
+**And one that only looked like a seventh.** `admin:build` printed `Ecmascript
+file had an error` and exited 0 on every round-7 gate. It is **not** a lying
+gate: `Ecmascript file had an error` is a fixed module-analysis group title
+inside Turbopack's Rust binary with **no severity variant** — there is no
+`had a warning` spelling, so it says `error` for everything, including a
+warning. The real severity is on the line above, `Turbopack build encountered 1
+warning`, and the emitted Edge chunk was read directly and was correct.
+
+Two discriminators, both cheap, and worth reaching for before assuming the
+worst:
+
+- **Read the severity line, not the group title** — and count the diagnostics.
+  Turbopack states its own totals.
+- **Read the emitted artifact, not the log.** `DOS-api-build-typecheck` and
+  `DOS-admin-build-error` are indistinguishable in a log and opposite in kind;
+  the only thing that separated them was opening the chunk. One had shipped
+  `.toFixed()` on a string; the other had tree-shaken the offending import away
+  entirely.
+
+Import traces are a **reachability listing, not a violation list** — four of
+that build's five traces were Node-runtime and never a defect. Fixed by
+`DOS-admin-build-error` at the cause: `instrumentation.ts` compiles into every
+runtime, so it now imports a leaf `lib/admin-config.ts` instead of the auth
+module, and `apps/admin/instrumentation.test.ts` walks the import graph to keep
+Node-only code out of the Edge entry.
+
 ## Design contract
 
 `design/DESIGN.md` is authoritative on pixels and is **derived, not invented** —
