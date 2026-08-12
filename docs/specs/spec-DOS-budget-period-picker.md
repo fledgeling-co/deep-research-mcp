@@ -209,14 +209,58 @@ period** — §4 is — and the child spec should not spend time on it.
   the picker and the mock. Depends on `DOS-ledger` for the fleet-wide period
   headline under heterogeneous per-provider periods.
 
-## 9. Progress
+## 9. What the guards caught on their first run
+
+Guard 2 failed nine cases in `apps/api/src/persistence/budget.stores.contract.ts`
+the first time it ran, and **the fixture was the thing that was wrong**. It
+declared:
+
+```
+period: 'monthly' as BudgetDoc['period'],
+```
+
+`'monthly'` is in neither `SELECTABLE_BUDGET_PERIODS` nor `BUDGET_PERIODS`. The
+`as` is what let it through — a widening cast on a literal defeats exactly the
+check the union type exists to perform — so the shared store contract had been
+proving that both adapters faithfully round-trip a period no client can decode
+and no read path can label.
+
+This is the negative control CLAUDE.md asks for ("prove an instrument can
+produce both answers before believing either"), and it arrived unbidden: the
+guard has now produced both answers rather than only the green one. Fixed to
+`'calendar-month'`.
+
+**Adjacent, reported rather than fixed:** the same fixture forces
+`keyState: 'not-provided'`, likewise outside `keyStorageStateSchema`. Nothing
+fails on it because `keyState` carries no Mongoose enum, and it belongs to the
+key-state vocabulary rather than to periods.
+
+## 10. Progress
 
 Implemented on `feature/DOS-budget-period-picker`. Gate evidence in the run
-report. Out-of-family review: **codex opted out (ORCHESTRATOR.md
+report; every count moved by exactly the tests this item adds (api +2,
+contract +3, web +4, dossier-kit +1, macOS +1, iOS +1 per destination).
+
+Out-of-family review: **codex opted out (ORCHESTRATOR.md
 `external-model-clis: off`) → claude**; the scope call in §4 was put to
 `claude-fable-5` at high effort with the measured evidence, which agreed with
 the deferral and contributed §4.1's sliding-vs-anchored framing and §5's
 guard 2 (the stored-data pin).
+
+### A gate observation, for whoever hits it next
+
+`apps/ios/scripts/gate.sh` discovers its simulator by taking the **first**
+available iPhone (and iPad) from `simctl`. That is deterministic, so every
+concurrent runner picks the *same* device: with five `ios/scripts/gate.sh`
+processes live on this machine, this item's `xcodebuild test` accumulated
+**5 seconds of CPU in 30 minutes of wall clock** and its log did not advance a
+line. It is a contention deadlock rather than a defect, and the gate also runs
+`xcodebuild test` twice per destination (once piped to `grep` for the counts,
+once for the exit status), so a contended run pays it four times.
+
+Re-targeted at an uncontended simulator the same tests pass in seconds. Worth a
+`DOS-ios-gate-simulator` child if the fleet keeps running iOS gates in parallel.
+
 
 ### 9.1 Two things the build found that this spec had predicted wrong
 
