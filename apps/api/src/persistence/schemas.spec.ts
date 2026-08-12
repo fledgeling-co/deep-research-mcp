@@ -1,4 +1,6 @@
+import { SELECTABLE_BUDGET_PERIODS } from '@dossier/contract';
 import { model } from 'mongoose';
+import { budgetSchema } from './budget.schemas';
 import { runSchema, questionSchema } from './run.schemas';
 import { deviceSchema, pairingCodeSchema } from './schemas';
 
@@ -48,5 +50,45 @@ describe('id in the schema options', () => {
   /** The sibling that declares no `id` path, and so has nothing to opt out of. */
   it('leaves pairingCodeSchema alone — it has no id path', () => {
     expect(pairingCodeSchema.path('id')).toBeUndefined();
+  });
+});
+
+/**
+ * The stored budget period, constrained where it is written.
+ *
+ * Asserted here, without a database, for the reason this file already states:
+ * every read path calls `periodWindow(doc.period, …)` on **stored** data
+ * (`budgets.service.ts:100,266,340,446`, `admin.service.ts:480`), and that
+ * function throws for any period it cannot label. So one document carrying
+ * `rolling-30d` makes every subsequent read of the whole budgets board answer
+ * 500 — for every provider at once, not just the offending row. That shipped
+ * once, and closing the HTTP write door left this layer still able to do it:
+ * a migration or a partially-rolled-out writer needs no request.
+ *
+ * `spec-DOS-budget-period-picker` §5.
+ */
+describe('the stored budget period', () => {
+  it('accepts only the periods the server can label', () => {
+    expect(budgetSchema.path('period').options.enum).toEqual([...SELECTABLE_BUDGET_PERIODS]);
+  });
+
+  it('refuses a period that is on the wire but has no window', async () => {
+    const Budget = model('BudgetPeriodEnumSpec', budgetSchema);
+    const validate = (period: string): Promise<void> =>
+      new Budget({
+        fleetId: 'fleet-1',
+        provider: 'openai',
+        limitCents: 6000,
+        period,
+        warnThreshold: 0.8,
+        keyState: 'held-locally',
+        updatedAt: 1,
+      }).validate();
+
+    // Decodable by every client, and still not storable — the two sets are
+    // deliberately different, and this is the one the database enforces.
+    await expect(validate('rolling-30d')).rejects.toThrow(/period/);
+    await expect(validate('provider-cycle')).rejects.toThrow(/period/);
+    await expect(validate('calendar-month')).resolves.toBeUndefined();
   });
 });

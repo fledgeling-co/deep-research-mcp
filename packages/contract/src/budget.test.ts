@@ -204,6 +204,57 @@ describe('periodWindow', () => {
   });
 });
 
+/**
+ * The two sets that must never drift apart (`spec-DOS-budget-period-picker` §5).
+ *
+ * `UnsupportedPeriodError` is defended as correct on the grounds that the write
+ * door makes it unreachable — but "unreachable" was an argument, not an
+ * assertion, and it was wrong once already: `PUT /v1/budgets/:provider`
+ * validated against the decode vocabulary, accepted `rolling-30d`, stored it,
+ * and every subsequent read of the whole board answered 500 because `rowsFor`
+ * calls `periodWindow` on every stored period.
+ *
+ * These tests are what turn that argument into a gate.
+ */
+describe('the selectable set and the labelable set', () => {
+  it('never lets the write door admit a period the server cannot label', () => {
+    // The whole safety property, in one loop. Adding a period to
+    // SELECTABLE_BUDGET_PERIODS without implementing its window fails here
+    // rather than in production on somebody's budgets board.
+    for (const period of SELECTABLE_BUDGET_PERIODS) {
+      expect(() => periodWindow(period, Date.UTC(2026, 7, 15), ZONE)).not.toThrow();
+    }
+  });
+
+  it('keeps every selectable period inside the decode vocabulary', () => {
+    // A selectable period the clients cannot decode is the inverse failure:
+    // writable, stored, and then unreadable by every shipped app.
+    for (const period of SELECTABLE_BUDGET_PERIODS) {
+      expect(BUDGET_PERIODS).toContain(period);
+      expect(budgetPeriodSchema.safeParse(period).success).toBe(true);
+    }
+  });
+
+  it('holds the selectable set at one until the Mac stops hardcoding its window', () => {
+    // NOT a taste test. `apps/macos` SpendLedger.standings and .budgets call
+    // `BudgetPeriods.window(.calendarMonth, ...)` with the period LITERAL, and
+    // ignore the period `BudgetLimitStore` faithfully persists. A second
+    // selectable period would have the Mac enforce every budget over a calendar
+    // month whatever the person chose — refusing runs against a window nobody
+    // picked — and no other gate in this repo looks at that coupling.
+    //
+    // Spend is also uniquely keyed by `periodStart`
+    // (`usageSchema.index({fleetId, provider, periodStart}, {unique:true})`), so
+    // changing a period orphans recorded spend and open commitments: the board
+    // reads $0 and a settle cannot find its reservation.
+    //
+    // Both are `DOS-budget-rolling-window` §4. When it lands, delete this test
+    // in the same change that fixes SpendLedger and the usage key — never
+    // before, and never on its own.
+    expect(SELECTABLE_BUDGET_PERIODS).toEqual(['calendar-month']);
+  });
+});
+
 describe('budgetPositionOf', () => {
   it.each(fixtures.positions)('$name', (row) => {
     const position = budgetPositionOf({

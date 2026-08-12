@@ -43,7 +43,22 @@ export class MongoBudgetStore implements BudgetStore {
       .findOneAndUpdate(
         { fleetId: doc.fleetId, provider: doc.provider },
         { $set: structuredClone(doc) },
-        { returnDocument: 'after', upsert: true, projection: WITHOUT_ID },
+        {
+          returnDocument: 'after',
+          upsert: true,
+          projection: WITHOUT_ID,
+          /**
+           * Without this the schema's `period` enum is decoration.
+           *
+           * Mongoose runs update validators only when asked, so an upsert
+           * silently accepts any string — which is exactly the hole the enum
+           * exists to close: every read path calls `periodWindow(doc.period, …)`
+           * on stored data, and a period it cannot label throws and 500s the
+           * whole budgets board for every provider at once.
+           * `spec-DOS-budget-period-picker` §5.
+           */
+          runValidators: true,
+        },
       )
       .lean<BudgetDoc>()
       .exec();
