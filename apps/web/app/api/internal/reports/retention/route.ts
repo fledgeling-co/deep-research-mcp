@@ -78,8 +78,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       now: new Date(),
       limit: SWEEP_LIMIT,
       graceMs: blobGraceMs(),
-      // `del` is idempotent: an absent blob is not an error, which is what makes
-      // a half-finished sweep safe to run again.
+      // `del` is idempotent, which is what makes a half-finished sweep safe to
+      // run again — and it is checked rather than assumed. Vercel's SDK
+      // reference (`/docs/vercel-blob/using-blob-sdk`, §`del()`): "A delete
+      // action won't throw if the blob url doesn't exist."
+      //
+      // The whole crash story rests on that sentence. If `del` DID throw on a
+      // missing blob, a report whose sweep died after its first delete could
+      // never finish: every later sweep would fail on the blob already gone,
+      // the tombstone would never be written, and it would retry for ever.
       deleteBlob: async (url: string) => {
         await del(url);
       },
