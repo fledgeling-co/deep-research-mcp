@@ -125,6 +125,20 @@ struct DossierAPI: Sendable {
         try await get("v1/billing/entitlement")
     }
 
+    /// Hand Apple's signed transaction to the server, which decides.
+    ///
+    /// **One field in the body, and that is the design.** Everything an
+    /// entitlement depends on — the plan, the expiry, the account, the
+    /// environment — is read out of the signed document itself. A `planId` here
+    /// would be this phone naming its own tier, and an `accountId` here would be
+    /// an IDOR carrying a valid Apple signature.
+    ///
+    /// The reply is the server's reconciled view, which the paywall renders in
+    /// place of anything it believed about its own purchase.
+    func redeemAppleTransaction(jws: String) async throws -> WireRedemption {
+        try await post("v1/billing/apple/transaction", body: ["signedTransaction": jws])
+    }
+
     func syncedSettings() async throws -> WireSync {
         try await get("v1/sync")
     }

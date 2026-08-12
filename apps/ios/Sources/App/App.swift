@@ -35,6 +35,10 @@ struct DossierApp: App {
                 // Every widget surface deep-links; this is where those links land.
                 .onOpenURL { url in router.open(url) }
                 .task { await store.registerForPush() }
+                // Started here rather than from the paywall, because it has to
+                // still be listening when nobody is looking at the paywall: an
+                // Ask to Buy approved an hour later arrives through this.
+                .task { store.startWatchingTransactions() }
                 .onReceive(pushDelegate.arrivals) { notification in
                     Task { await store.received(notification) }
                 }
