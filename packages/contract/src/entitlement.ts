@@ -564,6 +564,82 @@ export function stateOfOutcome(outcome: FleetLinkOutcome): FleetLinkState {
   return outcome.kind === 'owned-elsewhere' ? 'owned-elsewhere' : 'linked';
 }
 
+/**
+ * The tenancy IN PROGRESS — who holds a fleet now, and since when.
+ *
+ * The counterpart to `FleetTenancy`, and the pair is deliberately asymmetric:
+ * **this type has no `releasedAt` and no way to grow one.** A tenancy that ended
+ * carries a non-nullable `releasedAt` because a row exists only because it
+ * ended; a tenancy in progress has no end to record, so the absence is the
+ * difference rather than a null standing in for it.
+ *
+ * That is what keeps a released row from being read as a claim about who holds a
+ * fleet now. It is not a rule a renderer has to remember: a holder cannot be
+ * pushed into the tenancy history without inventing an end date that did not
+ * happen, and a tenancy cannot be rendered as the live holder without dropping
+ * one that did. The two shapes cannot be confused because neither can be
+ * widened into the other.
+ *
+ * `FleetLinkStore` remains the sole answer to "who holds this now"; this is that
+ * answer with the date it already stored attached, not a second place to look.
+ */
+export const fleetLinkHolderSchema = z
+  .object({
+    accountId: z.string().min(1).max(128),
+    /** When the fleet was FIRST attached. Never moved by a repeat press. */
+    linkedAt: z.number().int(),
+  })
+  .strict();
+export type FleetLinkHolder = z.infer<typeof fleetLinkHolderSchema>;
+
+/**
+ * Where a fleet stands relative to ONE account, with the evidence that account
+ * is entitled to and nothing more.
+ *
+ * **`linkedAt` rides only on `linked`, and that is a disclosure boundary rather
+ * than a convenience.** `FleetLinkState` is documented above as a relation and
+ * never an identifier, because naming the other account would hand one user's
+ * account id to another user's browser. A `linkedAt` for a fleet somebody else
+ * holds is the same leak in a different field: it is not an identifier, but it
+ * dates a stranger's activity — when they claimed those machines, and so when
+ * they signed up, subscribed, or lost a laptop. A claimant refused with "held by
+ * another account, since 3 August" has been told something the refusal was
+ * careful not to tell them.
+ *
+ * A conditional would leave that one careless spread away. Here `owned-elsewhere`
+ * has no field to populate and `.strict()` rejects one that arrives off the wire
+ * anyway — the same discipline `FleetLinkOutcome` and `FleetReleaseOutcome`
+ * follow, where the case that did not do the thing does not carry the thing's
+ * result. There is no branch to forget.
+ *
+ * `state` is the discriminant, so a reader that only parses `state` reads this
+ * exactly as it read the bare `{ state }` this replaced.
+ */
+export const fleetLinkStandingSchema = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('linked'), linkedAt: z.number().int() }).strict(),
+  z.object({ state: z.literal('owned-elsewhere') }).strict(),
+  z.object({ state: z.literal('unlinked') }).strict(),
+]);
+export type FleetLinkStanding = z.infer<typeof fleetLinkStandingSchema>;
+
+/**
+ * The standing, given whoever currently holds the fleet.
+ *
+ * Derived here rather than assembled at each caller, for the reason
+ * `linkStateFrom` gives: the page on load and the page after a write must not
+ * disagree about the same rows. It is also the **only** construction site of a
+ * standing that carries a timestamp, so the disclosure rule above has one place
+ * to be true rather than one place per surface.
+ */
+export function standingOf(
+  holder: FleetLinkHolder | null,
+  callerAccountId: string,
+): FleetLinkStanding {
+  if (holder === null) return { state: 'unlinked' };
+  if (holder.accountId !== callerAccountId) return { state: 'owned-elsewhere' };
+  return { state: 'linked', linkedAt: holder.linkedAt };
+}
+
 // ── releasing the link ───────────────────────────────────────────────────────
 
 /**
@@ -665,6 +741,10 @@ export type FleetTenancyEnding = z.infer<typeof fleetTenancyEndingSchema>;
  * plausibly. The brief's constraint — a history that does not become a second
  * source of truth about who holds it now — is that property rather than a rule
  * somebody has to remember.
+ *
+ * The live counterpart is `FleetLinkHolder`, which has no `releasedAt` at all.
+ * Neither type can be widened into the other, so a surface rendering both cannot
+ * confuse them however carelessly it is written.
  *
  * `actor` is null when the holder let it go, because the holder is the account
  * this row already names, and a second copy of one fact is how two fields end up
