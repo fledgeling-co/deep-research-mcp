@@ -293,3 +293,69 @@ lower end — seven slices, Swift only).
 No scope narrowing: every triage assumption maps to a slice, checked mechanically in the
 plan's §3. Every existing path the plan names was verified present and every
 to-be-created path verified absent before the status moved.
+
+---
+
+## Progress — delivered
+
+Seven slices on `feature/DOS-mac-pairing-redeem`, each committed as it went green.
+
+| Slice | What |
+|---|---|
+| Installation id | Minted once from the CSPRNG into ordinary settings, not the credential Keychain — which unpair clears. |
+| Transport | `PairingTransport` after `ProgressTransport`'s shape, its recording fake, and the real `URLSession` one. |
+| Coordinator | Every guard, with the store read and the in-flight claim under **one** lock. |
+| Intent | `Intent.Kind.pairThisMac` and the first route that does real work rather than naming an owner. |
+| Panel | The five drawn states resolved in `AppCore`, rendered by `DossierUI`. |
+| Button | `ShellStore` publishes the panel on the tick it already runs; the host is wired with a live coordinator. |
+| Sweep | Eight failure paths against a sentinel, with two negative controls. |
+
+### The five criteria the review added to the brief
+
+| # | Proof |
+|---|---|
+| A3/A4 | `PairingCoordinatorTests` — refused for `.present` **and** `.rejected`; `hasStoredCredential` is asserted to disagree with `current` on a rejected credential, which is the whole distinction. |
+| A5 | Two sequential starts under a stalling transport, **and** 32 threads through `concurrentPerform`. Mutation-verified: splitting the atomic claim made it report 4 claims and 4 `codes` calls — three fleets created and abandoned — then it was restored. |
+| A6 | One sentence per reason, switched without a `default`; the set is asserted to have no duplicates. |
+| A7 | `PairingCredentialLeakTests` over eight paths, each with a negative control that requires the probe to fire. |
+| A8 | A source scan matching `URLSession` **usage**, whose own control requires the same probe to find the two real transports. |
+
+### Verification record
+
+Every gate run in this worktree at `feature/DOS-mac-pairing-redeem`.
+
+| Gate | Command | Result |
+|---|---|---|
+| JS workspace | `pnpm exec turbo run lint typecheck build test --force` | `Tasks: 24 successful, 24 total` · **`Cached:  0 cached, 24 total`** · exit 0 |
+| dossier-kit + typefaces | `pnpm swift:gate` | `Executed 290 tests, with 0 failures` |
+| macOS | `pnpm swift:gate` | `Executed 947 tests, with 0 failures` · `** BUILD SUCCEEDED **` |
+| iOS | `pnpm swift:gate` | `Executed 75 tests, with 0 failures` (iPhone) · `Executed 75 tests, with 0 failures` (iPad) · `** TEST SUCCEEDED **` |
+| Swift gate overall | `pnpm swift:gate` | exit 0 |
+| `apps/api` + `packages/contract` isolation (A11) | `git diff --numstat <base>...HEAD -- apps/api packages/contract \| wc -l` | **`0`** |
+| `packages/mcp` isolation | `git diff --numstat <base>...HEAD -- packages/mcp \| wc -l` | **`0`** |
+| No TypeScript at all | `git diff --numstat <base>...HEAD -- '*.ts' '*.tsx' '*.mjs' '*.json' \| wc -l` | **`0`** |
+| Mock, light | `node scripts/contrast-sweep.mjs … light` | 285 nodes, **0 real failures**, both controls CAUGHT, theme read back as `light` |
+| Mock, dark | `node scripts/contrast-sweep.mjs … dark` | 285 nodes, **2**, both the `dossier.` full stop at 3.80 that DESIGN.md §2 exempts as a logotype. The unmodified file measures the same 2 over 224 nodes, so the 61 new text nodes introduce none. |
+
+macOS went 869 → 947 (+78). `swift test` printed `Test run with 0 tests in 0 suites passed`
+three times beside those counts — the documented green zero, recorded so a reader knows
+it was seen and not mistaken for the result.
+
+**A note on a gate that lied and then did not.** The first forced JS run reported
+19/24 with `web#test` failing: two `env-completeness` tests that sweep the whole repo
+timed out at their 5-second limit while `pnpm swift:gate` was saturating the same disk.
+Re-run with nothing competing, `apps/web` is `371 passed`, exit 0, and the full forced
+gate is 24/24 with `0 cached`. The lesson is narrow and worth keeping: **do not run the
+Swift and JS gates concurrently in one worktree** — a filesystem-sweeping test with a
+short timeout reads disk contention as a failure.
+
+`external-model-clis: off` — **codex: opted out (ORCHESTRATOR.md "Fleet policy") → claude.**
+Every review pass here was in-family, which the repo's marker makes the correct outcome
+rather than a degradation.
+
+### One unrelated fragility observed while gating, not fixed here
+
+`apps/web/lib/env-completeness.test.ts` has a 5-second timeout on a test that walks the
+repository. It is sound on an idle machine and fails on a busy one; it is not this
+item's surface, and its owner should consider whether the budget should scale with the
+tree rather than being a constant.
