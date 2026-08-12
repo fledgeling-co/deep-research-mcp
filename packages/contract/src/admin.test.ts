@@ -119,6 +119,9 @@ describe('the audit entry', () => {
     // Only an access log ever catches an admin browsing accounts they have no
     // business in, which is the risk a suspension is not.
     expect(ADMIN_AUDIT_ACTIONS).toContain('subject.lookup');
+    // And the strongest case of the same argument: the subject of a vault
+    // history read is who has been reading a secret.
+    expect(ADMIN_AUDIT_ACTIONS).toContain('vault.history');
   });
 
   it('accepts a lookup with no suspension snapshots', () => {
