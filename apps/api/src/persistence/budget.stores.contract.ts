@@ -33,7 +33,22 @@ export function makeBudget(overrides: Partial<BudgetDoc> = {}): BudgetDoc {
     fleetId: FLEET,
     provider: PROVIDER,
     limitCents: 4000 as Cents,
-    period: 'monthly' as BudgetDoc['period'],
+    /**
+     * A period the contract actually declares, which this fixture did not have.
+     *
+     * It read `'monthly' as BudgetDoc['period']` — a value in neither
+     * `SELECTABLE_BUDGET_PERIODS` nor `BUDGET_PERIODS`, forced past the compiler
+     * by the cast. So the shared store contract was proving that both adapters
+     * round-trip a period no client can decode and no read path can label, and
+     * the `as` is what let it: a widening cast on a literal defeats exactly the
+     * check the union type exists to perform.
+     *
+     * Found by the `period` enum added to `budget.schemas.ts`
+     * (`spec-DOS-budget-period-picker` §5) failing this suite — which is the
+     * negative control CLAUDE.md asks for, arriving on its own: the guard has
+     * now been shown to produce both answers rather than only the green one.
+     */
+    period: 'calendar-month',
     warnThreshold: 0.8,
     keyState: 'not-provided' as BudgetDoc['keyState'],
     maskedKey: null,
@@ -61,7 +76,7 @@ export function describeBudgetStoreContract(label: string, harness: BudgetHarnes
       const found = await store.find(FLEET, PROVIDER);
       expect(found?.limitCents).toBe(4000);
       expect(found?.warnThreshold).toBe(0.8);
-      expect(found?.period).toBe('monthly');
+      expect(found?.period).toBe('calendar-month');
     });
 
     it('returns the document and nothing of the database it came from', async () => {

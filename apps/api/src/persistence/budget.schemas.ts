@@ -1,3 +1,4 @@
+import { SELECTABLE_BUDGET_PERIODS } from '@dossier/contract';
 import { Schema } from 'mongoose';
 
 /**
@@ -26,7 +27,30 @@ export const budgetSchema = new Schema(
     fleetId: { type: String, required: true, index: true },
     provider: { type: String, required: true },
     limitCents: { type: Number, required: true, min: 0 },
-    period: { type: String, required: true, default: 'calendar-month' },
+    period: {
+      type: String,
+      required: true,
+      default: 'calendar-month',
+      /**
+       * The SELECTABLE set, not the decode vocabulary — and the difference is
+       * the whole point of this line.
+       *
+       * Every read path calls `periodWindow(doc.period, …)` on **stored** data
+       * (`budgets.service.ts:100,266,340,446`, `admin.service.ts:480`), and
+       * `periodWindow` throws for any period it cannot label. So the throw's
+       * reachability set is the database, not just the request body: one
+       * document carrying `rolling-30d` makes every subsequent read of the
+       * whole board answer 500, for every provider at once. That shipped once
+       * already, and closing the HTTP write door alone left this layer able to
+       * reintroduce it — a migration or a partially-rolled-out writer needs no
+       * request to put a value here.
+       *
+       * Constraining it here means bad data is refused where it is written,
+       * with a field name and a document, rather than surfacing as a 500 on an
+       * unrelated read. `spec-DOS-budget-period-picker` §5.
+       */
+      enum: [...SELECTABLE_BUDGET_PERIODS],
+    },
     warnThreshold: { type: Number, required: true, default: 0.8 },
     keyState: { type: String, required: true, default: 'absent' },
     maskedKey: { type: String, default: null },

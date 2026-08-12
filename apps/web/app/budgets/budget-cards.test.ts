@@ -137,3 +137,50 @@ describe('tightestFirst', () => {
     expect(tightestFirst(rows)).toHaveLength(3);
   });
 });
+
+/**
+ * A period this build has never seen must draw a card, not break the board
+ * (`spec-DOS-budget-period-picker` §6).
+ *
+ * The web is lenient for a reason that is easy to lose: `lib/budgets.ts` ends
+ * `call<T>` with `(await response.json()) as T` — a **cast, not a parse** — so
+ * no zod schema runs on the read path and `budgetPeriodSchema`'s enum never
+ * rejects anything. Adding a `budgetsResponseSchema.parse()` there would look
+ * like hardening and would turn one unrecognised period into a 500 on the whole
+ * spend page, taking every other provider's budget with it.
+ *
+ * The reason it is safe to be lenient is that this screen never *interprets* the
+ * period: `periodLabel` and `periodResetLabel` arrive already computed by the
+ * server, which is the only place that knows how to label a window.
+ */
+describe('a period the web does not recognise', () => {
+  const unknown = row({
+    budget: { provider: 'gemini', limitCents: 6000, period: 'lunar-fortnight' as never, warnThreshold: 0.8 },
+    periodLabel: 'Last 30 days',
+    periodResetLabel: '11 Sep',
+  });
+
+  it('draws the card unchanged — the position never consults the period', () => {
+    const card = toCard(unknown);
+    expect(card.tone).toBe('normal');
+    expect(card.meter).toBe('ink-fill');
+    expect(card.pairExact).toBe('$41.20 / $60.00');
+  });
+
+  it('takes the reset wording off the wire rather than deriving it', () => {
+    const breached = toCard({ ...unknown, settledCents: 6000 });
+    expect(breached.meter).toBe('hatched');
+    expect(breached.statusLine).toContain('11 Sep');
+  });
+
+  it('still sorts and still counts, so one odd row cannot empty the board', () => {
+    const rows = [unknown, row({ provider: 'openai', settledCents: 5900 })];
+    expect(tightestFirst(rows).map((c) => c.row.provider)).toEqual(['openai', 'gemini']);
+  });
+
+  /** The wire cap the labels have to live inside (`budget.ts:491`, `:805`). */
+  it('keeps both wire labels inside the 20-character contract cap', () => {
+    expect(unknown.periodLabel.length).toBeLessThanOrEqual(20);
+    expect(unknown.periodResetLabel.length).toBeLessThanOrEqual(20);
+  });
+});
