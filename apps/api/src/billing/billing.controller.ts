@@ -16,7 +16,7 @@ import type { Request } from 'express';
 import type {
   BillingPlatform,
   FleetLinkOutcome,
-  FleetLinkState,
+  FleetLinkStanding,
   FleetReleaseOutcome,
 } from '@dossier/contract';
 import {
@@ -121,12 +121,20 @@ export class BillingController {
    *
    * Throttled although it sits behind a shared secret: a leaked secret should
    * not also be an unlimited-rate oracle for which account holds which fleet.
+   *
+   * It answers a **standing** rather than a bare state — the same three cases
+   * with, on the one case entitled to it, the date the caller's own tenancy
+   * began. `state` is the union's discriminant, so a reader parsing only that
+   * field reads this exactly as it read `{ state }`. `owned-elsewhere` gains
+   * nothing: `standingOf` has no field to put a date in there, which is what
+   * keeps this endpoint from becoming an oracle for *when* a stranger claimed a
+   * fleet as well as for whether they did.
    */
   @Post('link/status')
   @UseGuards(InternalSignatureGuard)
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
-  async linkStatus(@Body() body: LinkFleetDto): Promise<{ state: FleetLinkState }> {
-    return { state: await this.billing.linkStateFor(body.fleetId, body.accountId) };
+  async linkStatus(@Body() body: LinkFleetDto): Promise<FleetLinkStanding> {
+    return this.billing.standingFor(body.fleetId, body.accountId);
   }
 
   /**

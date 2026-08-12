@@ -7,6 +7,7 @@ import type {
   BillingEvent,
   Checkout,
   CheckoutSession,
+  EntitlementDoc,
   PortalSession,
   PortalSessions,
 } from '../billing/ports';
@@ -455,10 +456,68 @@ describe('AdminService', () => {
       expect(accountView.heldBy).toBeNull();
     });
 
-    it('names the account holding a fleet, so the console has one to show', async () => {
+    it('names the account holding a fleet, and when it took it', async () => {
       await links.link('flt_1', 'acct_1');
-      expect((await lookup('fleet', 'flt_1')).heldBy).toBe('acct_1');
+      expect((await lookup('fleet', 'flt_1')).heldBy).toEqual({
+        accountId: 'acct_1',
+        linkedAt: expect.any(Number) as number,
+      });
       expect((await lookup('fleet', 'flt_unheld')).heldBy).toBeNull();
+    });
+
+    /**
+     * The live holder and the ended tenancies are two shapes, and neither can
+     * be mistaken for the other: a holder has no `releasedAt` to leave blank,
+     * and a tenancy cannot omit the one it has. That is what stops a released
+     * row reading as a claim about who holds the fleet now.
+     */
+    it('keeps the live holder and the ended tenancies apart by shape', async () => {
+      await links.link('flt_1', 'acct_gone');
+      await admin.detachFleet({ fleetId: 'flt_1', reason: 'holder gone', actor: ACTOR, now: NOW });
+      await links.link('flt_1', 'acct_new');
+
+      const view = await lookup('fleet', 'flt_1');
+
+      expect(view.heldBy?.accountId).toBe('acct_new');
+      expect(view.heldBy).not.toHaveProperty('releasedAt');
+      // The account that let it go is in the history and is NOT the holder.
+      expect(view.tenancies.map((row) => row.accountId)).toEqual(['acct_gone']);
+      for (const tenancy of view.tenancies) {
+        expect(typeof tenancy.releasedAt).toBe('number');
+      }
+    });
+
+    /**
+     * The count `FleetDetachOutcome` reports only after a detach, readable
+     * before one. Zero unless a fleet is held, because it is a question about a
+     * particular pairing rather than about a fleet on its own.
+     */
+    it('counts the records a detach could not decide about, before the detach', async () => {
+      // The row a pre-`adoptedAt` version of this app wrote: no such key at all,
+      // which is what `countUnstampedRecords` discriminates on. Planted the way
+      // `billing.stores.contract.ts` plants one, because no current write path
+      // can produce it — that is the whole reason it cannot be decided about.
+      const legacy: Omit<EntitlementDoc, 'adoptedAt'> = {
+        source: 'app-store',
+        sourceKey: 'sub_legacy',
+        accountId: 'acct_1',
+        fleetId: 'flt_1',
+        planId: 'monthly',
+        currentPeriodEnd: NOW + 86_400_000,
+        graceUntil: null,
+        revokedAt: null,
+        cancelAtPeriodEnd: false,
+        sequence: 1,
+        updatedAt: NOW,
+      };
+      await entitlements.upsert(legacy as EntitlementDoc);
+
+      await links.link('flt_1', 'acct_1');
+      expect((await lookup('fleet', 'flt_1')).unstampedRecords).toBe(1);
+
+      // No holder, nothing to be undecided between.
+      expect((await lookup('fleet', 'flt_unheld')).unstampedRecords).toBe(0);
+      expect((await lookup('account', 'acct_1')).unstampedRecords).toBe(0);
     });
   });
 

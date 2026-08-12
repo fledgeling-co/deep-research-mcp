@@ -89,13 +89,52 @@ describe('BillingController — the account to fleet link', () => {
 
     await expect(
       controller.linkStatus({ fleetId: 'flt_shared', accountId: 'acct_first' }),
-    ).resolves.toEqual({ state: 'linked' });
+    ).resolves.toEqual({ state: 'linked', linkedAt: expect.any(Number) as number });
     await expect(
       controller.linkStatus({ fleetId: 'flt_shared', accountId: 'acct_second' }),
     ).resolves.toEqual({ state: 'owned-elsewhere' });
     await expect(
       controller.linkStatus({ fleetId: 'flt_other', accountId: 'acct_first' }),
     ).resolves.toEqual({ state: 'unlinked' });
+  });
+
+  /**
+   * The disclosure boundary, asserted on the SERIALISED bytes.
+   *
+   * A field-by-field check passes on a response whose date leaked through some
+   * other key, and this endpoint answers a claimant asking about somebody
+   * else's fleet. So the whole body is stringified and searched for the
+   * holder's own account id and for the exact timestamp its tenancy began —
+   * distinctive fixed constants, never `Math.random()`, because a value that
+   * changes per run cannot be grepped for.
+   */
+  it('never tells a claimant when the other account took the fleet', async () => {
+    const { controller } = controllerWith();
+    const LINKED_AT = 1_754_111_222_333;
+    jest.spyOn(Date, 'now').mockReturnValue(LINKED_AT);
+    await controller.link({ fleetId: 'flt_shared', accountId: 'acct_zephyrine_holder' });
+    jest.spyOn(Date, 'now').mockRestore();
+
+    // The holder's own tenancy really does carry that date, so the search below
+    // is looking for something that exists rather than for nothing.
+    const mine = await controller.linkStatus({
+      fleetId: 'flt_shared',
+      accountId: 'acct_zephyrine_holder',
+    });
+    expect(JSON.stringify(mine)).toContain(String(LINKED_AT));
+
+    const refused = await controller.linkStatus({
+      fleetId: 'flt_shared',
+      accountId: 'acct_claimant',
+    });
+    const bytes = JSON.stringify(refused);
+
+    expect(bytes).not.toContain(String(LINKED_AT));
+    expect(bytes).not.toContain('acct_zephyrine_holder');
+    // Nor any fragment an id's STRUCTURE could leak the holder through — an
+    // account id is not opaque to whoever reads the response.
+    expect(bytes).not.toContain('zephyrine');
+    expect(bytes).toBe('{"state":"owned-elsewhere"}');
   });
 
   /** The status route is a read. Rendering a page must not attach a fleet. */
@@ -144,7 +183,7 @@ describe('BillingController — the account to fleet link', () => {
       ).resolves.toEqual({ kind: 'owned-elsewhere' });
       await expect(
         controller.linkStatus({ fleetId: 'flt_shared', accountId: 'acct_first' }),
-      ).resolves.toEqual({ state: 'linked' });
+      ).resolves.toEqual({ state: 'linked', linkedAt: expect.any(Number) as number });
 
       await expect(
         controller.releaseLink({ fleetId: 'flt_shared', accountId: 'acct_first' }),
