@@ -97,8 +97,9 @@ Owned by this feature: `design/icon/**`, `design/brand/**`, and the new check.
 
 1. `build-icons.py`'s `PROOF` is `#BE2323` and its comment names the oklch it
    came from; the two agree under a from-scratch conversion.
-2. No committed artifact under `design/icon/` paints `#C43A2B`; the regenerated
-   rasters measure the brand red at their core.
+2. No **generated** artifact under `design/icon/` paints `#C43A2B`; the
+   regenerated rasters measure the brand red at their core.
+   `before-corroboration.svg` is exempt — see F5.
 3. The menu-bar template images remain alpha-only — **verified by measurement**,
    not asserted.
 4. `audit.html` renders the corrected master and its own chrome uses `#BE2323`.
@@ -141,6 +142,29 @@ up. This one recomputes and would catch a change to the *oklch* too.
 | F2 | `design/DESIGN.md:76` | `--proof-deep: oklch(44% 0.18 27)` is out of sRGB gamut; browsers gamut-map it to ≈`#9E000E`. The generator's `#A62E22` is a different colour, by choice. |
 | F3 | `packages/mcp/assets/` | `icon.svg`, `banner.svg` carry `#C43A2B`; `banner.png`, `banner@2x.png`, `social-preview.png` paint it. Off limits. |
 | F4 | Swift + `apps/api` | Sibling-owned this wave. Enumerated in the final report. |
+| F5 | `design/icon/before-corroboration.svg` | Carries `#C43A2B` and **keeps it**. It is the "Before · hand-authored only" pane of the audit sheet's before/after row (`audit.html:209`) — a historical record of what the mark was. Repainting it would show a "before" that never shipped. A note beside it now says so, and the new check exempts it by name. |
+| F6 | `design/brand/social-preview.svg` | Carries `#C43A2B` and **keeps it, for now**. It is one of five artifacts from a single `build-brand.py` run; the other four (`banner.svg`, `banner.png`, `banner@2x.png`, `social-preview.png`) live in off-limits `packages/mcp/assets/`. Regenerating this one alone would make it disagree with its own raster — a new drift of exactly the kind this feature removes. Deferred as one coherent follow-up: `python3 design/brand/build-brand.py`, run by whoever owns `packages/mcp`. Not silent — `verify-brand.py` now measures and reports it. |
+
+## 8. Progress
+
+Delivered on `feature/DOS-icon-proof-value`. All seven acceptance criteria met.
+
+| AC | Evidence |
+|---|---|
+| 1 | `PROOF = "#BE2323"   # oklch(52% 0.19 27), in gamut; 5.87:1 on --paper`; the check re-derives and agrees |
+| 2 | 8 SVGs + 11 PNGs regenerated; `icon-1024.png` core measures `#BF2928` (brand red through `coreshade`), was `#C43E2F` |
+| 3 | All four template PNGs regenerated **byte-identical** — they never enter the diff, which is stronger evidence of colour-independence than a pixel read |
+| 4 | Imagery re-renders via relative `<img src>`; chrome tokens corrected; all 12 references resolve; 495 tags parse |
+| 5 | Ran inside `pnpm gate`: `@dossier/design-tokens:check: proof-red is consistent across build-icons.py, DESIGN.md and tokens.mjs` |
+| 6 | Three negative controls, each exit 1: drifted constant; oklch moved with hex left behind; correct source with stale artifact |
+| 7 | Full repo accounting in the final report; `packages/mcp` shows 0 diff lines |
+
+**Gate:** `Tasks: 24 successful, 24 total` · `Cached: 0 cached, 24 total` · exit 0.
+api 1221, contract 698, web 427, admin 57, app-mcp 255 — all at baseline.
+
+**Deferred:** F6 only (one `build-brand.py` run, gated on `packages/mcp` access).
+
+**Stopped before merge**, per instruction. Branch is committed, not merged.
 
 ## 7. Pipeline notes
 
