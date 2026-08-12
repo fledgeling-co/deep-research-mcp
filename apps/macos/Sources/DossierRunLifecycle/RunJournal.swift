@@ -220,6 +220,15 @@ public struct RunEvent: Codable, Equatable, Sendable {
         // not read is silently always nil — the event survives the round trip
         // with its payload gone, which is worse than failing to parse, because
         // the run replays and simply forgets. `RunEventCodingTests` pins it.
+        //
+        // `refusal` is the field that proved the warning true. It was written by
+        // `RunEngine`, encoded by the synthesised `encode(to:)`, and never read
+        // back — so a budget refusal vanished on restart while the JSON on disk
+        // held it all along. The encoder is synthesised and this decoder is not,
+        // and that asymmetry is the whole defect class:
+        // `testEveryStoredPropertyOfARunEventIsDecoded` now fails the moment a
+        // new stored property is added without a line here.
+        refusal = try c.decodeIfPresent(RunRefusal.self, forKey: .refusal)
         generated = try c.decodeIfPresent(GeneratedPair.self, forKey: .generated)
     }
 }
