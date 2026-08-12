@@ -577,29 +577,47 @@ owns the deposit frame. Neither touches the other's.
 | DOS-run-in-flight | 3 | **MERGED** `c38f85c` | Swift cold 290/1040/75×2 |
 | DOS-vault-history | 3 | **MERGED** `f387f84` | api alone 1201/1201 |
 | DOS-run-title-summary | 4 | **MERGED** `f2f2f4c` | 24/24 · contract 686 · the owner's original ask |
-| DOS-fleet-link-surface | 4 | **RUNNING** `wf_2447c974-d1e` | — |
-| DOS-standalone-builds | 4 | **RUNNING** `wf_6cf84d84-721` | may honestly be a phantom |
-| DOS-mac-unpair | 5 | queued (filed mid-round by `DOS-mac-pairing-redeem`) | — |
-| DOS-storekit-completion | 5 | queued | — |
-| DOS-budget-period-picker | 5 | queued | — |
-| DOS-icon-proof-value | 5 | queued | — |
-| DOS-admin-build-error | 5 | queued (filed mid-round by `DOS-mac-networking`) | — |
-| DOS-journal-refusal | 5 | queued (filed mid-round by `DOS-run-title-summary`) | P1 — a refusal is dropped on restart |
+| DOS-standalone-builds | 4 | **MERGED** `ed651b1` | 24/24 serial · app-mcp 244→255 · was NOT a phantom |
+| DOS-fleet-link-surface | 4 | **MERGED** `b17b406` | 24/24 serial · api 1221 · Mongo ran |
+| DOS-journal-refusal | 5 | **RUNNING** `wf_ce9dbec5-24a` | P1 · Swift, `apps/macos` + `dossier-kit` |
+| DOS-api-build-typecheck | 5 | **RUNNING** `wf_84cb896f-0a1` | P1 · `apps/api` build config + deploy paths |
+| DOS-icon-proof-value | 5 | **RUNNING** `wf_2ee1f737-4d0` | P2 · `design/icon` only |
+| DOS-mac-unpair | 6 | queued (filed mid-round by `DOS-mac-pairing-redeem`) | — |
+| DOS-storekit-completion | 6 | queued | — |
+| DOS-budget-period-picker | 6 | queued | — |
+| DOS-admin-build-error | 6 | queued (filed mid-round by `DOS-mac-networking`) | — |
+| DOS-e2e-worktree-env | 6 | queued (filed mid-round by `DOS-fleet-link-surface`) | — |
 
-**11 of 19 merged.** Merged-tree gates, forced, after every merge. At the current
-head: JS **24/24, `Cached: 0 cached`**, api **1201 passed**, contract **686**,
-web 422, admin 51, app-mcp 244; Swift cold **0 `error:` lines**, kit **305**,
+**13 of 21 merged.** Merged-tree gates, forced, after every merge. At the current
+head: JS **24/24, `Cached: 0 cached`**, exit 0, **zero** hook timeouts — api
+**1221**, web 427 (+7 skipped), admin **57**, app-mcp **255**. Swift is unchanged
+since `f2f2f4c` (verified by an empty diff over `apps/macos`, `apps/ios`,
+`dossier-kit`, `typefaces`) and stands at its cold figures there: kit **305**,
 typefaces 21, macOS **1054**, iOS 75 ×2.
 
-The item count moved 16 → 19 because three items were filed *by* round 7's own
-runners while it ran: `DOS-mac-unpair`, `DOS-admin-build-error`,
-`DOS-journal-refusal`. A round that discovers work is working; the register is
-the output, not a slippage.
+Wave 5's three items were chosen for a **clean file split**, which is the only
+reason the last three rounds merged without conflicts: Swift (`apps/macos`,
+`dossier-kit`) · api build config and deploy paths · `design/icon`. No two of
+them can touch the same file. All three wire-verified as `claude-opus-5`.
 
-All eleven merged worktrees removed and **all 32 merged branches deleted** —
-`feature/DOS-fleet-link-surface` and `feature/DOS-standalone-builds` are the only
-two left, and both are live. `main` is behind the integration branch and is
-brought forward when the round closes; **`origin/main` stays at `0.19.0`.**
+The item count moved 16 → 21 because five items were filed *by* round 7's own
+runners while it ran: `DOS-mac-unpair`, `DOS-admin-build-error`,
+`DOS-journal-refusal`, `DOS-api-build-typecheck`, `DOS-e2e-worktree-env`. A round
+that discovers work is working; the register is the output, not a slippage.
+
+**The load discriminator was exercised four times this wave and was right every
+time.** Three gates read 18/24 concurrent and 24/24 serial on an unchanged tree —
+every failure line `Exceeded timeout of 5000 ms for a hook`, **zero** assertions.
+The proof is running it both ways on the same commit, never re-labelling it. One
+of those runs also had to be cleared of a real suspicion first: the branch was
+scoped to `packages/app-mcp` and `api#test` was failing, so `apps/api`'s
+dependency on `dossier-app-mcp` was checked directly — absent from both its
+`package.json` and its source, so the branch could not reach it.
+
+All merged worktrees removed and **all 32 merged branches deleted**, each verified
+by merge commit *and* `ahead == 0`, with a negative control. `main` is behind the
+integration branch and is brought forward when the round closes; **`origin/main`
+stays at `0.19.0` and nothing is public.**
 
 ### Instruments that reported a fact about themselves, not the world
 
