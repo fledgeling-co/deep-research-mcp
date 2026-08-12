@@ -284,6 +284,17 @@ export default async function SubjectPage({
                       )}
                     </div>
                     <div className={styles.rowRight}>
+                      {/* The release history is reachable for every provider,
+                          not only one currently held for cloud runs — a key's
+                          history matters most AFTER it has been revoked, and a
+                          log you can only open while the key is live is exactly
+                          backwards. The page states "never read" honestly. */}
+                      <Link
+                        className={styles.rowLink}
+                        href={`/subject/${kind}/${encodeURIComponent(id)}/vault/${row.provider}`}
+                      >
+                        key history
+                      </Link>
                       <Chip tone={providerTone(row)}>
                         {row.breached ? 'over budget' : row.keyState}
                       </Chip>

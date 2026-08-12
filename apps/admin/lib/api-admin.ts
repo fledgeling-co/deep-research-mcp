@@ -6,12 +6,15 @@ import {
   deliveryHealthSchema,
   fleetDetachOutcomeSchema,
   suspensionRecordSchema,
+  vaultReleaseHistorySchema,
   type AdminAuditEntry,
   type AdminSubject,
   type AdminSubjectView,
   type DeliveryHealth,
   type FleetDetachOutcome,
+  type ProviderId,
   type SuspensionRecord,
+  type VaultReleaseHistory,
 } from '@dossier/contract';
 import { z } from 'zod';
 
@@ -247,5 +250,30 @@ export function fetchDeliveryHealth(input: { actor: string }): Promise<DeliveryH
     header: 'x-dossier-admin-signature',
     body: { actor: input.actor },
     schema: deliveryHealthSchema.strict(),
+  });
+}
+
+/**
+ * One held key's release history.
+ *
+ * `.strict()` is doing the same work here as on the delivery health response,
+ * and more of it: the API is supposed to send no fleet id and no run id
+ * (`spec-DOS-vault-history` D5), so a version skew that started sending one is
+ * rejected by this client rather than rendered into a support console. On this
+ * surface that is not a nicety — the whole redaction argument is that the
+ * response artifact cannot name a customer to whoever reads it later, and a
+ * console that rendered one would be the leak.
+ */
+export function fetchVaultHistory(input: {
+  subject: AdminSubject;
+  provider: ProviderId;
+  actor: string;
+}): Promise<VaultReleaseHistory> {
+  return signedPost({
+    url: `${apiBase()}/v1/admin/vault-history`,
+    secret: requireEnv('ADMIN_API_SECRET'),
+    header: 'x-dossier-admin-signature',
+    body: { subject: input.subject, provider: input.provider, actor: input.actor },
+    schema: vaultReleaseHistorySchema.strict(),
   });
 }
