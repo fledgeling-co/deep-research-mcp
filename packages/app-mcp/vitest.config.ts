@@ -7,6 +7,10 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    // `scripts/` is included because the build's preflight lives there and is
+    // worth testing. It is deliberately outside `src/`: nothing under `scripts/`
+    // is in a tsconfig or in the published `files` array, so the build's own
+    // tooling stays out of the tarball and out of the typecheck of the server.
+    include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs'],
   },
 });

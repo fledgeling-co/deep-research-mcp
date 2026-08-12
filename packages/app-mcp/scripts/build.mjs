@@ -40,9 +40,11 @@ import { execFileSync } from 'node:child_process';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { contractMissingMessage, missingContractOutput } from './contract-build.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkgRoot = resolve(here, '..');
+const repoRoot = resolve(pkgRoot, '..', '..');
 const dist = join(pkgRoot, 'dist');
 const contractDist = resolve(pkgRoot, '..', 'contract', 'dist');
 
@@ -122,6 +124,21 @@ async function ensureShebang() {
 }
 
 async function main() {
+  // FIRST, and before anything is deleted.
+  //
+  // The old order cleared `dist` and then let `tsc` discover the missing
+  // contract, which meant a build that could never succeed began by destroying
+  // the output of the last one that did — and `tsc` emits declarations despite
+  // type errors, so what it left behind was fourteen `.d.ts` files and no
+  // JavaScript. A consumer then failed on a missing bundle in a package whose
+  // types resolved. Refusing here costs one `stat` and leaves the previous
+  // build intact.
+  const missing = missingContractOutput(contractDist);
+  if (missing !== null) {
+    process.stderr.write(contractMissingMessage(relative(repoRoot, missing)));
+    process.exit(1);
+  }
+
   // The order is load-bearing, and owning it here is why `tsc` is invoked from
   // this script rather than from the npm script beside it: `dist` is cleared
   // first, and a clear that ran AFTER `tsc` would delete every declaration it
