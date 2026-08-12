@@ -1,0 +1,33 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // `test` here READS this package's build output, and nothing said so.
+    //
+    // `src/pack.test.ts` packs the tarball and runs it, so it needs `dist` — the
+    // very directory `build` produces and declares as its output. With only
+    // `^build` between them turbo was free to run the two at once, and did.
+    //
+    // The other half of that fix is in `pack.test.ts`: it packs with
+    // `npm_config_ignore_scripts` set, so `prepack` no longer re-runs
+    // `scripts/build.mjs`.
+    // Ordering alone was not enough — while the test still rebuilt `dist` it was
+    // a second writer of another task's output, and moving it later just moved
+    // the race onto `web#test`, which mounts `dossier-app-mcp/rpc` and failed
+    // seven times on a `dist` that had been deleted underneath it.
+    //
+    // Together they leave `dist` with exactly one writer, `build`, and every
+    // reader ordered after it.
+    //
+    // `^build` is restated because `dependsOn` REPLACES the root's rather than
+    // extending it; dropping it here would take `@dossier/contract` out of
+    // `test`'s dependencies and trade this race for a worse one.
+    //
+    // Scoped to this package because this is the only package whose test reads
+    // its own build output. In the root config it would serialise `test` behind
+    // `build` everywhere, spending gate parallelism on a problem one package has.
+    "test": {
+      "dependsOn": ["^build", "build"]
+    }
+  }
+}

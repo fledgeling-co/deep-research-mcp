@@ -61,8 +61,13 @@ function packageDirOf(name: string): string {
   return dir;
 }
 
-function run(command: string, args: string[], cwd: string): string {
-  return execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+function run(command: string, args: string[], cwd: string, env?: NodeJS.ProcessEnv): string {
+  return execFileSync(command, args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    ...(env === undefined ? {} : { env }),
+  });
 }
 
 beforeAll(() => {
@@ -71,7 +76,31 @@ beforeAll(() => {
 
   // `pnpm pack` rather than `npm pack`: it is what resolves the `workspace:`
   // protocol, which is the whole thing under test.
-  run('pnpm', ['pack', '--pack-destination', scratch], pkgRoot);
+  //
+  // Packing WITHOUT running `prepack` is load-bearing and is not an
+  // optimisation. `prepack` is `scripts/build.mjs` — the same script the `build`
+  // task runs, and its first act is `rm -rf dist`. `dist` is `build`'s declared
+  // turbo output and four other tasks read it, so a test that rebuilt it was a
+  // second writer racing every reader: measured at 2,301 ms of overlap with
+  // `app-mcp#build`, and separately observed deleting `dist/rpc.js` out from
+  // under `web#test`, which mounts it (`Cannot find package
+  // 'dossier-app-mcp/rpc'`, seven failures). That is the cold-worktree flake
+  // `DOS-macos-credential` §7.1 recorded.
+  //
+  // It is done with the environment variable and not `--ignore-scripts`, which
+  // pnpm 10 rejects on `pack` (`Unknown option: 'ignore-scripts'`). Verified
+  // against a control: with it, `dist/index.js`'s mtime is unchanged across a
+  // pack; without it, it moves.
+  //
+  // Nothing is lost by skipping it. `turbo.json` here makes this task depend on
+  // this package's own `build`, so what gets packed is the real build output
+  // rather than a copy this test made of it — which is the more honest thing to
+  // pack anyway — and `prepack` runs the identical script, so its content is
+  // still exercised by every build.
+  run('pnpm', ['pack', '--pack-destination', scratch], pkgRoot, {
+    ...process.env,
+    npm_config_ignore_scripts: 'true',
+  });
   const version = String((JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8')) as { version: string }).version);
   run('tar', ['-xzf', `dossier-app-mcp-${version}.tgz`], scratch);
 
