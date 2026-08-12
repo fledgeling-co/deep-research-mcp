@@ -21,10 +21,13 @@ librsvg, a browser, and GitHub.
 
 **Proof-red is `#BE2323`.** `oklch(52% 0.19 27)` is in sRGB gamut and resolves
 exactly there, which is what DESIGN.md §2 states and what gives the 5.87:1 on
-paper it quotes. `build-icons.py` carries `#C43A2B` under a comment claiming the
-same oklch value; that is a defect in the icon and belongs to `DOS-icon-fidelity`.
-The tile below therefore shows the icon exactly as shipped, including its red;
-only the type on this banner uses the token.
+paper it quotes. `build-icons.py` used to carry `#C43A2B` under a comment
+claiming that same oklch value; `DOS-icon-proof-value` corrected it, so the tile
+below and the type on this banner now use one red rather than two.
+
+Note DESIGN.md §2's own inline gloss on line 75 still reads `≈ #C43A2B`, which
+its normative prose contradicts 55 lines later. That gloss is the likely origin
+of the drift and is the one place in the repo still asserting the old value.
 
     python3 design/brand/build-brand.py            # uses the font cache
     python3 design/brand/build-brand.py --fetch    # populate the cache first

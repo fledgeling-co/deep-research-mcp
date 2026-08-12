@@ -11,8 +11,10 @@ written recipe (#FEFEFE→#F1F1F1, a −13 delta) is about half the real ramp, a
 a tile built to it reads flat beside the real thing.
 
 Each direction also emits a `-template` variant: monochrome, alpha only, for
-the macOS menu bar (DESIGN.md §6).
+the macOS menu bar (DESIGN.md §6). The rasters are emitted here too, so the
+committed PNGs have a derivation in the tree rather than in someone's memory.
 """
+import subprocess
 from pathlib import Path
 
 OUT = Path(__file__).parent
@@ -26,9 +28,13 @@ GROUND_TOP   = "#F7F7F5"   # measured 246
 GROUND_BOT   = "#DCDCD8"   # measured 219
 INK          = "#17181A"
 INK_SEC      = "#43464B"
-INK_MUTED    = "#6E7278"
-PROOF        = "#C43A2B"   # oklch(52% 0.19 27)
-PROOF_DEEP   = "#A62E22"   # oklch(44% 0.18 27)
+INK_MUTED    = "#63676D"
+PROOF        = "#BE2323"   # oklch(52% 0.19 27), in gamut; 5.87:1 on --paper
+# `oklch(44% 0.18 27)` is OUT of sRGB gamut — its green channel is negative, so
+# no hex resolves it and a browser gamut-maps it to ≈#9E000E. This value is a
+# chosen darker companion to PROOF, not a conversion, which is why the comment
+# marks it `≈` where PROOF's does not.
+PROOF_DEEP   = "#A62E22"   # ≈ oklch(44% 0.18 27), gamut-mapped by hand
 
 
 def shell(mid: str, fg: str = "", highlight: str = "", defs: str = "",
@@ -331,3 +337,27 @@ for name, svg in [("direction-a-marked-stack", A), ("direction-a-marked-stack-te
                   ("icon", B), ("icon-template", B_TPL)]:
     (OUT / f"{name}.svg").write_text(svg)
     print(f"wrote {name}.svg")
+
+
+# ── rasters ──────────────────────────────────────────────────────────────────
+# The committed PNGs used to have no generator: their provenance was a
+# remembered `rsvg-convert` incantation, so nothing in the tree said which sizes
+# existed or which SVG each came from. That is the same defect class as a
+# constant disagreeing with the comment beside it — a derivation you cannot
+# check — and it is why the rasters kept the drifted red after the source moved.
+#
+# Same tool and same shape as `design/brand/build-brand.py`'s `rasterise()`.
+RASTERS = [("icon", [16, 32, 64, 128, 256, 512, 1024]),
+           ("icon-template", [16, 18, 32, 36])]
+
+
+def rasterise(stem: str, size: int) -> None:
+    src, png = OUT / f"{stem}.svg", OUT / f"{stem}-{size}.png"
+    subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size),
+                    "-o", str(png), str(src)], check=True)
+    print(f"wrote {png.name}  {size}x{size}  {png.stat().st_size // 1024} kB")
+
+
+for stem, sizes in RASTERS:
+    for size in sizes:
+        rasterise(stem, size)

@@ -39,8 +39,8 @@
     <circle cx="380" cy="681" r="17" fill="#17181A" fill-opacity="0.22"/>
     </g>
     <g id="fg">
-    <rect x="424" y="502" width="368" height="14" rx="7" fill="#C43A2B"/>
-    <circle cx="380" cy="509" r="17" fill="#C43A2B"/>
+    <rect x="424" y="502" width="368" height="14" rx="7" fill="#BE2323"/>
+    <circle cx="380" cy="509" r="17" fill="#BE2323"/>
     </g>
     <g id="highlight">
 
