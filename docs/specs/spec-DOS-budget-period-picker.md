@@ -181,8 +181,8 @@ asserts the surface still resolves.
 | Client | Test | Unknown value reaches | Asserted outcome |
 |---|---|---|---|
 | iOS | `NetworkingTests.testABudgetsResponseWithAnUnknownPeriodStillDecodes` | `WireBudget.period` via `GET /v1/budgets` | whole response decodes; row's pair + meter still resolve |
-| macOS | `BudgetLimitStoreTests.testAnUnknownStoredPeriodDropsTheRowRatherThanThrowing` | `BudgetPeriod(rawValue:)` from local storage | `stored(for:)` returns nil; other providers unaffected |
-| dossier-kit | `BudgetTests.testAnUnknownPeriodIsNotDecodableAndThatIsWhyTheWireCarriesAString` | `BudgetPeriod(rawValue:)` | nil, with the iOS `String` choice named as the consequence |
+| macOS | `BudgetLimitStoreTests.testAnUnknownStoredPeriodKeepsTheCeilingAndDropsOnlyTheEditorState` | `BudgetPeriod(rawValue:)` from local storage | **the ceiling survives** — `limits()` returns both rows and never reads the period; only `stored(for:)` (the editor's reopen state) goes nil, and its neighbour is untouched |
+| dossier-kit | `BudgetTests.testTheRawEnumThrowsOnAnUnknownPeriodWhichIsWhyTheWireCarriesAString` | `BudgetPeriod(rawValue:)` and a `Decodable` holding it | `rawValue:` is nil and the *decoder* throws `dataCorrupted`, with the iOS `String` choice named as the consequence |
 | web | `budget-cards` render test | `BudgetRow.budget.period` through the cast path | card renders; reset label comes off the wire unchanged |
 
 The iOS test is a direct sibling of
@@ -217,3 +217,39 @@ report. Out-of-family review: **codex opted out (ORCHESTRATOR.md
 `claude-fable-5` at high effort with the measured evidence, which agreed with
 the deferral and contributed §4.1's sliding-vs-anchored framing and §5's
 guard 2 (the stored-data pin).
+
+### 9.1 Two things the build found that this spec had predicted wrong
+
+Recorded because both make the delivered guards stronger than §5 and §6
+described, and a spec that quietly diverges from its own implementation is the
+next reader's trap.
+
+**The Mac degrades better than §6 predicted.** The table said an unknown stored
+period would leave `stored(for:)` nil "and other providers unaffected", which
+implied the row was lost. It is not: `limits()` never reads the period at all,
+so **both ceilings keep being enforced** and only the settings editor's reopen
+state for that one provider is dropped. The distinction is the one that
+matters — an unrenderable period must not *disarm a budget*, and that is now
+what the test is named for and asserts.
+
+**Guard 2 came with its own negative control, unplanned.** Adding the Mongoose
+`period` enum failed nine cases in `budget.stores.contract.ts`, and the fixture
+was the thing that was wrong: it declared `period: 'monthly' as
+BudgetDoc['period']`, a value in neither `SELECTABLE_BUDGET_PERIODS` nor
+`BUDGET_PERIODS`. A widening cast on a literal defeats exactly the check the
+union type exists to perform, so the shared store contract had been proving
+that both adapters faithfully round-trip a period no client can decode and no
+read path can label.
+
+That failure was re-run deliberately after the fix, to prove the guard produces
+both answers rather than only the green one: restoring `'monthly'` fails **9 of
+36** cases in `budget.stores.mongo.spec.ts` and **none** in the memory twin,
+which is the correct asymmetry — only the Mongoose adapter carries the schema.
+
+**Adjacent, reported and not fixed:** the same fixture forces `keyState:
+'not-provided'`, likewise outside `keyStorageStateSchema`. Nothing fails on it
+because that field is unconstrained in the Mongoose schema. It belongs to the
+key-state vocabulary rather than to periods, and closing it means deciding
+whether `keyState` gets the same enum treatment — a separate call, and a
+candidate for `DOS-budget-rolling-window` or its own item.
+
