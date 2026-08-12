@@ -19,7 +19,12 @@ import type {
   RunStore,
 } from '../runs/ports';
 import { RevisionConflictError, UNSTORED_REVISION } from '../runs/ports';
-import { buildStoredNotice, tallyDeaths, type NoticeDeliveryPatch } from './run-notice.shape';
+import {
+  buildStoredNotice,
+  tallyDeaths,
+  terminalAt,
+  type NoticeDeliveryPatch,
+} from './run-notice.shape';
 
 /**
  * In-memory run and question stores.
@@ -311,6 +316,30 @@ export class MemoryRunNoticeStore implements RunNoticeStore {
         .slice(0, input.limit)
         .map((n) => ({ ...n, lastError: capNoticeError(n.lastError) })),
     });
+  }
+
+  /**
+   * Settled rows whose terminal timestamp is at or before `before`.
+   *
+   * Eligibility is `terminalAt`, shared with the Mongo leg's `$or`. The ORDER is
+   * oldest-**created**-first in both adapters, which is not the same key: Mongo
+   * cannot sort on a computed `sentAt ?? deadAt` without an aggregation, and the
+   * order only decides which rows an over-limit batch takes first — the rest go
+   * on the next sweep either way. Matching the two matters more than picking the
+   * more natural key, because the contract suite is only meaningful if both
+   * adapters answer a bounded purge identically.
+   */
+  purgeSettled(before: number, limit: number): Promise<number> {
+    const doomed = [...this.notices.values()]
+      .filter((n) => {
+        const settledAt = terminalAt(n);
+        return settledAt !== null && settledAt <= before;
+      })
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .slice(0, limit);
+
+    for (const notice of doomed) this.notices.delete(notice.id);
+    return Promise.resolve(doomed.length);
   }
 
   /** A missing id is a no-op rather than a throw: the Mongo leg's update matches nothing. */
