@@ -104,6 +104,25 @@ const reportSchema = new Schema(
     revokedAt: { type: Date, default: null },
     // Null once claimed to an account — retention applies to anonymous reports.
     expiresAt: { type: Date, default: null, index: true },
+    // When the retention sweep reclaimed this report's blob bytes
+    // (DOS-retention-sweepers). Null means the bytes are still in Blob storage.
+    //
+    // The record is KEPT for ever — only the bytes are a cost worth reclaiming,
+    // and deleting the row would throw away the thing DOS-reports A5 fought
+    // for: an expired report answering 410 with its own sentence rather than a
+    // 404 that pretends it never existed.
+    //
+    // The `artifacts` URLs are deliberately left in place. They name bytes that
+    // are gone, which is the survivable orphan this feature chose (spec §4.5):
+    // every read path nulls the URL before it reaches it, because the report is
+    // expired, and if the retention window is ever lengthened the dangling URL
+    // lands in the honest 502 card DOS-reports A14 already built. Clearing them
+    // would buy nothing and would fight `artifacts.*.required`.
+    //
+    // It is also the "already swept" marker, which is what makes a sweep that
+    // died halfway recoverable: null means unfinished, so the next sweep finds
+    // the report again and re-runs deletes that are idempotent.
+    artifactsPurgedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

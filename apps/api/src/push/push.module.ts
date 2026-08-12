@@ -9,6 +9,7 @@ import { DurableActivityNotifier } from './durable.activity-notifier';
 import { DurableRunNotifier } from './durable.run-notifier';
 import { NoticeDrain } from './notice.drain';
 import { NoticeOutbox } from './notice.outbox';
+import { NoticeRetention } from './notice.retention';
 import { RUN_NOTICE_SENDER } from './ports';
 import { PushService } from './push.service';
 
@@ -81,6 +82,7 @@ import { PushService } from './push.service';
     DurableActivityNotifier,
     { provide: RUN_ACTIVITY_NOTIFIER, useExisting: DurableActivityNotifier },
     NoticeDrain,
+    NoticeRetention,
     { provide: BUDGET_NOTIFIER, useClass: PushAndEmailBudgetNotifier },
   ],
   exports: [PushService, RUN_NOTIFIER, RUN_ACTIVITY_NOTIFIER, BUDGET_NOTIFIER],

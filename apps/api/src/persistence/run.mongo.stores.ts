@@ -469,6 +469,48 @@ export class MongoRunNoticeStore implements RunNoticeStore {
       }),
     };
   }
+
+  /**
+   * The retention delete, bounded by an id read first.
+   *
+   * Two operations rather than one `deleteMany` with a filter, because Mongo's
+   * `deleteMany` takes no limit: a single unbounded delete over a year of
+   * backlog is one long lock against the collection the drain is trying to
+   * claim from, and CP §6.14 wants the bound. So the ids are read — projected,
+   * sorted oldest-terminal-first, limited — and only those rows are deleted.
+   *
+   * The gap between the two is harmless in both directions. A row that settles
+   * in between is simply not in this batch. A row already deleted by another
+   * instance's sweep matches nothing, and `deletedCount` is the truth about what
+   * *this* call removed, which is why the count comes from the delete rather
+   * than from the length of the id list.
+   *
+   * The `$or` is `terminalAt`'s rule as a query — see that function for why the
+   * two must agree and what proves they do.
+   */
+  async purgeSettled(before: number, limit: number): Promise<number> {
+    // Not `as const`: a readonly `$or` tuple does not satisfy Mongoose's
+    // FilterQuery overload, and widening it here is cheaper than casting.
+    const settledBefore = {
+      $or: [
+        { sentAt: { $ne: null, $lte: before } },
+        { sentAt: null, deadAt: { $ne: null, $lte: before } },
+      ],
+    };
+
+    const doomed = await this.model
+      .find(settledBefore, { id: 1, _id: 0 })
+      .sort({ createdAt: 1 })
+      .limit(limit)
+      .lean<{ id: string }[]>()
+      .exec();
+    if (doomed.length === 0) return 0;
+
+    const result = await this.model
+      .deleteMany({ id: { $in: doomed.map((row) => row.id) } })
+      .exec();
+    return result.deletedCount ?? 0;
+  }
 }
 
 /** The reasons the sample deliberately leaves out. Derived, never retyped. */

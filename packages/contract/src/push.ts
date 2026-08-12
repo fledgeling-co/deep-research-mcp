@@ -707,6 +707,33 @@ export function noticeDeathSeverity(reason: NoticeDeathReason): NoticeDeathSever
 /** The window the operator view reports over. A day: long enough to hold an outage. */
 export const DELIVERY_HEALTH_WINDOW_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * The shortest outbox retention any deployment can have.
+ *
+ * Defined **as** the view's window rather than as a number that happens to be
+ * larger, because the constraint is a relationship: a retention window that
+ * erases yesterday makes the operator view answer a narrower question than it
+ * does today (`DOS-delivery-observability` §11.4). Two independent constants
+ * would satisfy that on the day they were written and drift the first time
+ * either moved. This way widening the view widens the floor in the same edit.
+ */
+export const NOTICE_RETENTION_FLOOR_MS = DELIVERY_HEALTH_WINDOW_MS;
+
+/**
+ * The operator's retention window, held to the floor above.
+ *
+ * A clamp rather than a validation error: the number arrives from an
+ * environment variable at boot, and a process that refuses to start because
+ * someone typed `1` has turned a cost setting into an outage. Anything that is
+ * not a positive finite number is also the floor — the same direction
+ * `anonymousRetentionDays` chose, and for the same reason. A typo must never be
+ * able to delete more than the default would.
+ */
+export function clampNoticeRetentionMs(requestedMs: number): number {
+  if (!Number.isFinite(requestedMs) || requestedMs <= 0) return NOTICE_RETENTION_FLOOR_MS;
+  return Math.max(requestedMs, NOTICE_RETENTION_FLOOR_MS);
+}
+
 /** Bounded, per CP §6.14. The view is a summary; the tail is not the record. */
 export const MAX_DEAD_NOTICES_RETURNED = 20;
 

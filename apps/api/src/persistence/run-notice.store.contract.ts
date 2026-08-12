@@ -512,5 +512,106 @@ export function describeRunNoticeStoreContract(label: string, harness: NoticeHar
       expect(health).toMatchObject({ pending: 0, overdue: 0, sent: 0, dead: [], recent: [] });
       expect(health.windowMillis).toBe(1_000);
     });
+
+    describe('retention', () => {
+      // `DOS-retention-sweepers`. Every case here is about what the purge CANNOT
+      // touch as much as what it can: a retention sweep that can reach an owed
+      // notice is a mechanism that loses deliveries to save disk.
+
+      it('deletes a sent notice that settled before the cutoff', async () => {
+        const row = await store.append(makeNotice());
+        await store.markSent(row.id, NOW - 10_000);
+
+        expect(await store.purgeSettled(NOW - 5_000, 50)).toBe(1);
+        expect(await store.listByFleet(FLEET, 10)).toHaveLength(0);
+      });
+
+      it('deletes a buried notice that settled before the cutoff', async () => {
+        const row = await store.append(makeNotice());
+        await store.bury(row.id, NOW - 10_000, 'attempts', 'gave up');
+
+        expect(await store.purgeSettled(NOW - 5_000, 50)).toBe(1);
+        expect(await store.listByFleet(FLEET, 10)).toHaveLength(0);
+      });
+
+      it('never deletes an UNSENT notice, however old it is', async () => {
+        // The property that makes a retention sweep unable to lose a delivery.
+        // Appended a year before the cutoff and still owed, so still here.
+        await store.append(makeNotice({ createdAt: NOW - 365 * 24 * 60 * 60 * 1000 }));
+
+        expect(await store.purgeSettled(NOW, 50)).toBe(0);
+        expect(await store.listByFleet(FLEET, 10)).toHaveLength(1);
+      });
+
+      it('never deletes a notice mid-retry, however old it is', async () => {
+        const row = await store.append(makeNotice({ createdAt: NOW - 365 * 24 * 60 * 60 * 1000 }));
+        await store.reschedule(row.id, NOW - 300_000, 'APNs was unreachable');
+
+        expect(await store.purgeSettled(NOW, 50)).toBe(0);
+        expect(await store.listByFleet(FLEET, 10)).toHaveLength(1);
+      });
+
+      it('dates a row by when it SETTLED, not by when it was created', async () => {
+        // Created long ago, delivered a moment ago. That is a delivery from a
+        // moment ago, and the operator view's window is about when things
+        // finished — so a cutoff between the two must not reach it.
+        const row = await store.append(makeNotice({ createdAt: NOW - 90 * 24 * 60 * 60 * 1000 }));
+        await store.markSent(row.id, NOW - 1_000);
+
+        expect(await store.purgeSettled(NOW - 60 * 60 * 1000, 50)).toBe(0);
+        expect(await store.listByFleet(FLEET, 10)).toHaveLength(1);
+
+        expect(await store.purgeSettled(NOW, 50)).toBe(1);
+      });
+
+      it('leaves a notice that settled after the cutoff', async () => {
+        const row = await store.append(makeNotice());
+        await store.markSent(row.id, NOW);
+
+        expect(await store.purgeSettled(NOW - 1, 50)).toBe(0);
+        expect(await store.listByFleet(FLEET, 10)).toHaveLength(1);
+      });
+
+      it('honours the batch bound and leaves the rest for the next sweep', async () => {
+        for (let i = 0; i < 5; i += 1) {
+          const row = await store.append(makeNotice({ createdAt: NOW - 10_000 + i }));
+          await store.markSent(row.id, NOW - 9_000);
+        }
+
+        expect(await store.purgeSettled(NOW, 2)).toBe(2);
+        expect(await store.listByFleet(FLEET, 10)).toHaveLength(3);
+        expect(await store.purgeSettled(NOW, 50)).toBe(3);
+        expect(await store.listByFleet(FLEET, 10)).toHaveLength(0);
+      });
+
+      it('purges across every channel and every fleet, because retention is not tenant-scoped', async () => {
+        const run = await store.append(makeNotice());
+        const budget = await store.append(makeBudgetNotice({ fleetId: OTHER_FLEET }));
+        const activity = await store.append(makeActivityNotice());
+        await store.markSent(run.id, NOW - 10_000);
+        await store.markSent(budget.id, NOW - 10_000);
+        await store.bury(activity.id, NOW - 10_000, 'rejected', null);
+
+        expect(await store.purgeSettled(NOW, 50)).toBe(3);
+      });
+
+      it('answers an empty outbox with zero rather than throwing', async () => {
+        expect(await store.purgeSettled(NOW, 50)).toBe(0);
+      });
+
+      it('leaves the operator view unchanged when it sweeps only what the view cannot see', async () => {
+        // The brief's constraint, asserted end to end: a purge whose cutoff is
+        // older than the view's window is invisible to the view.
+        const inWindow = await store.append(makeNotice());
+        await store.markSent(inWindow.id, NOW - 60_000);
+        const older = await store.append(makeNotice({ createdAt: NOW - 100 * 60 * 60 * 1000 }));
+        await store.bury(older.id, NOW - 99 * 60 * 60 * 1000, 'attempts', 'gave up');
+
+        const query = { sinceMillis: NOW - 24 * 60 * 60 * 1000, nowMillis: NOW, limit: 10 };
+        const before = await store.health(query);
+        expect(await store.purgeSettled(NOW - 24 * 60 * 60 * 1000, 50)).toBe(1);
+        expect(await store.health(query)).toEqual(before);
+      });
+    });
   });
 }

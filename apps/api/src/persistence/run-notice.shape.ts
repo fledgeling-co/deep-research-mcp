@@ -107,3 +107,25 @@ export function tallyDeaths(
       NOTICE_DEATH_REASONS.indexOf(a.reason) - NOTICE_DEATH_REASONS.indexOf(b.reason),
   );
 }
+
+/**
+ * When a notice finished, or `null` if it has not.
+ *
+ * The third thing both adapters must agree on, added by
+ * `DOS-retention-sweepers`: which timestamp a retention sweep dates a row by,
+ * and what counts as finished at all.
+ *
+ * A row is settled when it was sent or buried, and its age is measured from
+ * that moment rather than from `createdAt` — a notice created in May and
+ * delivered this morning is a delivery from this morning. `sentAt` is preferred
+ * when both somehow exist, because a delivered notice is delivered whatever was
+ * written afterwards.
+ *
+ * The Mongo leg expresses the same rule as an `$or` in a query rather than by
+ * calling this, which is unavoidable — a `deleteMany` cannot run a predicate on
+ * the client. That is precisely why `run-notice.store.contract.ts` runs the
+ * purge cases against both adapters: the agreement is checked, not assumed.
+ */
+export function terminalAt(notice: Pick<RunNotice, 'sentAt' | 'deadAt'>): number | null {
+  return notice.sentAt ?? notice.deadAt ?? null;
+}

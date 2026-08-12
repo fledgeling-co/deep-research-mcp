@@ -345,6 +345,33 @@ export interface RunNoticeStore {
     /** How many of the newest actionable burials to sample. */
     limit: number;
   }): Promise<DeliveryHealth>;
+
+  /**
+   * Delete **settled** notices that finished at or before `before`. Returns how
+   * many rows went.
+   *
+   * Three properties, and each of them is load-bearing
+   * (`DOS-retention-sweepers` §4.3):
+   *
+   * **Settled only.** A row qualifies when it has a `sentAt` or a `deadAt`. An
+   * unsent, unburied notice is invisible here at any age and under any operator
+   * setting — which is what makes a retention sweep structurally unable to lose
+   * a notice, rather than merely unlikely to. Nothing accumulates in that set
+   * for ever either: `decideNoticeOutcome` buries on a deadline, so every row
+   * reaches a terminal state eventually.
+   *
+   * **The oracle is the TERMINAL timestamp, not `createdAt`.** A notice created
+   * three months ago and delivered this morning is a delivery from this morning,
+   * and the operator view's window is about when things finished.
+   *
+   * **Bounded**, per CP §6.14, for the same reason `claimDue` is: an unbounded
+   * delete over a backlog is one long operation against the store, and the next
+   * sweep is an hour away.
+   *
+   * No lock is needed against `claimDue`. A claimed row is unsent and unburied,
+   * so the two filters are disjoint however the timers coincide.
+   */
+  purgeSettled(before: number, limit: number): Promise<number>;
 }
 
 /**

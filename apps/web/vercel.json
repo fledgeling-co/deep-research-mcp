@@ -3,6 +3,7 @@
   "ignoreCommand": "npx turbo-ignore",
   "regions": ["syd1"],
   "crons": [
-    { "path": "/api/health", "schedule": "*/2 * * * *" }
+    { "path": "/api/health", "schedule": "*/2 * * * *" },
+    { "path": "/api/internal/reports/retention", "schedule": "17 4 * * *" }
   ]
 }
