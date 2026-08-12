@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import type { ProviderId } from '@dossier/contract';
 import { VAULT_RELEASE_OUTCOMES } from '@dossier/contract';
 import type { VaultReleaseLogStore, VaultReleaseRecord } from '../vault/vault-release-log.ports';
 

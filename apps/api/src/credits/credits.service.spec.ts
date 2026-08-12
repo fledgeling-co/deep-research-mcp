@@ -16,6 +16,7 @@ import type { CreditPayments, TopUpStart } from './ports';
 import { VaultService } from '../vault/vault.service';
 import { EnvVaultKeyring } from '../vault/vault.keyring';
 import { MemoryVaultStore } from '../persistence/vault.memory.store';
+import { MemoryVaultReleaseLogStore } from '../persistence/vault-release-log.memory.store';
 
 /**
  * The acceptance criteria from `docs/specs/spec-DOS-credits.md` §10, driven
@@ -84,7 +85,11 @@ function harness(options: { entitled?: boolean; payments?: CreditPayments } = {}
     // execution, so no row derives `held-in-cloud` and these cases are exactly
     // what they were before `DOS-key-vault`. The vault's own behaviour is
     // `vault.service.spec.ts`.
-    new VaultService(new MemoryVaultStore(), new EnvVaultKeyring(null)),
+    new VaultService(
+      new MemoryVaultStore(),
+      new EnvVaultKeyring(null),
+      new MemoryVaultReleaseLogStore(),
+    ),
   );
   return { store, entries, ledger, credits, budgets, budgetStore, payments };
 }
