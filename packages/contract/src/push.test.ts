@@ -34,6 +34,8 @@ import {
   NOTICE_RETRY_BASE_MS,
   decideNoticeOutcome,
   DELIVERY_HEALTH_WINDOW_MS,
+  NOTICE_RETENTION_FLOOR_MS,
+  clampNoticeRetentionMs,
   NOTICE_CHANNELS,
   NOTICE_DEATH_REASONS,
   deliveryHealthSchema,
@@ -782,5 +784,36 @@ describe('a dead notice, weighed (DOS-delivery-observability)', () => {
     expect(
       deliveryHealthSchema.strict().safeParse({ ...view, fleetId: 'fleet_1' }).success,
     ).toBe(false);
+  });
+});
+
+describe('outbox retention floor', () => {
+  it('is the operator view’s own window, not a second number beside it', () => {
+    // The relationship IS the requirement. Asserted as an identity so that
+    // widening the view and forgetting the floor is impossible rather than
+    // merely unlikely.
+    expect(NOTICE_RETENTION_FLOOR_MS).toBe(DELIVERY_HEALTH_WINDOW_MS);
+  });
+
+  it('raises a window shorter than the floor up to it', () => {
+    expect(clampNoticeRetentionMs(60 * 60 * 1000)).toBe(NOTICE_RETENTION_FLOOR_MS);
+    expect(clampNoticeRetentionMs(NOTICE_RETENTION_FLOOR_MS - 1)).toBe(
+      NOTICE_RETENTION_FLOOR_MS,
+    );
+  });
+
+  it('passes a window longer than the floor through untouched', () => {
+    const thirtyDays = 30 * 24 * 60 * 60 * 1000;
+    expect(clampNoticeRetentionMs(thirtyDays)).toBe(thirtyDays);
+    expect(clampNoticeRetentionMs(NOTICE_RETENTION_FLOOR_MS)).toBe(NOTICE_RETENTION_FLOOR_MS);
+  });
+
+  it('treats a nonsense window as the floor rather than as zero', () => {
+    // A misconfigured env var must never be able to delete MORE than the
+    // default would. Zero, negative and NaN all land on the safe side.
+    expect(clampNoticeRetentionMs(0)).toBe(NOTICE_RETENTION_FLOOR_MS);
+    expect(clampNoticeRetentionMs(-1)).toBe(NOTICE_RETENTION_FLOOR_MS);
+    expect(clampNoticeRetentionMs(Number.NaN)).toBe(NOTICE_RETENTION_FLOOR_MS);
+    expect(clampNoticeRetentionMs(Number.POSITIVE_INFINITY)).toBe(NOTICE_RETENTION_FLOOR_MS);
   });
 });
