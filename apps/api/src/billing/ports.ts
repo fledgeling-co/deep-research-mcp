@@ -374,6 +374,20 @@ export interface StripeWebhooks {
 
 export interface AppleWebhooks {
   verifyAndParse(rawBody: Buffer): Promise<BillingEvent | null>;
+
+  /**
+   * Verify a transaction the CLIENT submitted.
+   *
+   * On the same interface as the webhook, and behind the same implementation,
+   * because the two must never disagree about whether a transaction is real.
+   * A separate port would be a second verifier with a second set of policy
+   * decisions, and the one this repo already made — pin the root, pin the alg,
+   * check every validity window — is not one to have twice.
+   *
+   * `null` means verified but not ours (a product id we do not sell), which is
+   * not an error. Anything unverifiable throws.
+   */
+  verifyTransaction(signedTransaction: string): Promise<BillingEvent | null>;
 }
 
 // ── starting a purchase ──────────────────────────────────────────────────────

@@ -24,6 +24,28 @@ export class LinkFleetDto {
   accountId!: string;
 }
 
+/**
+ * A transaction the phone bought, on its way to being verified.
+ *
+ * **One field, and that is the design.** Everything an entitlement depends on —
+ * the plan, the expiry, the account, the environment — is read out of the signed
+ * document itself. A `planId` here would be the device naming its own tier, and
+ * an `accountId` here would be an IDOR with a valid Apple signature on it.
+ *
+ * Unlike the webhook bodies there IS a DTO, because this body is not
+ * signature-checked as raw bytes — the signature is INSIDE it. So the global
+ * pipe parsing first changes nothing about the order CP §4 A08 cares about.
+ *
+ * The length ceiling is a denial-of-service bound, not a validation: a JWS with
+ * a full certificate chain runs a few kilobytes, and the verifier does real
+ * asymmetric work on whatever arrives.
+ */
+export class RedeemAppleTransactionDto {
+  @IsString()
+  @Length(1, 100_000)
+  signedTransaction!: string;
+}
+
 export class StartCheckoutDto {
   @IsString()
   @Length(1, 128)

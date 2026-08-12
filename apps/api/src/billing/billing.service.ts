@@ -48,6 +48,33 @@ export type ApplyOutcome =
   | { kind: 'duplicate' }
   | { kind: 'stale' };
 
+/**
+ * Where a subscription ended up when it was bound to a subject.
+ *
+ * A union rather than `EntitlementDoc | null`, because the two refusals mean
+ * opposite things to the person holding the phone and a nullable document
+ * cannot tell them apart. `already-owned` is somebody else's account and there
+ * is nothing to be done; `held-elsewhere` is another device set with no account
+ * yet, which signing in resolves. A caller that wants to say which cannot
+ * accidentally not say it.
+ */
+export type EntitlementBinding =
+  | { kind: 'bound'; doc?: EntitlementDoc }
+  | { kind: 'already-owned'; doc: EntitlementDoc }
+  | { kind: 'held-elsewhere' }
+  | { kind: 'no-record' };
+
+/**
+ * What redeeming a client-submitted transaction did.
+ *
+ * Both cases carry the view, because both are a 200 and the paywall re-renders
+ * from the server's answer either way — the difference is only whether it also
+ * explains that the subscription is in use somewhere else.
+ */
+export type AppleRedemption =
+  | { kind: 'redeemed'; view: EntitlementView }
+  | { kind: 'held-elsewhere'; view: EntitlementView };
+
 export type EntitlementView = {
   reconciliation: Reconciliation;
   offer: PurchaseOffer;
@@ -150,16 +177,113 @@ export class BillingService {
    * Bind an App Store purchase that had no account token to the fleet that made
    * it, so the phone is entitled immediately rather than after a sign-in that
    * the paywall never asked for.
+   *
+   * The order of the guards is the whole security property, and each refusal
+   * exists for a different reason:
+   *
+   * **An account already owns it — never taken.** That is somebody's
+   * subscription and re-binding it is the IDOR this flow is shaped to avoid.
+   *
+   * **A different fleet already holds it — refused, first fleet wins.** This is
+   * the guard that was missing while this method had no production callers.
+   * Without it the entitlement goes to whoever submitted the transaction most
+   * recently, which is not really an attack scenario so much as a family: one
+   * Apple ID across two device sets, each relaunch quietly taking cloud access
+   * back from the other. `FleetLinkStore.link` already chose first-writer-wins
+   * for exactly this shape, with exactly this reasoning.
+   *
+   * The refusal is NAMED rather than returned as a bare document, because the
+   * paywall has to be able to say "sign in to move this" instead of showing a
+   * dead end — and the way out is real: see `claimForAccount`.
    */
   async bindToFleet(
     source: BillingEvent['source'],
     sourceKey: string,
     fleetId: string,
-  ): Promise<EntitlementDoc | null> {
+  ): Promise<EntitlementBinding> {
     const stored = await this.entitlements.find(source, sourceKey);
-    if (stored === null) return null;
-    if (stored.accountId !== null) return stored;
-    return this.entitlements.upsert({ ...stored, fleetId, updatedAt: Date.now() });
+    if (stored === null) return { kind: 'no-record' };
+    if (stored.accountId !== null) return { kind: 'already-owned', doc: stored };
+    if (stored.fleetId !== null && stored.fleetId !== fleetId) {
+      this.logger.log('Refused an App Store binding: the subscription is held by another fleet');
+      return { kind: 'held-elsewhere' };
+    }
+    if (stored.fleetId === fleetId) return { kind: 'bound', doc: stored };
+    return { kind: 'bound', doc: await this.entitlements.upsert({ ...stored, fleetId, updatedAt: Date.now() }) };
+  }
+
+  /**
+   * Give an unowned subscription to an account that presented Apple's signature
+   * for it.
+   *
+   * This is the escape hatch that makes first-fleet-wins survivable, and it is
+   * load-bearing rather than a nicety. `adoptFleetRecords` filters
+   * `{fleetId, accountId: null}`, so it only ever reaches the records of the
+   * fleet being linked — which means somebody who never signed in and then lost
+   * or wiped the phone that made the purchase could otherwise never move it.
+   * Signing in on the replacement adopts the replacement's records, and the old
+   * record is not one of them.
+   *
+   * The trust model is the one adoption already uses — possession plus an
+   * authenticated account — reaching a single record by its transaction instead
+   * of a set by its fleet. A record an account already owns is still never
+   * taken.
+   */
+  async claimForAccount(
+    source: BillingEvent['source'],
+    sourceKey: string,
+    accountId: string,
+  ): Promise<EntitlementBinding> {
+    const stored = await this.entitlements.find(source, sourceKey);
+    if (stored === null) return { kind: 'no-record' };
+    if (stored.accountId !== null && stored.accountId !== accountId) {
+      return { kind: 'already-owned', doc: stored };
+    }
+    if (stored.accountId === accountId) return { kind: 'bound', doc: stored };
+    return {
+      kind: 'bound',
+      doc: await this.entitlements.upsert({ ...stored, accountId, updatedAt: Date.now() }),
+    };
+  }
+
+  /**
+   * Redeem a transaction the phone just bought.
+   *
+   * Takes an already-VERIFIED event, for the same reason `apply` does: the
+   * controller owns the boundary and holds the verifier, so a `BillingEvent`
+   * only exists downstream of a passed signature. Verifying here as well would
+   * be a second place that decides whether money is real.
+   *
+   * **Every outcome that is not a verification failure returns the view with a
+   * 200, including a duplicate and a stale delivery.** That is not laxity; it is
+   * what makes the purchase recoverable. The client deliberately leaves the
+   * StoreKit transaction unfinished until this call succeeds, so Apple
+   * redelivers it after a dropped connection or a kill — and a resubmission that
+   * 409'd would turn the one recoverable failure into a permanent one.
+   */
+  async redeemAppleTransaction(
+    event: BillingEvent,
+    fleetId: string,
+    now: number,
+  ): Promise<AppleRedemption> {
+    await this.apply(event);
+
+    // Where it lands. Apple's own token wins when it carried one; otherwise an
+    // account already holding this fleet claims it, and only failing both does
+    // it bind to the fleet itself.
+    let binding: EntitlementBinding = { kind: 'bound' };
+    if (event.accountId === null) {
+      const accountId = await this.links.accountFor(fleetId);
+      binding =
+        accountId === null
+          ? await this.bindToFleet(event.source, event.sourceKey, fleetId)
+          : await this.claimForAccount(event.source, event.sourceKey, accountId);
+    }
+
+    const view = await this.viewForFleet(fleetId, 'app-store', now);
+    return binding.kind === 'held-elsewhere' || binding.kind === 'already-owned'
+      ? { kind: 'held-elsewhere', view }
+      : { kind: 'redeemed', view };
   }
 
   /**
