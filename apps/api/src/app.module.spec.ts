@@ -11,6 +11,9 @@ import { ReportsController } from './reports/reports.controller';
 import { REPORT_BODY_PORT, type ReportBodyPort } from './reports/ports';
 import { VAULT_RELEASE_LOG, type VaultReleaseLogStore } from './vault/vault-release-log.ports';
 import { VaultHistoryController, VaultHistoryService } from './admin/vault-history.controller';
+import { AdminService } from './admin/admin.service';
+import { BillingService } from './billing/billing.service';
+import { FLEET_LINK_STORE, type FleetLinkStore } from './billing/ports';
 
 /**
  * The container actually resolves, and the controllers actually instantiate.
@@ -185,6 +188,43 @@ describe('the API container', () => {
       await expect(
         log.forKey({ fleetId: 'flt_nobody', provider: 'gemini', limit: 1 }),
       ).resolves.toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  /**
+   * `DOS-fleet-link-surface` adds no provider, and needs a case anyway — for a
+   * failure the four above could not have.
+   *
+   * It adds a METHOD to a port two services reach through a symbol. A container
+   * that resolved `FLEET_LINK_STORE` to an adapter without `holderOf` would
+   * build perfectly, resolve perfectly, and throw the first time somebody opened
+   * a fleet in the console — because `app.get` proves a binding exists and says
+   * nothing about its shape. `PersistenceModule` binds this token in two
+   * branches, so a method added to one and not the other is green here and
+   * broken on the deployment that has `MONGODB_URI` set.
+   *
+   * Called rather than type-checked: `typeof x.holderOf === 'function'` passes
+   * on a stub, and what is in doubt is whether the live binding answers.
+   */
+  it('builds with the live-tenancy read, and both its callers resolve', async () => {
+    const app = await NestFactory.create(AppModule, { abortOnError: false });
+    try {
+      await app.init();
+
+      const links = app.get<FleetLinkStore>(FLEET_LINK_STORE, { strict: false });
+      // Null rather than a throw: the fleet is unheld, which is an answer.
+      await expect(links.holderOf('flt_nobody_has_ever_claimed')).resolves.toBeNull();
+
+      // Both services reach it through the same symbol, and each is a distinct
+      // failure — the console and `/claim` would go down independently.
+      expect(app.get(BillingService, { strict: false })).toBeInstanceOf(BillingService);
+      expect(app.get(AdminService, { strict: false })).toBeInstanceOf(AdminService);
+
+      await expect(
+        app.get(BillingService, { strict: false }).standingFor('flt_nobody', 'acct_nobody'),
+      ).resolves.toEqual({ state: 'unlinked' });
     } finally {
       await app.close();
     }
