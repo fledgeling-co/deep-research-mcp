@@ -206,21 +206,34 @@ closed items and nothing removed the row. Verified against the tree on 12 August
 | DOS-run-store-concurrency | A lost-update window durability made wider | P1 | [brief](DOS-run-store-concurrency.md) | — | `e2c2e03` |
 | DOS-retention-sweepers | Two stores that only ever grow | P1 | [brief](DOS-retention-sweepers.md) | — | `39415b1` |
 | DOS-run-in-flight | Two built screens nobody can reach | P1 | [brief](DOS-run-in-flight.md) | — | `c38f85c` |
-| DOS-run-title-summary | The AI title and one-line summary the owner asked for | P1 | [brief](DOS-run-title-summary.md) | — | queued |
+| DOS-run-title-summary | The AI title and one-line summary the owner asked for | P1 | [brief](DOS-run-title-summary.md) | — | `f2f2f4c` |
 | DOS-mac-unpair | The Mac can pair and cannot leave | P1 | [brief](DOS-mac-unpair.md) | `DOS-mac-pairing-redeem` ✓ | queued |
 | DOS-app-mcp-tools | Stop a run, and read a credit balance | P2 | [brief](DOS-app-mcp-tools.md) | — | `5a39653` |
 | DOS-storekit-completion | The paywall button that takes no money | P2 | [brief](DOS-storekit-completion.md) | — | queued |
 | DOS-budget-period-picker | One period, and two on the wire that throw | P2 | [brief](DOS-budget-period-picker.md) | — | queued |
 | DOS-vault-history | A key was released, and nothing says to whom | P2 | [brief](DOS-vault-history.md) | — | `f387f84` |
-| DOS-fleet-link-surface | Who holds this fleet, and who held it before | P2 | [brief](DOS-fleet-link-surface.md) | — | queued |
+| DOS-fleet-link-surface | Who holds this fleet, and who held it before | P2 | [brief](DOS-fleet-link-surface.md) | — | ready |
 | DOS-icon-proof-value | The icon generator's red is not the brand's red | P2 | [brief](DOS-icon-proof-value.md) | — | queued |
-| DOS-standalone-builds | A package that only builds inside turbo | P2 | [brief](DOS-standalone-builds.md) | — | queued |
+| DOS-standalone-builds | A package that only builds inside turbo | P2 | [brief](DOS-standalone-builds.md) | — | ready |
 | DOS-admin-build-error | A build that prints an error and succeeds | P2 | [brief](DOS-admin-build-error.md) | — | queued |
+| DOS-journal-refusal | A refusal that does not survive a restart | P1 | [brief](DOS-journal-refusal.md) | — | queued |
+| DOS-api-build-typecheck | A build that emits a broken artifact and exits 0 | P1 | [brief](DOS-api-build-typecheck.md) | — | queued |
+| DOS-e2e-worktree-env | No runner can verify a browser flow | P2 | [brief](DOS-e2e-worktree-env.md) | — | queued |
 
-**`DOS-mac-unpair` was added mid-round**, by `DOS-mac-pairing-redeem`: giving the
-Mac a way *into* a fleet created a state the UI cannot leave. `clear()` was
-already built and tested; only the control was missing, and before pairing worked
-that cost nothing.
+**Five items were added mid-round, by the runners of other items.** That is the
+round working, not slipping: `DOS-mac-unpair` (from `DOS-mac-pairing-redeem` —
+giving the Mac a way *into* a fleet created a state the UI cannot leave; `clear()`
+was already built and tested, only the control was missing), `DOS-admin-build-error`
+(from `DOS-mac-networking`), `DOS-journal-refusal` (from `DOS-run-title-summary`),
+and from `DOS-standalone-builds` and `DOS-fleet-link-surface` the two below.
+
+**`DOS-api-build-typecheck` is the most serious thing round 7 found**, and it was
+found while checking something else. `apps/api`'s build exits **0** on source that
+does not typecheck, because SWC strips types without checking them — so the build
+emits a broken artifact and reports success. Every other gate defect this fleet has
+recorded under-reports work and wastes time; this one produces a wrong artifact and
+calls it good. Its blast radius is every deploy path that runs `build` without
+`typecheck`.
 
 ### What wave 3 found
 
