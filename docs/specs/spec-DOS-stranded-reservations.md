@@ -157,27 +157,49 @@ satisfies the brief's rule that a reversal cannot be unlabelled.
 
 ### 4.2 Idempotence is anchored on the money store, not on a read
 
-`UsageStore.settle` and `CreditStore.settle` both return `null` when no open
-reservation names the run, and both do the removal inside a conditional update
-(`$elemMatch` in the filter). **Releasing twice therefore cannot credit twice**,
-and that is a property of the store rather than of the sweeper's care.
+`UsageStore.release` and `CreditStore.release` do the removal inside a conditional
+update (`$elemMatch` on the run id in the filter) and return `null` when no open
+reservation names the run. **Releasing twice therefore cannot credit twice**, and
+that is a property of the store rather than of the sweeper's care.
 
 The order is money first, ledger second — the same order `BudgetsService.settle`
 already uses. The ledger amendment runs only when the money actually moved, so a
 second sweep amends nothing either.
 
-### 4.3 A release is `settle(actualCents: 0)`, deliberately
+### 4.3 A release is its own store method, not `settle(0)`
 
-It is the same arithmetic: `committedCents -= open.cents`, `settledCents += 0`,
-the entry pulled. A second store method doing those increments would be a second
-path to one state, and the property that has to hold — releasing twice credits
-once — is already contract-tested on the path that exists, against a real
-`mongod`.
+The first draft of this spec reused `settle(actualCents: 0)` — the arithmetic is
+identical (`committedCents -= open.cents`, `settledCents += 0`, the entry pulled)
+and it is already contract-tested against a real `mongod`. **Reading the ports
+changed the decision.** Both `UsageStore.settle` and `CreditStore.settle` carry a
+deliberate sentence:
 
-What is added is a **name**, not a path: `ReconciliationService.release` wraps the
-call so a reader greps for the concept, and a contract-test case pins
-settle-at-zero's release semantics explicitly so the reuse is deliberate rather
-than incidental.
+> "Never refunds on failure… so **a settle of zero is a settle of zero, not a
+> release**."
+
+That is a previous feature stating, on purpose, that the thing I was about to do
+is not what this method means. Reusing it would have made a documented money
+primitive mean two opposite things depending on the caller, and left the next
+reader with contradictory intent in the one place where ambiguity is expensive.
+
+So a distinct port method on each store:
+
+```ts
+// budgets/ports.ts
+release(input: { fleetId; provider; periodStart; runId }): Promise<UsageDoc | null>;
+// credits/ports.ts
+release(input: { fleetId; runId }): Promise<CreditDoc | null>;
+```
+
+It removes the entry and decrements `committedCents` by the amount **stored on the
+row**, and **does not touch `settledCents`** — which is the arithmetic difference
+that makes it honest: nothing was spent, so nothing settles. A release is
+therefore never counted by a future query that sums settled money, which
+`settle(0)` would have made possible.
+
+Idempotence comes from the same mechanism `settle` uses: the removal lives inside
+a conditional update (`$elemMatch` on the run id in the filter), so releasing
+twice cannot credit twice, and the second call returns `null`.
 
 ### 4.4 The trigger is an admin route, dry-run by default
 

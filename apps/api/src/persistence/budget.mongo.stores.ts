@@ -203,6 +203,57 @@ export class MongoUsageStore implements UsageStore {
   }
 
   /**
+   * Every row holding at least one open reservation, bounded.
+   *
+   * `openRuns.0` existing is the cheapest possible "this array is non-empty"
+   * predicate, and `usageSchema` carries a partial index on exactly that
+   * expression — so this reads the holding rows rather than the collection.
+   */
+  async listWithOpenRuns(limit: number): Promise<UsageDoc[]> {
+    return this.model
+      .find({ 'openRuns.0': { $exists: true } }, WITHOUT_ID)
+      .limit(limit)
+      .lean<UsageDoc[]>()
+      .exec();
+  }
+
+  /**
+   * Take the reservation off without recording a spend.
+   *
+   * Note what is NOT in the `$inc`: `settledCents`. That absence is the whole
+   * difference between this and `settle`, and it is the reason this is a
+   * separate method rather than `settle(actualCents: 0)` — the port says a
+   * settle of zero is a settle of zero, and a run that never ran has no actual
+   * to record at all.
+   *
+   * The released amount is read from the row and the removal is conditional on
+   * the entry still being there, so releasing twice decrements once.
+   */
+  async release(input: {
+    fleetId: string;
+    provider: ProviderId;
+    periodStart: number;
+    runId: string;
+  }): Promise<UsageDoc | null> {
+    const key = { fleetId: input.fleetId, provider: input.provider, periodStart: input.periodStart };
+    const current = await this.model.findOne(key, WITHOUT_ID).lean<UsageDoc>().exec();
+    const open = current?.openRuns.find((r) => r.runId === input.runId);
+    if (current === null || open === undefined) return null;
+
+    return this.model
+      .findOneAndUpdate(
+        { ...key, openRuns: { $elemMatch: { runId: input.runId } } },
+        {
+          $inc: { committedCents: -open.cents },
+          $pull: { openRuns: { runId: input.runId } },
+        },
+        { returnDocument: 'after', projection: WITHOUT_ID },
+      )
+      .lean<UsageDoc>()
+      .exec();
+  }
+
+  /**
    * Set the latches and return the row as it was BEFORE the write.
    *
    * `returnDocument: 'before'` is the whole mechanism. Two workers crossing the

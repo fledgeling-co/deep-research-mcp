@@ -137,6 +137,44 @@ export interface UsageStore {
   }): Promise<UsageDoc | null>;
 
   /**
+   * Every usage row currently holding at least one open reservation, bounded.
+   *
+   * The reconciliation in `DOS-stranded-reservations` needs to find money held
+   * against runs that no longer exist, and those reservations are usually in a
+   * PAST period — which `listByFleetForPeriod` cannot reach, because it is
+   * given the period starts up front.
+   *
+   * `limit` is a required argument rather than a defaulted one: an unbounded
+   * scan over a money collection is the hot-path shape CP §6.14 names, and a
+   * bound a caller can omit is a bound that eventually is.
+   */
+  listWithOpenRuns(limit: number): Promise<UsageDoc[]>;
+
+  /**
+   * Release this run's reservation. **Not a settle, and not a refund.**
+   *
+   * `settle` above says a settle of zero is a settle of zero — recording that a
+   * run's actual spend was nothing. This is the different case: the run never
+   * ran, so there is no actual to record. The commitment comes off and
+   * `settledCents` is **not** touched, which is what stops a release ever being
+   * counted as money spent by a query that sums settled figures.
+   *
+   * The amount released is the one stored on the row, removed inside the same
+   * conditional update that decrements the total — releasing a caller-supplied
+   * figure would let a wrong number free budget that was never reserved.
+   *
+   * Returns `null` when no open reservation names the run, which is what makes
+   * a second sweep credit nothing. Only `DOS-stranded-reservations`'
+   * reconciliation calls this, and only on evidence the run can never land.
+   */
+  release(input: {
+    fleetId: string;
+    provider: ProviderId;
+    periodStart: number;
+    runId: string;
+  }): Promise<UsageDoc | null>;
+
+  /**
    * Set the notice latches, returning the row as it was BEFORE the write.
    *
    * The before-image is the point: it is what makes "send exactly once" a

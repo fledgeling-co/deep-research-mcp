@@ -10,24 +10,34 @@ is the thinnest part.
 
 ---
 
-## Slice 1 — enumerate the money
+## Slice 1 — enumerate the money, and release it
 
 The blocker: no store can find rows holding open reservations, and a stranded one
 is usually in a past period so `listByFleetForPeriod` cannot reach it at all.
 
-- `apps/api/src/budgets/ports.ts` — `UsageStore.listWithOpenRuns(limit: number): Promise<UsageDoc[]>`.
+- `apps/api/src/budgets/ports.ts` — `UsageStore.listWithOpenRuns(limit: number): Promise<UsageDoc[]>`
+  and `UsageStore.release({ fleetId, provider, periodStart, runId }): Promise<UsageDoc | null>`.
   Limit is a **required argument**, not a defaulted one (CP §6.14 — a caller must
   not be able to omit the bound).
-- `apps/api/src/credits/ports.ts` — the same on `CreditStore`, returning `CreditDoc[]`.
-- `budget.memory.stores.ts` / `credit.memory.stores.ts` — filter `openRuns.length > 0`,
-  clone, slice to the limit.
-- `budget.mongo.stores.ts` / `credit.mongo.store.ts` — `find({ 'openRuns.0': { $exists: true } }, WITHOUT_ID).limit(limit)`.
+- `apps/api/src/credits/ports.ts` — the same pair on `CreditStore`
+  (`release({ fleetId, runId })`), returning `CreditDoc`.
+- `budget.memory.stores.ts` / `credit.memory.stores.ts` — `listWithOpenRuns`
+  filters `openRuns.length > 0`, clones, slices to the limit; `release` removes
+  the entry and decrements `committedCents` by the **stored** amount, leaving
+  `settledCents` untouched, returning `null` when nothing was open.
+- `budget.mongo.stores.ts` / `credit.mongo.store.ts` — `listWithOpenRuns` is
+  `find({ 'openRuns.0': { $exists: true } }, WITHOUT_ID).limit(limit)`; `release`
+  is one conditional `findOneAndUpdate` with `openRuns: { $elemMatch: { runId } }`
+  in the filter, `$inc: { committedCents: -open.cents }` and
+  `$pull: { openRuns: { runId } }` — **no `settledCents` term at all**.
 - `budget.schemas.ts` / `credit.schemas.ts` — a partial index per collection:
   `partialFilterExpression: { 'openRuns.0': { $exists: true } }`, so the scan
   touches holding rows rather than the collection.
 - `budget.stores.contract.ts` / `credit.store.contract.ts` — contract cases run
-  against **both** legs: returns only rows with open runs; respects the limit;
-  a row whose last reservation was settled stops appearing.
+  against **both** legs: returns only rows with open runs; respects the limit; a
+  row whose last reservation was released stops appearing; a release frees
+  `committedCents` and **does not raise `settledCents`**; a second release returns
+  `null` and the balance is unchanged.
 
 **Fixture discipline (round-5 lesson).** The fixtures must fail if the filter is
 wrong: at least one row with an empty `openRuns` *and* a non-zero `settledCents`,
@@ -77,9 +87,10 @@ New module `apps/api/src/reconciliation/`. Reads `RUN_STORE`, `USAGE_STORE`,
    - `row.at >= before` → **`after-cutoff`**.
    - otherwise **`stranded`**.
 4. If `apply === false`, return the verdicts and **write nothing**.
-5. For each `stranded` candidate: release the money (`usage.settle(actualCents: 0)`
-   or `credits.settle(actualCents: 0)`, wrapped as `release` for the name), and
-   only if it returned non-null, amend the ledger. `null` → **`already-released`**.
+5. For each `stranded` candidate: release the money (`usage.release` or
+   `credits.release` — a distinct port method, **not** `settle(0)`, spec §4.3),
+   and only if it returned non-null, amend the ledger. `null` →
+   **`already-released`**.
 6. One audit row per fleet whose money actually moved, `void`-fired with a
    catching logger (CP §6.8), `id: randomUUID()` — never `Math.random`.
 
