@@ -42,6 +42,23 @@ export const strangerOwner = (): Pick<PairedDevice, 'deviceId' | 'fleetId'> => (
   fleetId: `fleet-${randomSlug().slice(0, 8)}`,
 });
 
+/**
+ * A DIFFERENT device in the SAME fleet — the sibling Mac.
+ *
+ * This is the owner that makes `DOS-api-report-body` mean anything. A report is
+ * owned by one device (`ownedBy` is `{ deviceId, fleetId }`), so a report seeded
+ * with this owner is invisible to every device-scoped query in the store and
+ * must still be readable through the fleet-scoped body route. A suite that only
+ * ever seeded reports to the calling device would pass identically before and
+ * after the feature existed.
+ */
+export const siblingOwner = (
+  device: Pick<PairedDevice, 'fleetId'>,
+): Pick<PairedDevice, 'deviceId' | 'fleetId'> => ({
+  deviceId: `dev_${randomSlug().slice(0, 16)}`,
+  fleetId: device.fleetId,
+});
+
 export async function connect(): Promise<Connection> {
   return mongoose.createConnection(MONGODB_URI).asPromise();
 }

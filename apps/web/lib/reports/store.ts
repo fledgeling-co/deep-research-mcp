@@ -1,5 +1,5 @@
 import 'server-only';
-import type { ReportOwner } from '@dossier/contract';
+import type { MarkdownArtifactKind, ReportOwner } from '@dossier/contract';
 import { ReportModel, UserModel } from '../models';
 import { db } from '../db';
 import { anonymousRetentionDays, availabilityOf, expiryFrom, type ReportAvailability } from './availability';
@@ -19,8 +19,30 @@ import { ARTIFACT_KINDS, contentTypeFor, type ArtifactKind } from './artifacts';
 // `lib/devices.ts` for the arbitration that settled that.
 
 /** The owner filter, in one place so no query can accidentally scope on half of it. */
-function ownedBy(owner: ReportOwner): { deviceId: string; fleetId: string } {
+export function ownedBy(owner: ReportOwner): { deviceId: string; fleetId: string } {
   return { deviceId: owner.id, fleetId: owner.fleetId };
+}
+
+/**
+ * The FLEET read predicate — deliberately NOT a loosening of `ownedBy`.
+ *
+ * A report is owned by one *device*: `ownedBy` returns `{ deviceId, fleetId }`
+ * and every query above and below filters on both, so a sibling Mac in the same
+ * fleet does not match it. That is correct for writes and wrong for reads —
+ * fleet-wide readability is the product (dispatch to whichever Mac is awake,
+ * read the result on the phone), and a body route that served only the
+ * publishing device would leave the Mac's Reports section exactly as unable to
+ * read a sibling's report as it is today.
+ *
+ * So the widening is stated here, in its own function, used by one caller.
+ * Widening `ownedBy` in place would have widened `revokeReport`,
+ * `claimDeviceReports` and `listClaimableReports` at the same time — a read
+ * change that silently becomes a write, delete and claim change. This function
+ * exists so that cannot happen, and so the difference is one greppable name
+ * rather than an absent key somebody has to notice.
+ */
+export function readableByFleet(fleetId: string): { fleetId: string } {
+  return { fleetId };
 }
 
 /**
@@ -158,6 +180,55 @@ export async function loadArtifact(
 ): Promise<LoadedArtifact | null> {
   await db();
   const row = await ReportModel.findOne({ slug })
+    .select(`status expiresAt artifacts.${kind}.url`)
+    .lean<{
+      status: 'published' | 'revoked';
+      expiresAt?: Date | null;
+      artifacts?: Partial<Record<ArtifactKind, { url?: string }>>;
+    } | null>();
+  if (!row) return null;
+
+  const availability = availabilityOf({ status: row.status, expiresAt: row.expiresAt ?? null }, now);
+  return {
+    availability,
+    url: availability.readable ? (row.artifacts?.[kind]?.url ?? null) : null,
+    contentType: contentTypeFor(kind),
+  };
+}
+
+/**
+ * The FLEET body loader: one artifact of one report, readable by any device in
+ * the fleet that produced it.
+ *
+ * It is `loadArtifact` with `readableByFleet` added to the filter, and the
+ * duplication is deliberate rather than a missing abstraction: the two differ in
+ * exactly one predicate, and folding them into one function with an optional
+ * scope argument would make the widest read in the product depend on a caller
+ * remembering to pass a parameter. Two functions, two names, two call sites.
+ *
+ * The fleet id is NOT a caller's claim. It comes from `apps/api`'s
+ * `DeviceCredentialGuard`, which reads it off the row the credential hashed to,
+ * and crosses to this app inside an HMAC-signed body. No route anywhere takes a
+ * fleet id a caller chose (CP §4 A01).
+ *
+ * A report in another fleet does not match the filter, so this returns `null`
+ * and the caller answers 404 — the same answer a slug that never existed gets.
+ * There is no branch that could tell the two apart, because no row was fetched
+ * to compare against, so there is no ownership oracle to leak.
+ *
+ * `url` is left null unless the report is readable, exactly as `loadArtifact`
+ * does it, running the same `availabilityOf`. Revocation and retention are
+ * therefore enforced by this route without it re-deciding either (CP §4 A01) —
+ * an expired report cannot become readable by having grown a new reader.
+ */
+export async function loadFleetArtifact(
+  slug: string,
+  kind: MarkdownArtifactKind,
+  fleetId: string,
+  now: Date,
+): Promise<LoadedArtifact | null> {
+  await db();
+  const row = await ReportModel.findOne({ slug, ...readableByFleet(fleetId) })
     .select(`status expiresAt artifacts.${kind}.url`)
     .lean<{
       status: 'published' | 'revoked';

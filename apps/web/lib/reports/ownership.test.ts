@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isDeviceId } from '@dossier/contract';
 import { artifactPathname, devicePrefix, isOwnArtifactPathname } from './paths';
 import { isBlobUrl } from './blob';
+import { ownedBy, readableByFleet } from './store';
 
 // The two pure guards that carry the feature's authorisation and its SSRF
 // defence. Both are one regex-ish decision each, and both fail open in the
@@ -117,6 +118,44 @@ describe('blob host check (the SSRF guard)', () => {
       '',
     ]) {
       expect(isBlobUrl(bad)).toBe(false);
+    }
+  });
+});
+
+// The two read predicates, and the difference between them. This is the whole
+// authorisation model of `DOS-api-report-body` reduced to two object literals,
+// which is why they are named functions rather than inline filter fragments —
+// an inline `{ deviceId, fleetId }` inside a Mongoose call is not assertable
+// without a database, and this difference is too important to review by eye.
+describe('the read predicates', () => {
+  const OWNER = { id: DEVICE_A, fleetId: 'flt_1234567890abcdef' } as const;
+
+  it('scopes an owner action to the device AND the fleet', () => {
+    // Unchanged behaviour, pinned here because a body route now sits beside it
+    // with a looser rule. If a future change widens this one, every write,
+    // delete and claim in the store widens with it.
+    expect(ownedBy(OWNER)).toEqual({ deviceId: DEVICE_A, fleetId: 'flt_1234567890abcdef' });
+  });
+
+  it('scopes a fleet read to the fleet ALONE, with no device key at all', () => {
+    const predicate = readableByFleet('flt_1234567890abcdef');
+    expect(predicate).toEqual({ fleetId: 'flt_1234567890abcdef' });
+    // Asserted as an absent KEY rather than an undefined value: Mongo treats
+    // `{ deviceId: undefined }` as a real equality condition on some driver
+    // paths, so a predicate carrying the key at all could silently match
+    // nothing and make every sibling's report look like a 404.
+    expect(Object.keys(predicate)).toEqual(['fleetId']);
+    expect('deviceId' in predicate).toBe(false);
+  });
+
+  it('is a widening: every report the owner predicate matches, the fleet one also matches', () => {
+    // The property that makes the body route strictly additive. A device can
+    // still read everything it could read before; it can now also read what its
+    // siblings published.
+    const owned = ownedBy(OWNER);
+    const fleet = readableByFleet(OWNER.fleetId);
+    for (const [key, value] of Object.entries(fleet)) {
+      expect(owned[key as keyof typeof owned]).toBe(value);
     }
   });
 });
