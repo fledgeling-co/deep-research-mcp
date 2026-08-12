@@ -61,6 +61,25 @@ public final class PairingCoordinator: @unchecked Sendable {
         self.machineName = machineName
     }
 
+    /// The one the app runs: the real transport, this Mac's own settings, and the
+    /// shared credential and pairing state every other surface already reads.
+    ///
+    /// A factory rather than a default argument because the settings object it needs
+    /// is `UserDefaults`-backed, and a suite must never get one by accident.
+    public static func live(
+        machine: @escaping @Sendable () -> StatusSnapshot.Machine = { .thisMac },
+        settings: ShellSettings = ShellSettings(store: UserDefaultsKeyValueStore())
+    ) -> PairingCoordinator {
+        PairingCoordinator(
+            transport: CloudPairingTransport(),
+            credential: .shared,
+            state: .shared,
+            endpoint: { settings.endpointURL },
+            installationId: { settings.installationId() },
+            machineName: { machine().name }
+        )
+    }
+
     @discardableResult
     public func start() -> StartOutcome {
         // Resolved before the lock is taken: it reaches no shared state, and a bad

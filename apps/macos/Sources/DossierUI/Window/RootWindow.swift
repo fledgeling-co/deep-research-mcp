@@ -26,6 +26,8 @@ public struct RootWindow: View {
     /// Both come from the host: the shell forms no opinion about money.
     private let standings: [ProviderStanding]
     private let budgetEditor: (ProviderDescriptorLite) -> BudgetEditorModel
+    /// What the Fleet section's pairing panel draws.
+    private let pairing: PairingPanelModel?
     /// Now carries a payload. `startResearch` was recorded with an empty one by
     /// every call site in the product, which is precisely why nothing could be
     /// started: an intent with no question is not a request.
@@ -39,6 +41,7 @@ public struct RootWindow: View {
         reports: ReportsSurface = .unloaded,
         snapshot: StatusSnapshot = .empty,
         standings: [ProviderStanding] = [],
+        pairing: PairingPanelModel? = nil,
         budgetEditor: @escaping (ProviderDescriptorLite) -> BudgetEditorModel
             = { BudgetEditorModel(descriptor: $0, limitCents: 0) },
         onIntent: @escaping (Intent.Kind, [String: String]) -> Void
@@ -50,6 +53,7 @@ public struct RootWindow: View {
         self.reports = reports
         self.snapshot = snapshot
         self.standings = standings
+        self.pairing = pairing
         self.budgetEditor = budgetEditor
         self.onIntent = onIntent
     }
@@ -96,6 +100,7 @@ public struct RootWindow: View {
             reports: reports,
             snapshot: snapshot,
             standings: standings,
+            pairing: pairing,
             budgetEditor: budgetEditor,
             onNavigate: { selection = $0 },
             onIntent: onIntent

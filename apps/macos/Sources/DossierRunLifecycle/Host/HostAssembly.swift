@@ -64,7 +64,8 @@ public extension RunHost {
         fleet: @escaping @Sendable () -> StatusSnapshot.Fleet = { .empty },
         spendThisMonth: @escaping @Sendable () -> StatusSnapshot.Spend? = { nil },
         timeZone: TimeZone = .current,
-        progress: RunProgressReporter? = RunProgressReporter.cloud()
+        progress: RunProgressReporter? = RunProgressReporter.cloud(),
+        pairing: PairingCoordinator? = nil
     ) -> RunHost {
         let box = StandingsBox()
         let dispatcher = RunDispatcher(
@@ -86,7 +87,8 @@ public extension RunHost {
             budgetLimits: { store.limits() },
             budgetStore: store,
             timeZone: timeZone,
-            progress: progress
+            progress: progress,
+            pairing: pairing
         )
         box.bind(host)
         return host

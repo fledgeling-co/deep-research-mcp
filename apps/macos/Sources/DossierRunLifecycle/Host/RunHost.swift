@@ -140,7 +140,10 @@ public final class RunHost: @unchecked Sendable {
         budgetLimits: @escaping @Sendable () -> [BudgetLimit] = { [] },
         budgetStore: BudgetLimitStore? = nil,
         timeZone: TimeZone = .current,
-        progress: RunProgressReporter? = RunProgressReporter.cloud()
+        progress: RunProgressReporter? = RunProgressReporter.cloud(),
+        /// What pairs this Mac. Nil in a suite that has no opinion about pairing —
+        /// the router still CONSUMES the intent in that case, per its own rule.
+        pairing: PairingCoordinator? = nil
     ) {
         self.dispatcher = dispatcher
         self.inbox = inbox
@@ -153,7 +156,9 @@ public final class RunHost: @unchecked Sendable {
         self.budgetLimits = budgetLimits
         self.timeZone = timeZone
         self.progress = progress
-        self.router = IntentRouter(dispatcher: dispatcher, machine: machine, budgets: budgetStore)
+        self.router = IntentRouter(
+            dispatcher: dispatcher, machine: machine, budgets: budgetStore, pairing: pairing
+        )
     }
 
     /// The standings this Mac would decide a spend against, right now.
