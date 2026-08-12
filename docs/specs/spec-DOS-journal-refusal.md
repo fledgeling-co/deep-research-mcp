@@ -224,3 +224,66 @@ behaviour at all.
 (`design/mocks/html/dossier-macos-mock.html:1151`) and `RefusalCardModel` already
 draw this payload correctly — they were never the defect, they were starved of
 data. No new surface, no design change.
+
+---
+
+## Progress
+
+**Delivered on `feature/DOS-journal-refusal`. Stopped before merge, as contracted.**
+
+Four files: `RunJournal.swift` (+9, one of them the decode line),
+`RunEventCodingTests.swift` (new, 11 tests), and this spec + its plan.
+`packages/mcp` 0 diff lines; `pnpm-lock.yaml` byte-identical.
+
+### The reproduction, red then green
+
+Run against the **unfixed** decoder first, because a test never seen red is not
+evidence. `Executed 11 tests, with 4 failures`:
+
+```
+testARefusalSurvivesTheJournalRoundTrip  XCTUnwrap failed: expected non-nil value
+    of type "RunRefusal" - the refusal must survive encoding
+testARefusalReplaysFromJournalBytes      ("nil") is not equal to ("Optional(
+    AppCore.RunRefusal(headline: "This run would exceed the OpenAI budget", …)")
+testMemberFailedCarriesItsFailureAndRefusalThroughTheRoundTrip   ("nil") is not
+    equal to ("Optional(AppCore.RunRefusal(…))")
+testEveryStoredPropertyOfARunEventIsDecoded   … refusal: nil …  is not equal to
+    … refusal: Optional(AppCore.RunRefusal(…)) …
+```
+
+`testTheRefusalIsActuallyWrittenToTheJSON` **passed in that same red run**. Both
+halves of the brief's claim, from one execution: the encoder writes `headline`
+into the JSON, and the decoder returns nil. The write path was never at fault,
+which is what keeps the fix to one line.
+
+After the fix: `Executed 11 tests, with 0 failures`.
+
+### Gates
+
+- **Cold Swift gate** — the three real build dirs removed first
+  (`apps/macos/.build`, `packages/dossier-kit/.build`, `packages/typefaces/.build`;
+  each confirmed absent by `ls` before the run, so the gate was genuinely cold).
+  Exit 0. Counts read by grepping `Executed [0-9]+ tests`, never the tail:
+  **dossier-kit 305 · typefaces 21 · macOS 1065 · iOS 75 (iPhone) + 75 (iPad)**,
+  0 failures anywhere. macOS is 1054 + 11 = exactly this suite.
+  swift-testing's `Test run with 0 tests in 0 suites passed` appeared 3 times and
+  was ignored, as documented.
+- **JS gate** `turbo run lint typecheck build test --force` — exit 0,
+  `Tasks: 24 successful, 24 total`, **`Cached:    0 cached, 24 total`**.
+  api 1221 · @dossier/contract 698 · web 427 · admin 57 · dossier-app-mcp 255 —
+  every one at baseline. Nothing JS changed; the gate re-proves the base.
+  Run **after** the Swift gate finished, never concurrently.
+- Out-of-family review: **`codex: opted out (ORCHESTRATOR.md) -> claude`**.
+
+### Acceptance criteria
+
+A1–A6 all covered and green. A6 was additionally **verified by experiment**: a
+temporary undecoded `probeTemporaryDeleteMe: String?` made the suite fail naming
+that field, and was reverted (`grep` confirms no trace).
+
+### One thing worth the next reader's attention
+
+`RunJournal.swift:222` has cited `RunEventCodingTests` since
+`DOS-run-title-summary`, and **the file did not exist** — the intended pin landed
+in `RunTitleSummaryTests.swift` under another name. The source comment is true
+for the first time as of this item.
