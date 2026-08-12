@@ -65,6 +65,25 @@ of that output shows a green zero. Grep for `Executed [0-9]+ tests`.
 existed — turbo cannot see it (no package.json) and `macos:gate` does not reach
 it. Found by the DOS-runners runner, not by the gate.
 
+**A stale Swift object file fails the link, and `rm -rf .build` at the repo root
+does not clear it.** There is no `.build` at the root. The SPM build directories
+are per-package:
+
+```bash
+rm -rf apps/macos/.build packages/dossier-kit/.build packages/typefaces/.build
+```
+
+`rm -rf .build` from the root deletes a path that does not exist, exits 0, prints
+nothing, and leaves every object file in place — so the "cold" gate you think you
+just ran is warm. Measured on this repo, twice.
+
+The failure it hides looks like this: Swift mangles default-argument presence
+into a function's full signature, so **adding a defaulted parameter to a
+memberwise init makes the old symbol vanish**. Every previously-compiled caller
+then fails at *link* time with `Undefined symbols`, naming an init that still
+reads correctly in the source. The tell is a link error rather than a compile
+error, in a file nobody touched. It has fired four times.
+
 ## Design contract
 
 `design/DESIGN.md` is authoritative on pixels and is **derived, not invented** —
