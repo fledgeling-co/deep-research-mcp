@@ -74,6 +74,45 @@ public enum RunLabelText {
     public static let untitledRun = "Untitled run"
     /// The semantic cap on a derived title, not the visual one.
     public static let derivedTitleLimit = 96
+    /// A run that produced nothing to summarise: failed, stalled, cancelled, refused.
+    public static let noReportSummary = "This run produced no report to summarise."
+    /// A deployment with no utility model: generation never ran and was never billed.
+    public static let noSummaryModelSummary = "No summary model is configured for this run."
+    /// The wire limits, mirroring `MAX_LABEL_TITLE` / `MAX_LABEL_SUMMARY`.
+    public static let maxTitle = 300
+    public static let maxSummary = 600
+}
+
+/// Why no generated pair will ever arrive.
+///
+/// Three reasons, one provenance. `unavailable` already answers the only
+/// machine-facing question a provenance exists to answer — *is this label real,
+/// and will it improve?* — identically for all three, so this is deliberately
+/// **not** a fourth provenance. It selects the sentence a human reads.
+///
+/// The sentences are not interchangeable. "The title for this run could not be
+/// generated", said about a run cancelled before it wrote anything, implies a
+/// report existed and an attempt was made. Both are false, and a small lie by
+/// implication is still the guessing this product's whole claim is against.
+public enum LabelUnavailableReason: String, Codable, Sendable, CaseIterable {
+    /// Generation ran and failed.
+    case generationFailed = "generation-failed"
+    /// The run produced no report at all — it failed, stalled, or was cancelled.
+    case noReport = "no-report"
+    /// No utility model is configured, so generation never ran and never billed.
+    case noSummaryModel = "no-summary-model"
+
+    /// The sentence this reason puts on the row.
+    ///
+    /// **Nothing branches on this text.** `provenance` is the discriminant;
+    /// matching on prose is how a wording change silently breaks a client.
+    public var summary: String {
+        switch self {
+        case .generationFailed: return RunLabelText.unavailableSummary
+        case .noReport: return RunLabelText.noReportSummary
+        case .noSummaryModel: return RunLabelText.noSummaryModelSummary
+        }
+    }
 }
 
 public enum RunLabelFactory {
@@ -115,6 +154,62 @@ public enum RunLabelFactory {
     public static func upgrade(_ current: RunLabel, with incoming: RunLabel) -> RunLabel {
         if current.provenance == .generated && incoming.provenance != .generated { return current }
         return incoming
+    }
+
+    /// Apply a generated pair over an existing label, or fall back honestly.
+    ///
+    /// **The only way a label becomes `.generated`.** There is deliberately no
+    /// constructor that takes a provenance — a fabricated pair wearing the
+    /// provenance that means "a model really wrote this" is the one failure
+    /// this feature cannot ship.
+    ///
+    /// Both fields are cut to the wire limits, which is a real defect guard:
+    /// the engine's run store permits a 5,000-character summary while the wire
+    /// permits 600, so an ordinary generated summary can be nine times what the
+    /// schema accepts. Passing it through turns a run that worked into a
+    /// rejected commit.
+    public static func applyGeneratedPair(
+        _ current: RunLabel,
+        title: String,
+        summary: String
+    ) -> RunLabel {
+        let cleanTitle = collapseWhitespace(title)
+        let cleanSummary = collapseWhitespace(summary)
+        if cleanTitle.isEmpty || cleanSummary.isEmpty {
+            return resolveSettled(current, reason: .generationFailed)
+        }
+        return RunLabel(
+            title: cutToWireLimit(cleanTitle, to: RunLabelText.maxTitle),
+            summary: cutToWireLimit(cleanSummary, to: RunLabelText.maxSummary),
+            provenance: .generated
+        )
+    }
+
+    /// Close out a label whose run settled without a generated pair.
+    ///
+    /// **`provisional` is a promise.** "Summary pending" tells somebody a real
+    /// summary is coming; if generation never lands, an unresolved row keeps
+    /// promising for ever — the unlabelled debit this feature exists to abolish,
+    /// in a politer hat.
+    ///
+    /// Only `provisional` resolves. `generated` is never downgraded, and
+    /// `unavailable` is terminal — re-resolving would let a later, vaguer reason
+    /// overwrite the specific one recorded first. That also makes this
+    /// idempotent, which matters because a settle replays from a journal any
+    /// number of times.
+    ///
+    /// Call it **on settle only**: while a run is live, `provisional` is simply
+    /// true, and pre-empting it states that generation failed before it was
+    /// attempted.
+    public static func resolveSettled(
+        _ current: RunLabel,
+        reason: LabelUnavailableReason
+    ) -> RunLabel {
+        guard current.provenance == .provisional else { return current }
+        // The title survives: it is already the person's own words and already
+        // non-blank, and keeping it is what makes the row legible as the same
+        // row before and after the swap.
+        return RunLabel(title: current.title, summary: reason.summary, provenance: .unavailable)
     }
 
     private static func collapseWhitespace(_ text: String) -> String {
@@ -165,6 +260,38 @@ public enum RunLabelFactory {
         var out = text
         while let last = out.last, last.isWhitespace { out.removeLast() }
         return out
+    }
+
+    /// Cut so the result satisfies the **wire** limit, not just the code-point one.
+    ///
+    /// `cut(_:to:)` above counts unicode scalars, deliberately, so this and its
+    /// TypeScript twin agree without a segmentation table. The wire schema's
+    /// `.max()` counts UTF-16 units, and the two differ by up to a factor of two
+    /// outside the BMP — a title of 300 astral scalars is 601 UTF-16 units and is
+    /// refused by the very schema the cut exists to satisfy.
+    ///
+    /// `fromQuestion` never meets this: its own limit of 96 cannot exceed 300
+    /// units however astral the question. That is a margin it happens to have
+    /// rather than one it was given, so this does not rely on the same luck — a
+    /// generated pair is cut at the wire limit itself, and an emoji-heavy title
+    /// is an ordinary thing for a model to write.
+    ///
+    /// Inside the BMP the two units coincide and this returns `cut` unchanged,
+    /// so every case the shared fixture pins is untouched.
+    private static func cutToWireLimit(_ text: String, to limit: Int) -> String {
+        let cutText = cut(text, to: limit)
+        if cutText.utf16.count <= limit { return cutText }
+
+        var kept = String.UnicodeScalarView()
+        var units = 0
+        for scalar in text.unicodeScalars {
+            // `limit - 1` leaves room for the ellipsis that marks the cut.
+            let width = UTF16.width(scalar)
+            if units + width > limit - 1 { break }
+            kept.append(scalar)
+            units += width
+        }
+        return trimTrailingWhitespace(String(kept)) + "…"
     }
 }
 
