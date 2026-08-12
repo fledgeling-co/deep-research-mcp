@@ -81,6 +81,35 @@ export class MemoryLedgerStore implements LedgerStore {
     return Promise.resolve(clone(next));
   }
 
+  /**
+   * Record that a reservation was released because its run never ran.
+   *
+   * Conditional on `committed`, which is what makes it safe to call from a
+   * sweep: a row that already settled records real money and a cancelled row
+   * records a commitment that deliberately stands, and neither may be rewritten
+   * by a reconciliation. A second release finds a `settled` row and returns
+   * null, so running the sweep twice amends once.
+   *
+   * `title` and `provenance` survive. The brief's rule is that a charge cannot
+   * be unlabelled and neither can its reversal — so the words that said what
+   * the run was for stay, and the summary is replaced with why the money went
+   * back.
+   */
+  release(input: { fleetId: string; runId: string; summary: string }): Promise<LedgerDoc | null> {
+    const existing = this.rows.get(key(input.fleetId, input.runId));
+    if (existing === undefined || existing.kind !== 'run') return Promise.resolve(null);
+    if (existing.state !== 'committed') return Promise.resolve(null);
+    const next: LedgerDoc = {
+      ...existing,
+      state: 'settled',
+      amountCents: 0,
+      charges: [],
+      summary: input.summary,
+    };
+    this.rows.set(key(input.fleetId, input.runId), next);
+    return Promise.resolve(clone(next));
+  }
+
   setLabel(input: { fleetId: string; runId: string; label: RunLabel }): Promise<LedgerDoc | null> {
     const existing = this.rows.get(key(input.fleetId, input.runId));
     if (existing === undefined || existing.kind !== 'run') return Promise.resolve(null);

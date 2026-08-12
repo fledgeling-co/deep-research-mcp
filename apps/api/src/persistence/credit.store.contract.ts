@@ -159,6 +159,93 @@ export function describeCreditStoreContract(label: string, harness: CreditHarnes
       const found = await store.find(FLEET);
       expect(Object.keys(found ?? {})).not.toContain('periodStart');
     });
+
+    // ── finding and releasing stranded money (DOS-stranded-reservations) ──────
+
+    /**
+     * The fixture discriminates.
+     *
+     * The balance that must NOT come back has been granted and spent — real
+     * money on the row — and differs from the one that must come back only in
+     * holding no open reservation. A predicate that keyed off "this fleet has a
+     * balance" passes a lazier fixture and fails this one.
+     */
+    it('lists only the balances still holding an open reservation', async () => {
+      await store.grant({ fleetId: FLEET, purchaseId: 'p1', cents: 2000 as Cents });
+      await store.commit({ fleetId: FLEET, runId: 'settled-run', cents: 500 as Cents });
+      await store.settle({ fleetId: FLEET, runId: 'settled-run', actualCents: 400 as Cents });
+
+      await store.grant({ fleetId: OTHER_FLEET, purchaseId: 'p2', cents: 2000 as Cents });
+      await store.commit({ fleetId: OTHER_FLEET, runId: 'open-run', cents: 700 as Cents });
+
+      const rows = await store.listWithOpenRuns(10);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.fleetId).toBe(OTHER_FLEET);
+      expect(rows[0]?.openRuns.map((r) => r.runId)).toEqual(['open-run']);
+    });
+
+    it('bounds the scan by the limit it is given', async () => {
+      for (const fleet of [FLEET, OTHER_FLEET, 'fleet-c']) {
+        await store.grant({ fleetId: fleet, purchaseId: `p-${fleet}`, cents: 2000 as Cents });
+        await store.commit({ fleetId: fleet, runId: `r-${fleet}`, cents: 100 as Cents });
+      }
+      expect(await store.listWithOpenRuns(2)).toHaveLength(2);
+    });
+
+    /**
+     * The arithmetic that makes a release different from a settle of zero:
+     * the commitment comes off and `settledCents` does not move.
+     */
+    it('releases the commitment without recording a spend', async () => {
+      await store.grant({ fleetId: FLEET, purchaseId: 'p1', cents: 2000 as Cents });
+      await store.commit({ fleetId: FLEET, runId: 'ran', cents: 300 as Cents });
+      await store.settle({ fleetId: FLEET, runId: 'ran', actualCents: 250 as Cents });
+      await store.commit({ fleetId: FLEET, runId: 'never-ran', cents: 600 as Cents });
+
+      const released = await store.release({ fleetId: FLEET, runId: 'never-ran' });
+
+      expect(released?.committedCents).toBe(0);
+      expect(released?.settledCents).toBe(250);
+      expect(released?.openRuns).toEqual([]);
+    });
+
+    it('leaves other runs on the balance alone', async () => {
+      await store.grant({ fleetId: FLEET, purchaseId: 'p1', cents: 2000 as Cents });
+      await store.commit({ fleetId: FLEET, runId: 'r1', cents: 300 as Cents });
+      await store.commit({ fleetId: FLEET, runId: 'r2', cents: 120 as Cents });
+
+      const released = await store.release({ fleetId: FLEET, runId: 'r1' });
+
+      expect(released?.committedCents).toBe(120);
+      expect(released?.openRuns.map((r) => r.runId)).toEqual(['r2']);
+    });
+
+    /** Running the sweep twice must not credit twice. */
+    it('returns null releasing a run that holds no reservation, and credits nothing', async () => {
+      await store.grant({ fleetId: FLEET, purchaseId: 'p1', cents: 2000 as Cents });
+      await store.commit({ fleetId: FLEET, runId: 'r1', cents: 300 as Cents });
+
+      const first = await store.release({ fleetId: FLEET, runId: 'r1' });
+      const second = await store.release({ fleetId: FLEET, runId: 'r1' });
+
+      expect(first?.committedCents).toBe(0);
+      expect(second).toBeNull();
+      const doc = await store.find(FLEET);
+      expect(doc?.committedCents).toBe(0);
+      expect(doc?.settledCents).toBe(0);
+      expect(doc?.grantedCents).toBe(2000);
+    });
+
+    it('returns null releasing against a fleet with no balance at all', async () => {
+      expect(await store.release({ fleetId: 'nobody', runId: 'r1' })).toBeNull();
+    });
+
+    it('stops listing a balance once its last reservation is released', async () => {
+      await store.grant({ fleetId: FLEET, purchaseId: 'p1', cents: 2000 as Cents });
+      await store.commit({ fleetId: FLEET, runId: 'r1', cents: 300 as Cents });
+      await store.release({ fleetId: FLEET, runId: 'r1' });
+      expect(await store.listWithOpenRuns(10)).toHaveLength(0);
+    });
   });
 }
 

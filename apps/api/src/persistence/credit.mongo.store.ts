@@ -138,6 +138,48 @@ export class MongoCreditStore implements CreditStore {
   }
 
   /**
+   * Every balance holding at least one open reservation, bounded.
+   *
+   * `creditSchema` carries a partial index on the same `openRuns.0` predicate,
+   * so this reads the holding rows rather than the collection.
+   */
+  async listWithOpenRuns(limit: number): Promise<CreditDoc[]> {
+    return this.model
+      .find({ 'openRuns.0': { $exists: true } }, WITHOUT_ID)
+      .limit(limit)
+      .lean<CreditDoc[]>()
+      .exec();
+  }
+
+  /**
+   * Take the reservation off the balance without recording a spend.
+   *
+   * `settledCents` is deliberately absent from the `$inc` — that absence is the
+   * difference between this and `settle`, and the reason the two are separate
+   * methods rather than one called with a zero.
+   */
+  async release(input: { fleetId: string; runId: string }): Promise<CreditDoc | null> {
+    const current = await this.model
+      .findOne({ fleetId: input.fleetId }, WITHOUT_ID)
+      .lean<CreditDoc>()
+      .exec();
+    const open = current?.openRuns.find((run) => run.runId === input.runId);
+    if (current === null || open === undefined) return null;
+
+    return this.model
+      .findOneAndUpdate(
+        { fleetId: input.fleetId, openRuns: { $elemMatch: { runId: input.runId } } },
+        {
+          $inc: { committedCents: -open.cents },
+          $pull: { openRuns: { runId: input.runId } },
+        },
+        { returnDocument: 'after', projection: WITHOUT_ID },
+      )
+      .lean<CreditDoc>()
+      .exec();
+  }
+
+  /**
    * Materialise the row with a pure `$setOnInsert` before any conditional
    * update runs against it.
    *

@@ -97,6 +97,33 @@ export class MongoLedgerStore implements LedgerStore {
   }
 
   /**
+   * Record that a reservation was released because its run never ran.
+   *
+   * `state: 'committed'` is IN THE FILTER, not checked before it. That is what
+   * makes a sweep safe to run twice and safe to run alongside a real settle: a
+   * row that has since settled or been cancelled does not match, so the
+   * reconciliation cannot rewrite money that moved for a real reason, and a
+   * second sweep amends nothing.
+   *
+   * `title` and `provenance` are absent from the `$set` and therefore survive —
+   * the reversal keeps the words that said what the run was for.
+   */
+  async release(input: {
+    fleetId: string;
+    runId: string;
+    summary: string;
+  }): Promise<LedgerDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        { fleetId: input.fleetId, entryId: input.runId, kind: 'run', state: 'committed' },
+        { $set: { state: 'settled', amountCents: 0, charges: [], summary: input.summary } },
+        { returnDocument: 'after', projection: WITHOUT_ID },
+      )
+      .lean<LedgerDoc>()
+      .exec();
+  }
+
+  /**
    * The label upgrade: ONE atomic update carrying both rules.
    *
    * Rule one — a generated label is never replaced by a provisional one — is in

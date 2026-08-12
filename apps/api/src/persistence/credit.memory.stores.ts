@@ -99,6 +99,41 @@ export class MemoryCreditStore implements CreditStore {
     this.rows.set(input.fleetId, next);
     return Promise.resolve(clone(next));
   }
+
+  /** Bounded, and only balances actually holding money. */
+  listWithOpenRuns(limit: number): Promise<CreditDoc[]> {
+    const out: CreditDoc[] = [];
+    for (const doc of this.rows.values()) {
+      if (doc.openRuns.length === 0) continue;
+      if (out.length >= limit) break;
+      out.push(clone(doc));
+    }
+    return Promise.resolve(out);
+  }
+
+  /**
+   * Take the reservation off the balance without recording a spend.
+   *
+   * `settledCents` is deliberately absent from this update — see the port. A
+   * run that never ran spent nothing, and settling it at zero would make a
+   * release indistinguishable from a free run in any settled total.
+   */
+  release(input: { fleetId: string; runId: string }): Promise<CreditDoc | null> {
+    const doc = this.rows.get(input.fleetId);
+    if (doc === undefined) return Promise.resolve(null);
+    const open = doc.openRuns.find((run) => run.runId === input.runId);
+    // Releasing a run that holds no commitment would give back a reservation
+    // that was never made. Nothing happens, and the null says so.
+    if (open === undefined) return Promise.resolve(null);
+
+    const next: CreditDoc = {
+      ...doc,
+      committedCents: Math.max(0, doc.committedCents - open.cents),
+      openRuns: doc.openRuns.filter((run) => run.runId !== input.runId),
+    };
+    this.rows.set(input.fleetId, next);
+    return Promise.resolve(clone(next));
+  }
 }
 
 /**

@@ -112,6 +112,20 @@ export class LedgerService {
     });
   }
 
+  /**
+   * One row by its entry id, or null.
+   *
+   * Added for `ReconciliationService`, which needs a reservation's row for two
+   * facts nothing else can supply: **when** the charge was committed — the
+   * `openRuns[]` entry carries no timestamp, so this row is the only age oracle
+   * — and **what state** it is in, which decides whether the money moved for a
+   * real reason. Exposed on the service rather than letting a caller reach the
+   * store, so the ledger keeps owning what a row means.
+   */
+  find(fleetId: string, entryId: string): Promise<LedgerDoc | null> {
+    return this.store.find(fleetId, entryId);
+  }
+
   settle(input: {
     fleetId: string;
     runId: string;
@@ -123,6 +137,18 @@ export class LedgerService {
 
   cancel(input: { fleetId: string; runId: string; summary: string }): Promise<LedgerDoc | null> {
     return this.store.cancel(input);
+  }
+
+  /**
+   * Amend the row for a reservation released because its run never ran.
+   *
+   * Called only by `ReconciliationService`, only after the money has actually
+   * come off — the same order `BudgetsService.settle` uses, so a row is never
+   * amended for a release that did not happen. Returns `null` when the row was
+   * not `committed`, which the caller reports rather than treating as success.
+   */
+  release(input: { fleetId: string; runId: string; summary: string }): Promise<LedgerDoc | null> {
+    return this.store.release(input);
   }
 
   setLabel(input: { fleetId: string; runId: string; label: RunLabel }): Promise<LedgerDoc | null> {

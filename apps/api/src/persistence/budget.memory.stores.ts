@@ -141,6 +141,47 @@ export class MemoryUsageStore implements UsageStore {
     return Promise.resolve(clone(next));
   }
 
+  /** Bounded, and only rows actually holding money. */
+  listWithOpenRuns(limit: number): Promise<UsageDoc[]> {
+    const out: UsageDoc[] = [];
+    for (const doc of this.rows.values()) {
+      if (doc.openRuns.length === 0) continue;
+      if (out.length >= limit) break;
+      out.push(clone(doc));
+    }
+    return Promise.resolve(out);
+  }
+
+  /**
+   * Take the reservation off without recording a spend.
+   *
+   * The one arithmetic difference from `settle` is the one that matters:
+   * `settledCents` is not in this update. A run that never ran spent nothing,
+   * and a release that quietly settled zero would be indistinguishable from a
+   * genuinely free run in any figure that sums settled money.
+   */
+  release(input: {
+    fleetId: string;
+    provider: ProviderId;
+    periodStart: number;
+    runId: string;
+  }): Promise<UsageDoc | null> {
+    const key = usageKey(input.fleetId, input.provider, input.periodStart);
+    const existing = this.rows.get(key);
+    const open = existing?.openRuns.find((r) => r.runId === input.runId);
+    // No open reservation: release nothing and say so. This is what makes a
+    // second sweep a no-op rather than a second credit.
+    if (existing === undefined || open === undefined) return Promise.resolve(null);
+
+    const next: UsageDoc = {
+      ...existing,
+      committedCents: Math.max(0, existing.committedCents - open.cents),
+      openRuns: existing.openRuns.filter((r) => r.runId !== input.runId),
+    };
+    this.rows.set(key, next);
+    return Promise.resolve(clone(next));
+  }
+
   latchNotices(input: {
     fleetId: string;
     provider: ProviderId;

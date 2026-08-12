@@ -297,6 +297,121 @@ export function describeBudgetStoreContract(label: string, harness: BudgetHarnes
       );
       expect(results.filter((r) => r.warnedAtBefore === null)).toHaveLength(1);
     });
+
+    // ── finding and releasing stranded money (DOS-stranded-reservations) ──────
+
+    /**
+     * The fixture is chosen so a wrong predicate fails.
+     *
+     * The row that must NOT come back has real money on it — 50 settled cents —
+     * and differs from the row that must come back only in holding no open
+     * reservation. A filter that keyed off "this row has any money", or off the
+     * row merely existing, passes a naive fixture and fails this one. Round 5's
+     * substring bug survived because every fixture matched it.
+     */
+    it('lists only the rows still holding an open reservation', async () => {
+      await store.commit({ ...usageKey, runId: 'settled-run', cents: 100, limitCents: null });
+      await store.settle({ ...usageKey, runId: 'settled-run', actualCents: 50 });
+
+      const holding = { fleetId: FLEET, provider: OTHER_PROVIDER, periodStart: PERIOD };
+      await store.commit({ ...holding, runId: 'open-run', cents: 200, limitCents: null });
+
+      const rows = await store.listWithOpenRuns(10);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.provider).toBe(OTHER_PROVIDER);
+      expect(rows[0]?.openRuns.map((r) => r.runId)).toEqual(['open-run']);
+    });
+
+    it('bounds the scan by the limit it is given', async () => {
+      await store.commit({ ...usageKey, runId: 'r1', cents: 10, limitCents: null });
+      await store.commit({
+        fleetId: FLEET,
+        provider: OTHER_PROVIDER,
+        periodStart: PERIOD,
+        runId: 'r2',
+        cents: 10,
+        limitCents: null,
+      });
+      await store.commit({
+        fleetId: OTHER_FLEET,
+        provider: PROVIDER,
+        periodStart: PERIOD,
+        runId: 'r3',
+        cents: 10,
+        limitCents: null,
+      });
+      expect(await store.listWithOpenRuns(2)).toHaveLength(2);
+    });
+
+    it('crosses fleets, because a stranded reservation names no fleet in advance', async () => {
+      await store.commit({ ...usageKey, runId: 'r1', cents: 10, limitCents: null });
+      await store.commit({
+        fleetId: OTHER_FLEET,
+        provider: PROVIDER,
+        periodStart: PERIOD,
+        runId: 'r2',
+        cents: 10,
+        limitCents: null,
+      });
+      const fleets = (await store.listWithOpenRuns(10)).map((r) => r.fleetId).sort();
+      expect(fleets).toEqual([FLEET, OTHER_FLEET]);
+    });
+
+    /**
+     * The arithmetic that makes a release different from a settle of zero.
+     *
+     * `committedCents` falls by exactly what was reserved and `settledCents`
+     * does not move at all — a run that never ran spent nothing, so a release
+     * must never appear in a total of money spent.
+     */
+    it('releases the commitment without recording a spend', async () => {
+      await store.commit({ ...usageKey, runId: 'ran', cents: 100, limitCents: null });
+      await store.settle({ ...usageKey, runId: 'ran', actualCents: 70 });
+      await store.commit({ ...usageKey, runId: 'never-ran', cents: 300, limitCents: null });
+
+      const released = await store.release({ ...usageKey, runId: 'never-ran' });
+
+      expect(released?.committedCents).toBe(0);
+      expect(released?.settledCents).toBe(70);
+      expect(released?.openRuns).toEqual([]);
+    });
+
+    it('releases the stored reservation, not a figure a caller supplied', async () => {
+      await store.commit({ ...usageKey, runId: 'r1', cents: 250, limitCents: null });
+      const released = await store.release({ ...usageKey, runId: 'r1' });
+      expect(released?.committedCents).toBe(0);
+    });
+
+    it('leaves other runs on the row alone', async () => {
+      await store.commit({ ...usageKey, runId: 'r1', cents: 100, limitCents: null });
+      await store.commit({ ...usageKey, runId: 'r2', cents: 40, limitCents: null });
+      const released = await store.release({ ...usageKey, runId: 'r1' });
+      expect(released?.committedCents).toBe(40);
+      expect(released?.openRuns.map((r) => r.runId)).toEqual(['r2']);
+    });
+
+    /** Running the sweep twice must not credit twice. */
+    it('returns null releasing a run that holds no reservation, and credits nothing', async () => {
+      await store.commit({ ...usageKey, runId: 'r1', cents: 100, limitCents: null });
+      const first = await store.release({ ...usageKey, runId: 'r1' });
+      const second = await store.release({ ...usageKey, runId: 'r1' });
+
+      expect(first?.committedCents).toBe(0);
+      expect(second).toBeNull();
+      const row = await store.find(FLEET, PROVIDER, PERIOD);
+      expect(row?.committedCents).toBe(0);
+      expect(row?.settledCents).toBe(0);
+    });
+
+    it('returns null releasing against a period with no row at all', async () => {
+      expect(await store.release({ ...usageKey, runId: 'nobody' })).toBeNull();
+    });
+
+    it('stops listing a row once its last reservation is released', async () => {
+      await store.commit({ ...usageKey, runId: 'r1', cents: 100, limitCents: null });
+      await store.release({ ...usageKey, runId: 'r1' });
+      expect(await store.listWithOpenRuns(10)).toHaveLength(0);
+    });
   });
 }
 

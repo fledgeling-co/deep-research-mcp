@@ -41,3 +41,13 @@ export const creditSchema = new Schema(
 
 creditSchema.index({ fleetId: 1 }, { unique: true });
 creditSchema.index({ fleetId: 1, appliedPayments: 1 });
+
+/**
+ * The balances holding money right now — the credit twin of `usage`'s partial
+ * index, for the same reconciliation and the same reason: index only the rows
+ * that match, so the sweep reads holders rather than the collection.
+ */
+creditSchema.index(
+  { 'openRuns.0': 1 },
+  { partialFilterExpression: { 'openRuns.0': { $exists: true } } },
+);

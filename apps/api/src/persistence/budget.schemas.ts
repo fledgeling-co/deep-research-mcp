@@ -55,3 +55,17 @@ export const usageSchema = new Schema(
 );
 
 usageSchema.index({ fleetId: 1, provider: 1, periodStart: 1 }, { unique: true });
+
+/**
+ * The rows that are holding money right now.
+ *
+ * Partial rather than plain: the reconciliation in `DOS-stranded-reservations`
+ * asks "which rows still hold an open reservation", and almost no row does once
+ * its runs have settled. A partial index indexes only the ones that match, so it
+ * stays small however large the collection gets, and the scan reads the holding
+ * rows instead of the collection (CP §6.14).
+ */
+usageSchema.index(
+  { 'openRuns.0': 1 },
+  { partialFilterExpression: { 'openRuns.0': { $exists: true } } },
+);

@@ -15,6 +15,7 @@ import { LedgerModule } from './ledger/ledger.module';
 import { PairingModule } from './pairing/pairing.module';
 import { PersistenceModule } from './persistence/persistence.module';
 import { PushModule } from './push/push.module';
+import { ReconciliationModule } from './reconciliation/reconciliation.module';
 import { RunsModule } from './runs/runs.module';
 import { SecretsModule } from './pairing/secrets.module';
 import { SyncModule } from './sync/sync.module';
@@ -45,6 +46,7 @@ import { VaultModule } from './vault/vault.module';
     SyncModule,
     VaultModule,
     AdminModule,
+    ReconciliationModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: DeviceThrottlerGuard }],

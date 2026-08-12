@@ -97,6 +97,31 @@ export interface CreditStore {
    * zero is a settle of zero, not a release.
    */
   settle(input: { fleetId: string; runId: string; actualCents: Cents }): Promise<CreditDoc | null>;
+
+  /**
+   * Every balance currently holding at least one open reservation, bounded.
+   *
+   * The credit twin of `UsageStore.listWithOpenRuns`, and needed for the same
+   * reason: a reservation stranded by a pre-persistence restart is found by
+   * scanning what still holds money, not by asking about a fleet nobody knows
+   * to name. `limit` is required, never defaulted (CP §6.14).
+   */
+  listWithOpenRuns(limit: number): Promise<CreditDoc[]>;
+
+  /**
+   * Release this run's reservation. **Not a settle, and not a refund.**
+   *
+   * `settle` above says a settle of zero is a settle of zero. This is the other
+   * case: the run never ran, so there is no actual to record. The commitment
+   * comes off the balance and `settledCents` is **not** touched.
+   *
+   * The amount released is the one stored on the row, removed inside the same
+   * conditional update that decrements the total, so a wrong caller-supplied
+   * figure cannot free credits that were never reserved. Returns `null` when no
+   * open reservation names the run — which is what makes a second sweep credit
+   * nothing.
+   */
+  release(input: { fleetId: string; runId: string }): Promise<CreditDoc | null>;
 }
 
 // ── payment ──────────────────────────────────────────────────────────────────
