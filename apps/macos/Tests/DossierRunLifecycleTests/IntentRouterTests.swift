@@ -32,7 +32,7 @@ final class IntentRouterTests: XCTestCase {
 
     private let machine = StatusSnapshot.Machine(id: "m1", name: "Studio Mac", keyed: true)
 
-    private func makeRouter() -> (RunDispatcher, IntentRouter) {
+    private func makeRouter(pairing: PairingCoordinator? = nil) -> (RunDispatcher, IntentRouter) {
         let engine = RunEngine(
             journal: RunJournal(paths: storePaths),
             writer: StatusWriter(paths: paths, now: { self.now }),
@@ -59,7 +59,7 @@ final class IntentRouterTests: XCTestCase {
             clock: { self.now },
             terminateGrace: 0
         )
-        return (dispatcher, IntentRouter(dispatcher: dispatcher, machine: { [machine] in machine }))
+        return (dispatcher, IntentRouter(dispatcher: dispatcher, machine: { [machine] in machine }, pairing: pairing))
     }
 
     private func intent(
@@ -91,7 +91,8 @@ final class IntentRouterTests: XCTestCase {
             switch routing.outcome {
             case .startedRun, .refusedRun, .cancelledRun, .stopWasAmbiguous,
                  .stopHadNothingToStop, .noted, .ownedElsewhere,
-                 .budgetSet, .budgetCleared, .refusedBudget:
+                 .budgetSet, .budgetCleared, .refusedBudget,
+                 .pairingStarted, .refusedPairing, .alreadyPaired, .alreadyPairing:
                 continue
             }
         }
@@ -115,6 +116,51 @@ final class IntentRouterTests: XCTestCase {
         let (dispatcher, router) = makeRouter()
         XCTAssertEqual(router.route(intent(.shellDidActivate)).outcome, .noted)
         XCTAssertEqual(dispatcher.withEngine { $0.allRecords.count }, 0)
+    }
+
+    // MARK: - Pairing (DOS-mac-pairing-redeem)
+
+    private func pairingCoordinator(
+        transport: RecordingPairingTransport,
+        credential: DeviceCredential = .stub(nil)
+    ) -> PairingCoordinator {
+        PairingCoordinator(
+            transport: transport,
+            credential: credential,
+            state: PairingState(),
+            endpoint: { "https://app.dossier.fledgeling.app" },
+            installationId: { "install-abcdefgh" },
+            machineName: { "Studio Mac" }
+        )
+    }
+
+    func testThePairingIntentReachesTheCoordinator() {
+        let transport = RecordingPairingTransport()
+        let (dispatcher, router) = makeRouter(pairing: pairingCoordinator(transport: transport))
+
+        let routing = router.route(intent(.pairThisMac))
+
+        XCTAssertEqual(routing.outcome, .pairingStarted)
+        XCTAssertEqual(transport.issueCount, 1)
+        XCTAssertTrue(routing.actions.isEmpty)
+        XCTAssertEqual(dispatcher.withEngine { $0.allRecords.count }, 0,
+                       "pairing is not a run event — journalling it would attribute a machine-level change to whichever run was open")
+    }
+
+    func testAPairedMacIsToldSoRatherThanPairingASecondTime() {
+        let transport = RecordingPairingTransport()
+        let (_, router) = makeRouter(
+            pairing: pairingCoordinator(transport: transport, credential: .stub("cred_existing"))
+        )
+
+        XCTAssertEqual(router.route(intent(.pairThisMac)).outcome, .alreadyPaired)
+        XCTAssertEqual(transport.issueCount, 0, "no second fleet is created")
+    }
+
+    func testARouterWithNoPairingCoordinatorStillConsumesTheIntent() {
+        let (_, router) = makeRouter()
+        XCTAssertEqual(router.route(intent(.pairThisMac)).outcome, .ownedElsewhere(.pairThisMac),
+                       "an unconsumed intent is re-read twelve times a minute for ever")
     }
 
     // MARK: - Start
