@@ -242,3 +242,96 @@ is updated in the same change.
 the triage spec review, the plan review and the Phase D completeness critic all
 run in-family. Correct run, no escalation. No `Task` fan-out tool exists in this
 session; every phase ran in-session on Opus at high effort.
+
+---
+
+## 11. Progress
+
+Seven slices plus a gap-fix, each committed green on
+`feature/DOS-fleet-link-surface`.
+
+### What the gates said
+
+`pnpm exec turbo run lint typecheck build test --force`:
+
+```
+ Tasks:    24 successful, 24 total
+Cached:    0 cached, 24 total
+```
+
+| Package | Tests | Baseline | Δ |
+|---|---|---|---|
+| `apps/api` | **1221** | 1201 | +20 |
+| `@dossier/contract` | **675** | 663 | +12 |
+| `apps/web` | **427** passed, 7 skipped | 422 | +5 |
+| `apps/admin` | **57** | 51 | +6 |
+| `dossier-app-mcp` | 244 passed, 1 skipped | — | untouched |
+
+`packages/mcp`: **0** diff lines. `apps/api/src/app.module.ts`: untouched — both
+modules were already registered, so there was nothing to wire.
+
+Mongo **ran** rather than skipped: `[mongo] reachable at
+mongodb://127.0.0.1:27017 — the Mongo store and restart suites will run.` The 7
+web skips are `blob-roundtrip` (4) and `resend-delivery` (3), which need live
+Blob and Resend credentials; both are pre-existing and neither is this item's.
+
+### Two measurements worth keeping
+
+**A red gate under fleet load, discriminated rather than assumed.** The first
+`apps/api` run read 246 failed across 10 suites. Every failure line was
+`Exceeded timeout of 5000 ms for a hook` on a Mongo `beforeAll`, and **not one
+was an assertion**. Re-running the same command unchanged gave 1214 passed with
+**zero** timeout lines. The 3 that survived were genuine and were the ones this
+change was expected to break — existing assertions pinning the old shapes. No
+timeout was raised.
+
+**A green `pnpm gate` said nothing about Playwright.** The e2e suite asserts
+`toEqual({ state: 'linked' })`, which this change makes wrong, and Playwright is
+not part of `pnpm gate` — so the workspace gate was green over a suite this
+branch had broken. Found by reading the suite rather than by any gate. Three
+assertions updated, kept exact (`linkedAt: expect.any(Number)`) rather than
+loosened to `toMatchObject`, so a leaked extra field would still fail them.
+
+### The e2e run, and what it did and did not prove
+
+`apps/web/e2e/fleet-link.spec.ts`, run against this branch's own dev servers:
+
+| Where | Result |
+|---|---|
+| base `ai/monorepo-and-design-contract` | 17 failed, 5 passed (22) |
+| this branch | 17 failed, **6** passed (23) |
+
+The failing set is identical and the cause is environmental, established from
+both ends: `MONGODB_URI is not set` and `dev-login must be enabled for this
+suite (DEV_LOGIN_ENABLED=true)`. `apps/web/.env.local` is gitignored and carries
+`DEV_LOGIN_ENABLED` but no `MONGODB_URI`, so a fresh worktree cannot sign a
+browser in. **This branch introduces no new e2e failure**, and the extra pass is
+this item's own case.
+
+That new case — *"the status read dates the holder and never a claimant"* — uses
+`signedLink` rather than a browser session, so it does not depend on dev-login
+and **it ran and passed**. It is the assertion that matters most here: over a
+real signed HTTP round trip, the response body for a non-holder is byte-equal to
+`{"state":"owned-elsewhere"}` and contains neither the holder's account id, nor
+a fragment of it, nor the timestamp the holder's own read returns.
+
+The three *updated* assertions sit inside dev-login-dependent cases and were
+therefore **not exercised**. They are correct against the shape the unit suites
+pin, but this run did not execute them, and that is a real limit rather than a
+green.
+
+### The gap-fix found one defect
+
+A CSS-module class that does not exist is `undefined`, and joining it into a
+template literal writes the literal word into the class attribute. The date line
+reached for a `num` class `devices.module.css` does not have; `listFoot` already
+sets `font-family: var(--mono)`, which is what the line wanted. Guarded across
+all three panel states, because the failure renders, reads correctly in a
+screenshot, and loses only the styling.
+
+### Not fixed, and not this item's
+
+- **The e2e harness cannot sign a browser in from a fresh worktree.** It needs
+  `MONGODB_URI` that neither `playwright.config.ts` nor the gitignored
+  `.env.local` supplies. 17 pre-existing failures on base.
+- `packages/design-tokens` and the mocks were not otherwise touched.

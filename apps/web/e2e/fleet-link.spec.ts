@@ -112,6 +112,49 @@ test.describe('attaching a fleet to an account', () => {
   });
 
   /**
+   * `DOS-fleet-link-surface` — the date crosses to the holder and to nobody
+   * else, asserted over a REAL signed HTTP round trip.
+   *
+   * The unit suites prove `standingOf` builds no date for a non-holder and that
+   * the schema refuses one. Neither can see what the running API actually put on
+   * the wire: a serialiser, an interceptor or a future field could add one after
+   * the service returned. So this reads the response body as TEXT and searches
+   * it, which is the only check in the chain positioned after everything that
+   * could put something there.
+   */
+  test('the status read dates the holder and never a claimant', async ({ page }) => {
+    const request = page.request;
+    await bootstrapFleet(page);
+    const fleetId = await fleetIdOf(request);
+
+    // A distinctive holder id, so the search below can look for a fragment of
+    // it as well as the whole thing — an account id is not opaque to whoever
+    // reads the response, and DOS-vault-history found a leak through an id's
+    // STRUCTURE that every field-level check passed.
+    const HOLDER = 'acct_zephyrine_the_holder';
+    expect(await signedLink(request, 'link', { fleetId, accountId: HOLDER })).toEqual({
+      kind: 'linked',
+      adopted: 0,
+    });
+
+    const holder = await signedLink(request, 'link/status', { fleetId, accountId: HOLDER });
+    expect(holder.state).toBe('linked');
+    expect(typeof holder.linkedAt).toBe('number');
+
+    // The same fleet, asked about by somebody who does not hold it.
+    const claimant = await signedLink(request, 'link/status', {
+      fleetId,
+      accountId: 'acct_some_other_person',
+    });
+    const bytes = JSON.stringify(claimant);
+
+    expect(bytes).toBe('{"state":"owned-elsewhere"}');
+    expect(bytes).not.toContain(String(holder.linkedAt));
+    expect(bytes).not.toContain(HOLDER);
+    expect(bytes).not.toContain('zephyrine');
+  });
+
+  /**
    * A3, and the reproduction the store fix exists for: before this item
    * `MongoFleetLinkStore.link` was an unconditional `$set`, so this call moved
    * the fleet and the first account silently lost the cloud access it had paid
@@ -135,7 +178,7 @@ test.describe('attaching a fleet to an account', () => {
 
     // The incumbent still holds it.
     expect(await signedLink(request, 'link/status', { fleetId, accountId: 'acct_first_owner' })).toEqual(
-      { state: 'linked' },
+      { state: 'linked', linkedAt: expect.any(Number) },
     );
   });
 
@@ -316,7 +359,7 @@ test.describe('detaching a fleet from an account', () => {
     // The incumbent still holds it.
     expect(
       await signedLink(request, 'link/status', { fleetId, accountId: 'acct_first_owner' }),
-    ).toEqual({ state: 'linked' });
+    ).toEqual({ state: 'linked', linkedAt: expect.any(Number) });
   });
 
   /** B3. A second press is 'there is nothing to detach', not an error. */
@@ -352,7 +395,7 @@ test.describe('detaching a fleet from an account', () => {
     expect(await res.json()).toEqual({ kind: 'released', restored: 0 });
     expect(
       await signedLink(request, 'link/status', { fleetId: victim, accountId: 'acct_victim' }),
-    ).toEqual({ state: 'linked' });
+    ).toEqual({ state: 'linked', linkedAt: expect.any(Number) });
   });
 
   test('an unauthenticated caller cannot detach anything', async ({ page }) => {
