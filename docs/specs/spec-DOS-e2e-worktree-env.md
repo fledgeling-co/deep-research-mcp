@@ -344,6 +344,11 @@ Per package, against the round's stated baseline — every count matches:
 `Cached: 0 cached` is the line that matters — a `FULL TURBO` replay would have
 proved nothing.
 
+Re-run after the §10 fix landed, so this evidence covers the **final** tree, not
+an earlier one — `Tasks: 24 successful, 24 total` / `Cached: 0 cached, 24 total`,
+`Time: 19.279s`, exit **0**, and every per-package count identical to the table
+above.
+
 **The new harness files are inside the typechecked set.** `apps/web/tsconfig.json`
 includes `**/*.ts`, which covers `e2e/**` and `e2e-global-setup.ts`, so the green
 `typecheck` above is evidence about them and not merely about app code.
