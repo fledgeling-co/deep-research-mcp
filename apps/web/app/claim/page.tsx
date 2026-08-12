@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { formatPairedDate } from '@dossier/contract';
 import { getSession } from '@/lib/auth-server';
-import { readFleetLinkState } from '@/lib/billing-link';
+import { readFleetLinkStanding } from '@/lib/billing-link';
 import { resolveBrowserOwner } from '@/lib/devices';
 import { listClaimableReports } from '@/lib/reports/store';
 import { AppNav } from '../devices/app-nav';
@@ -51,12 +51,12 @@ export default async function ClaimPage(): Promise<React.ReactElement> {
   const resolved = await resolveBrowserOwner();
   if (!resolved.ok) return <Missing half={resolved.status === 401 ? 'device' : 'upstream'} />;
 
-  const [{ reports, total }, linkState] = await Promise.all([
+  const [{ reports, total }, standing] = await Promise.all([
     listClaimableReports(resolved.owner, 3),
     // `null` when billing cannot answer — unconfigured, or upstream trouble. The
     // panel is then absent rather than an error, because a page about reports
     // must not become an error page about billing.
-    readFleetLinkState(),
+    readFleetLinkStanding(),
   ]);
 
   return (
@@ -87,7 +87,7 @@ export default async function ClaimPage(): Promise<React.ReactElement> {
             }))}
           />
         )}
-        {linkState === null ? null : <FleetLinkPanel initial={linkState} />}
+        {standing === null ? null : <FleetLinkPanel initial={standing} />}
       </main>
     </div>
   );

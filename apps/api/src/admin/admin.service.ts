@@ -124,7 +124,17 @@ export class AdminService {
     // Only a fleet has a holder to name. An account holds its own fleets and
     // `fleetIds` already lists them, so asking would be asking a question the
     // page has already answered.
-    const heldBy = subject.kind === 'fleet' ? await this.links.accountFor(subject.id) : null;
+    const heldBy = subject.kind === 'fleet' ? await this.links.holderOf(subject.id) : null;
+
+    // The records this holder would leave behind if detached now — read BEFORE
+    // the detach, where `FleetDetachOutcome.stranded` reports the same number
+    // only afterwards. It is a question about a PARTICULAR pairing of fleet and
+    // account, so an unheld fleet has nothing to be undecided between and an
+    // account subject is not the axis it is counted on.
+    const unstampedRecords =
+      heldBy === null
+        ? 0
+        : await this.entitlements.countUnstampedRecords(subject.id, heldBy.accountId);
 
     const entitlementDocs = await this.entitlementDocsFor(subject, fleetIds);
     const cloud = await this.cloudFor(subject, suspension !== null, now);
@@ -170,6 +180,7 @@ export class AdminService {
       ledger,
       devices,
       tenancies,
+      unstampedRecords,
       audit,
       readAt: now,
       readFrom: ['api'],

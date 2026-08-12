@@ -5,6 +5,7 @@ import {
   type AdminDeviceRow,
   type AdminEntitlementRow,
   type AdminProviderRow,
+  type FleetLinkHolder,
 } from '@dossier/contract';
 
 /**
@@ -151,6 +152,43 @@ export function relativeTime(at: number, now: number): string {
 export function absoluteTime(at: number): string {
   const iso = new Date(at).toISOString();
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+}
+
+/**
+ * The live tenancy, as an OPEN interval. `Held since 2026-08-09 00:00 UTC`.
+ *
+ * It takes a `FleetLinkHolder` and nothing else, and that is the point rather
+ * than a convenience: there is no parameter an end date could arrive through,
+ * so this function cannot render the `X → Y` form the ended tenancies use. A
+ * live row drawn as a range with a blank right-hand side is exactly the
+ * ambiguity `FleetTenancy.releasedAt` is non-nullable to prevent — it invites
+ * the reader to supply an ending, and a reader who supplies one has concluded
+ * something about who holds the fleet now.
+ *
+ * The presenters are where the design contract is honoured or broken, which is
+ * why this rule is a function with a test rather than a line of JSX with a
+ * reviewer.
+ */
+export function heldSince(holder: FleetLinkHolder): string {
+  return `Held since ${absoluteTime(holder.linkedAt)}`;
+}
+
+/**
+ * The records a detach could not decide about, in words.
+ *
+ * Null at zero, because an absent problem is not a row. A count that rendered
+ * "0 records" on every healthy fleet is a number people learn to skip, and this
+ * one matters exactly when it is not zero.
+ *
+ * It says *why* they are undecidable rather than only how many. A bare number
+ * beside a blank cell reads as "never adopted", which is the specific
+ * misreading `spec-DOS-admin-fleet-detach` §4 rejected both backfills to avoid:
+ * these rows are not known to be un-adopted, they are not known either way.
+ */
+export function unstampedNote(count: number): string | null {
+  if (count <= 0) return null;
+  const records = count === 1 ? '1 subscription record' : `${count} subscription records`;
+  return `${records} on these machines ${count === 1 ? 'was' : 'were'} written before adoption was recorded, so we cannot say whether ${count === 1 ? 'it' : 'they'} came with the fleet. Detaching leaves ${count === 1 ? 'it' : 'them'} where ${count === 1 ? 'it is' : 'they are'}.`;
 }
 
 export { DEVICE_STALE_AFTER_MS };

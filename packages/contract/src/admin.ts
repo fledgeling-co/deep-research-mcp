@@ -45,7 +45,7 @@ import {
   type Cents,
 } from './budget';
 import type { CloudAccess } from './entitlement';
-import { fleetTenancySchema } from './entitlement';
+import { fleetLinkHolderSchema, fleetTenancySchema } from './entitlement';
 import { runLabelSchema } from './label';
 
 // ── the subject ──────────────────────────────────────────────────────────────
@@ -422,8 +422,9 @@ export const adminSubjectViewSchema = z
     /** The fleets this subject covers. An account may have several. */
     fleetIds: z.array(z.string().min(1).max(128)).max(50),
     /**
-     * The account currently holding a FLEET subject, and null for an account
-     * subject — which holds its own fleets and already lists them above.
+     * The account currently holding a FLEET subject **and when it took it**, and
+     * null for an account subject — which holds its own fleets and already lists
+     * them above.
      *
      * The console is told which account holds a fleet where `/claim` refuses to
      * tell a user: `FleetLinkState` is documented as a relation and never an
@@ -432,8 +433,20 @@ export const adminSubjectViewSchema = z
      * re-checked on every session read, where every lookup is itself audited.
      * It is here because the forced detach needs a holder to name, and an
      * unattached fleet has no detach to offer.
+     *
+     * **One object rather than a `heldBy` and a `heldSince` beside it.** Two
+     * fields can disagree, and the disagreement has a reading: an account id
+     * with a null date is a fleet held by somebody since nothing — a state the
+     * store cannot produce and a renderer would have to invent copy for. A live
+     * link is always stamped (`fleetLinkSchema` declares `linkedAt` required,
+     * and `link()` writes it in the same `$setOnInsert` that creates the row),
+     * so the inner date is not nullable and the impossible pair has no shape.
+     *
+     * `FleetLinkHolder` carries no `releasedAt`, which is what keeps this apart
+     * from `tenancies` below: the live holder cannot be rendered as history and
+     * a released row cannot be rendered here.
      */
-    heldBy: z.string().min(1).max(128).nullable(),
+    heldBy: fleetLinkHolderSchema.nullable(),
 
     suspension: suspensionRecordSchema.nullable(),
     /** What a client would be told right now. Already includes the suspension. */
@@ -464,6 +477,26 @@ export const adminSubjectViewSchema = z
      * account-shaped one.
      */
     tenancies: z.array(fleetTenancySchema).max(50),
+    /**
+     * Records on a held fleet that **cannot be decided about** — written before
+     * `adoptedAt` existed, so they might have come with the fleet and might not.
+     *
+     * The same count `FleetDetachOutcome` reports as `stranded`, read *before*
+     * the detach rather than only inside the response to one. The admin who
+     * needs it is the one deciding whether to detach; today they learn a fleet
+     * left undecidable records once the records have already been left.
+     *
+     * `spec-DOS-admin-fleet-detach` §4 argues both backfills and rejects both —
+     * to a timestamp re-creates the takeover route by marking Apple-acquired
+     * records as adopted, to null destroys the evidence a row was ever
+     * undecided — and reports the count instead. This is a read of that count
+     * and changes neither the records nor what a detach does with them.
+     *
+     * Zero for an account subject and for an unheld fleet: the count is about
+     * what a *particular* holder would leave behind, so with no holder there is
+     * nothing to be undecided between.
+     */
+    unstampedRecords: z.number().int().min(0),
     audit: z.array(adminAuditEntrySchema).max(50),
 
     readAt: z.number().int(),

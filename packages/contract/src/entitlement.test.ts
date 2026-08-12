@@ -18,6 +18,9 @@ import {
   entitlementRecordSchema,
   fleetLinkOutcomeSchema,
   fleetLinkStateSchema,
+  fleetLinkHolderSchema,
+  fleetLinkStandingSchema,
+  standingOf,
   FLEET_TENANCY_ENDINGS,
   fleetReleaseOutcomeSchema,
   fleetTenancySchema,
@@ -491,5 +494,98 @@ describe('the tenancy history', () => {
   it('records which authorisation ended it, and nothing else', () => {
     expect(FLEET_TENANCY_ENDINGS).toEqual(['holder', 'admin']);
     expect(fleetTenancySchema.safeParse({ ...ended, endedBy: 'system' }).success).toBe(false);
+  });
+});
+
+describe('the tenancy in progress', () => {
+  const ALICE = 'acct_alice';
+  const BOB = 'acct_bob';
+  // A distinctive constant, never Math.random(): the disclosure cases below grep
+  // for this exact value in serialised output, and a value that changes per run
+  // cannot be searched for.
+  const LINKED_AT = 1_754_111_222_333;
+  const holder = { accountId: ALICE, linkedAt: LINKED_AT };
+
+  it('parses a live holder', () => {
+    expect(fleetLinkHolderSchema.safeParse(holder).success).toBe(true);
+  });
+
+  /**
+   * The asymmetry that keeps a released row from reading as a live one. A
+   * holder has no end date and cannot be given one, so it can never be pushed
+   * into the tenancy history; `fleetTenancySchema` requires the end date a
+   * holder does not have, so the reverse fails too. Neither shape widens into
+   * the other, which is the guarantee stated as a pair of failures.
+   */
+  it('cannot carry an end date, and a tenancy cannot drop one', () => {
+    expect(fleetLinkHolderSchema.safeParse({ ...holder, releasedAt: 1_754_900_000_000 }).success).toBe(
+      false,
+    );
+    expect(fleetTenancySchema.safeParse({ ...holder, fleetId: 'flt_loft' }).success).toBe(false);
+  });
+
+  it('has no representation for a holder without a start date', () => {
+    const { linkedAt: _dropped, ...undated } = holder;
+    expect(fleetLinkHolderSchema.safeParse(undated).success).toBe(false);
+    expect(fleetLinkHolderSchema.safeParse({ ...holder, linkedAt: null }).success).toBe(false);
+  });
+
+  it('tells the holder when their own machines were attached', () => {
+    expect(standingOf(holder, ALICE)).toEqual({ state: 'linked', linkedAt: LINKED_AT });
+  });
+
+  it('says nothing at all about a fleet nobody holds', () => {
+    expect(standingOf(null, ALICE)).toEqual({ state: 'unlinked' });
+  });
+
+  /**
+   * The disclosure boundary, and it is asserted on ABSENCE rather than on
+   * value. `linkedAt: undefined` would satisfy a `toBeUndefined()` and would
+   * still be a field a later spread could fill; only a missing key survives
+   * `JSON.stringify` as nothing at all, and the wire is where the leak would
+   * happen.
+   */
+  it('never dates a stranger — the field is absent, not empty', () => {
+    const refused = standingOf(holder, BOB);
+
+    expect(refused).toEqual({ state: 'owned-elsewhere' });
+    expect('linkedAt' in refused).toBe(false);
+    expect(JSON.stringify(refused)).not.toContain(String(LINKED_AT));
+    // Nor the holder's identity, which the refusal has never disclosed either.
+    expect(JSON.stringify(refused)).not.toContain(ALICE);
+  });
+
+  /**
+   * `.strict()` is what stops the leak arriving off the wire rather than out of
+   * `standingOf` — zod strips unknown keys by default, so without it a smuggled
+   * `owned-elsewhere` carrying a date would parse to a clean-looking object and
+   * the union's guarantee would hold only for values this process built.
+   */
+  it('refuses a dated refusal parsed from outside', () => {
+    expect(
+      fleetLinkStandingSchema.safeParse({ state: 'owned-elsewhere', linkedAt: LINKED_AT }).success,
+    ).toBe(false);
+    expect(fleetLinkStandingSchema.safeParse({ state: 'unlinked', linkedAt: LINKED_AT }).success).toBe(
+      false,
+    );
+  });
+
+  it('requires the date on the one case entitled to it', () => {
+    expect(fleetLinkStandingSchema.safeParse({ state: 'linked' }).success).toBe(false);
+  });
+
+  /**
+   * `state` is the discriminant, so every standing reads as the bare `{ state }`
+   * this replaced — the compatibility claim spec §8 makes, checked rather than
+   * asserted.
+   */
+  it('carries a state the link vocabulary already knows, in every case', () => {
+    for (const caller of [ALICE, BOB]) {
+      for (const held of [holder, null]) {
+        const standing = standingOf(held, caller);
+        expect(fleetLinkStateSchema.options).toContain(standing.state);
+        expect(standing.state).toBe(linkStateFrom(held === null ? null : held.accountId, caller));
+      }
+    }
   });
 });

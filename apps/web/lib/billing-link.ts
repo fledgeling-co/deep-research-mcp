@@ -1,6 +1,6 @@
 import 'server-only';
 import { createHmac } from 'node:crypto';
-import { fleetLinkStateSchema, type FleetLinkState } from '@dossier/contract';
+import { fleetLinkStandingSchema, type FleetLinkStanding } from '@dossier/contract';
 import { getSession } from '@/lib/auth-server';
 import { resolveBrowserOwner } from '@/lib/devices';
 
@@ -46,7 +46,8 @@ export async function signedBillingHop(
 }
 
 /**
- * Where this browser's fleet stands relative to the signed-in account.
+ * Where this browser's fleet stands relative to the signed-in account, with the
+ * date the account's own tenancy began when it is the holder.
  *
  * A read, and it must stay one: `/claim` renders this on every visit, and a page
  * that attached a fleet as a side effect of being looked at would make the
@@ -57,8 +58,14 @@ export async function signedBillingHop(
  * deliberately — not signed in, not paired, billing unconfigured, the API down.
  * The panel renders nothing at all for `null`, because a claim page whose whole
  * job is reports must not become an error page about billing.
+ *
+ * Parsed with `fleetLinkStandingSchema` rather than trusted: the union is
+ * `.strict()` per member, so an upstream that started sending a `linkedAt` on
+ * `owned-elsewhere` would fail to parse here and collapse to `null` rather than
+ * rendering a stranger's date. The disclosure rule is enforced at both ends of
+ * the hop, which is what makes it a boundary rather than an agreement.
  */
-export async function readFleetLinkState(): Promise<FleetLinkState | null> {
+export async function readFleetLinkStanding(): Promise<FleetLinkStanding | null> {
   const session = await getSession();
   if (session === null) return null;
 
@@ -71,8 +78,8 @@ export async function readFleetLinkState(): Promise<FleetLinkState | null> {
       accountId: session.userId,
     });
     if (answered === null || typeof answered !== 'object') return null;
-    const state = fleetLinkStateSchema.safeParse((answered as { state?: unknown }).state);
-    return state.success ? state.data : null;
+    const standing = fleetLinkStandingSchema.safeParse(answered);
+    return standing.success ? standing.data : null;
   } catch {
     // A billing read is not worth a 500 on the reports page.
     return null;

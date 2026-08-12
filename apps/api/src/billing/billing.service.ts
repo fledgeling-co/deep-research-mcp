@@ -4,6 +4,7 @@ import {
   accessUntil,
   isEntitledStatus,
   linkStateFrom,
+  standingOf,
   mergeEntitlementRecord,
   purchaseOffer,
   reconcile,
@@ -13,6 +14,7 @@ import {
   type CloudAccess,
   type EntitlementRecord,
   type FleetLinkOutcome,
+  type FleetLinkStanding,
   type FleetLinkState,
   type FleetDetachOutcome,
   type FleetReleaseOutcome,
@@ -324,6 +326,24 @@ export class BillingService {
    */
   async linkStateFor(fleetId: string, accountId: string): Promise<FleetLinkState> {
     return linkStateFrom(await this.links.accountFor(fleetId), accountId);
+  }
+
+  /**
+   * The same read, plus the date the caller is entitled to.
+   *
+   * `standingOf` decides what crosses, not this method and not the controller:
+   * `linkedAt` rides only on `linked`, so a fleet somebody else holds cannot be
+   * dated to the claimant asking about it. That is a disclosure boundary rather
+   * than a preference — the state is documented as a relation and never an
+   * identifier because naming the other account would hand one user's account
+   * id to another user's browser, and a date is the same disclosure in a
+   * different field: it says when a stranger claimed those machines.
+   *
+   * The union has no field to populate on the refusing cases, so there is no
+   * branch here to get wrong.
+   */
+  async standingFor(fleetId: string, accountId: string): Promise<FleetLinkStanding> {
+    return standingOf(await this.links.holderOf(fleetId), accountId);
   }
 
   /** Every record that could entitle this fleet: its account's, plus its own. */

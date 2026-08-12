@@ -1,6 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { FLEET_LINK_SUPPORT_NOTE, FLEET_LINK_TAKEN_NOTE } from '@dossier/contract';
+import {
+  FLEET_LINK_SUPPORT_NOTE,
+  FLEET_LINK_TAKEN_NOTE,
+  type FleetLinkStanding,
+} from '@dossier/contract';
 import { FleetLinkPanel } from './fleet-link-panel';
 import styles from '../devices/devices.module.css';
 
@@ -13,8 +17,16 @@ import styles from '../devices/devices.module.css';
  * more precise here than in a browser. What needs a real request lives in
  * `e2e/`.
  */
-const render = (initial: 'unlinked' | 'linked' | 'owned-elsewhere'): string =>
-  renderToStaticMarkup(<FleetLinkPanel initial={initial} />);
+// A distinctive fixed constant, never Math.random(): the disclosure cases grep
+// the rendered markup for it, and a value that changes per run cannot be
+// searched for. 9 August 2026.
+const LINKED_AT = 1_786_233_600_000;
+
+const standing = (state: 'unlinked' | 'linked' | 'owned-elsewhere'): FleetLinkStanding =>
+  state === 'linked' ? { state, linkedAt: LINKED_AT } : { state };
+
+const render = (state: 'unlinked' | 'linked' | 'owned-elsewhere'): string =>
+  renderToStaticMarkup(<FleetLinkPanel initial={standing(state)} />);
 
 describe('the attach-machines panel', () => {
   it('offers the action when nobody holds the fleet', () => {
@@ -117,5 +129,60 @@ describe('the attach-machines panel', () => {
   it('takes the support route from the contract, not from local copy', () => {
     expect(FLEET_LINK_SUPPORT_NOTE.length).toBeGreaterThan(20);
     expect(render('owned-elsewhere')).toContain(FLEET_LINK_SUPPORT_NOTE);
+  });
+
+  /** The holder's own tenancy, dated — the half of this item the brief asked for. */
+  it('tells the holder when their machines were attached', () => {
+    expect(render('linked')).toContain('Attached 9 August 2026');
+  });
+
+  /**
+   * The disclosure boundary, at the last surface before a person reads it.
+   *
+   * The refusal must not date a stranger's tenancy, and this is asserted on the
+   * rendered MARKUP rather than on the props — a leak that reached an attribute
+   * or a title would pass every check made further up. `owned-elsewhere` has no
+   * date to render, so this is the type's guarantee observed at the end of the
+   * chain rather than a second rule.
+   */
+  it('never dates the fleet on the refusal', () => {
+    const html = render('owned-elsewhere');
+    expect(html).not.toContain('Attached');
+    expect(html).not.toContain('2026');
+    expect(html).not.toContain(String(LINKED_AT));
+  });
+
+  /**
+   * An OPEN interval, never a range with a blank end.
+   *
+   * A live tenancy rendered as `X → ` is exactly the ambiguity
+   * `FleetTenancy.releasedAt` is non-nullable to prevent — it invites a reader
+   * to supply an ending. The admin console renders ENDED tenancies with that
+   * arrow, so the two forms stay visibly different.
+   */
+  it('renders the live tenancy as an open interval', () => {
+    const html = render('linked');
+    expect(html).not.toContain('→');
+    expect(html).not.toContain('&rarr;');
+  });
+
+  /** Reading a date is not a route to a self-service detach appearing. */
+  it('does not turn the dated state into an extra control', () => {
+    const html = render('linked');
+    expect(html.match(/<button/g)).toHaveLength(1);
+  });
+
+  /**
+   * A CSS-module class that does not exist is `undefined`, and joining it into
+   * a template literal puts the literal word into the class attribute — the
+   * hazard the admin console's page states in a comment, and one this panel hit
+   * during its own build by reaching for a `num` class `devices.module.css` does
+   * not have. It renders, it looks right in a screenshot, and the styling is
+   * silently absent.
+   */
+  it('emits no undefined class in any state', () => {
+    for (const state of ['unlinked', 'linked', 'owned-elsewhere'] as const) {
+      expect(render(state)).not.toContain('undefined');
+    }
   });
 });
