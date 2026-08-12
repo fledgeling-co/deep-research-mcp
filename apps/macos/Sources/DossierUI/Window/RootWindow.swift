@@ -239,19 +239,24 @@ public struct SectionDetail: View {
             // "No reports yet" before the library had been opened, which is the
             // claim `ReportsModel.State` exists to keep the shell from making.
             ReportsSection(surface: reports) { onIntent(.startResearch, [:]) }
-        } else if section == .research && snapshot.runners.contains(where: \.selectable) {
-            // The composer replaces the Welcome block once *any* engine on this
-            // Mac can actually run. The mock's own first-run frame is a runner
-            // state — its chips read "Claude Code ✓ signed in", "Cursor — not
-            // installed" — so a composer whose every row is disabled would be a
-            // worse drawing of the same fact.
-            NewResearchView(
+        } else if section == .research {
+            // Unconditional, where this used to read `section == .research &&
+            // snapshot.runners.contains(where: \.selectable)`. That condition
+            // switched on runner availability alone, so `RunInFlightView` and
+            // `RunStoppedView` — both built and both tested — had no production
+            // caller and a person watching a run had nowhere to watch it
+            // (`DOS-run-host` §9.8).
+            //
+            // The condition is not gone: it moved into
+            // `ResearchBoard.showsComposer`, alongside the live-run state it now
+            // has to be weighed against. A CLI uninstalled mid-run must not stop
+            // the section drawing the run that is still executing.
+            ResearchSection(
                 snapshot: snapshot,
                 standings: standings,
-                onWayOut: wayOut
-            ) { payload in
-                onIntent(.startResearch, payload)
-            }
+                onWayOut: wayOut,
+                onIntent: onIntent
+            )
         } else if section == .keys && !keysBudgets.isEmpty {
             // The shell's empty state stands until this Mac actually holds a
             // key or a ceiling; after that the real board replaces it.

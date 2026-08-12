@@ -77,8 +77,23 @@ public struct NewResearchView: View {
     }
 
     public var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.md) {
+        ScrollView { formContent }
+    }
+
+    /// The composer's own content, without the scroll view around it.
+    ///
+    /// Split out so `ResearchSection` can stack the run-in-flight cards above it
+    /// inside **one** scroll view. A `ScrollView` nested in a `ScrollView` gives
+    /// the inner one unbounded height, and the composer would scroll inside a
+    /// scrolling section.
+    ///
+    /// Internal, and no new initialiser parameter: adding a defaulted parameter
+    /// to this `init` would change its mangled signature and every compiled
+    /// caller would fail at *link* time naming an init that still reads
+    /// correctly (CLAUDE.md — it has fired four times here).
+    @ViewBuilder
+    var formContent: some View {
+        VStack(alignment: .leading, spacing: Spacing.md) {
                 // What happened to the last thing started here, when it was
                 // refused before spending. A refusal is legible where the person
                 // asked for the thing that was refused — and this is where they
@@ -109,10 +124,9 @@ public struct NewResearchView: View {
                 }
 
                 actions
-            }
-            .padding(Spacing.lg)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(Spacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Question
