@@ -195,4 +195,37 @@ final class ResearchBoardTests: XCTestCase {
         XCTAssertEqual(board.inFlight.count, 1)
         XCTAssertFalse(board.showsComposer)
     }
+
+    // MARK: - A9: the accent budget, over the composition rather than one card
+
+    func testTheAccentBudgetIsExactlyOneInEveryComposition() {
+        // DESIGN.md §7 is a per-VIEWPORT rule, and this section is the only
+        // place in the app that stacks several mock frames into one viewport —
+        // which makes the composition, not any single card, the thing to assert.
+        let compositions: [(String, StatusSnapshot)] = [
+            ("nothing", snapshot(runners: [runner(selectable: true)])),
+            ("first run, no runner", snapshot(runners: [runner(selectable: false)])),
+            ("one live run", snapshot(
+                runs: [run(state: .running)], runners: [runner(selectable: true)]
+            )),
+            ("two live runs and a failure", snapshot(
+                runs: [
+                    run(id: "a", state: .running, startedAt: 3),
+                    run(id: "b", state: .retrying, startedAt: 2),
+                    run(id: "c", state: .failed, startedAt: 1)
+                ],
+                runners: [runner(selectable: true)]
+            )),
+            ("a live run with no runner left", snapshot(
+                runs: [run(state: .running)], runners: [runner(selectable: false)]
+            ))
+        ]
+        for (name, snap) in compositions {
+            let budget = ResearchBoard.resolve(snapshot: snap).accentBudget
+            XCTAssertTrue(budget.isWithinBudget, "\(name) spends more than one filled red")
+            XCTAssertTrue(budget.isFullySpent, "\(name) should spend exactly one")
+            // Never the run surface: three run cards on screen add nothing.
+            XCTAssertEqual(budget.filledRedMoments, ["Start research"], "\(name)")
+        }
+    }
 }

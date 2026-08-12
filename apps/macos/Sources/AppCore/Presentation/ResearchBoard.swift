@@ -123,4 +123,30 @@ public struct ResearchBoard: Equatable, Sendable {
     public static func stopPayload(for run: StatusSnapshot.Run) -> [String: String] {
         [IntentPayload.runId: run.id]
     }
+
+    /// The filled reds this section's composition spends.
+    ///
+    /// Declared here, in the codebase's own convention (`ComposerModel`,
+    /// `ReportsModel` and `BudgetEditorModel` each carry one), because DESIGN.md
+    /// §7's rule is *per viewport* and this section is the only place in the app
+    /// that stacks several mock frames into one. The rule is easiest to break at
+    /// a composition, and this is the composition.
+    ///
+    /// It is always **exactly one**, and the run surface contributes none of it:
+    ///
+    /// - `RunInFlightView`'s Stop is `.ghost` — the primary action on a running
+    ///   screen is to stop work, and stopping work is not the moment for the
+    ///   accent.
+    /// - `RunStoppedView`'s Start again is `.ghost`, and its state chip is
+    ///   `.warning` rather than a filled red bar, because `--error` beside
+    ///   `--proof` reads as a second red moment.
+    /// - The one filled red is whichever half of the start surface draws, and
+    ///   the two are mutually exclusive by construction: `showsComposer` picks
+    ///   the composer's `Start research` **or** the first-run block's action,
+    ///   never both.
+    public var accentBudget: AccentBudget {
+        var budget = AccentBudget()
+        budget.declareFilledRed("Start research")
+        return budget
+    }
 }
