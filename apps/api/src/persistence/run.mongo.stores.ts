@@ -21,6 +21,7 @@ import type {
   RunStore,
   StoredActivityPayload,
 } from '../runs/ports';
+import { RevisionConflictError, UNSTORED_REVISION } from '../runs/ports';
 import { buildStoredNotice, tallyDeaths } from './run-notice.shape';
 import { QUESTION_MODEL, RUN_MODEL, RUN_NOTICE_MODEL } from './run.schemas';
 
@@ -87,40 +88,45 @@ export class MongoRunStore implements RunStore {
   constructor(@InjectModel(RUN_MODEL) private readonly model: Model<RunDoc>) {}
 
   async listByFleet(fleetId: string, limit: number): Promise<RunDoc[]> {
-    return this.model
+    const rows = await this.model
       .find({ fleetId }, WITHOUT_ID)
       .sort({ startedAt: -1 })
       .limit(limit)
       .lean<RunDoc[]>()
       .exec();
+    return rows.map(withRevision);
   }
 
   async find(fleetId: string, runId: string): Promise<RunDoc | null> {
-    return this.model.findOne({ fleetId, id: runId }, WITHOUT_ID).lean<RunDoc>().exec();
+    const row = await this.model.findOne({ fleetId, id: runId }, WITHOUT_ID).lean<RunDoc>().exec();
+    return row === null ? null : withRevision(row);
   }
 
   /**
-   * Upsert on `{ fleetId, id }`, in one operation.
+   * The conditional write on `{ fleetId, id }`, in one operation.
    *
-   * A `findOne` followed by a `create` would be the race CP §6.3 names: two
-   * concurrent writes for one run surface as an unhandled `E11000` from the
-   * unique index. One conditional upsert has no window to race in.
+   * Two shapes, because "insert" and "update" are genuinely different questions
+   * to ask a database and neither can be expressed as the other without a
+   * window:
    *
-   * The run row landing durably is what the whole feature is for. `start`
-   * already awaits this before returning the id, and with Mongo behind it that
-   * await is a real durable write — so `POST /v1/budgets/commit` can no longer
-   * reserve money against a run that has since vanished.
+   * - **`UNSTORED_REVISION`** is a plain insert. The unique index on
+   *   `{ fleetId, id }` is what refuses a second one, so the decision is the
+   *   database's and there is no read to be stale. An `upsert: true` whose filter
+   *   pinned `revision: 0` would insert a DUPLICATE when the row had moved on,
+   *   and rely on the same index to reject it — the same outcome by a longer
+   *   route, through a driver error that has to be recognised twice.
+   * - **Anything else** matches the stored revision in the filter and advances it
+   *   in the same operation. Mongo evaluates the filter and applies the update
+   *   atomically, so a second writer at the same revision finds nothing to match
+   *   and gets `null` — which is the whole guarantee, and the reason a
+   *   `findOne` then a `findOneAndUpdate` would not do.
+   *
+   * `null` covers two cases that are one case to a caller: the row moved on, or
+   * it is not there at all. Either way the document this write was derived from
+   * is no longer the stored one, so re-reading is the only correct next step.
    */
-  async upsert(doc: RunDoc): Promise<RunDoc> {
-    const row = await this.model
-      .findOneAndUpdate(
-        { fleetId: doc.fleetId, id: doc.id },
-        { $set: detach(doc) },
-        { returnDocument: 'after', upsert: true, projection: WITHOUT_ID },
-      )
-      .lean<RunDoc>()
-      .exec();
-    return row ?? detach(doc);
+  async save(doc: RunDoc): Promise<RunDoc> {
+    return saveWithRevision(this.model, doc, 'run');
   }
 }
 
@@ -130,28 +136,126 @@ export class MongoQuestionStore implements QuestionStore {
 
   /** The oldest UNANSWERED question on this run — see 2 above. */
   async open(fleetId: string, runId: string): Promise<QuestionDoc | null> {
-    return this.model
+    const row = await this.model
       .findOne({ fleetId, runId, answeredAt: null }, WITHOUT_ID)
       .sort({ askedAt: 1 })
       .lean<QuestionDoc>()
       .exec();
+    return row === null ? null : withRevision(row);
   }
 
   async find(fleetId: string, questionId: string): Promise<QuestionDoc | null> {
-    return this.model.findOne({ fleetId, id: questionId }, WITHOUT_ID).lean<QuestionDoc>().exec();
-  }
-
-  async upsert(doc: QuestionDoc): Promise<QuestionDoc> {
     const row = await this.model
-      .findOneAndUpdate(
-        { fleetId: doc.fleetId, id: doc.id },
-        { $set: detach(doc) },
-        { returnDocument: 'after', upsert: true, projection: WITHOUT_ID },
-      )
+      .findOne({ fleetId, id: questionId }, WITHOUT_ID)
       .lean<QuestionDoc>()
       .exec();
-    return row ?? detach(doc);
+    return row === null ? null : withRevision(row);
   }
+
+  /** The same conditional write, and the same rule — see `MongoRunStore.save`. */
+  async save(doc: QuestionDoc): Promise<QuestionDoc> {
+    return saveWithRevision(this.model, doc, 'question');
+  }
+}
+
+/**
+ * Compare the stored revision, then write — or raise.
+ *
+ * One function for both stores because the rule is one rule, and two adapters
+ * each carrying their own copy is how the run half and the question half come to
+ * disagree about what a stale write does.
+ *
+ * `detach` for the reason every other write here clones: mongoose casts an
+ * update IN PLACE, so handing `$set` the caller's own object replaces its nested
+ * members with mongoose internals. The caller's `revision` is deliberately left
+ * alone by that clone — the next write has to come from a read.
+ */
+async function saveWithRevision<T extends { id: string; fleetId: string; revision: number }>(
+  model: Model<T>,
+  doc: T,
+  collection: 'run' | 'question',
+): Promise<T> {
+  const next = { ...detach(doc), revision: doc.revision + 1 };
+
+  if (doc.revision === UNSTORED_REVISION) {
+    try {
+      await model.create(next);
+    } catch (error) {
+      if (!isDuplicateKey(error)) throw error;
+      throw new RevisionConflictError(collection, doc.id, doc.revision);
+    }
+    return next;
+  }
+
+  const row = await model
+    .findOneAndUpdate(
+      // The revision IS the condition. Dropping it from this filter is what the
+      // mutation test in the spec removes, and the contract suite goes red on
+      // both legs when it does.
+      { fleetId: doc.fleetId, id: doc.id, ...revisionFilter(doc.revision) } as never,
+      { $set: next } as never,
+      { returnDocument: 'after', upsert: false, projection: WITHOUT_ID },
+    )
+    .lean<T>()
+    .exec();
+
+  if (row === null) throw new RevisionConflictError(collection, doc.id, doc.revision);
+  return withRevision(row);
+}
+
+/**
+ * What a document written before this feature is at.
+ *
+ * It is STORED, so it is not `UNSTORED_REVISION` — the first caller to read and
+ * write one advances it from here. Nothing is backfilled and nothing is
+ * rewritten on read; this is a default applied at the two places Mongoose cannot
+ * apply its own.
+ */
+const LEGACY_REVISION = 1;
+
+/**
+ * The revision a `.lean()` read did not supply.
+ *
+ * `.lean()` bypasses Mongoose entirely, so the schema's `default` never runs on
+ * a read — the same trap `normaliseNotice` exists for, and the same fix. Without
+ * this a pre-`revision` row reads back `undefined` and the next write computes
+ * `undefined + 1`.
+ */
+function withRevision<T extends { revision: number }>(row: T): T {
+  // Read as `unknown` first: the declared type says `number`, and the whole
+  // point here is that a raw BSON document may not have honoured it.
+  const stored: unknown = row.revision;
+  return typeof stored === 'number' ? row : { ...row, revision: LEGACY_REVISION };
+}
+
+/**
+ * The filter clause that matches "still at the revision I read".
+ *
+ * At `LEGACY_REVISION` it also matches a document that has no `revision` path at
+ * all, because that is what a row written before this feature looks like and
+ * `{ revision: 1 }` does not match a missing field. Without this clause every
+ * pre-existing run would be permanently unwritable — every progress report on it
+ * would conflict, for ever, and re-reading would never help.
+ */
+function revisionFilter(revision: number): Record<string, unknown> {
+  return revision === LEGACY_REVISION
+    ? { $or: [{ revision: LEGACY_REVISION }, { revision: { $exists: false } }] }
+    : { revision };
+}
+
+/**
+ * Mongo's own "that key is taken".
+ *
+ * Read from the driver's numeric code rather than matched on the message, which
+ * is localised in neither sense but is still a string somebody may reword.
+ */
+function isDuplicateKey(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: unknown }).code === 11000
+  );
 }
 
 /**

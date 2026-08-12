@@ -110,6 +110,18 @@ export const runSchema = new Schema(
     estimate: { type: estimateSchema, required: true },
     reason: { type: String, default: null },
     reportSlug: { type: String, default: null },
+    /**
+     * The optimistic-concurrency token — see `RunStore.save`.
+     *
+     * Declared rather than leaning on Mongoose's own `__v`: `versionKey: false`
+     * turns that off here, and `__v` is incremented by document saves rather
+     * than by the `findOneAndUpdate` this store writes with, so it would never
+     * move. `default: 1` is what a document written before this feature reads
+     * back as, which is exactly right — it is stored, so it is not
+     * `UNSTORED_REVISION`, and the first caller to read and write it advances it
+     * from there. Nothing is backfilled.
+     */
+    revision: { type: Number, required: true, min: 1, default: 1 },
   },
   { collection: 'runs', versionKey: false, id: false },
 );
@@ -143,6 +155,8 @@ export const questionSchema = new Schema(
     // Delivery bookkeeping, never client data — `toQuestion` in `RunsService`
     // is an explicit mapper for exactly this reason.
     deliveredTo: { type: [deliverySchema], default: [] },
+    /** The optimistic-concurrency token — same rule, same reasoning as `runSchema`. */
+    revision: { type: Number, required: true, min: 1, default: 1 },
   },
   { collection: 'run_questions', versionKey: false, id: false },
 );
