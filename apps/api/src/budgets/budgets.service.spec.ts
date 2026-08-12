@@ -21,6 +21,7 @@ import type { AccountZonePort } from './ports';
 import { VaultService } from '../vault/vault.service';
 import { EnvVaultKeyring } from '../vault/vault.keyring';
 import { MemoryVaultStore } from '../persistence/vault.memory.store';
+import { MemoryVaultReleaseLogStore } from '../persistence/vault-release-log.memory.store';
 
 /**
  * The acceptance criteria from `docs/specs/spec-DOS-keys-budgets.md` §9, driven
@@ -98,7 +99,7 @@ function harness(options: { entitled?: boolean; creditCents?: number; vaultKek?:
   // the world these cases were written in. `options.vaultKek` turns it on for
   // the derivation cases below.
   const vaultStore = new MemoryVaultStore();
-  const vault = new VaultService(vaultStore, new EnvVaultKeyring(options.vaultKek ?? null));
+  const vault = new VaultService(vaultStore, new EnvVaultKeyring(options.vaultKek ?? null), new MemoryVaultReleaseLogStore());
   const service = new BudgetsService(
     budgets,
     usage,

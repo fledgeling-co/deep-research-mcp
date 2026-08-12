@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   VAULT_REVOKED_BY_OWNER,
@@ -7,9 +8,11 @@ import {
   type DepositKeyRequest,
   type ProviderId,
   type VaultEntry,
+  type VaultReleaseOutcome,
   type VaultStatusResponse,
 } from '@dossier/contract';
 import { VAULT_STORE, type VaultDoc, type VaultStore } from './ports';
+import { VAULT_RELEASE_LOG, type VaultReleaseLogStore } from './vault-release-log.ports';
 import { VAULT_KEYRING, type VaultKeyringPort } from './vault.keyring';
 import { newDataKey, openFromVault, sealForVault } from './vault.crypto';
 
@@ -35,6 +38,7 @@ export class VaultService {
   constructor(
     @Inject(VAULT_STORE) private readonly store: VaultStore,
     @Inject(VAULT_KEYRING) private readonly keyring: VaultKeyringPort,
+    @Inject(VAULT_RELEASE_LOG) private readonly releaseLog: VaultReleaseLogStore,
   ) {}
 
   // ── read ───────────────────────────────────────────────────────────────────
@@ -168,6 +172,13 @@ export class VaultService {
    * evidence that the disclosure was honoured, and a release nobody can
    * attribute to a run is not evidence.
    *
+   * `executor` is required for the other half of that sentence. Knowing *which
+   * run* read a key and not *what did the reading* leaves a log that says a key
+   * was read by nothing, and a default here would let the first cloud executor
+   * omit it silently. Its signature could only gain a required argument while
+   * it still had no production caller, which is why the log was built now
+   * rather than after there was something to lose.
+   *
    * A revoked key returns `revoked`, distinct from `absent`, so the caller can
    * say which. An entry whose data key will not unwrap returns `unopenable`
    * rather than `absent`: a rotated or lost KEK is an operational fault, and
@@ -179,42 +190,107 @@ export class VaultService {
    * host. Shipping the vault without this would make "we can read this key" a
    * claim about the future; shipping it with no caller is the lesser fault and
    * is recorded in the spec rather than left to be discovered.
+   *
+   * **Every call writes one row to the release log**, whatever it returned —
+   * the refusals included, because a burst of `absent` against a provider
+   * nobody deposited is something probing the vault, and a log of successes
+   * only is blind to exactly the traffic worth seeing
+   * (`spec-DOS-vault-history` D1).
    */
   async release(
     fleetId: string,
     provider: ProviderId,
     runId: string,
+    executor: string,
     now: number,
   ): Promise<
     | { ok: true; key: string }
     | { ok: false; reason: 'absent' | 'revoked' | 'unopenable' }
   > {
+    const note = (outcome: VaultReleaseOutcome): void =>
+      this.noteRelease({ fleetId, provider, runId, executor, outcome, at: now });
+
     const doc = await this.store.find(fleetId, provider);
-    if (doc === null) return { ok: false, reason: 'absent' };
-    if (doc.state === 'revoked') return { ok: false, reason: 'revoked' };
+    if (doc === null) {
+      note('absent');
+      return { ok: false, reason: 'absent' };
+    }
+    if (doc.state === 'revoked') {
+      note('revoked');
+      return { ok: false, reason: 'revoked' };
+    }
     if (doc.sealed === null || doc.wrappedDek === null || doc.kekId === null) {
       // Unreachable by construction — a `held` document always carries all
       // three — and reported rather than asserted, because the alternative is
       // a crash on the path that spends money.
       this.logger.error(`vault entry for ${provider} is held but carries no ciphertext`);
+      note('unopenable');
       return { ok: false, reason: 'unopenable' };
     }
 
     const dek = this.keyring.unwrap({ kekId: doc.kekId, wrapped: doc.wrappedDek });
-    if (dek === null) return { ok: false, reason: 'unopenable' };
+    if (dek === null) {
+      note('unopenable');
+      return { ok: false, reason: 'unopenable' };
+    }
 
     const opened = openFromVault(doc.sealed, dek, {
       kekId: doc.kekId,
       fleetId,
       provider,
     });
-    if (!opened.ok) return { ok: false, reason: 'unopenable' };
+    if (!opened.ok) {
+      note('unopenable');
+      return { ok: false, reason: 'unopenable' };
+    }
 
     // Recorded before the key is returned, not after. A release the caller then
     // used but that nothing recorded is exactly the gap the record exists to
     // close, and a stamping failure must not be the reason a run is un-audited.
     await this.store.recordRelease({ fleetId, provider, runId, at: now });
+    note('released');
     return { ok: true, key: opened.plaintext };
+  }
+
+  /**
+   * Fire the release-log write and do not wait on it.
+   *
+   * CP §6.8, and the same shape `AdminService.recordAudit` uses. `release` is
+   * the path that lets somebody's research run: a log write that threw — a
+   * replica-set election, a full disk — must not be the reason a run fails,
+   * because **failing a release fails somebody's research**.
+   *
+   * The consequence is stated rather than discovered: a release can succeed and
+   * go unlogged. That is why the log is not the only evidence — the same call
+   * stamps `lastReleasedAt` and `releaseCount` on the vault document
+   * transactionally, so a lost row still leaves the counter moving. The log is
+   * the detail; the counter is the floor.
+   *
+   * `void` marks the fire-and-forget as intentional (CP §1: no floating
+   * promises). The `.catch` logs the provider and the outcome and **not the
+   * fleet, the run or the executor** — a log line about a failure to record who
+   * read a key should not become the place that record ends up.
+   */
+  private noteRelease(record: {
+    fleetId: string;
+    provider: ProviderId;
+    runId: string;
+    executor: string;
+    outcome: VaultReleaseOutcome;
+    at: number;
+  }): void {
+    void this.releaseLog
+      // `randomUUID`, never `Math.random` — CP §4 A02. The id is quoted back to
+      // an admin in place of the run id this feature deliberately withholds, so
+      // it must not be guessable from a neighbouring row.
+      .append({ id: randomUUID(), ...record })
+      .catch((error: unknown) => {
+        this.logger.error(
+          `Release log write failed for ${record.provider} (${record.outcome}): ${
+            error instanceof Error ? error.message : 'unknown error'
+          }`,
+        );
+      });
   }
 }
 
