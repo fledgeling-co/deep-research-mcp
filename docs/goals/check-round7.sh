@@ -76,6 +76,8 @@ run_for() {
     DOS-run-in-flight)          echo wf_f726e1a5-a5c ;;
     DOS-app-mcp-tools)          echo wf_1e31e2ba-e6e ;;
     DOS-vault-history)          echo wf_8f1ee365-f1d ;;
+    DOS-run-title-summary)      echo wf_d650c520-1de ;;
+    DOS-fleet-link-surface)     echo wf_2447c974-d1e ;;
     *)                          echo "" ;;
   esac
 }
