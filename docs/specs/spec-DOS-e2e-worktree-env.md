@@ -128,7 +128,7 @@ record without remainder:
 the split is structural (a case fails iff it needs a session), that the failing
 set was identical across two different trees, and — the part that makes it a
 proof rather than a correlation — that supplying the environment turns all 17
-green with no source change to any assertion (§6, Run C).
+green with no source change to any assertion (§9, Run C).
 
 The three assertions `DOS-fleet-link-surface` updated and could not exercise are
 inside these 17. **They now run**, and they pass.
@@ -209,7 +209,42 @@ nothing else does.
 
 ## 8. Progress
 
-Delivered on `feature/DOS-e2e-worktree-env`. Measurements in §9.
+**Status: In Review.** Delivered on `feature/DOS-e2e-worktree-env` in four
+commits, each green when it landed. Stops before the merge, which the
+orchestrator serialises.
+
+| Commit | What |
+|---|---|
+| `4c0ccdf` | this spec — the cause and the triage, committed before any fix |
+| `9c2293e` | the harness supplies its own environment, and says when it cannot |
+| `3ddc469` | root `CLAUDE.md` — the seventh gate that lies is the one that never ran |
+| `6be8b1a` | `smoke.spec.ts` asserted a heading the landing page stopped having |
+
+Files owned and changed — 13, all in `apps/web/e2e`, the harness, or docs:
+
+```
+apps/web/e2e-global-setup.ts             (new)  preflight
+apps/web/e2e/support/env.ts              (new)  the harness's own environment
+apps/web/e2e/support/session.ts          (new)  one signIn, with an honest message
+apps/web/e2e/support/session-guard.ts    (new)  fails when the lane did not run
+apps/web/playwright.config.ts                   env wiring + API unset + reporter
+apps/web/e2e/support/reports.ts                 URIs from env.ts, not dead ports
+apps/web/e2e/fleet-link.spec.ts                 import the shared signIn
+apps/web/e2e/exports.spec.ts                    import the shared signIn
+apps/web/e2e/smoke.spec.ts                      the one real defect
+apps/web/.env.example                           what the suite needs, and does not
+CLAUDE.md                                       §5
+docs/specs/spec-DOS-e2e-worktree-env.md  (new)
+docs/plans/plan-DOS-e2e-worktree-env.md  (new)
+```
+
+**Merge hazard, flagged not touched.** `DOS-admin-build-error` has since edited
+the same `CLAUDE.md` section on the integration branch, adding "one that only
+looked like a seventh" while keeping the heading at *six*. Both edits are
+additive and both belong; the rebase should keep both, with the heading reading
+**seven**, because that item's entry is explicitly *not* a seventh and this one
+is. This branch is based on `52b2e5e` and the integration branch has moved.
+
 
 ## 9. Measurements
 
@@ -223,8 +258,13 @@ fleet.
 | B | built, no env — whole suite | **44 passed / 21 failed / 54 did not run**, 6.4m, exit 1 |
 | C | built, harness env — `fleet-link.spec.ts` | **23 passed / 0 failed / 0 skipped**, 16.4s, exit 0 |
 | D | built, harness env — whole suite | **118 passed / 1 failed / 0 did not run**, 1.6m — the 1 was real, see §10 |
-| E | built, harness env — whole suite, after §10 | *pending* |
-| F | E again, to prove isolation | *pending* |
+| E | built, harness env — whole suite, after §10 | **120 passed / 0 failed / 0 skipped / 0 did not run**, 1.2m, exit 0 · `session lane: 40/40` |
+| F | E again, to prove isolation | **120 passed / 0 failed / 0 skipped / 0 did not run**, 1.2m, exit 0 · `session lane: 40/40` |
+
+Read the arc rather than the rows: a fresh worktree went from **0 tests able to
+run**, through **44 passed / 21 failed / 54 unrun**, to **120 passed twice** —
+and the 6.4-minute run became 1.2 minutes, because most of that time was
+failures waiting on services that were never there.
 
 ### Run B, by file — where the 21 and the 54 came from
 
@@ -280,3 +320,111 @@ second case pins the product name where it actually lives, the document title.
 
 This is the only source change outside the harness, and it is a test correction,
 not a product change: `apps/web` app code has 0 diff lines.
+
+## 11. Gate evidence
+
+`pnpm exec turbo run lint typecheck build test --force`, in the worktree, exit **0**:
+
+```
+ Tasks:    24 successful, 24 total
+Cached:    0 cached, 24 total
+  Time:    20.425s
+```
+
+Per package, against the round's stated baseline — every count matches:
+
+| Package | This run | Baseline |
+|---|---|---|
+| `api` | `Tests: 1228 passed, 1228 total` | 1228 |
+| `@dossier/contract` | `Tests  698 passed (698)` | 698 |
+| `web` | `Tests  427 passed \| 7 skipped (434)` | 427 |
+| `admin` | `Tests  57 passed (57)` | 57 |
+| `dossier-app-mcp` | `Tests  255 passed \| 1 skipped (256)` | 255 |
+
+`Cached: 0 cached` is the line that matters — a `FULL TURBO` replay would have
+proved nothing.
+
+**The new harness files are inside the typechecked set.** `apps/web/tsconfig.json`
+includes `**/*.ts`, which covers `e2e/**` and `e2e-global-setup.ts`, so the green
+`typecheck` above is evidence about them and not merely about app code.
+
+### Boundaries
+
+| Path | Diff |
+|---|---|
+| `packages/mcp` | **0 lines** |
+| `apps/api` | **0 lines** — the store selector is described, never altered |
+| `apps/admin` | 0 lines |
+| `apps/macos`, `packages/dossier-kit` | 0 lines |
+| `design/` | 0 lines |
+| `pnpm-lock.yaml` | 0 lines |
+
+### Negative controls
+
+Per CLAUDE.md — *prove an instrument can produce both answers before believing
+either.* Both new instruments were made to fail on purpose:
+
+- **The session guard.** Re-run with `E2E_REDIS_URL` pointed at a port that
+  listens but does not speak Redis (27017), so the preflight passes, `mintSession`
+  throws, and every session case fails. Result below.
+- **The preflight** produced its unbuilt-workspace answer for real, unplanned, as
+  Run A — which is the strongest form of that control, since nobody arranged it.
+
+## 12. One more harness fact, found by tripping over it
+
+`playwright.config.ts` makes the ports overridable so that "more than one
+checkout of this repo" can run at once. True — but it does **not** make two
+concurrent runs of the *same* checkout safe, and the comment reads as though it
+might. Attempting one produced:
+
+```
+[WebServer] ⨯ Another next dev server is already running.
+[WebServer] - Local:        http://localhost:3140
+[WebServer] - Dir:          .../.worktrees/DOS-e2e-worktree-env/apps/web
+Error: Process from config.webServer was not able to start. Exit code: 1
+```
+
+`next dev` locks per **directory**, not per port, so the second run dies however
+the ports are set. The result looks exactly like a broken build — an aborted
+webServer and no test counts — which is the same shape as §2.1 and would be read
+the same wrong way.
+
+Worth knowing rather than worth fixing here: the fix is one worktree per
+concurrent run, which is what this fleet already does. Recorded so the next
+runner does not spend the measurement twice.
+
+### Negative control results
+
+**The session guard fires.** Run with `E2E_REDIS_URL=redis://127.0.0.1:27017` — a
+port that listens but does not speak Redis, so the preflight passes and
+`mintSession` throws. Exit **1**:
+
+```
+  1 failed
+  THE BROWSER-SESSION LANE DID NOT RUN.
+  1 cases live in specs that need a signed-in browser and NOT ONE
+```
+
+Against the positive answer it gave on Run D — `session lane: 40/40 cases in
+session-dependent specs passed` — the instrument is shown to produce both.
+
+**The sign-in diagnostic names the real cause.** From the same run, replacing the
+message that had sent a reader after a flag that was already set:
+
+```
+Error: could not sign the browser in — dev-login is enabled but threw. It needs
+MONGODB_URI, JWT_SECRET and a reachable Redis — the harness supplies all three
+from e2e/support/env.ts, so a 500 here means a service is down rather than a
+variable is unset.
+```
+
+**The preflight fires** — demonstrated unplanned, as Run A, before it existed:
+the unbuilt-workspace state it now catches is the one that produced a run with no
+counts in it at all.
+
+**What these controls do not prove:** the guard's status-*flip* branch (a run
+where everything else is green and the session lane is silently skipped) was not
+reproduced, because nothing in this suite skips. The detection and the message
+are proved; the one-line `result.status === 'passed' ? 'failed'` ternary is
+reasoned, not executed. Stated rather than glossed, because this item is about
+the difference.
