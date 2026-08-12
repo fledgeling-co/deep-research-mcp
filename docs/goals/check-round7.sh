@@ -44,7 +44,17 @@ ITEMS=(
 # round-5 AND a round-6 id must come back merged and a round-7 id must not,
 # because a predicate that matches nothing returns "0 merged" for ever and looks
 # exactly like an honest queue. (DOS ids are [A-Za-z0-9-]+, no regex metachars.)
-is_merged() { git log --merges --format=%s "$BASE" | grep -qE "^(Merge )?$1(:|\$)"; }
+# NOT `git log ... | grep -q`. `grep -q` exits the moment it matches, which
+# sends SIGPIPE to `git log`, and `set -o pipefail` at the top then reports the
+# PRODUCER's death as the pipeline's status — so a successful match came back
+# as a failure and this predicate returned false for every item, always. It
+# reported "16 unmerged" with DOS-stranded-reservations demonstrably merged one
+# commit earlier, and the identical grep on the command line (no pipefail)
+# matched. Capture first, then match, so nothing can die mid-pipe.
+is_merged() {
+  local subjects; subjects=$(git log --merges --format=%s "$BASE")
+  printf '%s\n' "$subjects" | grep -qE "^(Merge )?$1(:|\$)"
+}
 
 # Item -> its runner's workflow run id. Journal writes are the ONLY liveness
 # signal that was correct throughout the first fleet, and a clean worktree is
@@ -63,11 +73,18 @@ run_for() {
     *)                          echo "" ;;
   esac
 }
-# Live within the last 4 minutes. Returns false when the item has no known run,
-# which is correct: an item nobody launched cannot be mid-slice.
+# Live within the last 20 minutes, NOT 4. A runner mid-Swift-build writes
+# nothing for a long time: round 1 measured a single implementation slice
+# exceeding 70 minutes of apparent silence, and a 4-minute window called
+# DOS-mac-pairing-redeem READY after 7 minutes of a cold `pnpm swift:gate`.
+#
+# THIS GATE IS AN AID, NEVER THE AUTHORITY. An item is merge-eligible when its
+# runner has RETURNED A REPORT — the workflow completion notification — and not
+# before. Journal silence is not death and it is not doneness either; both
+# readings have been wrong in this fleet, in both directions.
 runner_live() {
   local r; r=$(run_for "$1"); [ -n "$r" ] || return 1
-  [ -n "$(find "$WFROOT/$r" -newermt '-4 minutes' -type f 2>/dev/null | head -1)" ]
+  [ -n "$(find "$WFROOT/$r" -newermt '-20 minutes' -type f 2>/dev/null | head -1)" ]
 }
 
 case "${1:-status}" in
