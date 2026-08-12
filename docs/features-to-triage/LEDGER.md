@@ -196,24 +196,67 @@ closed items and nothing removed the row. Verified against the tree on 12 August
 | `APNS_*` stranded in `apps/web/.env.example` | Zero `APNS_` keys in that file |
 | Wire the macOS app-MCP supervisor to a Settings toggle | `ShellStore` holds `AppMCPHostController`; `SettingsView` takes `agentMode`, `onAgentModeChange` and `onCopyAgentConfig` |
 
-| ID | Feature | Pri | Brief | Depends on |
-|---|---|---|---|---|
-| DOS-mac-pairing-redeem | The Mac redeems its own code | **P0** | [brief](DOS-mac-pairing-redeem.md) | — |
-| DOS-api-report-body | No route serves a report's text | **P0** | [brief](DOS-api-report-body.md) | — |
-| DOS-mac-networking | The Mac has intents nothing performs | **P0** | [brief](DOS-mac-networking.md) | `DOS-mac-pairing-redeem` |
-| DOS-run-attention | Four producers, no renderer | P1 | [brief](DOS-run-attention.md) | — |
-| DOS-run-in-flight | Two built screens nobody can reach | P1 | [brief](DOS-run-in-flight.md) | — |
-| DOS-run-title-summary | The AI title and one-line summary the owner asked for | P1 | [brief](DOS-run-title-summary.md) | — |
-| DOS-stranded-reservations | Money held against runs that never ran | P1 | [brief](DOS-stranded-reservations.md) | — |
-| DOS-run-store-concurrency | A lost-update window durability made wider | P1 | [brief](DOS-run-store-concurrency.md) | — |
-| DOS-retention-sweepers | Two stores that only ever grow | P1 | [brief](DOS-retention-sweepers.md) | — |
-| DOS-app-mcp-tools | Stop a run, and read a credit balance | P2 | [brief](DOS-app-mcp-tools.md) | — |
-| DOS-storekit-completion | The paywall button that takes no money | P2 | [brief](DOS-storekit-completion.md) | — |
-| DOS-budget-period-picker | One period, and two on the wire that throw | P2 | [brief](DOS-budget-period-picker.md) | — |
-| DOS-vault-history | A key was released, and nothing says to whom | P2 | [brief](DOS-vault-history.md) | — |
-| DOS-fleet-link-surface | Who holds this fleet, and who held it before | P2 | [brief](DOS-fleet-link-surface.md) | — |
-| DOS-icon-proof-value | The icon generator's red is not the brand's red | P2 | [brief](DOS-icon-proof-value.md) | — |
-| DOS-standalone-builds | A package that only builds inside turbo | P2 | [brief](DOS-standalone-builds.md) | — |
+| ID | Feature | Pri | Brief | Depends on | Merge |
+|---|---|---|---|---|---|
+| DOS-mac-pairing-redeem | The Mac redeems its own code | **P0** | [brief](DOS-mac-pairing-redeem.md) | — | `4036b15` |
+| DOS-api-report-body | No route serves a report's text | **P0** | [brief](DOS-api-report-body.md) | — | `b087fe2` |
+| DOS-run-attention | Four producers, no renderer | P1 | [brief](DOS-run-attention.md) | — | `4f2c794` |
+| DOS-stranded-reservations | Money held against runs that never ran | P1 | [brief](DOS-stranded-reservations.md) | — | `6130677` |
+| DOS-mac-networking | The Mac has intents nothing performs | **P0** | [brief](DOS-mac-networking.md) | `DOS-mac-pairing-redeem` ✓ | running |
+| DOS-run-store-concurrency | A lost-update window durability made wider | P1 | [brief](DOS-run-store-concurrency.md) | — | running |
+| DOS-retention-sweepers | Two stores that only ever grow | P1 | [brief](DOS-retention-sweepers.md) | — | running |
+| DOS-run-in-flight | Two built screens nobody can reach | P1 | [brief](DOS-run-in-flight.md) | — | queued |
+| DOS-run-title-summary | The AI title and one-line summary the owner asked for | P1 | [brief](DOS-run-title-summary.md) | — | queued |
+| DOS-mac-unpair | The Mac can pair and cannot leave | P1 | [brief](DOS-mac-unpair.md) | `DOS-mac-pairing-redeem` ✓ | queued |
+| DOS-app-mcp-tools | Stop a run, and read a credit balance | P2 | [brief](DOS-app-mcp-tools.md) | — | queued |
+| DOS-storekit-completion | The paywall button that takes no money | P2 | [brief](DOS-storekit-completion.md) | — | queued |
+| DOS-budget-period-picker | One period, and two on the wire that throw | P2 | [brief](DOS-budget-period-picker.md) | — | queued |
+| DOS-vault-history | A key was released, and nothing says to whom | P2 | [brief](DOS-vault-history.md) | — | queued |
+| DOS-fleet-link-surface | Who holds this fleet, and who held it before | P2 | [brief](DOS-fleet-link-surface.md) | — | queued |
+| DOS-icon-proof-value | The icon generator's red is not the brand's red | P2 | [brief](DOS-icon-proof-value.md) | — | queued |
+| DOS-standalone-builds | A package that only builds inside turbo | P2 | [brief](DOS-standalone-builds.md) | — | queued |
+
+**`DOS-mac-unpair` was added mid-round**, by `DOS-mac-pairing-redeem`: giving the
+Mac a way *into* a fleet created a state the UI cannot leave. `clear()` was
+already built and tested; only the control was missing, and before pairing worked
+that cost nothing.
+
+### What wave 1 found
+
+**Every one of the four corrected something it was told.** That is the round's
+pattern, not an accident of one runner.
+
+- `DOS-run-attention` **refused to build its brief.** `DOS-mac-unrendered-states`
+  had already shipped the Attention row, the decoder, `HostNotices` and the
+  `#blocked` card — three of four producers *and* the renderer — so building it
+  literally would have shipped the second renderer the brief forbids. What was
+  actually missing: a `.budget` case **renderable with no producer**, sitting in
+  `AttentionRow` as dead code. As invisible as a producer with no renderer, and
+  this feature had one of each.
+- `DOS-stranded-reservations` reversed its own plan twice: `settle(0)` is
+  documented as *"a settle of zero, not a release"*, and a new `LedgerState` case
+  would have thrown in `dossier-kit`'s `String`-raw `Codable` mirror, blanking the
+  whole ledger page on every shipped Mac.
+- `DOS-api-report-body` **corrected the brief's central claim**: `ownedBy()`
+  filters `{ deviceId, fleetId }`, so a report is owned by a *device*, not a
+  fleet. Its e2e then caught a false pass in its own first run — `unconfigured`
+  and `failed` both answer 503, so asserting the status alone would have passed
+  against a stack where the secret was never wired.
+- `DOS-mac-pairing-redeem` found its stored-credential guard **empty at the moment
+  two attempts start**, and mutation-tested the fix: splitting the atomic claim
+  produced three fleets created and abandoned.
+
+**Two files were touched by more than one item** — `apps/api/src/app.module.ts`
+(conflicted, resolved by keeping both registrations, gate re-run *after* the
+resolution) and `RunHost.swift` (merged clean, but one branch added a `pairing:`
+init parameter while the other edited the same file; Swift mangles defaults into
+the full signature, so only a **cold** gate proves it). macOS went 869 → 898 →
+**976**, and 898 + 78 = 976 exactly.
+
+**Merged-tree gates, forced:** JS **24/24, `Cached: 0 cached`**, api **1109**
+tests · Swift cold **0 `error:` lines**, kit 290, typefaces 21, macOS 976,
+iOS 75 ×2.
+
 
 **The pairing decision was taken on 12 August 2026** and it is what makes this
 round bigger than the last two. The owner chose: **the first Mac redeems its own

@@ -566,22 +566,36 @@ owns the deposit frame. Neither touches the other's.
 
 | ID | Wave | Status | Run | Worktree / branch |
 |---|---|---|---|---|
-| DOS-stranded-reservations | 1 | **MERGED** `6130677` | `wf_909f4459-c14` | gate 24/24 · `Cached: 0 cached` · api 1075 |
-| DOS-mac-pairing-redeem | 1 | **RUNNING** | `wf_32dc37e1-388` | `.worktrees/DOS-mac-pairing-redeem` · `feature/DOS-mac-pairing-redeem` |
-| DOS-api-report-body | 1 | **RUNNING** (attempt 2) | `wf_35109397-f70` | attempt 1 `wf_24160cb6-80a` died on a connection error, 0 commits |
-| DOS-run-attention | 1 | **ready — gating** | `wf_05a3fa2a-87f` | `.worktrees/DOS-run-attention` · rebased, 5 commits |
-| DOS-mac-networking | 2 | queued — needs `DOS-mac-pairing-redeem` **merged** | — | — |
-| DOS-run-in-flight | 2 | queued | — | — |
-| DOS-run-store-concurrency | 2 | queued | — | — |
-| DOS-retention-sweepers | 2 | queued | — | — |
-| DOS-run-title-summary | 3 | queued | — | — |
-| DOS-app-mcp-tools | 3 | queued | — | — |
-| DOS-vault-history | 3 | queued | — | — |
-| DOS-fleet-link-surface | 3 | queued | — | — |
-| DOS-storekit-completion | 4 | queued | — | — |
-| DOS-budget-period-picker | 4 | queued | — | — |
-| DOS-icon-proof-value | 4 | queued | — | — |
-| DOS-standalone-builds | 4 | queued | — | — |
+| DOS-stranded-reservations | 1 | **MERGED** `6130677` | gate 24/24 · `Cached: 0 cached` · api 1075 |
+| DOS-run-attention | 1 | **MERGED** `4f2c794` | Swift cold 290/898/75×2 · JS 24/24 |
+| DOS-mac-pairing-redeem | 1 | **MERGED** `4036b15` | Swift cold 290/976/75×2 · 0 TS files |
+| DOS-api-report-body | 1 | **MERGED** `b087fe2` | JS 24/24 after conflict resolution · e2e 9 passed |
+| DOS-mac-networking | 2 | **RUNNING** `wf_f9dfc3e7-908` | `.worktrees/DOS-mac-networking` |
+| DOS-run-store-concurrency | 2 | **RUNNING** `wf_d1cb4e3e-887` | `.worktrees/DOS-run-store-concurrency` |
+| DOS-retention-sweepers | 2 | **RUNNING** `wf_a5f272fb-7ac` | `.worktrees/DOS-retention-sweepers` |
+| DOS-run-in-flight | 3 | queued | — |
+| DOS-run-title-summary | 3 | queued | — |
+| DOS-mac-unpair | 3 | queued (added mid-round by `DOS-mac-pairing-redeem`) | — |
+| DOS-app-mcp-tools | 3 | queued | — |
+| DOS-vault-history | 4 | queued | — |
+| DOS-fleet-link-surface | 4 | queued | — |
+| DOS-storekit-completion | 4 | queued | — |
+| DOS-budget-period-picker | 4 | queued | — |
+| DOS-icon-proof-value | 4 | queued | — |
+| DOS-standalone-builds | 4 | queued | — |
+
+**WAVE 1 COMPLETE — 4 of 4 merged, gates forced green over the MERGED tree:**
+JS 24/24 with `Cached: 0 cached` and api at **1109** tests; Swift cold with
+**0 `error:` lines**, kit 290, typefaces 21, macOS **976**, iOS 75 ×2.
+
+**Concurrency is capped at 3, not the skill's 8.** This machine sits at load
+average ~150 from work that is not this fleet — another session's `codex exec`
+and other `claude -p` processes. At that load Mongo's 2 s
+`serverSelectionTimeoutMS` and `apps/web`'s 5 s vitest timeout are both too
+tight, and round 7 saw **three false red gates and zero real ones** from it. Two
+runners independently reached the same operational rule: **never run the Swift
+and JS gates concurrently.** Re-run a red gate alone before diagnosing it, and
+never raise a timeout to green one — that is how a real regression hides.
 
 ### Four things round 7 has already established
 
