@@ -171,3 +171,70 @@ plainly: it is the forbidden thing.
 | **`apps/api` builds green against a missing contract** (§2) | The most dangerous of the four and the least likely to bite — SWC does not typecheck, so `nest build` emits a broken artifact and exits 0. Fixing it means either a `prebuild` assertion or making the build typecheck, in a package a sibling is editing this wave. |
 | **`apps/web` / `apps/admin` name the module but not the remedy** | Their errors are terse but honest, unlike app-mcp's. A shared `prebuild` assertion across the three consumers would make the whole repo uniform; it touches three contended `package.json` files for a P2 message improvement. |
 | **`test` does not depend on `build` anywhere else** | AC4 is scoped to app-mcp because app-mcp is the only package whose test rebuilds it. If another package ever packs itself in a test, it inherits the same race and the same fix. |
+
+---
+
+## 6. Progress
+
+**Status: delivered on `feature/DOS-standalone-builds`, stopped before merge.**
+
+### What backs each criterion
+
+| AC | Evidence |
+|---|---|
+| AC1 sentence, not a stack trace | The reproduction re-run: exit 1, the message, no `error TS`, no `node:internal`. |
+| AC2 fails before destroying `dist` | `packages/app-mcp/dist` holds 18 files before a refused build and 18 after. |
+| AC3 an incomplete `dist` is caught | `scripts/contract-build.test.mjs`, 11 tests: absent directory, empty directory, declarations without the bundle, zero-byte file, directory-where-a-file-belongs, and the complete case. |
+| AC4 build and test stop racing | `scripts/build.mjs` instrumented over a cold gate. Before: two processes, 2,301 ms of overlap. After: **one invocation**, `lifecycle=build`. |
+| AC5 no second build ordering | The cold gate passes with `packages/contract/dist` absent — 24/24, `Cached:  0 cached`. The ordering is a turbo task edge; nothing learned to build the contract. |
+| AC6 the tarball property holds | `src/pack.test.ts` green, 10 tests. The two new files are under `scripts/`, which `files` does not ship. |
+
+### The correction the plan did not anticipate
+
+**Ordering `build` before `test` was not the fix, and the first attempt proved
+it by moving the race instead of closing it.**
+
+With the task edge in place and nothing else, `prepack` no longer overlapped
+`app-mcp#build` — it ran *after* it, which put it inside `web#test`'s window
+instead. `web` mounts `dossier-app-mcp/rpc`, and seven of its tests failed on
+`Cannot find package 'dossier-app-mcp/rpc'` against a `dist` that `prepack` had
+just deleted.
+
+That reframed the defect. It was never the order. `app-mcp#test` **wrote
+`app-mcp#build`'s declared output at all**, which is unsound in turbo's model
+however it is scheduled, because sibling packages' tasks run concurrently by
+design. Four tasks read that directory.
+
+So the second half of the fix is `pack.test.ts` packing without firing
+`prepack`, leaving `dist` with exactly one writer and every reader ordered after
+it. The task edge stays, and is now load-bearing for a better reason: the test
+*reads* the build's output, so it must run after it.
+
+Done with `npm_config_ignore_scripts` rather than `--ignore-scripts`, which
+pnpm 10 rejects on `pack` (`Unknown option: 'ignore-scripts'`). Verified against
+a control: with the variable set, `dist/index.js`'s mtime holds still across a
+pack; without it, it moves.
+
+### Gate
+
+`pnpm exec turbo run lint typecheck build test --force`, from a cold tree with
+`packages/contract/dist` and `packages/app-mcp/dist` removed:
+
+```
+ Tasks:    24 successful, 24 total
+Cached:    0 cached, 24 total
+```
+
+api 1201 · contract 663 · web 422 · admin 51 · app-mcp **255** (was 244; +11
+preflight tests). `packages/mcp`: 0 diff lines.
+
+**Run serially (`--concurrency=1`).** Three concurrent attempts failed on
+`api#test` alone, every failure line `Exceeded timeout of 5000 ms for a hook`
+and not one an assertion, against Mongo-backed specs on a machine carrying load
+average ~190 from work that is not this fleet. `api` alone: 1201/1201, exit 0.
+The other five non-successful tasks in those runs exited 130 — cancelled when
+`api#test` died, not failed. No timeout was raised.
+
+`external-model-clis: off` — **codex: opted out (ORCHESTRATOR.md) → claude.**
+Every review pass here was in-family, which the repo's marker makes the correct
+outcome rather than a degradation.
