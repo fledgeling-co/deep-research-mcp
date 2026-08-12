@@ -1,6 +1,7 @@
 import type {
   EntitlementSource,
   FleetLinkClaim,
+  FleetLinkHolder,
   FleetTenancy,
   PlanId,
 } from '@dossier/contract';
@@ -244,6 +245,27 @@ export interface FleetLinkStore {
   release(fleetId: string, by: FleetReleaseAuthorisation): Promise<FleetReleaseResult>;
 
   accountFor(fleetId: string): Promise<string | null>;
+
+  /**
+   * The whole live link — who holds this fleet, and when they took it.
+   *
+   * `accountFor` above answers the *relation*, which is all most callers need
+   * and all `/claim` is ever told. This answers the tenancy in progress, for the
+   * two surfaces that state a start date: the console's held-since line, and the
+   * holder's own `/claim` panel.
+   *
+   * **`accountFor` is implemented in terms of this in both adapters**, rather
+   * than issuing its own query. Two reads of one row are two chances to drift,
+   * and the row here decides who pays for cloud — a narrow read that disagreed
+   * with the wide one about the same fleet is the shape of the bug
+   * `DOS-fleet-account-link` already fixed once.
+   *
+   * Null for a fleet nobody holds. There is no released case to represent: a
+   * release DELETES the row, so this is either a tenancy in progress or nothing
+   * at all. `FleetTenancyStore` holds the ones that ended, and `FleetLinkHolder`
+   * has no `releasedAt` for one of those to be poured into.
+   */
+  holderOf(fleetId: string): Promise<FleetLinkHolder | null>;
   /**
    * The other direction: every fleet an account owns.
    *

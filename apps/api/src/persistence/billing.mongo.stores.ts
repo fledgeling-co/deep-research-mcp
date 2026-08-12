@@ -2,7 +2,12 @@ import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type { Redis } from 'ioredis';
-import type { EntitlementSource, FleetLinkClaim, FleetTenancy } from '@dossier/contract';
+import type {
+  EntitlementSource,
+  FleetLinkClaim,
+  FleetLinkHolder,
+  FleetTenancy,
+} from '@dossier/contract';
 import { REDIS_CLIENT } from './mongo.stores';
 import type {
   EntitlementDoc,
@@ -166,8 +171,23 @@ export class MongoFleetLinkStore implements FleetLinkStore {
   }
 
   async accountFor(fleetId: string): Promise<string | null> {
-    const row = await this.model.findOne({ fleetId }, WITHOUT_ID).lean<FleetLinkDoc>().exec();
-    return row?.accountId ?? null;
+    return (await this.holderOf(fleetId))?.accountId ?? null;
+  }
+
+  /**
+   * The live row, projected to exactly the two fields the port promises.
+   *
+   * `WITHOUT_ID` alone would return whatever else the document grows, and this
+   * value reaches a browser through `/claim`. Naming the fields is what keeps a
+   * later column off the wire by default rather than by review.
+   */
+  async holderOf(fleetId: string): Promise<FleetLinkHolder | null> {
+    const row = await this.model
+      .findOne({ fleetId }, { _id: 0, accountId: 1, linkedAt: 1 })
+      .lean<Pick<FleetLinkDoc, 'accountId' | 'linkedAt'>>()
+      .exec();
+    if (row === null) return null;
+    return { accountId: row.accountId, linkedAt: row.linkedAt };
   }
 
   /**

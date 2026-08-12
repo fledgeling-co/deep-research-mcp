@@ -1,4 +1,9 @@
-import type { EntitlementSource, FleetLinkClaim, FleetTenancy } from '@dossier/contract';
+import type {
+  EntitlementSource,
+  FleetLinkClaim,
+  FleetLinkHolder,
+  FleetTenancy,
+} from '@dossier/contract';
 import type {
   EntitlementDoc,
   EntitlementStore,
@@ -115,9 +120,9 @@ export class MemoryEntitlementStore implements EntitlementStore {
 }
 
 export class MemoryFleetLinkStore implements FleetLinkStore {
-  // `linkedAt` is held even though nothing reads it through the port, so the
-  // shared store-contract suite can assert that a relink after a release is a
-  // NEW attachment against BOTH stores rather than only against a real mongod.
+  // Read through the port by `holderOf` and returned by `release`, and asserted
+  // against BOTH stores by the shared contract suite rather than only against a
+  // real mongod — including that a relink after a release is a NEW attachment.
   private readonly links = new Map<string, { accountId: string; linkedAt: number }>();
 
   link(fleetId: string, accountId: string): Promise<FleetLinkClaim> {
@@ -158,7 +163,20 @@ export class MemoryFleetLinkStore implements FleetLinkStore {
   }
 
   accountFor(fleetId: string): Promise<string | null> {
-    return Promise.resolve(this.links.get(fleetId)?.accountId ?? null);
+    return this.holderOf(fleetId).then((holder) => holder?.accountId ?? null);
+  }
+
+  /**
+   * The live row, copied out rather than handed over.
+   *
+   * A caller mutating the returned object would otherwise be editing the store's
+   * own map entry — the memory adapter's standing hazard, and here it would move
+   * a `linkedAt` the port documents as never moving.
+   */
+  holderOf(fleetId: string): Promise<FleetLinkHolder | null> {
+    const held = this.links.get(fleetId);
+    if (held === undefined) return Promise.resolve(null);
+    return Promise.resolve({ accountId: held.accountId, linkedAt: held.linkedAt });
   }
 
   fleetsForAccount(accountId: string): Promise<string[]> {
