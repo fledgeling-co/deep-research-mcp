@@ -123,6 +123,15 @@ public struct VaultRow: View {
 
     @ViewBuilder
     private func entryRow(_ entry: StatusSnapshot.VaultEntry) -> some View {
+        // A call for this provider is on its way out. The row states that and
+        // withdraws both controls, because pressing either again while the first
+        // is in flight is the double-press that the coordinator refuses anyway —
+        // and a control that refuses is worse than one that waits.
+        //
+        // No percentage and no bar: this request has no measurable progress and
+        // DESIGN.md forbids inventing one.
+        let sending = status.pending.contains(entry.id)
+
         HStack(alignment: .top, spacing: Spacing.sm) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.provider)
@@ -132,7 +141,7 @@ public struct VaultRow: View {
                 // hours ago". `lastReleasedAt` is what makes the disclosure
                 // checkable by the person who accepted it, so it is shown rather
                 // than kept for support.
-                Text(entry.detail)
+                Text(sending ? "Talking to the fleet…" : entry.detail)
                     .font(theme.mono)
                     .foregroundStyle(theme.inkFaint)
                     .fixedSize(horizontal: false, vertical: true)
@@ -145,16 +154,25 @@ public struct VaultRow: View {
             // Deposits are refused wholesale by a deployment with no vault key or
             // by a Mac that cannot authenticate as itself, so the control goes
             // rather than being offered and then failing.
-            if entry.state.offersDeposit, blockingReason == nil {
-                ShellButton("Deposit…", style: .ghost) { depositing = entry }.fixedSize()
-            }
-            if entry.state.offersRevoke {
-                ShellButton("Revoke…", style: .ghost) { revoking = entry }.fixedSize()
+            if !sending {
+                if entry.state.offersDeposit, blockingReason == nil {
+                    ShellButton("Deposit…", style: .ghost) { depositing = entry }.fixedSize()
+                }
+                if entry.state.offersRevoke {
+                    ShellButton("Revoke…", style: .ghost) { revoking = entry }.fixedSize()
+                }
             }
         }
+        // The last-known state stays legible while a call is out — dimmed, never
+        // hidden, and never replaced with a guess about how it will resolve.
+        .opacity(sending ? 0.55 : 1)
         .padding(.vertical, 9)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(entry.provider) — \(entry.state.title)")
+        .accessibilityLabel(
+            sending
+                ? "\(entry.provider) — \(entry.state.title), talking to the fleet"
+                : "\(entry.provider) — \(entry.state.title)"
+        )
     }
 
     private func tone(for state: StatusSnapshot.VaultEntryState) -> Chip.Tone {

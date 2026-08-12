@@ -433,15 +433,27 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
         public var acceptingDeposits: Bool?
         /// Why not, when it is not. `VAULT_UNCONFIGURED_REASON` is the usual one.
         public var unavailableReason: String?
+        /// Provider ids with a vault call on its way out right now.
+        ///
+        /// Not from the wire — the server cannot know a request is in flight
+        /// toward it. Written by `VaultCoordinator`, which does, and rendered as
+        /// a working state so a pressed button does not appear to have been
+        /// ignored for the few seconds before the next read answers.
+        ///
+        /// A list rather than a flag: two providers can be in flight at once and
+        /// only the ones that are should be dimmed.
+        public var pending: [String]
 
         public init(
             entries: [VaultEntry] = [],
             acceptingDeposits: Bool? = nil,
-            unavailableReason: String? = nil
+            unavailableReason: String? = nil,
+            pending: [String] = []
         ) {
             self.entries = entries
             self.acceptingDeposits = acceptingDeposits
             self.unavailableReason = unavailableReason
+            self.pending = pending
         }
 
         /// Nothing has been said about the vault yet.
@@ -452,6 +464,7 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
             entries = try c.decodeIfPresent([VaultEntry].self, forKey: .entries) ?? []
             acceptingDeposits = try c.decodeIfPresent(Bool.self, forKey: .acceptingDeposits)
             unavailableReason = try c.decodeIfPresent(String.self, forKey: .unavailableReason)
+            pending = try c.decodeIfPresent([String].self, forKey: .pending) ?? []
         }
     }
 

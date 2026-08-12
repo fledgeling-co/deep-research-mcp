@@ -656,6 +656,7 @@ public final class RunEngine: @unchecked Sendable {
         budgets: [StatusSnapshot.Budget],
         fleet: StatusSnapshot.Fleet,
         spendThisMonth: StatusSnapshot.Spend?,
+        vault: StatusSnapshot.VaultStatus = .unreported,
         runners: [StatusSnapshot.RunnerOption] = [],
         notices: [StatusSnapshot.Attention] = []
     ) throws {
@@ -665,6 +666,7 @@ public final class RunEngine: @unchecked Sendable {
             budgets: budgets,
             fleet: fleet,
             spendThisMonth: spendThisMonth,
+            vault: vault,
             online: online,
             now: nowMillis,
             runners: runners,

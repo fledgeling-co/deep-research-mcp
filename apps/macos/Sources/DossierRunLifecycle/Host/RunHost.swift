@@ -64,15 +64,22 @@ public final class RunHost: @unchecked Sendable {
 
         /// The refusals a person would want to see.
         ///
-        /// Two producers now: a start whose payload could not become a request,
-        /// and a budget whose payload could not become a ceiling. Both are things
-        /// somebody asked for and did not get, and both were discarded by the
-        /// only caller of this type until `HostNotices` gave them a home.
+        /// Three producers now: a start whose payload could not become a request,
+        /// a budget whose payload could not become a ceiling, and a vault call
+        /// that was never sent. All three are things somebody asked for and did
+        /// not get, and all were discarded by the only caller of this type until
+        /// `HostNotices` gave them a home.
+        ///
+        /// A vault failure that happens **after** the request left has no outcome
+        /// to appear in — it arrives on the transport's queue, long after this
+        /// tick returned — and reaches the same list through
+        /// `VaultCoordinator.drainNotices`.
         public var refusals: [String] {
             outcomes.compactMap {
                 switch $0 {
                 case let .refusedRun(message): return message
                 case let .refusedBudget(message): return message
+                case let .refusedVault(message): return message
                 default: return nil
                 }
             }
@@ -102,6 +109,11 @@ public final class RunHost: @unchecked Sendable {
     /// which is what lets the recovery loop be asserted with no subprocess, no
     /// network and no clock.
     private let progress: RunProgressReporter?
+
+    /// What performs a deposit or a revocation, and holds the board this Mac last
+    /// read. Here rather than in the shell for `progress`' reason: `ShellStore`
+    /// reads `status.json` and writes intents and can do nothing else.
+    private let vault: VaultCoordinator?
 
     /// What this host has to tell somebody. Refusals latch, suppressions do not
     /// — `HostNotices` carries the argument for the two lifetimes.
@@ -143,7 +155,10 @@ public final class RunHost: @unchecked Sendable {
         progress: RunProgressReporter? = RunProgressReporter.cloud(),
         /// What pairs this Mac. Nil in a suite that has no opinion about pairing —
         /// the router still CONSUMES the intent in that case, per its own rule.
-        pairing: PairingCoordinator? = nil
+        pairing: PairingCoordinator? = nil,
+        /// What performs the vault calls. Nil in a suite with no opinion about
+        /// the vault — the router still CONSUMES the intent in that case.
+        vault: VaultCoordinator? = nil
     ) {
         self.dispatcher = dispatcher
         self.inbox = inbox
@@ -156,8 +171,13 @@ public final class RunHost: @unchecked Sendable {
         self.budgetLimits = budgetLimits
         self.timeZone = timeZone
         self.progress = progress
+        self.vault = vault
         self.router = IntentRouter(
-            dispatcher: dispatcher, machine: machine, budgets: budgetStore, pairing: pairing
+            dispatcher: dispatcher,
+            machine: machine,
+            budgets: budgetStore,
+            pairing: pairing,
+            vault: vault
         )
     }
 
@@ -232,10 +252,16 @@ public final class RunHost: @unchecked Sendable {
         // Both halves reach a person for the first time here. `refusals` and
         // `progressReportsSuppressed` have been computed on every tick since each
         // was written and discarded by the only caller of this method.
+        // Best-effort and unawaited, exactly as the progress report above is: it
+        // resumes a task and returns, so a dead network is a stale board rather
+        // than a slow tick. What came back from the LAST read is what publishes
+        // now; a read that has not answered yet simply is not in this snapshot.
+        vault?.refresh()
+
         report.publishError = publish(
             now: at,
             notices: notices.rows(
-                refusals: report.refusals,
+                refusals: report.refusals + (vault?.drainNotices() ?? []),
                 deliveryErrors: report.progressReportErrors,
                 suppressed: report.progressReportsSuppressed
             )
@@ -274,6 +300,7 @@ public final class RunHost: @unchecked Sendable {
                     budgets: rows,
                     fleet: fleet(),
                     spendThisMonth: spendThisMonth(),
+                    vault: vault?.latest ?? .unreported,
                     runners: availability.options(now: at),
                     notices: notices
                 )

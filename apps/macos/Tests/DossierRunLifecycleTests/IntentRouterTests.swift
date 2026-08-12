@@ -92,7 +92,8 @@ final class IntentRouterTests: XCTestCase {
             case .startedRun, .refusedRun, .cancelledRun, .stopWasAmbiguous,
                  .stopHadNothingToStop, .noted, .ownedElsewhere,
                  .budgetSet, .budgetCleared, .refusedBudget,
-                 .pairingStarted, .refusedPairing, .alreadyPaired, .alreadyPairing:
+                 .pairingStarted, .refusedPairing, .alreadyPaired, .alreadyPairing,
+                 .vaultRequested, .refusedVault:
                 continue
             }
         }

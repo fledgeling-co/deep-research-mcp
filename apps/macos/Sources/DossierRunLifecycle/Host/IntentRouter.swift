@@ -61,6 +61,13 @@ public final class IntentRouter: @unchecked Sendable {
         /// different facts and the surface says different things about them.
         case alreadyPaired
         case alreadyPairing
+        /// A vault call is on its way. **Carries a provider id and nothing else** —
+        /// these values reach `RunHost.TickReport`, a diagnostic surface, and the
+        /// two secrets on this path (the device credential and the provider key)
+        /// have no case, parameter or payload key here they could occupy.
+        case vaultRequested(kind: VaultRequest, provider: String)
+        /// Nothing was sent. The sentence is the one the attention list renders.
+        case refusedVault(String)
     }
 
     public struct Routing: Equatable, Sendable {
@@ -80,17 +87,23 @@ public final class IntentRouter: @unchecked Sendable {
     /// **consume** the intent rather than leave it to be re-read twelve times a minute
     /// for ever.
     private let pairing: PairingCoordinator?
+    /// What performs a deposit or a revocation. Optional for the reason `budgets`
+    /// and `pairing` are, and consuming the intent without one is the same rule:
+    /// an unconsumed intent is re-read twelve times a minute for ever.
+    private let vault: VaultCoordinator?
 
     public init(
         dispatcher: RunDispatcher,
         machine: @escaping @Sendable () -> StatusSnapshot.Machine,
         budgets: BudgetLimitStore? = nil,
-        pairing: PairingCoordinator? = nil
+        pairing: PairingCoordinator? = nil,
+        vault: VaultCoordinator? = nil
     ) {
         self.dispatcher = dispatcher
         self.machine = machine
         self.budgets = budgets
         self.pairing = pairing
+        self.vault = vault
     }
 
     public func route(_ intent: Intent) -> Routing {
@@ -112,6 +125,12 @@ public final class IntentRouter: @unchecked Sendable {
         case .pairThisMac:
             return pairThisMac()
 
+        case .depositKey:
+            return vaultRequest(.deposit, intent)
+
+        case .revokeKey:
+            return vaultRequest(.revoke, intent)
+
         // Consumed, unhandled, owner named. Each of these is a real request that
         // this host has no code to honour, and the honest arrangement is that the
         // feature which owns the answer grows a route here rather than a second
@@ -121,9 +140,13 @@ public final class IntentRouter: @unchecked Sendable {
         case .loadOlderTransactions:   return unowned(.loadOlderTransactions)   // DOS-ledger
         case .startTopUp:              return unowned(.startTopUp)              // DOS-credits
         case .seePlans:                return unowned(.seePlans)                // DOS-auth-billing
-        case .attachFleet:             return unowned(.attachFleet)             // DOS-fleet-account-link
-        case .depositKey:              return unowned(.depositKey)              // DOS-key-vault
-        case .revokeKey:               return unowned(.revokeKey)               // DOS-key-vault
+        // Not an unbuilt host half — the Mac holds a device credential and has no
+        // account session, and `spec-DOS-fleet-account-link` §8 is explicit that
+        // inventing one would contradict "an account is an upgrade, not a
+        // precondition". `fleetSchema` carries no link field either, so no
+        // device-authenticated route reports or sets one. `DOS-fleet-link-surface`
+        // owns what this row should become.
+        case .attachFleet:             return unowned(.attachFleet)             // DOS-fleet-link-surface
         }
     }
 
@@ -147,6 +170,42 @@ public final class IntentRouter: @unchecked Sendable {
         case .alreadyPaired: return Routing(outcome: .alreadyPaired, actions: [])
         case .alreadyPairing: return Routing(outcome: .alreadyPairing, actions: [])
         case let .refused(sentence): return Routing(outcome: .refusedPairing(sentence), actions: [])
+        }
+    }
+
+    // MARK: - Vault
+
+    /// The two kinds that stopped being dormant.
+    ///
+    /// Nothing is journalled, for `pairThisMac`'s reason: depositing a key is a
+    /// machine-level change, and putting it into a run's durable history would
+    /// attribute it to whichever run happened to be open.
+    ///
+    /// The payload carries a provider id and, on a deposit, the disclosure
+    /// version the sheet rendered. It cannot carry the key — `VaultDepositTests`
+    /// asserts that over the complete payload vocabulary and re-reads the file
+    /// off disk — and it does not need to, because the key never travels: it is
+    /// in the Keychain before the sheet opens and the coordinator reads it there.
+    private func vaultRequest(_ kind: VaultRequest, _ intent: Intent) -> Routing {
+        guard let vault else {
+            return unowned(kind == .deposit ? .depositKey : .revokeKey)
+        }
+        guard let provider = intent.payload[IntentPayload.provider], !provider.isEmpty else {
+            return Routing(
+                outcome: .refusedVault("That request did not name a provider, so nothing was sent."),
+                actions: []
+            )
+        }
+
+        let outcome = kind == .deposit
+            ? vault.deposit(provider: provider)
+            : vault.revoke(provider: provider)
+
+        switch outcome {
+        case .started:
+            return Routing(outcome: .vaultRequested(kind: kind, provider: provider), actions: [])
+        case let .refused(sentence):
+            return Routing(outcome: .refusedVault(sentence), actions: [])
         }
     }
 

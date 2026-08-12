@@ -65,7 +65,11 @@ public extension RunHost {
         spendThisMonth: @escaping @Sendable () -> StatusSnapshot.Spend? = { nil },
         timeZone: TimeZone = .current,
         progress: RunProgressReporter? = RunProgressReporter.cloud(),
-        pairing: PairingCoordinator? = nil
+        pairing: PairingCoordinator? = nil,
+        /// What performs a deposit or a revocation. Defaulted live, as `progress`
+        /// is: before this the two vault intents were consumed and dropped, so
+        /// pressing "Deposit this key" did nothing at all in the product.
+        vault: VaultCoordinator? = VaultCoordinator.live()
     ) -> RunHost {
         let box = StandingsBox()
         let dispatcher = RunDispatcher(
@@ -88,7 +92,8 @@ public extension RunHost {
             budgetStore: store,
             timeZone: timeZone,
             progress: progress,
-            pairing: pairing
+            pairing: pairing,
+            vault: vault
         )
         box.bind(host)
         return host
