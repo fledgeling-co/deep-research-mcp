@@ -43,6 +43,7 @@ import { QUESTION_STORE, RUN_NOTICE_STORE, RUN_STORE } from '../runs/ports';
 import { LEDGER_STORE } from '../ledger/ports';
 import { SYNC_STORE } from '../sync/ports';
 import { VAULT_STORE } from '../vault/ports';
+import { VAULT_RELEASE_LOG } from '../vault/vault-release-log.ports';
 import { VAULT_KEYRING, EnvVaultKeyring } from '../vault/vault.keyring';
 import { CREDIT_PAYMENTS, CREDIT_STORE } from '../credits/ports';
 import { AUDIT_LOG_STORE, SUSPENSION_STORE } from '../admin/ports';
@@ -73,12 +74,18 @@ import { CREDIT_MODEL, creditSchema } from './credit.schemas';
 import { MemoryLedgerStore } from './ledger.memory.store';
 import { MemorySyncStore } from './sync.memory.store';
 import { MemoryVaultStore } from './vault.memory.store';
+import { MemoryVaultReleaseLogStore } from './vault-release-log.memory.store';
 import { MongoLedgerStore } from './ledger.mongo.store';
 import { MongoSyncStore } from './sync.mongo.store';
 import { MongoVaultStore } from './vault.mongo.store';
+import { MongoVaultReleaseLogStore } from './vault-release-log.mongo.store';
 import { LEDGER_MODEL, ledgerSchema } from './ledger.schemas';
 import { SYNC_MODEL, syncSchema } from './sync.schemas';
 import { VAULT_MODEL, vaultSchema } from './vault.schemas';
+import {
+  VAULT_RELEASE_LOG_MODEL,
+  vaultReleaseLogSchema,
+} from './vault-release-log.schemas';
 import { MemoryAuditLogStore, MemorySuspensionStore } from './admin.memory.stores';
 import { MongoAuditLogStore, MongoSuspensionStore } from './admin.mongo.stores';
 import {
@@ -221,6 +228,7 @@ export class PersistenceModule {
           { name: FLEET_TENANCY_MODEL, schema: fleetTenancySchema },
           { name: SYNC_MODEL, schema: syncSchema },
           { name: VAULT_MODEL, schema: vaultSchema },
+          { name: VAULT_RELEASE_LOG_MODEL, schema: vaultReleaseLogSchema },
           { name: CREDIT_MODEL, schema: creditSchema },
           { name: SUSPENSION_MODEL, schema: suspensionSchema },
           { name: ADMIN_AUDIT_MODEL, schema: adminAuditSchema },
@@ -240,6 +248,7 @@ export class PersistenceModule {
         { provide: FLEET_TENANCY_STORE, useClass: MongoFleetTenancyStore },
         { provide: SYNC_STORE, useClass: MongoSyncStore },
         { provide: VAULT_STORE, useClass: MongoVaultStore },
+        { provide: VAULT_RELEASE_LOG, useClass: MongoVaultReleaseLogStore },
         { provide: CREDIT_STORE, useClass: MongoCreditStore },
         { provide: SUSPENSION_STORE, useClass: MongoSuspensionStore },
         { provide: AUDIT_LOG_STORE, useClass: MongoAuditLogStore },
@@ -298,6 +307,10 @@ export class PersistenceModule {
         // find no key and be refused. Production already fails at boot without
         // MONGODB_URI, above, which is what keeps that hypothetical.
         { provide: VAULT_STORE, useClass: MemoryVaultStore },
+        // The release log in memory is worse than the vault in memory: a log
+        // that does not survive the process is not one, which is the same
+        // sentence the audit log carries below.
+        { provide: VAULT_RELEASE_LOG, useClass: MemoryVaultReleaseLogStore },
         // A suspension in memory is forgotten on restart, which would silently
         // lift every abuse hold. Production already fails at boot without
         // MONGODB_URI, above, which is what keeps that hypothetical — and the
@@ -372,6 +385,7 @@ export class PersistenceModule {
         LEDGER_STORE,
         SYNC_STORE,
         VAULT_STORE,
+        VAULT_RELEASE_LOG,
         VAULT_KEYRING,
         CREDIT_STORE,
         CREDIT_PAYMENTS,
