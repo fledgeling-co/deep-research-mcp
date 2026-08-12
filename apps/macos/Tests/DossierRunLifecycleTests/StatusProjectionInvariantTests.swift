@@ -166,4 +166,22 @@ final class StatusProjectionInvariantTests: XCTestCase {
         XCTAssertEqual(Set(snapshot.attention.map(\.id)).count, snapshot.attention.count)
         XCTAssertGreaterThan(snapshot.attention.count, 5, "the fixture must actually be crowded")
     }
+
+    // MARK: - A11: neither producer is a run
+
+    /// The dark terminal block appears only where a run is actually executing.
+    /// A breached budget and a rejected report are facts about the machine, and
+    /// neither invents a run for its row to hang off — so there is nothing here
+    /// that `RunTerminalBlock` could be handed, because that view takes a
+    /// `StatusSnapshot.Run` and these producers make none.
+    func testNeitherNewProducerInventsARunOrALine() {
+        let snapshot = compose(
+            budgets: [breachedBudget],
+            notices: [notice(.delivery)]
+        )
+
+        XCTAssertEqual(snapshot.attention.map(\.kind), [.budget, .delivery])
+        XCTAssertTrue(snapshot.runs.isEmpty, "no run existed, so none may be drawn")
+        XCTAssertTrue(snapshot.needsAttention, "and yet the person is told")
+    }
 }
