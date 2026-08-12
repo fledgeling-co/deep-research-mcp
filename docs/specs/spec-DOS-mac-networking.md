@@ -1,7 +1,7 @@
 # spec-DOS-mac-networking — the Mac performs what it records
 
 **Id:** DOS-mac-networking (pre-allocated by `ORCHESTRATOR.md`; not taken from the ledger)
-**Surface:** macos + design · **Priority:** P0 · **Status:** Ready for Work
+**Surface:** macos + design · **Priority:** P0 · **Status:** In Review (delivered, unmerged)
 **Created:** 2026-08-12 · **Last updated:** 2026-08-12
 **Brief:** `docs/features-to-triage/DOS-mac-networking.md`
 **Depends on:** `DOS-mac-pairing-redeem` — **merged at `4036b15`**
