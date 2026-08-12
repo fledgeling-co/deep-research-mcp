@@ -23,9 +23,40 @@ Two distinct failure shapes were measured, both with **zero** assertion failures
 | `Early unexpected exit, operation never finished bootstrapping ... The test runner exited with code 0 before establishing connection.` | orchestrator, iPad leg, with 318 xcodebuild/CoreSimulator processes live |
 | `Command CodeSign failed with a nonzero exit code` / `Testing cancelled because the build failed` | orchestrator, retargeted to a *free* iPad, at load average 1010 |
 | 5 s of CPU in **30 minutes** of wall clock, never advancing a line | `DOS-budget-period-picker`, until it retargeted to a free simulator, where it passed in seconds |
+| `** TEST SUCCEEDED **` and `Executed 75 tests, with 0 failures` — then `exit 65` from the *same command* run again seconds later | orchestrator, `DOS-mac-unpair` cold gate, at load 792 |
 
 The script also runs `xcodebuild test` **twice per destination**, doubling the
 window in which two runners can collide.
+
+### The doubling is not vestigial, and the pair is inverted
+
+It is deliberate, and the script says why at `apps/ios/scripts/gate.sh:78`:
+`swift test` prints a green zero beside the real counts, *"and xcodebuild's tail
+is no more trustworthy — so the exit status is taken from xcodebuild itself
+rather than read off the output."* The reasoning is sound. The construction is
+not, in two ways:
+
+- **The evidence and the authority are in different runs.** The first invocation
+  is `xcodebuild … | grep -E 'Executed [0-9]+ tests|\*\* TEST' || true` — it
+  carries every number a reader will quote, and `|| true` discards its status by
+  design. The second is `xcodebuild … >/dev/null 2>&1` — it decides the lane
+  under `set -euo pipefail`, and **discards stdout and stderr**. So a real
+  failure arrives as a bare exit code with no diagnosis anywhere, while the
+  green numbers above it are from a run that does not count.
+- **Absent evidence reads as failure, and present evidence reads as success.**
+  Both directions fired in one run. The iPhone leg's display invocation was
+  killed (`** BUILD INTERRUPTED **`, no `Executed` line, status swallowed), yet
+  the leg *passed* — provable only because `set -e` let `==> [5/5]` print. The
+  iPad leg then did the opposite: display green at 75/0 and `** TEST
+  SUCCEEDED **`, authoritative run `exit 65`, cause undiagnosable from the log.
+  It took discovering that a concurrent session had deleted the worktree
+  mid-gate to explain it.
+
+The fix is one line rather than a second test run: keep the piped invocation and
+read `PIPESTATUS[0]` — the script is `#!/usr/bin/env bash`, so that is the
+xcodebuild leg's own status (in zsh the array is `pipestatus` and 1-indexed) —
+so the run that prints the numbers is the run that decides. That removes half
+the collision window as a side effect.
 
 ## Why it is worth an item
 
@@ -49,8 +80,10 @@ exists to catalogue.
   a private one per run and deletes it afterwards. `simctl create` with a
   run-scoped name is the usual answer; a lockfile is not, because a lock makes
   concurrent runs serial rather than parallel.
-- Name why `xcodebuild test` runs twice per destination, and drop one if it is
-  vestigial.
+- ~~Name why `xcodebuild test` runs twice per destination, and drop one if it is
+  vestigial.~~ **Answered above: it is deliberate, not vestigial, and the pair is
+  inverted.** Collapse it to one piped invocation whose `PIPESTATUS[0]` decides
+  the lane, so the numbers a reader quotes come from the run that counts.
 - The failure messages above are recognised and reported as environmental, so a
   runner is told "this is the simulator, not your code" rather than deducing it.
   A one-line grep in the script is enough.
