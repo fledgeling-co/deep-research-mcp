@@ -12,6 +12,19 @@ public struct RunRecord: Equatable, Sendable {
     public var id: String
     public var title: String
     public var summary: String?
+    /// The words this run's charge carries, and what they are worth.
+    ///
+    /// **Kept apart from `summary` above, which is the settlement reason** —
+    /// "cancelled after 4 minutes", "complete" — written from the `settled`
+    /// event's detail. The two are both one-line strings about a finished run
+    /// and they are not the same fact: one says how the run ended, the other
+    /// says what the research found. Putting the settlement reason on a spend
+    /// row would label every charge with its own epitaph.
+    ///
+    /// Derived from events like everything else here: `created` sets it
+    /// provisional from the question, `titleGenerated` upgrades it, and
+    /// `settled` closes it out if no pair ever arrived.
+    public var label: RunLabel
     public var question: String
     public var runnerLine: String
     public var targetName: String
@@ -112,11 +125,20 @@ public struct RunRecord: Equatable, Sendable {
         tier: RunTier? = nil,
         committedCents: Int = 0, openQuestion: StatusSnapshot.RunQuestion? = nil,
         lines: [StatusSnapshot.RunLine] = [], lastSeq: Int = 0,
-        refusal: RunRefusal? = nil
+        refusal: RunRefusal? = nil,
+        label: RunLabel? = nil
     ) {
         self.id = id
         self.title = title
         self.summary = summary
+        // Defaults to the title it was given, held provisionally. A record can
+        // be built directly in a test, and a label is required — so the default
+        // is the honest one rather than an empty that the schema would refuse.
+        self.label = label ?? RunLabel(
+            title: title.isEmpty ? RunLabelText.untitledRun : title,
+            summary: RunLabelText.provisionalSummary,
+            provenance: .provisional
+        )
         self.question = question
         self.runnerLine = runnerLine
         self.targetName = targetName
@@ -209,6 +231,13 @@ public extension RunRecord {
                 if let meta = event.meta {
                     record.title = meta.title
                     record.question = meta.question
+                    // Quoted, not generated. `labelFromQuestion`'s Swift twin
+                    // derives it from the question rather than trusting the
+                    // meta title to already be a sentence, so a run created by
+                    // any producer starts from the same honest words.
+                    record.label = RunLabelFactory.fromQuestion(
+                        meta.question.isEmpty ? meta.title : meta.question
+                    )
                     record.runnerLine = meta.runnerLine
                     record.targetName = meta.targetName
                     record.originDeviceId = meta.originDeviceId
@@ -356,7 +385,40 @@ public extension RunRecord {
             case .settled:
                 record.finishedAt = event.at
                 if !event.detail.isEmpty { record.summary = event.detail }
+                // Close out the promise. `provisional` says a summary is
+                // coming; once the run is settled, either it arrived or it
+                // never will, and a row that keeps saying "pending" for ever is
+                // the unlabelled debit this feature exists to abolish in a
+                // politer hat.
+                //
+                // The reason is derived from what actually happened rather than
+                // guessed. No member ever reached `done`, so there is certainly
+                // no report — that is a stronger and more useful statement than
+                // "the title could not be generated", which would imply a
+                // report and an attempt that never existed.
+                record.label = RunLabelFactory.resolveSettled(
+                    record.label,
+                    reason: record.members.contains { $0.state == .done }
+                        ? .generationFailed
+                        : .noReport
+                )
                 line(event, tone: .warn)
+
+            case .titleGenerated:
+                // Carried, never produced. The provenance is decided by
+                // `applyGeneratedPair` rather than by the event, so a blank or
+                // missing pair becomes a stated `unavailable` instead of a
+                // `generated` label with nothing in it.
+                record.label = RunLabelFactory.applyGeneratedPair(
+                    record.label,
+                    title: event.generated?.title ?? "",
+                    summary: event.generated?.summary ?? ""
+                )
+                // The rendered title follows the label, which is what makes the
+                // swap legible as the same row rather than as a new one.
+                if record.label.provenance == .generated { record.title = record.label.title }
+                touch(event.at)
+                line(event, tone: .good)
             }
         }
 

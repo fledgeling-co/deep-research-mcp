@@ -71,6 +71,32 @@ public struct RunEvent: Codable, Equatable, Sendable {
     /// which a journal exists without the record of what it is for.
     public var meta: RunMeta?
 
+    /// The generated pair, on `titleGenerated`. Optional so every journal
+    /// written before this field existed replays unchanged.
+    public var generated: GeneratedPair?
+
+    /// A title and one-line summary a model actually wrote.
+    ///
+    /// **It deliberately carries no provenance.** An event that could name its
+    /// own provenance could claim `generated` for a pair nobody generated, and
+    /// the provenance that means "a model really wrote this" is the one a bug
+    /// must not be able to forge. Replay decides the provenance by passing this
+    /// through `RunLabelFactory.applyGeneratedPair`, which is the only route to
+    /// `.generated` in either language.
+    ///
+    /// A blank or absent field is not an error: it is how a producer records
+    /// that generation ran and failed, and it resolves to `.unavailable` with
+    /// the sentence that says so.
+    public struct GeneratedPair: Codable, Equatable, Sendable {
+        public var title: String
+        public var summary: String
+
+        public init(title: String, summary: String) {
+            self.title = title
+            self.summary = summary
+        }
+    }
+
     /// What a run IS, fixed at creation.
     public struct RunMeta: Codable, Equatable, Sendable {
         public var title: String
@@ -118,7 +144,8 @@ public struct RunEvent: Codable, Equatable, Sendable {
         seq: Int, at: Int, kind: Kind, memberId: String? = nil, detail: String = "",
         failure: String? = nil, attempt: Int? = nil, resumeAt: Int? = nil, cents: Int? = nil,
         refusal: RunRefusal? = nil,
-        meta: RunMeta? = nil
+        meta: RunMeta? = nil,
+        generated: GeneratedPair? = nil
     ) {
         self.seq = seq
         self.at = at
@@ -131,6 +158,7 @@ public struct RunEvent: Codable, Equatable, Sendable {
         self.cents = cents
         self.refusal = refusal
         self.meta = meta
+        self.generated = generated
     }
 
     public enum Kind: String, Codable, Equatable, Sendable, CaseIterable {
@@ -157,6 +185,18 @@ public struct RunEvent: Codable, Equatable, Sendable {
         case resumed
         case cancelled
         case settled
+        /// A generated title and one-line summary arrived for this run.
+        ///
+        /// `DOS-run-host` §3.9 predicted this event by name: the provisional
+        /// title *"is quoted, not generated"*, and *"a later `titleGenerated`
+        /// event overwrites it through the same replay path that sets it now"*.
+        ///
+        /// The pair is **carried, never produced here.** Nothing in the app
+        /// calls a model — the engine already generates and already meters this
+        /// (`reserveUtilitySpend("title:<runId>")`), and a second call on the
+        /// client would be the silent provider-key charge the budget work
+        /// exists to prevent.
+        case titleGenerated
     }
 
     /// Unknown kinds decode to `.memberProgress` rather than throwing, so a
@@ -176,6 +216,11 @@ public struct RunEvent: Codable, Equatable, Sendable {
         resumeAt = try c.decodeIfPresent(Int.self, forKey: .resumeAt)
         cents = try c.decodeIfPresent(Int.self, forKey: .cents)
         meta = try c.decodeIfPresent(RunMeta.self, forKey: .meta)
+        // Decoded explicitly. A stored property this hand-written decoder does
+        // not read is silently always nil — the event survives the round trip
+        // with its payload gone, which is worse than failing to parse, because
+        // the run replays and simply forgets. `RunEventCodingTests` pins it.
+        generated = try c.decodeIfPresent(GeneratedPair.self, forKey: .generated)
     }
 }
 
