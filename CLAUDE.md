@@ -92,9 +92,34 @@ moved the fixture to a non-test module. Import fixtures from `*.fixture.ts`,
 never from a sibling spec, and treat a test count that jumps without new tests as
 the symptom.
 
-That is a fourth way a gate here lies, and the odd one out: turbo's replay and
-swift-testing's green zero both *under*-report work, and this one *over*-reports
-it.
+That is a fourth way a gate here lies, and the odd one out among those four:
+turbo's replay and swift-testing's green zero both *under*-report work, and this
+one *over*-reports it.
+
+**`nest build` reported success on source that does not compile.** All four above
+mis-report *work*. This fifth one was worse in kind: it produced a **wrong
+artifact and called it good.** `apps/api/nest-cli.json` set `typeCheck: false` on
+the SWC builder, so `nest build` printed `Successfully compiled: 199 files` and
+exited **0** on source `tsgo` rejected with TS2322 — emitting JavaScript that
+called `.toFixed()` on a string. `apps/web` and `apps/admin` both exit 1 on the
+same error (`next build` type-checks), so `apps/api` was the only build in the
+repo that could hand a deploy a broken artifact under a green light, and the only
+exposed path was the one that builds the production image.
+
+Fixed by `DOS-api-build-typecheck`: `build` is now `tsgo --noEmit -p
+tsconfig.build.json && nest build`, so a green `build` means the same thing in
+all three apps. Two things about that fix are load-bearing and easy to undo:
+
+- It uses **`tsgo`, the same checker as the `typecheck` task** — not
+  `nest-cli`'s own `typeCheck: true`, which works but drives nest's bundled
+  `tsc`. Two checkers on one question is how this class of defect starts.
+- `tsconfig.build.json` exists because `tsconfig.json` reaches into `test/**`
+  and `../admin/lib/api-admin.ts`, and **`turbo prune` does not carry root
+  configs or out-of-scope apps.** The pruned Docker context holds only
+  `apps/api` and `packages/contract` — which is also why `apps/api/Dockerfile`
+  now has an explicit `COPY tsconfig.base.json .`. Without it the image build
+  fails on a missing extends target, and it *already did*: the contract's own
+  `tsc` build was failing there before this item touched anything.
 
 ## Design contract
 

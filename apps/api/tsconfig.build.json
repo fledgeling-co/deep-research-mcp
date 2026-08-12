@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+
+  // The type check that gates the BUILD. It exists because `nest build` uses
+  // the SWC builder, which strips types without checking them — see
+  // `docs/specs/spec-DOS-api-build-typecheck.md`.
+  //
+  // It is separate from `tsconfig.json` (which the `typecheck` task uses) for
+  // two reasons, and both are load-bearing:
+  //
+  // 1. It checks EXACTLY what SWC emits. SWC compiles every `.ts` under `src`,
+  //    including `*.spec.ts`, so this `include` is that same set and no other.
+  //    Narrowing it further would leave emitted files unchecked.
+  //
+  // 2. `tsconfig.json` also includes `test/**` and `../admin/lib/api-admin.ts`.
+  //    That cross-app file is needed only by `test/admin-hop.spec.ts`, and
+  //    `turbo prune api --docker` does not put `apps/admin` in the build
+  //    context — so a build check driven off `tsconfig.json` cannot resolve it
+  //    inside the Docker image. The `typecheck` task keeps the wider net.
+  "extends": "./tsconfig.json",
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}
