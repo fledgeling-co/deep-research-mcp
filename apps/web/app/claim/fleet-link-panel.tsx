@@ -4,8 +4,10 @@ import { useState } from 'react';
 import {
   FLEET_LINK_SUPPORT_NOTE,
   FLEET_LINK_TAKEN_NOTE,
+  formatLongDateUTC,
   stateAfterRelease,
   type FleetLinkOutcome,
+  type FleetLinkStanding,
   type FleetLinkState,
   type FleetReleaseOutcome,
 } from '@dossier/contract';
@@ -44,12 +46,34 @@ function reasonFor(status: number, verb: 'attach' | 'detach'): string {
  * **Detaching is confirmed against what it costs**, not against "are you sure".
  * The subscription line is the one a person cannot derive, so it is stated where
  * the decision is made rather than discovered afterwards.
+ *
+ * **The attach date appears on the attached frame and on no other.** That
+ * asymmetry is the disclosure rule drawn rather than described: on the attached
+ * frame it is your own tenancy, and on the refusal it would be a stranger's
+ * activity — when somebody else claimed those machines, and so when they signed
+ * up or lost a laptop. The refusal is careful not to name the other account, and
+ * dating it would give away the same thing in a different field. There is no
+ * branch here to get wrong: `FleetLinkStanding`'s `owned-elsewhere` member has
+ * no date to render.
  */
-export function FleetLinkPanel({ initial }: { initial: FleetLinkState }): React.ReactElement {
-  const [state, setState] = useState<FleetLinkState>(initial);
+export function FleetLinkPanel({ initial }: { initial: FleetLinkStanding }): React.ReactElement {
+  const [state, setState] = useState<FleetLinkState>(initial.state);
   const [busy, setBusy] = useState<Busy>({ kind: 'idle' });
   const [adopted, setAdopted] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
+  /**
+   * The date the SERVER read, held only while that read is still true.
+   *
+   * Cleared by both writes, and never re-derived from a clock here. A fleet
+   * attached in this session has a `linkedAt` only the API knows — the attach
+   * outcome does not carry one — and `Date.now()` in a client render would be
+   * both a hydration mismatch (CP §3) and a date this app invented rather than
+   * stored. So the line is simply absent until the next load, which says less
+   * than it could and nothing that is untrue.
+   */
+  const [attachedAt, setAttachedAt] = useState<number | null>(
+    initial.state === 'linked' ? initial.linkedAt : null,
+  );
 
   async function attach(): Promise<void> {
     setBusy({ kind: 'linking' });
@@ -65,6 +89,7 @@ export function FleetLinkPanel({ initial }: { initial: FleetLinkState }): React.
       const outcome = (await response.json()) as FleetLinkOutcome;
       setAdopted(outcome.kind === 'owned-elsewhere' ? null : outcome.adopted);
       setState(outcome.kind === 'owned-elsewhere' ? 'owned-elsewhere' : 'linked');
+      setAttachedAt(null);
       setBusy({ kind: 'idle' });
     } catch {
       setBusy({
@@ -87,6 +112,10 @@ export function FleetLinkPanel({ initial }: { initial: FleetLinkState }): React.
       // contract so the page after a write and the page on load cannot disagree.
       setState(stateAfterRelease(outcome));
       setAdopted(null);
+      // The tenancy this date belonged to has ended, and a relink is a NEW
+      // attachment rather than the old one restored — so the old start date is
+      // not merely stale here, it describes a tenancy that no longer exists.
+      setAttachedAt(null);
       setConfirming(false);
       setBusy({ kind: 'idle' });
     } catch {
@@ -109,6 +138,15 @@ export function FleetLinkPanel({ initial }: { initial: FleetLinkState }): React.
     return (
       <div className={styles.empty}>
         <span className={`${styles.chip} ${styles.chipOk}`}>Machines attached</span>
+        {/* An OPEN interval — "attached on X", never "X → " with a blank end.
+            A range with an empty right-hand side is exactly the ambiguity
+            `FleetTenancy.releasedAt` is non-nullable to prevent, so the live
+            tenancy never uses the range form the ended ones do. */}
+        {attachedAt !== null && (
+          <p className={`${styles.listFoot} ${styles.num}`}>
+            Attached {formatLongDateUTC(new Date(attachedAt))}
+          </p>
+        )}
         <p className={styles.emptyCopy}>
           {adopted !== null && adopted > 0
             ? `Your machines are on this account, and ${adopted === 1 ? 'a subscription' : `${adopted} subscriptions`} bought before you signed in came with them. `
