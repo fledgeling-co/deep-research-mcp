@@ -215,8 +215,8 @@ closed items and nothing removed the row. Verified against the tree on 12 August
 | DOS-fleet-link-surface | Who holds this fleet, and who held it before | P2 | [brief](DOS-fleet-link-surface.md) | — | `b17b406` |
 | DOS-icon-proof-value | The icon generator's red is not the brand's red | P2 | [brief](DOS-icon-proof-value.md) | — | `2225ab2` |
 | DOS-standalone-builds | A package that only builds inside turbo | P2 | [brief](DOS-standalone-builds.md) | — | `ed651b1` |
-| DOS-admin-build-error | A build that prints an error and succeeds | P2 | [brief](DOS-admin-build-error.md) | — | queued |
-| DOS-journal-refusal | A refusal that does not survive a restart | P1 | [brief](DOS-journal-refusal.md) | — | queued |
+| DOS-admin-build-error | A build that prints an error and succeeds | P2 | [brief](DOS-admin-build-error.md) | — | `ca032b3` |
+| DOS-journal-refusal | A refusal that does not survive a restart | P1 | [brief](DOS-journal-refusal.md) | — | `bb68476` |
 | DOS-api-build-typecheck | A build that emits a broken artifact and exits 0 | P1 | [brief](DOS-api-build-typecheck.md) | — | `4b17b9b` |
 | DOS-e2e-worktree-env | No runner can verify a browser flow | P2 | [brief](DOS-e2e-worktree-env.md) | — | queued |
 

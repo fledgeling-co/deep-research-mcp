@@ -579,56 +579,64 @@ owns the deposit frame. Neither touches the other's.
 | DOS-run-title-summary | 4 | **MERGED** `f2f2f4c` | 24/24 · contract 686 · the owner's original ask |
 | DOS-standalone-builds | 4 | **MERGED** `ed651b1` | 24/24 serial · app-mcp 244→255 · was NOT a phantom |
 | DOS-fleet-link-surface | 4 | **MERGED** `b17b406` | 24/24 serial · api 1221 · Mongo ran |
-| DOS-journal-refusal | 5 | **RUNNING** `wf_ce9dbec5-24a` | P1 · Swift, `apps/macos` + `dossier-kit` |
+| DOS-journal-refusal | 5 | **MERGED** `bb68476` | P1 · cold Swift macOS 1054→**1065** · 20 decoders audited, 1 miss |
 | DOS-api-build-typecheck | 5 | **MERGED** `4b17b9b` | 24/24 serial · api 1221→**1228** |
 | DOS-icon-proof-value | 5 | **MERGED** `2225ab2` | 24/24 serial · 19 artifacts regenerated |
-| DOS-mac-unpair | 6 | queued (filed mid-round by `DOS-mac-pairing-redeem`) | — |
-| DOS-storekit-completion | 6 | queued | — |
-| DOS-budget-period-picker | 6 | queued | — |
-| DOS-admin-build-error | 6 | queued (filed mid-round by `DOS-mac-networking`) | — |
-| DOS-e2e-worktree-env | 6 | queued (filed mid-round by `DOS-fleet-link-surface`) | — |
+| DOS-admin-build-error | 6 | **MERGED** `ca032b3` | 24/24 serial · admin 57→**60** · Edge bundle 5 chunks→2 |
+| DOS-e2e-worktree-env | 6 | **RUNNING** `wf_946cc3b5-1a8` | investigation before fix |
+| DOS-mac-unpair | 6 | **RUNNING** `wf_b20fc7c6-371` | P1 · macOS credential store + pairing views/mock |
+| DOS-budget-period-picker | 6 | **RUNNING** `wf_576afdcc-55e` | `packages/contract` + `dossier-kit` Ledger |
+| DOS-storekit-completion | 7 | queued — the last item | — |
 
-**15 of 21 merged.** Merged-tree gates, forced, after every merge. At the current
-head: JS **24/24, `Cached: 0 cached`**, exit 0, **zero** hook timeouts — api
-**1228**, contract 698, web 427 (+7 skipped), admin 57, app-mcp 255. Swift is
-unchanged since `f2f2f4c` (verified by an empty diff over `apps/macos`,
-`apps/ios`, `dossier-kit`, `typefaces`) and stands at its cold figures there: kit
-**305**, typefaces 21, macOS **1054**, iOS 75 ×2.
+**17 of 21 merged, and the register is fully dispatched** apart from
+`DOS-storekit-completion`. Merged-tree gates, forced and serial, after every
+merge. At the current head: JS **24/24, `Cached: 0 cached`**, exit 0, **zero**
+hook timeouts — api **1228**, contract 698, web 427 (+7 skipped), admin **60**,
+app-mcp 255. Swift cold at `bb68476`: kit **305**, typefaces 21, macOS **1065**,
+iOS 75 ×2.
 
-Wave 5's three items were chosen for a **clean file split**, which is the only
-reason the last three rounds merged without conflicts: Swift (`apps/macos`,
-`dossier-kit`) · api build config and deploy paths · `design/icon`. No two of
-them could touch the same file, and none did. All three wire-verified as
-`claude-opus-5`.
+Waves 5 and 6 were scheduled by **file split rather than by surface**, which is
+the only reason the last four rounds merged without conflicts. Wave 6 states its
+split in both specs because a fleet cannot message its own in-flight runners:
+`DOS-mac-unpair` owns `DeviceCredentialStore.swift`, `ShellSettings.swift`, the
+pairing views and the pairing mock; `DOS-budget-period-picker` owns
+`packages/contract/src/budget.ts`, `dossier-kit`'s `Ledger.swift` and the budget
+surfaces; `DOS-e2e-worktree-env` owns `apps/web/e2e`. No two can touch the same
+file. Every runner wire-verified as `claude-opus-5`.
 
 The item count moved 16 → 21 because five items were filed *by* round 7's own
 runners while it ran: `DOS-mac-unpair`, `DOS-admin-build-error`,
 `DOS-journal-refusal`, `DOS-api-build-typecheck`, `DOS-e2e-worktree-env`. A round
 that discovers work is working; the register is the output, not a slippage.
 
-**`DOS-api-build-typecheck` is the most serious thing round 7 found, and it was
-found while checking something else.** `apps/api`'s build exited **0** on source
-that does not typecheck and emitted JavaScript calling `.toFixed()` on a string.
-The cause was not SWC, as the brief assumed, but one line —
-`nest-cli.json`'s `typeCheck: false`. Exactly **one** artifact-producing path ran
-`build` without `typecheck`, and it was the one that builds the production image;
-that same Dockerfile was *already* failing on a pre-existing TS5083, because
-`turbo prune` carries no root configs.
+**Two of the three P1s this round were found by runners looking at something
+else**, and both are the same shape — a build or a decoder reporting success
+about work it did not do. `DOS-api-build-typecheck` is the most serious:
+`apps/api`'s build exited **0** on source that does not typecheck and emitted
+JavaScript calling `.toFixed()` on a string, because `nest-cli.json` set
+`typeCheck: false`. Exactly one artifact-producing path skipped `typecheck`, and
+it was the one that builds the production image — which was *already* failing on
+a pre-existing TS5083, because `turbo prune` carries no root configs.
 
-**The load discriminator was exercised seven times this round and was right every
+**Not everything that looked like a lying gate was one.** `DOS-admin-build-error`
+was expected to be the seventh and turned out not to be: the word `error` is
+Turbopack's fixed group title (no `had a warning` variant exists in the binary's
+string table), and the emitted Edge chunk was read directly and found correct —
+`createHmac` zero times, `node:crypto` only as an uninvoked lazy external. The
+green was earned. The real defect was the boundary underneath it, and closing the
+noise immediately paid: the very next build exited 1 on a genuine `TS2345`, which
+is the argument for the item in one observation.
+
+**The load discriminator was exercised nine times this round and was right every
 time.** Gates read 18/24 concurrent and 24/24 serial on unchanged trees — every
 failure line `Exceeded timeout of 5000 ms for a hook`, **zero** assertions, at
 load averages of 119–579 from outside this fleet. The proof is running it both
-ways on the same commit, never re-labelling it. One run had to be cleared of a
-real suspicion first: the branch was scoped to `packages/app-mcp` while
-`api#test` failed, so `apps/api`'s dependency on `dossier-app-mcp` was checked
-directly — absent from both its `package.json` and its source, so the branch
-could not reach it.
+ways on the same commit, never re-labelling it.
 
-All merged worktrees removed and **all merged branches deleted**, each verified
-by merge commit *and* `ahead == 0`, with a negative control. `main` is behind the
+All merged worktrees removed and every merged branch deleted, each verified by
+merge commit *and* `ahead == 0`, with a negative control. `main` is behind the
 integration branch and is brought forward when the round closes; **`origin/main`
-stays at `0.19.0` and nothing is public.**
+stays at `v0.19.0`, 637 commits behind, and nothing is public.**
 
 ### Instruments that reported a fact about themselves, not the world
 
