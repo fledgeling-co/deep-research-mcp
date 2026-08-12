@@ -404,13 +404,97 @@ textarea,input,select{font-family:var(--sans);font-size:13px;padding:9px 11px;bo
     <div class="card"><div class="between"><b class="sm">Quarterly</b><span class="mono">$37.90</span></div></div>
     <div class="card"><div class="between"><b class="sm">Annual</b><span class="mono">$138.00</span></div></div>
     <button class="btn btn-red">Subscribe</button>
+    <button class="btn btn-ghost">Restore purchases</button>
     <button class="btn btn-ghost">Use my own endpoint instead</button>
     <p class="xs faint" style="margin:0;line-height:1.5">One subscription entitles you on iPhone, iPad, Mac and the web — bought once, wherever you buy it.</p>
   </div>
   <div class="tabs"><a href="#"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
     <a href="#"><b>≡</b>Spend</a><a href="#" class="on"><b>⚙</b>Settings</a></div>
 </div>
-<figcaption><b>Subscription</b><span>StoreKit price carries the +15%, and the free path stays on screen rather than being buried.</span></figcaption></figure>
+<figcaption><b>Subscription</b><span>StoreKit price carries the +15%, and the free path stays on screen rather than being buried. Restore is a ghost, not a red — an App Store reviewer looks for it, and it is not the thing this screen is asking you to do.</span></figcaption></figure>
+
+<!-- PAYWALL · IN FLIGHT -->
+<figure><div class="ph"><div class="island"></div>
+  <div class="stat"><span>9:41</span><span>▮▮▮ ◉</span></div>
+  <div class="nav"><div class="s">Or keep using your own Macs, free</div><div class="t">Run in the cloud</div></div>
+  <div class="body stack">
+    <p class="sm muted" style="margin:0">Your Macs are asleep. Cloud runs happen on our machines with our provider accounts.</p>
+    <div class="card" style="border-color:var(--ink)">
+      <div class="between"><b class="sm">Monthly</b><span class="mono">$13.80</span></div>
+      <p class="mono xs faint" style="margin:5px 0 0">$12 on the web. The difference is Apple's cut.</p></div>
+    <div class="card" style="opacity:.5"><div class="between"><b class="sm">Quarterly</b><span class="mono">$37.90</span></div></div>
+    <div class="card" style="opacity:.5"><div class="between"><b class="sm">Annual</b><span class="mono">$138.00</span></div></div>
+    <!-- Still the ONE filled red on this viewport: the button is in a working
+         state, not a second moment. The other plans dim because a second tap
+         during a live purchase is a second purchase. -->
+    <button class="btn btn-red">Contacting the App Store…</button>
+    <p class="xs faint" style="margin:0;line-height:1.5">Apple is handling the payment. Nothing is charged until it confirms.</p>
+  </div>
+  <div class="tabs"><a href="#"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
+    <a href="#"><b>≡</b>Spend</a><a href="#" class="on"><b>⚙</b>Settings</a></div>
+</div>
+<figcaption><b>Purchase in flight</b><span>The sheet is Apple's; this is what is behind it. The other plans dim rather than vanish — a purchase that is running has not decided anything yet.</span></figcaption></figure>
+
+<!-- PAYWALL · DEFERRED (Ask to Buy) -->
+<figure><div class="ph"><div class="island"></div>
+  <div class="stat"><span>9:41</span><span>▮▮▮ ◉</span></div>
+  <div class="nav"><div class="s">Or keep using your own Macs, free</div><div class="t">Run in the cloud</div></div>
+  <div class="body stack">
+    <div class="card" style="border-color:var(--warn);background:var(--warn-wash)">
+      <span class="chip chip-warn">Waiting for approval</span>
+      <div class="sm" style="font-weight:500;margin:7px 0 3px">Apple has asked for approval</div>
+      <p class="xs" style="margin:0;color:var(--ink-secondary);line-height:1.5">Nothing has been charged. Your subscription starts by itself the moment it is approved — you don't need to keep this screen open.</p>
+    </div>
+    <div class="lab" style="margin-top:4px">While you wait</div>
+    <div class="row"><span class="grow sm">Runs on your own Macs</span><span class="chip chip-ok">Free, as always</span></div>
+    <div class="row"><span class="grow sm">Cloud runs</span><span class="chip">Needs the subscription</span></div>
+    <!-- No Subscribe button, and no red at all. A second tap here is a second
+         purchase request against a decision that has already been asked for. -->
+    <button class="btn btn-ghost">Use my own endpoint instead</button>
+  </div>
+  <div class="tabs"><a href="#"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
+    <a href="#"><b>≡</b>Spend</a><a href="#" class="on"><b>⚙</b>Settings</a></div>
+</div>
+<figcaption><b>Deferred · Ask to Buy</b><span>Not an error and not drawn as one — warn, never <span class="tok"><i style="background:var(--error)"></i>--error</span>. The Subscribe button is gone rather than disabled, because the request has already been made.</span></figcaption></figure>
+
+<!-- PAYWALL · FINISHING (recovering a purchase Apple already took) -->
+<figure><div class="ph"><div class="island"></div>
+  <div class="stat"><span>9:41</span><span>▮▮ ◉</span></div>
+  <div class="nav"><div class="s">Or keep using your own Macs, free</div><div class="t">Run in the cloud</div></div>
+  <div class="body stack">
+    <div class="card" style="border-color:var(--info);background:var(--info-wash)">
+      <span class="chip chip-info">Finishing up</span>
+      <div class="sm" style="font-weight:500;margin:7px 0 3px">Your purchase went through</div>
+      <p class="xs" style="margin:0;color:var(--ink-secondary);line-height:1.5">Apple has it. We're still confirming it here. This finishes on its own — including if you close the app or lose signal — and you are never charged twice.</p>
+    </div>
+    <div class="row"><span class="grow sm">Held by Apple</span><span class="chip chip-ok">Safe</span></div>
+    <div class="row"><span class="grow sm">Confirming with Dossier</span><span class="chip chip-info">Retrying</span></div>
+  </div>
+  <div class="tabs"><a href="#"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
+    <a href="#"><b>≡</b>Spend</a><a href="#" class="on"><b>⚙</b>Settings</a></div>
+</div>
+<figcaption><b>Purchase held, grant pending</b><span>The state the whole item turns on: money taken at Apple, entitlement not yet granted here. Signal died, or the app was killed. It says the purchase is safe because the transaction is genuinely unfinished and Apple re-delivers it.</span></figcaption></figure>
+
+<!-- PAYWALL · COULD NOT CONFIRM -->
+<figure><div class="ph"><div class="island"></div>
+  <div class="stat"><span>9:41</span><span>▮▮ ◉</span></div>
+  <div class="nav"><div class="s">Or keep using your own Macs, free</div><div class="t">Run in the cloud</div></div>
+  <div class="body stack">
+    <div class="card" style="border-color:var(--error);background:var(--error-wash)">
+      <span class="chip chip-err">Not confirmed yet</span>
+      <div class="sm" style="font-weight:500;margin:7px 0 3px">We couldn't reach Dossier</div>
+      <p class="xs" style="margin:0;color:var(--ink-secondary);line-height:1.5">Apple has your purchase and is holding it. It will be applied automatically once we can confirm it. Nothing is charged twice, and nothing is lost by waiting.</p>
+    </div>
+    <!-- The wash carries the error; the fill is spent on the way out of it.
+         An --error FILL beside --proof reads as a second red (DESIGN.md §12,
+         the same rule the breached budget bar follows). -->
+    <button class="btn btn-red">Try again</button>
+    <button class="btn btn-ghost">Use my own endpoint instead</button>
+  </div>
+  <div class="tabs"><a href="#"><b>◇</b>Fleet</a><a href="#"><b>▤</b>Reports</a>
+    <a href="#"><b>≡</b>Spend</a><a href="#" class="on"><b>⚙</b>Settings</a></div>
+</div>
+<figcaption><b>Verification failed</b><span>An error the person can do nothing about, said without alarm — because the money is not at risk. Retry is the one filled red; the failure itself is a wash.</span></figcaption></figure>
 
 <!-- STATES -->
 <figure><div class="ph"><div class="island"></div>
