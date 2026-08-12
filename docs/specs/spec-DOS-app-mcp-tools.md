@@ -289,15 +289,69 @@ is.** Two phrases, two annotations, asserted over the table.
 
 | AC | How it is held | Test |
 |---|---|---|
-| AC-T1 / AC-T2 | two exported phrases; `WRITES` and `PAID` are separate lists | `tools.test.ts` |
-| AC-T3 | `isStoppable`, exhaustive over `RunState`; per-state wording | `runs.test.ts`, `render.test.ts` |
+| AC-T1 / AC-T2 | two exported phrases; `WRITES`, `PAID` and `DESTRUCTIVE` are three separate lists | `tools.test.ts`, `rpc.test.ts`, `apps/web` `route.test.ts` |
+| AC-T3 | `isStoppable`, exhaustive over `RunState`; `STOP_SETTLED_WORDS` worded per state | `runs.test.ts`, `tools.test.ts` |
 | AC-T4 | `getRun`'s existing `run-not-found`; `RunsFailure` reused | `runs.test.ts`, `tools.test.ts` |
-| AC-T5 | `getRun`'s collection probe, unchanged | `runs.test.ts` |
-| AC-T6 | one request asserted by URL and method | `tools.test.ts` |
-| AC-T7 | exhaustive switch on `access` with a `never` tail | `render.test.ts` |
+| AC-T5 | `getRun`'s collection probe, unchanged | `runs.test.ts`, `tools.test.ts` |
+| AC-T6 | one request asserted by URL and method | `tools.test.ts`, `rpc.test.ts` |
+| AC-T7 | exhaustive switch on `access` with a `never` tail | `tools.test.ts`, `rpc.test.ts` |
 | AC-T8 | every request built from a configured origin + validated segment | `tools.test.ts` origin assertion |
 | AC-T9 | probed row, degrading to a sentence | `tools.test.ts` |
-| AC-T10 | table length | `server.test.ts`, `pack.test.ts` |
+| AC-T10 | table length | `server.test.ts`, `pack.test.ts`, `apps/web` `route.test.ts` |
+
+---
+
+## 9. Progress — delivered 12 August 2026
+
+Branch `feature/DOS-app-mcp-tools`, worktree `.worktrees/DOS-app-mcp-tools`.
+Both tools built as specified; no `apps/api` change was needed (A3 held).
+
+### Two defects found while building
+
+**1. The package was double-counting its own test suite.** `render.test.ts`
+carried `import { aRun } from './runs.test.js'`. Vitest registers the tests in
+any module a spec file imports, so every test in `runs.test.ts` was being
+registered a second time under `render.test.ts` — the suite was green and the
+count was fiction. The reported baseline of 241 contained **23 phantom
+duplicates**; the real figure was 219. Adding a second importer would have made
+it three copies, which is how it was noticed: the count rose by 67 for 24 new
+tests.
+
+The fixture moved to `runs.fixture.ts`, a module that is not itself a test, and
+all three spec files import it from there. It is still validated against the
+contract's own `runSchema` in `runs.test.ts`, so the property that mattered when
+it lived there is unchanged. 242 passed is therefore a **real** 242 where the
+old 241 was a real 219.
+
+**2. `apps/web` pinned the tool count at ten.** `/api/mcp` serves the same table
+in-process, and its route test is the one place the partition is proved over
+real HTTP rather than over the table object. It now asserts both axes there too.
+The "ten tools" wording in `route.ts` and `.env.example` had gone stale in the
+same edit.
+
+### Acceptance, for a surface with no pixels
+
+There is no Playwright lane here — the product surface is a tool table an agent
+reads. The equivalent is the transport: `rpc.test.ts` drives `stop_research` and
+`get_credits` end-to-end through real `tools/call` messages and asserts the
+rendered text and the exact URLs reached, and `apps/web`'s route test does the
+same over HTTP. `pack.test.ts` still builds the real tarball and proves no
+`@dossier/contract` runtime dependency.
+
+### Gate
+
+`pnpm exec turbo run lint typecheck build test --force` — 24 successful, 24
+total; `Cached: 0 cached, 24 total`. `dossier-app-mcp` 242 passed | 1 skipped
+(the skip is `pack.test.ts`'s, pre-existing). `packages/mcp`: 0 diff lines.
+
+Stopped before merge, as instructed.
+
+### Out-of-family gates
+
+`codex: opted out (ORCHESTRATOR.md) -> claude`. The three cross-family reviews
+this pipeline routes to `gpt-5.6-sol` (triage spec review, plan review, the
+Phase-D completeness critic) ran in-family under the fleet's
+`external-model-clis: off` policy. A logged downgrade, not a skipped gate.
 
 ---
 

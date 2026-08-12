@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CLOUD_URL_VAR, CREDENTIAL_VAR, loadConfig } from './config.js';
 import { DossierClient, type FetchLike } from './client.js';
 import { buildTools } from './tools.js';
+import { NOW, aRun } from './runs.fixture.js';
 import { INSTRUCTIONS, SERVER_VERSION } from './identity.js';
 import {
   JSON_RPC_ERRORS,
@@ -165,6 +166,60 @@ describe('tools/call', () => {
     );
     expect(result.isError).toBe(true);
     expect((result.content as { text: string }[])[0]?.text).toMatch(/is not a Dossier report id/);
+  });
+
+  // `DOS-app-mcp-tools` acceptance: the two new tools driven end-to-end through
+  // the real JSON-RPC transport, not just called as functions. For an agent
+  // surface this is the equivalent of clicking the button — everything between
+  // `tools/call` and the rendered text is exercised.
+  it('stops a run end-to-end, and says what it destroyed', async () => {
+    const stopped = { ...aRun(), state: 'cancelled', finishedAt: NOW, reason: 'Stopped.' };
+    const result = resultOf(
+      await handleRpcMessage(
+        rpc('tools/call', { name: 'stop_research', arguments: { runId: 'run_8fe3a686' } }),
+        deps(async (url) =>
+          url.endsWith('/stop')
+            ? new Response(JSON.stringify(stopped), {
+                headers: { 'content-type': 'application/json' },
+              })
+            : new Response('unexpected', { status: 500 }),
+        ),
+      ),
+    );
+    expect(result.isError).toBe(false);
+    const text = (result.content as { text: string }[])[0]?.text ?? '';
+    expect(text).toMatch(/Stopped/);
+    expect(text).toMatch(/stays spent/);
+  });
+
+  it('reads a credit balance end-to-end without ever reaching the till', async () => {
+    const urls: string[] = [];
+    const result = resultOf(
+      await handleRpcMessage(
+        rpc('tools/call', { name: 'get_credits', arguments: {} }),
+        deps(async (url) => {
+          urls.push(url);
+          return new Response(
+            JSON.stringify({
+              view: {
+                access: 'not-subscribed',
+                reason: 'Credits need a cloud subscription.',
+                plans: [{ surface: 'web', label: 'Web', price: '$12 / mo' }],
+                appleNote: 'The App Store price carries Apple’s cut.',
+                action: 'See plans',
+              },
+              now: NOW,
+            }),
+            { headers: { 'content-type': 'application/json' } },
+          );
+        }),
+      ),
+    );
+    expect(result.isError).toBe(false);
+    const text = (result.content as { text: string }[])[0]?.text ?? '';
+    expect(text).toMatch(/not available on this account/);
+    expect(text).not.toMatch(/\$0\.00/);
+    expect(urls).toEqual(['http://localhost:3100/v1/credits']);
   });
 
   it('names an unknown tool rather than throwing', async () => {
