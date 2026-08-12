@@ -5,6 +5,9 @@ import { REDIS_CLIENT, RedisRedeemAttemptStore } from './persistence/mongo.store
 import { VaultService } from './vault/vault.service';
 import { VAULT_STORE } from './vault/ports';
 import { VAULT_KEYRING, type VaultKeyringPort } from './vault/vault.keyring';
+import { ReportsService } from './reports/reports.service';
+import { ReportsController } from './reports/reports.controller';
+import { REPORT_BODY_PORT, type ReportBodyPort } from './reports/ports';
 
 /**
  * The container actually resolves, and the controllers actually instantiate.
@@ -79,5 +82,38 @@ describe('the API container', () => {
     // Named in the failure, because "false is not true" would say nothing about
     // which provider will refuse to build in production.
     expect(missing.map((provider) => provider.name)).toEqual([]);
+  });
+
+  /**
+   * `DOS-api-report-body` adds a module, a controller and two providers, so it
+   * adds the check it needs — the same bargain `DOS-key-vault` struck above.
+   *
+   * This is the only gate that would see a DI failure here. `pnpm gate` is
+   * lint, typecheck and build, and none of the three instantiates a module;
+   * `reports.service.spec.ts` and `report-body.http.spec.ts` construct their
+   * classes directly, which is exactly the blind spot that let two providers
+   * ship unable to resolve while every gate stayed green.
+   */
+  it('builds with the reports module, and its body port resolves', async () => {
+    const app = await NestFactory.create(AppModule, { abortOnError: false });
+    try {
+      await app.init();
+
+      expect(app.get(ReportsService, { strict: false })).toBeInstanceOf(ReportsService);
+
+      // The port resolves to something with the method the service calls. The
+      // service takes it by symbol, so a module that forgot to bind the token
+      // — or bound it somewhere this module does not import — fails here and
+      // nowhere else until the API refuses to start.
+      const port = app.get<ReportBodyPort>(REPORT_BODY_PORT, { strict: false });
+      expect(typeof port.read).toBe('function');
+
+      // The controller instantiates too, which is a distinct failure: a guard
+      // whose own dependencies are unresolvable takes the route down without
+      // touching the service.
+      expect(app.get(ReportsController, { strict: false })).toBeInstanceOf(ReportsController);
+    } finally {
+      await app.close();
+    }
   });
 });
