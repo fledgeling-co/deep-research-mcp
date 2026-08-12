@@ -69,7 +69,11 @@ export type SweepResult = {
 const DEFAULT_BLOB_GRACE_DAYS = 30;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-export function blobGraceMs(env: NodeJS.ProcessEnv = process.env): number {
+// A plain record rather than `NodeJS.ProcessEnv`: this app augments ProcessEnv
+// with a required `NODE_ENV`, so a case passing `{}` would not type-check — and
+// a named-key shape trips TypeScript's weak-type check against ProcessEnv in
+// the other direction. A record satisfies both ends.
+export function blobGraceMs(env: Record<string, string | undefined> = process.env): number {
   const raw = env.REPORT_BLOB_GRACE_DAYS;
   if (!raw) return DEFAULT_BLOB_GRACE_DAYS * MS_PER_DAY;
   const days = Number.parseInt(raw, 10);

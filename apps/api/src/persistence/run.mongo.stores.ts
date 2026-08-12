@@ -489,12 +489,14 @@ export class MongoRunNoticeStore implements RunNoticeStore {
    * two must agree and what proves they do.
    */
   async purgeSettled(before: number, limit: number): Promise<number> {
+    // Not `as const`: a readonly `$or` tuple does not satisfy Mongoose's
+    // FilterQuery overload, and widening it here is cheaper than casting.
     const settledBefore = {
       $or: [
         { sentAt: { $ne: null, $lte: before } },
         { sentAt: null, deadAt: { $ne: null, $lte: before } },
       ],
-    } as const;
+    };
 
     const doomed = await this.model
       .find(settledBefore, { id: 1, _id: 0 })

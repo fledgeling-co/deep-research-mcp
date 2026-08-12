@@ -92,6 +92,7 @@ function brokenStore(overrides: Partial<RunNoticeStore>): RunNoticeStore {
     bury: (id, at, reason, err) => backing.bury(id, at, reason, err),
     listByFleet: (fleetId, limit) => backing.listByFleet(fleetId, limit),
     health: (input) => backing.health(input),
+    purgeSettled: (before, limit) => backing.purgeSettled(before, limit),
     ...overrides,
   };
 }
@@ -468,6 +469,7 @@ describe('the notice outbox', () => {
         bury: (id, at, reason, err) => backing.bury(id, at, reason, err),
         listByFleet: (fleetId, limit) => backing.listByFleet(fleetId, limit),
         health: (input) => backing.health(input),
+        purgeSettled: (before, limit) => backing.purgeSettled(before, limit),
         markSent: () => Promise.reject(new Error('mongo went away mid-settle')),
       };
 

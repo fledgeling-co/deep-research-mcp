@@ -1,6 +1,6 @@
 import { DELIVERY_HEALTH_WINDOW_MS, NOTICE_RETENTION_FLOOR_MS } from '@dossier/contract';
 import { MemoryRunNoticeStore } from '../persistence/run.memory.stores';
-import type { RunNoticeStore } from '../runs/ports';
+import type { NewRunNotice, RunNoticeStore } from '../runs/ports';
 import { NoticeRetention, noticeRetentionMs } from './notice.retention';
 
 /**
@@ -20,17 +20,16 @@ import { NoticeRetention, noticeRetentionMs } from './notice.retention';
 const NOW = 1_700_000_000_000;
 const DAY = 24 * 60 * 60 * 1000;
 
-const notice = (createdAt: number) =>
-  ({
-    channel: 'run',
-    fleetId: 'fleet-a',
-    runId: 'run_1',
-    kind: 'finished',
-    title: 'Your research is ready',
-    body: 'Six sources, two contradictions.',
-    deviceIds: ['device-iphone-1'],
-    createdAt,
-  }) as const;
+const notice = (createdAt: number): NewRunNotice => ({
+  channel: 'run',
+  fleetId: 'fleet-a',
+  runId: 'run_1',
+  kind: 'finished',
+  title: 'Your research is ready',
+  body: 'Six sources, two contradictions.',
+  deviceIds: ['device-iphone-1'],
+  createdAt,
+});
 
 describe('the notice retention window', () => {
   it('defaults to thirty days when nothing is configured', () => {
