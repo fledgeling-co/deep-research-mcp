@@ -17,9 +17,13 @@ import {
   getRun,
   isRunsFailure,
   isSettled,
+  isStoppable,
   listRuns,
   runPath,
+  stopPath,
+  stopRun,
 } from './runs.js';
+import { NOW, aRun } from './runs.fixture.js';
 
 function client(handler: (url: string, init: RequestInit) => Response): {
   client: DossierClient;
@@ -39,42 +43,6 @@ function client(handler: (url: string, init: RequestInit) => Response): {
 
 const ok = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-
-export const NOW = 1_756_000_000_000;
-
-/**
- * A run exactly as `apps/api` answers one.
- *
- * **Validated by the contract's own `runSchema` at the bottom of this file**, so
- * this fixture cannot drift into a shape the wire does not carry — which is the
- * whole failure this item exists to fix. A hand-written fixture that only this
- * package believes in is how the previous client came to think a run had a
- * `runId`.
- */
-export function aRun(over: Partial<Run> = {}): Run {
-  return {
-    id: 'run_8fe3a686',
-    title: 'Do vector DBs hold 10M vectors in memory?',
-    summary: null,
-    question: 'Do vector DBs hold 10M vectors in memory?',
-    state: 'running',
-    tier: 'max',
-    targetId: 'dev_studio',
-    targetName: 'Studio Mac',
-    originDeviceId: 'dev_loft',
-    startedAt: NOW - 724_000,
-    finishedAt: null,
-    lastProgressAt: NOW - 30_000,
-    members: [
-      { id: 'gemini', label: 'gemini', state: 'running', failure: null, attempt: 0, resumeAt: null, detail: 'searching' },
-      { id: 'openai', label: 'openai', state: 'done', failure: null, attempt: 0, resumeAt: null, detail: '18 findings · 14 domains' },
-    ],
-    estimate: { lowUsd: 3, highUsd: 7 },
-    reason: null,
-    reportSlug: null,
-    ...over,
-  };
-}
 
 describe('the fixture is the wire, not this package’s idea of it', () => {
   it('parses against the contract’s own runSchema', () => {
@@ -339,5 +307,135 @@ describe('getRun and listRuns', () => {
     if (!isRunsFailure(run)) return;
     expect(run.message).toMatch(/question/);
     expect(run.message).not.toMatch(/12345/);
+  });
+});
+
+// ── stopping ─────────────────────────────────────────────────────────────────
+
+/**
+ * The partition `apps/api` enforces, declared here because it cannot be
+ * imported here.
+ *
+ * `TERMINAL_RUN_STATES` lives in `apps/api/src/runs/ports.ts` — a package this
+ * one does not depend on and must not. So `isStoppable` restates it, and this
+ * pins the restatement against every state the contract has. If `apps/api` ever
+ * moves `stalled` out of its terminal set, or the contract adds a ninth state,
+ * one of these two assertions goes red rather than a stop quietly reporting the
+ * wrong sentence.
+ */
+const API_TERMINAL_STATES: RunState[] = ['done', 'failed', 'cancelled', 'stalled'];
+
+describe('isStoppable — the third predicate', () => {
+  it('covers all eight states, and matches the API’s terminal set exactly', () => {
+    expect([...RUN_STATES].sort()).toEqual(
+      ['awaitingAnswer', 'cancelled', 'done', 'failed', 'paused', 'retrying', 'running', 'stalled'],
+    );
+    for (const state of RUN_STATES) {
+      expect(isStoppable(state), state).toBe(!API_TERMINAL_STATES.includes(state));
+    }
+  });
+
+  it('disagrees with isSettled about `stalled`, which is the reason it exists', () => {
+    // Terminal to the API — the stop endpoint will not write to it — but NOT
+    // settled to this client, which calls it `waitingOnYou`. A stop that tested
+    // `isSettled` would take the 404 from stopping a stalled run as a race.
+    expect(isStoppable('stalled')).toBe(false);
+    expect(isSettled('stalled')).toBe(false);
+    expect(dispositionOf('stalled')).toBe('waitingOnYou');
+  });
+});
+
+describe('stopRun — one 404, three meanings', () => {
+  it('POSTs to the stop route and returns the cancelled run', async () => {
+    const stopped = aRun({ state: 'cancelled', finishedAt: NOW, reason: 'Stopped.' });
+    const { client: c, calls } = client(() => ok(stopped));
+    const result = await stopRun(c, 'run_8fe3a686');
+
+    // AC-T: the ordinary stop is ONE request. The disambiguating read is on the
+    // error path only.
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(`http://localhost:3100${stopPath('run_8fe3a686')}`);
+    expect(calls[0]?.init.method).toBe('POST');
+    expect(isRunsFailure(result)).toBe(false);
+    if (isRunsFailure(result)) return;
+    expect(result.kind).toBe('stopped');
+    expect(result.run.state).toBe('cancelled');
+  });
+
+  it('reads an already-terminal run back as `already-settled`, not as an error', async () => {
+    for (const state of API_TERMINAL_STATES) {
+      const { client: c, calls } = client((url) =>
+        url.endsWith('/stop') ? new Response('No such run', { status: 404 }) : ok(aRun({ state })),
+      );
+      const result = await stopRun(c, 'run_8fe3a686');
+      expect(calls).toHaveLength(2);
+      expect(isRunsFailure(result), state).toBe(false);
+      if (isRunsFailure(result)) return;
+      expect(result.kind, state).toBe('already-settled');
+      expect(result.run.state).toBe(state);
+    }
+  });
+
+  it('reports a run that reads back live as `raced`, never as stopped', async () => {
+    const { client: c } = client((url) =>
+      url.endsWith('/stop') ? new Response('No such run', { status: 404 }) : ok(aRun({ state: 'running' })),
+    );
+    const result = await stopRun(c, 'run_8fe3a686');
+    expect(isRunsFailure(result)).toBe(false);
+    if (isRunsFailure(result)) return;
+    expect(result.kind).toBe('raced');
+  });
+
+  it('a run this fleet cannot see is the run-not-found refusal, on the existing channel', async () => {
+    // Another fleet's run is indistinguishable from a missing one, because the
+    // query is fleet-scoped. The refusal names that, and it is a `RunsFailure`
+    // — no new channel, and no seventh StartRefusal kind.
+    const { client: c } = client((url) =>
+      url.endsWith(RUNS_PATH) ? ok({ runs: [], now: NOW }) : new Response('No such run', { status: 404 }),
+    );
+    const result = await stopRun(c, 'run_elsewhere');
+    expect(isRunsFailure(result)).toBe(true);
+    if (!isRunsFailure(result)) return;
+    expect(result.kind).toBe('run-not-found');
+    expect(result.message).toMatch(/scoped to the devices your credential is paired with/);
+  });
+
+  it('a deployment with no run endpoints says so, naming DOS-run-lifecycle', async () => {
+    const { client: c } = client(() => new Response('no route', { status: 404 }));
+    const result = await stopRun(c, 'run_8fe3a686');
+    expect(isRunsFailure(result)).toBe(true);
+    if (!isRunsFailure(result)) return;
+    expect(result.kind).toBe('runs-unavailable');
+    expect(result.message).toBe(RUNS_UNAVAILABLE_MESSAGE);
+  });
+
+  it('does not disambiguate anything that is not a 404', async () => {
+    // A 401 or a 500 says what it says. Re-reading the run would turn a
+    // credential problem into a confident sentence about run ids.
+    for (const status of [401, 500]) {
+      const { client: c, calls } = client(() => new Response('nope', { status }));
+      const result = await stopRun(c, 'run_8fe3a686');
+      expect(calls, String(status)).toHaveLength(1);
+      expect(isRunsFailure(result)).toBe(true);
+    }
+  });
+
+  it('validates the run id before it builds a URL', async () => {
+    const { client: c, calls } = client(() => ok(aRun()));
+    expect(() => stopPath('../../admin')).toThrow(UnsafeSegmentError);
+    expect(calls).toHaveLength(0);
+    await expect(stopRun(c, '../../admin')).rejects.toThrow(UnsafeSegmentError);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('reports an unreadable stop body by field path, never by value', async () => {
+    const { client: c } = client((url) =>
+      url.endsWith('/stop') ? ok({ ...aRun(), question: 12345 }) : ok(aRun()),
+    );
+    const result = await stopRun(c, 'run_8fe3a686');
+    expect(isRunsFailure(result)).toBe(true);
+    if (!isRunsFailure(result)) return;
+    expect(result.message).toMatch(/question/);
+    expect(result.message).not.toMatch(/12345/);
   });
 });

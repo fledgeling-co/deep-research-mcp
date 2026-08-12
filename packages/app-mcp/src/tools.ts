@@ -7,11 +7,28 @@
  * this discipline prevents: a `readOnlyHint: true` left on a paid tool "told
  * callers a paid call was free to retry".
  *
- * So, without exception (spec D9, AC5):
+ * So, without exception (spec D9, AC5; `DOS-app-mcp-tools` D1, AC-T1/AC-T2):
  * - the one tool that spends money says **SPENDS MONEY**, states the band, and
  *   carries `readOnlyHint: false`;
+ * - the one tool that destroys work says **DESTROYS WORK IN FLIGHT**, carries
+ *   `readOnlyHint: false` AND `destructiveHint: true`, and does *not* say
+ *   SPENDS MONEY;
  * - every other tool carries `readOnlyHint: true`;
- * - and `tools.test.ts` asserts both over the table rather than trusting review.
+ * - and `tools.test.ts` asserts all of it over the table rather than trusting
+ *   review.
+ *
+ * ### Two writes, two axes
+ *
+ * `readOnlyHint: false` is what `create_research` and `stop_research` share:
+ * both write. It is not what tells them apart, and for a while this table had
+ * no way to tell them apart at all, because "not read-only" and "spends money"
+ * were the same bit.
+ *
+ * `destructiveHint` is the axis that separates them, and it is already in the
+ * protocol. `create_research` is **additive** — it brings a run into being and
+ * destroys nothing — so it is `destructiveHint: false`. `stop_research` is
+ * **subtractive**: it ends work that is running, and that cannot be un-ended.
+ * Money and destruction are independent, and each is stated in its own words.
  *
  * The tools are exported as data rather than registered inline, so the table can
  * be tested without starting a server.
@@ -31,15 +48,18 @@ import {
   readReportFile,
 } from './reports.js';
 import { getBudgets, getFleet, isControlFailure, preflightBudget } from './control.js';
-import { createRun, getRun, isRunsFailure, listRuns, TIER_VALUES } from './runs.js';
+import { getCredits } from './credits.js';
+import { createRun, getRun, isRunsFailure, listRuns, stopRun, TIER_VALUES } from './runs.js';
 import {
   renderBudgets,
   renderCreateRefusal,
+  renderCredits,
   renderFleet,
   renderReport,
   renderReportList,
   renderRun,
   renderSpendDecision,
+  renderStopOutcome,
 } from './render.js';
 import { describeConfig, type AppConfig } from './config.js';
 
@@ -72,6 +92,22 @@ export type ToolDeps = { client: DossierClient; config: AppConfig; now?: () => n
 
 /** The phrase `tools.test.ts` requires on every paid tool. */
 export const SPENDS_MONEY = 'SPENDS MONEY';
+
+/**
+ * The phrase `tools.test.ts` requires on every tool that destroys work.
+ *
+ * A second phrase rather than a wider reading of the first, because the two
+ * facts are independent and an agent needs both separately. `create_research`
+ * spends money and destroys nothing; `stop_research` destroys work and spends
+ * nothing. A single "not read-only, be careful" would tell a caller neither of
+ * the things it actually has to know.
+ *
+ * The protocol carries no `costsMoneyHint`, which is why money is a phrase here
+ * at all. It DOES carry `destructiveHint`, so that half is an annotation as
+ * well as a sentence — the annotation is what a client can gate a confirmation
+ * prompt on, and the sentence is what the model reads.
+ */
+export const DESTROYS_WORK = 'DESTROYS WORK IN FLIGHT';
 
 const NO_ARGS = z.object({});
 
@@ -242,6 +278,39 @@ export function buildTools(deps: ToolDeps): ToolDefinition[] {
     },
 
     {
+      name: 'stop_research',
+      description:
+        'Stop a research run that is in flight. THIS DESTROYS WORK IN FLIGHT: the panel stops ' +
+        'where it is, what it had gathered is discarded, and a stopped run does not resume — ' +
+        'there is no undo and no way to restart it from where it got to. It does NOT refund. ' +
+        'Money already committed stays committed, because the providers accepted the work they ' +
+        'had already been given; stopping prevents FURTHER spend rather than reversing any, and ' +
+        'nothing new is charged for stopping. Stopping a run that has already finished, failed, ' +
+        'been stopped, or stalled is not an error — it reports the state the run was already in ' +
+        'and changes nothing, so calling it twice is safe. A run started on another fleet is not ' +
+        'visible to this credential and is refused by id. Call `get_research_status` first if you ' +
+        'want to see what you would be destroying; that one is free and changes nothing.',
+      annotations: {
+        title: 'Stop a run (destroys work in flight)',
+        readOnlyHint: false,
+        // The axis that separates this from `create_research`, which also
+        // writes and is also not read-only. That one adds a run; this one ends
+        // one. A client can gate a confirmation on this bit.
+        destructiveHint: true,
+        // Stopping twice leaves the state stopping once left. This is why the
+        // already-settled case is a result rather than an error.
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+      parameters: runIdParams,
+      execute: async (raw): Promise<string> => {
+        const outcome = await stopRun(client, runIdParams.parse(raw).runId);
+        if (isRunsFailure(outcome)) return outcome.message;
+        return renderStopOutcome(outcome, now(), client);
+      },
+    },
+
+    {
       name: 'list_reports',
       description:
         'Every report this device has published, newest first: the AI-generated title, its ' +
@@ -335,6 +404,27 @@ export function buildTools(deps: ToolDeps): ToolDefinition[] {
     },
 
     {
+      name: 'get_credits',
+      description:
+        'The cloud credit balance on this account: what is available to spend now, what is ' +
+        'reserved by runs already in flight, and roughly how many runs that buys — as a band, ' +
+        'because it is a forecast. Credits pay for CLOUD execution only; running on your own Macs ' +
+        'with your own provider keys does not touch them and is free, which is what `get_budgets` ' +
+        'reports on instead. This tool reads and cannot grant: a balance rises only through a ' +
+        'verified payment made by the account holder in the Dossier app, and there is deliberately ' +
+        'no tool here that can start a top-up or move a balance. On an account without a cloud ' +
+        'subscription there is no balance to report — not a zero one — and this returns the stated ' +
+        'reason and what a subscription costs on each surface rather than an empty figure.',
+      annotations: { title: 'Credit balance (read-only)', readOnlyHint: true, openWorldHint: false },
+      parameters: NO_ARGS,
+      execute: async (): Promise<string> => {
+        const credits = await getCredits(client);
+        if (isControlFailure(credits)) return credits.message;
+        return renderCredits(credits);
+      },
+    },
+
+    {
       name: 'app_doctor',
       description:
         'What this server is pointed at, and what that deployment actually answers. Reports the ' +
@@ -392,7 +482,23 @@ export function buildTools(deps: ToolDeps): ToolDefinition[] {
         lines.push(
           isRunsFailure(runs)
             ? `- ✕ Research runs — ${runs.message}`
-            : '- ✓ Research runs — `create_research` and `get_research_status` are available',
+            : '- ✓ Research runs — `create_research`, `get_research_status` and `stop_research` ' +
+              'are available',
+        );
+
+        // Its own row rather than folded into budgets: credits and per-key
+        // budgets are two different pots (one is ours, one is yours), and a
+        // self-hosted deployment pinned to an older `apps/api` can serve the
+        // budget board without serving credits at all. A probe, like the rest.
+        const credits = await getCredits(client);
+        lines.push(
+          isControlFailure(credits)
+            ? `- ✕ Credits — ${credits.message}`
+            : `- ✓ Credits — ${
+                credits.view.access === 'entitled'
+                  ? 'a balance is available to read'
+                  : 'answered, and this account is not subscribed'
+              }`,
         );
 
         return lines.join('\n');

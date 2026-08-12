@@ -100,20 +100,32 @@ describe('tools/list', () => {
     );
   });
 
-  // AC5, over the in-process transport. A host that dropped the annotations
-  // would present the one paid tool in this product as free to retry.
-  it('carries readOnlyHint: false and SPENDS MONEY on the one tool that spends', async () => {
+  // AC5 and `DOS-app-mcp-tools` AC-T1, over the in-process transport. A host
+  // that dropped the annotations would present the one paid tool in this
+  // product as free to retry — and would present the destructive one as
+  // harmless, which is the same defect pointed at work instead of money.
+  it('carries both hazard annotations across the transport, on the right tools', async () => {
     const result = resultOf(await handleRpcMessage(rpc('tools/list'), deps()));
     const tools = result.tools as {
       name: string;
       description: string;
-      annotations: { readOnlyHint: boolean };
+      annotations: { readOnlyHint: boolean; destructiveHint?: boolean };
     }[];
 
-    const paid = tools.filter((tool) => !tool.annotations.readOnlyHint);
+    const writes = tools.filter((tool) => !tool.annotations.readOnlyHint);
+    expect(writes.map((tool) => tool.name)).toEqual(['create_research', 'stop_research']);
+
+    // Money and destruction are separate facts, and the transport carries both.
+    const paid = tools.filter((tool) => tool.description.includes('SPENDS MONEY'));
     expect(paid.map((tool) => tool.name)).toEqual(['create_research']);
-    expect(paid[0]?.description).toContain('SPENDS MONEY');
-    for (const tool of tools.filter((t) => t.name !== 'create_research')) {
+    expect(paid[0]?.annotations.destructiveHint).toBe(false);
+
+    const destructive = tools.filter((tool) => tool.annotations.destructiveHint === true);
+    expect(destructive.map((tool) => tool.name)).toEqual(['stop_research']);
+    expect(destructive[0]?.description).toContain('DESTROYS WORK IN FLIGHT');
+    expect(destructive[0]?.description).not.toContain('SPENDS MONEY');
+
+    for (const tool of tools.filter((t) => !writes.includes(t))) {
       expect(tool.annotations.readOnlyHint, `${tool.name} should be read-only`).toBe(true);
     }
   });

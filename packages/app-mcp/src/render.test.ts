@@ -20,7 +20,7 @@ import {
   renderRun,
   renderSpendDecision,
 } from './render.js';
-import { aRun } from './runs.test.js';
+import { aRun } from './runs.fixture.js';
 
 const client = new DossierClient(
   loadConfig({

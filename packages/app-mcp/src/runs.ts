@@ -51,6 +51,8 @@ import { safeSegment } from './client.js';
 
 export const RUNS_PATH = '/v1/runs';
 export const runPath = (runId: string): string => `${RUNS_PATH}/${safeSegment(runId)}`;
+/** The stop route. `runPath` has already validated the segment. */
+export const stopPath = (runId: string): string => `${runPath(runId)}/stop`;
 
 export type { Run, RunListResponse, RunState, RunTier, StartRunResponse };
 
@@ -92,6 +94,48 @@ export function dispositionOf(state: RunState): RunDisposition {
 
 export function isSettled(state: RunState): boolean {
   return dispositionOf(state) === 'settled';
+}
+
+/**
+ * Will `POST /v1/runs/:id/stop` actually write to a run in this state?
+ *
+ * **A third predicate, because the two that already exist answer other
+ * questions and disagree with each other about `stalled`.**
+ *
+ * `apps/api`'s `TERMINAL_RUN_STATES` — `done`, `failed`, `cancelled`, `stalled`
+ * — asks *may this run still be written to*, and `RunsService.cancel` returns
+ * `null` for every member of it, which the controller turns into a 404.
+ * `dispositionOf` asks *should you wait for this*, and calls `stalled`
+ * `waitingOnYou` rather than `settled`, because a stalled run has not finished
+ * — it has stopped making progress.
+ *
+ * Both are right about their own question. Neither answers this one. A stop
+ * that tested `isSettled` would read the 404 from stopping a stalled run as an
+ * inconsistency and report a race for the most ordinary case there is.
+ *
+ * `TERMINAL_RUN_STATES` is not importable here — it lives in `apps/api`, which
+ * this package does not depend on and must not — so the partition is declared
+ * exhaustively and pinned against all eight states by a test. A ninth state
+ * added to the contract fails to compile here rather than defaulting to
+ * stoppable.
+ */
+export function isStoppable(state: RunState): boolean {
+  switch (state) {
+    case 'running':
+    case 'retrying':
+    case 'awaitingAnswer':
+    case 'paused':
+      return true;
+    case 'done':
+    case 'failed':
+    case 'cancelled':
+    case 'stalled':
+      return false;
+    default: {
+      const exhaustive: never = state;
+      return exhaustive;
+    }
+  }
 }
 
 // ── the responses, as `apps/api` actually answers them ───────────────────────
@@ -280,6 +324,60 @@ export async function listRuns(
   if (!read.ok) return read;
   const bounded = Math.min(Math.max(Math.trunc(limit), 1), 200);
   return { runs: read.value.runs.slice(0, bounded), now: read.value.now };
+}
+
+// ── stop ─────────────────────────────────────────────────────────────────────
+
+/**
+ * What stopping a run turned out to mean.
+ *
+ * Three outcomes, none of which is a failure. The two that ARE failures — no
+ * such run on this fleet, and a deployment with no run endpoints — come back as
+ * `RunsFailure`, the channel every other run tool already returns on. No new
+ * error channel is introduced for the stop, and no seventh `StartRefusal` kind:
+ * that union is the vocabulary of refusing to START a run, six ways about
+ * money, keys and dispatch, and none of them can describe a stop.
+ */
+export type StopOutcome =
+  /** It was live, and it is not any more. */
+  | { kind: 'stopped'; run: Run }
+  /** It had already reached a state the API will not write to. Not an error. */
+  | { kind: 'already-settled'; run: Run }
+  /** The stop 404'd but the run reads as live. Stated, never reported as success. */
+  | { kind: 'raced'; run: Run };
+
+/**
+ * Stop a run, and resolve the 404 that means three different things.
+ *
+ * `RunsService.cancel` returns `null` both for a run this fleet cannot see and
+ * for one already in `TERMINAL_RUN_STATES`, and the controller maps `null` to
+ * `NotFoundException('No such run')`. A deployment with no run endpoints answers
+ * 404 for the same path. Three conditions, one status.
+ *
+ * Rather than guess from a body it does not control, this re-reads the run —
+ * the same move `getRun` makes, and it is `getRun` that gets called, because it
+ * has already separated *absent endpoint* from *absent run* by probing the
+ * collection. So one follow-up call resolves all three, and it happens only on
+ * the error path: an ordinary stop is a single request.
+ */
+export async function stopRun(
+  client: DossierClient,
+  runId: string,
+): Promise<StopOutcome | RunsFailure> {
+  const result = await client.json<unknown>(stopPath(runId), { method: 'POST' });
+  if (result.ok) {
+    const read = parsed(runResponseSchema, result.value, 'stopped run');
+    return read.ok ? { kind: 'stopped', run: read.value } : read;
+  }
+  // Only a 404 is ambiguous. A 401, a 500 or a timeout says what it says.
+  if (result.kind !== 'absent') return toFailure(result);
+
+  const current = await getRun(client, runId);
+  if (isRunsFailure(current)) return current;
+
+  return isStoppable(current.state)
+    ? { kind: 'raced', run: current }
+    : { kind: 'already-settled', run: current };
 }
 
 const FAILURE_KINDS = new Set(['runs-unavailable', 'run-not-found', 'failed']);
