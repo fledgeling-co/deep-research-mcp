@@ -1043,7 +1043,7 @@ input[type=text],input[type=password],textarea,select{
   <div class="shead"><h2>Needs attention</h2>
     <p>The popover when the menu bar has grown its dot. Two things happened that a person asked for and did not get.</p></div>
 
-  <p class="note">The menu bar adds a <em>dot</em> rather than a colour, because the icon is a template image and a tinted one would invert wrong on a dark bar. The dot says something is here; this list is the only place that says what. Two lifetimes are drawn together on purpose. A <strong>refused request</strong> is an event — it is held until the app is relaunched and the five most recent are kept. A <strong>suppressed report</strong> is a standing condition: it is recomputed every tick and disappears the moment its cause does, so nothing has to expire it and no window is invented. Neither is a run, so neither carries the dark block.</p>
+  <p class="note">The menu bar adds a <em>dot</em> rather than a colour, because the icon is a template image and a tinted one would invert wrong on a dark bar. The dot says something is here; this list is the only place that says what — so <strong>every reason the dot can light has a row here</strong>, and there is no state where the dot is lit and this list is empty. Two lifetimes are drawn together on purpose. An <strong>event</strong> — a refused request, a report that went out and came back badly — is held until the app is relaunched, and the five most recent are kept. A <strong>standing condition</strong> — a breached budget, a suppressed report — is recomputed every tick and disappears the moment its cause does, so nothing has to expire it and no window is invented. None of these is a run, so none of them carries the dark block, and none is a filled red bar: this panel's one filled red moment is still <em>Start research</em>, so every row carries its role by chip.</p>
 
   <div style="max-width:430px">
     <div class="mbar">
@@ -1058,13 +1058,27 @@ input[type=text],input[type=password],textarea,select{
         <span class="chip chip-ok"><span class="dot dot-ok"></span>Keyed</span>
       </div>
 
-      <div class="lab" style="margin-bottom:6px">Needs attention · 2</div>
+      <div class="lab" style="margin-bottom:6px">Needs attention · 4</div>
       <div class="row" style="padding-top:6px">
+        <span class="grow">
+          <div class="sm" style="font-weight:500">A budget needs attention</div>
+          <div class="xs muted">OpenAI has spent $26.10 of its $25 ceiling for Aug.</div>
+        </span>
+        <span class="chip chip-warn">Budget</span>
+      </div>
+      <div class="row">
         <span class="grow">
           <div class="sm" style="font-weight:500">A request was refused</div>
           <div class="xs muted">That request carried no question, so nothing was started and nothing was charged.</div>
         </span>
         <span class="chip chip-warn">Refused</span>
+      </div>
+      <div class="row">
+        <span class="grow">
+          <div class="sm" style="font-weight:500">A progress report did not get through</div>
+          <div class="xs muted">The fleet rejected this Mac’s credential.</div>
+        </span>
+        <span class="chip chip-warn">Failed</span>
       </div>
       <div class="row">
         <span class="grow">

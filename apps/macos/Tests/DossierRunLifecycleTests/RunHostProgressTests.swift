@@ -288,6 +288,54 @@ final class RunHostProgressTests: XCTestCase {
         XCTAssertEqual(transport.reports.count, 1)
     }
 
+    // MARK: - DOS-run-attention A4: the error reaches a person
+
+    /// End to end, through the real host, to the file the shell reads.
+    ///
+    /// `progressReportErrors` was computed on every tick and read by nothing
+    /// outside this suite — the same condition `refusals` and
+    /// `progressReportsSuppressed` were in before `HostNotices`. Asserting it on
+    /// the `TickReport` alone would have re-created that: a value that is correct
+    /// and reaches nobody.
+    func testARejectedReportReachesTheStatusFileAsItsOwnKind() throws {
+        transport.defaultOutcome = .unauthorised
+        let dispatcher = makeDispatcher()
+        let host = makeHost(dispatcher, progress: makeReporter())
+
+        try writeStartIntent()
+        _ = tick(host)
+
+        let snapshot = try JSONDecoder().decode(
+            StatusSnapshot.self, from: Data(contentsOf: paths.statusFile)
+        )
+        let delivery = snapshot.attention.filter { $0.kind == .delivery }
+        XCTAssertEqual(delivery.map(\.message), ["The fleet rejected this Mac's credential."])
+        XCTAssertTrue(snapshot.needsAttention, "and the menu bar says there is something to read")
+    }
+
+    /// A rejected report is not a run stopping. The run carries on, and nothing
+    /// about this row may reach the dark terminal block — which DESIGN.md
+    /// reserves for a run that is actually executing.
+    func testARejectedReportDoesNotDisturbTheRunItWasReporting() throws {
+        transport.defaultOutcome = .unauthorised
+        let dispatcher = makeDispatcher()
+        let host = makeHost(dispatcher, progress: makeReporter())
+
+        try writeStartIntent()
+        _ = tick(host)
+
+        let snapshot = try JSONDecoder().decode(
+            StatusSnapshot.self, from: Data(contentsOf: paths.statusFile)
+        )
+        let run = try XCTUnwrap(snapshot.runs.first)
+        XCTAssertEqual(run.state, .running, "the delivery failed, not the run")
+        XCTAssertNil(run.reason)
+        XCTAssertTrue(
+            snapshot.attention.allSatisfy { $0.kind != .failure },
+            "a report that did not arrive is not a run that stopped"
+        )
+    }
+
     // MARK: - DOS-macos-credential — one verdict, and it destroys nothing
 
     /// The 401 handler is still this reporter's. What changed is where the

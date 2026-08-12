@@ -76,6 +76,101 @@ final class HostNoticesTests: XCTestCase {
         XCTAssertEqual(rows.map(\.kind), [.refusal, .suppressed])
     }
 
+    // MARK: - A4/A5: the delivery channel
+
+    private let rejected = "The fleet rejected this Mac's credential."
+
+    /// The other half of the reporter's answer. `progressReportsSuppressed` is
+    /// what was never sent; `progressReportErrors` is what went out and came back
+    /// badly, and it was computed on every tick and read by nothing.
+    func testADeliveryErrorReachesTheListAsItsOwnKind() {
+        let rows = HostNotices().rows(refusals: [], deliveryErrors: [rejected], suppressed: [])
+
+        XCTAssertEqual(rows.map(\.kind), [.delivery])
+        XCTAssertEqual(rows.first?.message, rejected)
+    }
+
+    /// An event, like a refusal — not a standing condition. A report that was
+    /// rejected once will not be rejected again to remind you.
+    func testADeliveryErrorOutlivesTheTickItHappenedOn() {
+        let notices = HostNotices()
+        _ = notices.rows(refusals: [], deliveryErrors: [rejected], suppressed: [])
+
+        let later = notices.rows(refusals: [], suppressed: [])
+        XCTAssertEqual(later.map(\.kind), [.delivery])
+        XCTAssertEqual(later.first?.message, rejected)
+    }
+
+    func testARepeatedDeliveryErrorIsHeldOnce() {
+        let notices = HostNotices()
+        _ = notices.rows(refusals: [], deliveryErrors: [rejected], suppressed: [])
+        let rows = notices.rows(refusals: [], deliveryErrors: [rejected], suppressed: [])
+
+        XCTAssertEqual(rows.count, 1)
+    }
+
+    /// Events before standing conditions, which is the grouping the mock's note
+    /// draws: a refusal and a rejected report happened, a suppression simply is.
+    func testEventsLeadAndTheStandingConditionFollows() {
+        let rows = HostNotices().rows(
+            refusals: ["refused"], deliveryErrors: [rejected], suppressed: [notPaired]
+        )
+
+        XCTAssertEqual(rows.map(\.kind), [.refusal, .delivery, .suppressed])
+    }
+
+    /// Five is the budget for the LIST, not five per channel. Two channels
+    /// holding five apiece would make the popover the log the cap exists to
+    /// prevent.
+    func testTheHeldCapIsSharedAcrossBothEventChannels() {
+        let notices = HostNotices()
+        for index in 1...4 {
+            _ = notices.rows(refusals: ["refusal \(index)"], suppressed: [])
+        }
+        for index in 1...4 {
+            _ = notices.rows(refusals: [], deliveryErrors: ["error \(index)"], suppressed: [])
+        }
+
+        let rows = notices.rows(refusals: [], suppressed: [])
+        XCTAssertEqual(rows.count, HostNotices.maximumRefusals)
+        XCTAssertEqual(
+            rows.filter { $0.kind == .delivery }.count, 4,
+            "the newest events survive; the oldest refusals are dropped first"
+        )
+    }
+
+    /// Ids must not collide across the channels — they are the list's identity
+    /// in a `ForEach`, and two rows sharing one is a rendering bug.
+    func testIdsAreUniqueAcrossEveryChannel() {
+        let rows = HostNotices().rows(
+            refusals: ["a", "b"], deliveryErrors: ["c"], suppressed: [notPaired, "other"]
+        )
+
+        XCTAssertEqual(Set(rows.map(\.id)).count, rows.count)
+    }
+
+    /// A delivery failure is a warning: something a person expected to happen did
+    /// not. A suppression stays neutral beside it.
+    func testADeliveryErrorReadsAsAWarningAndASuppressionDoesNot() {
+        let model = PopoverModel.make(
+            from: StatusLoad(
+                snapshot: StatusSnapshot(
+                    updatedAt: 1_754_000_000_000,
+                    attention: [
+                        StatusSnapshot.Attention(id: "d", kind: .delivery, message: rejected),
+                        StatusSnapshot.Attention(id: "s", kind: .suppressed, message: notPaired),
+                    ]
+                ),
+                outcome: .loaded
+            ),
+            now: Date(timeIntervalSince1970: 1_754_000_000)
+        )
+
+        XCTAssertEqual(model.attention.map(\.chipTitle), ["Failed", "Not sent"])
+        XCTAssertEqual(model.attention.map(\.isWarning), [true, false])
+        XCTAssertEqual(model.attention.first?.detail, rejected)
+    }
+
     // MARK: - A9
 
     /// The reason `Kind` needed a lenient decoder before it could grow a case.

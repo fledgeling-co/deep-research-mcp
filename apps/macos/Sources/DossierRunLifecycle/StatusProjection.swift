@@ -209,11 +209,20 @@ public struct StatusWriter: Sendable {
             budgets: budgets,
             fleet: fleet,
             spendThisMonth: spendThisMonth,
-            // The runs' own rows first, then the host's. A question waiting on
-            // an answer and a failed run are about work in flight; a refused
-            // request and a suppressed report are about the machine, and the
-            // work is what a person came to look at.
-            attention: records.compactMap { RunProjection.attention($0, now: now) } + notices,
+            // The runs' own rows first, then the budgets, then the host's. A
+            // question waiting on an answer and a failed run are about work in
+            // flight, and the work is what a person came to look at. A breached
+            // budget comes next because it is the thing that stops the *next*
+            // run, which is more actionable than a standing condition about the
+            // machine. A refused request, a rejected report and a suppressed one
+            // are about the machine, and come last.
+            //
+            // Every clause of `needsAttention` has a producer among these three,
+            // which is what `StatusProjectionInvariantTests` asserts: a composed
+            // snapshot cannot raise the menu bar's dot and leave this list empty.
+            attention: records.compactMap { RunProjection.attention($0, now: now) }
+                + BudgetAttention.rows(for: budgets)
+                + notices,
             runners: runners
         )
     }

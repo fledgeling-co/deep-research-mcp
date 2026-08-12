@@ -600,7 +600,7 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
             self.message = message
         }
 
-        public enum Kind: String, Codable, Equatable, Sendable {
+        public enum Kind: String, Codable, Equatable, Sendable, CaseIterable {
             case budget
             case question
             case failure
@@ -611,6 +611,16 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
             /// A standing condition, not an error: forward progress is not
             /// leaving this Mac because nothing can carry it.
             case suppressed
+            /// A progress report went out and came back badly.
+            ///
+            /// Its own case rather than either of the two it sits between,
+            /// because collapsing it into either would state something false.
+            /// Not `failure`: that means a run stopped, and the run did not —
+            /// it is running fine and its progress simply did not arrive
+            /// somewhere else. Not `suppressed`: that means nothing went wrong,
+            /// in `RunProgressReporter`'s own words, and an error is the
+            /// opposite claim.
+            case delivery
             /// Written by a newer sibling than this build knows. Stated, never
             /// guessed at — the same treatment `RunState` gets, and for a sharper
             /// reason: this enum sits inside an array decoded with
@@ -618,6 +628,10 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
             /// **entire** snapshot to `.empty`. One unknown attention row would
             /// blank the budgets, the fleet and the runs along with it, which is
             /// exactly the failure `DOS-ios-shell` shipped once already.
+            ///
+            /// This is what makes a case addable at all: `delivery` was added
+            /// after builds carrying only the five before it had shipped, and
+            /// they decode it here rather than blanking everything.
             case unrecognised
 
             public init(from decoder: Decoder) throws {
@@ -655,6 +669,19 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
     /// `stalled` counts: the brief requires it to be reported distinctly, and a
     /// state whose whole meaning is "nothing further will happen on its own"
     /// that did not raise the menu bar is a state nobody would ever see.
+    ///
+    /// **The two clauses after the first are redundant for anything this build
+    /// composed, and load-bearing for anything an older one wrote.** Every
+    /// reason the dot can light now has a producer — a failed or stalled run
+    /// becomes a `.failure` row, a breached budget becomes a `.budget` row — so
+    /// `StatusProjectionInvariantTests` can assert that a composed snapshot has
+    /// `needsAttention == !attention.isEmpty`. Reducing this to that first
+    /// clause would nonetheless be a regression: a status file written before
+    /// the budget producer existed carries the breach and no row, and the dot
+    /// would stop lighting for it. So the clauses stay as the path for that
+    /// file, and the invariant is asserted over the producer instead — which is
+    /// where the gap was. A clause added here without a producer behind it fails
+    /// that test.
     public var needsAttention: Bool {
         !attention.isEmpty
             || budgets.contains { $0.presentation.tone == .breached }
