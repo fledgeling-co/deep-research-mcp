@@ -736,13 +736,20 @@ input[type=text],input[type=password],textarea,select{
 <!-- ══════════════════════════════ LEDGER ═════════════════════════════════ -->
 <section id="ledger">
   <div class="shead"><h2>Ledger</h2><p>Every transaction is labelled with what it bought.</p></div>
-  <p class="note">A bare amount and a timestamp is not an acceptable row. Each line carries the run’s AI title and one-line summary, so a user reading their spend sees what they got — which is why title generation sits on the billing path, not just the reports list.</p>
+  <p class="note">A bare amount and a timestamp is not an acceptable row. Each line carries the run’s AI title and one-line summary, so a user reading their spend sees what they got — which is why title generation sits on the billing path, not just the reports list. Until the generated pair arrives the row shows the person’s own words and says the summary is <b>pending</b>; the row is the same row before and after the swap. Nothing is invented for a run that produced no report — it says so, in the one place whose whole claim is that it does not guess.</p>
   <div class="win"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>
     <span class="sm" style="font-weight:500;margin-left:6px">Ledger</span></div>
     <div style="padding:14px 24px 20px">
       <div class="between" style="padding-bottom:12px;border-bottom:1px solid var(--rule-strong)">
         <span class="lab">August 2026</span>
         <span class="mono sm">$58.60 across 11 runs</span>
+      </div>
+      <div class="row">
+        <span class="grow"><div class="sm" style="font-weight:500">Managed Postgres pricing, by workload shape</div>
+          <div class="xs muted trunc">Summary pending — this run’s label is provisional.</div>
+          <div class="mono xs faint">9 Aug 09:12 · gemini max · panel of 3</div></span>
+        <span class="chip">Committed</span>
+        <span class="mono sm" style="width:70px;text-align:right">$6.80</span>
       </div>
       <div class="row">
         <span class="grow"><div class="sm" style="font-weight:500">Vector DB memory claims, vendor by vendor</div>
@@ -767,6 +774,18 @@ input[type=text],input[type=password],textarea,select{
           <div class="xs muted trunc">Cancelled after 4 minutes — the estimate already committed is not refunded.</div>
           <div class="mono xs faint">29 Jul 11:02 · cancelled</div></span>
         <span class="mono sm" style="width:70px;text-align:right">$0.90</span>
+      </div>
+      <div class="row">
+        <span class="grow"><div class="sm" style="font-weight:500">Open-source licence obligations for bundled fonts</div>
+          <div class="xs muted trunc">The title for this run could not be generated.</div>
+          <div class="mono xs faint">27 Jul 08:31 · perplexity fast</div></span>
+        <span class="mono sm" style="width:70px;text-align:right">$1.55</span>
+      </div>
+      <div class="row">
+        <span class="grow"><div class="sm" style="font-weight:500">Edge caching for signed media URLs</div>
+          <div class="xs muted trunc">This run produced no report to summarise.</div>
+          <div class="mono xs faint">26 Jul 19:47 · failed</div></span>
+        <span class="mono sm" style="width:70px;text-align:right">$1.20</span>
       </div>
     </div>
   </div>
