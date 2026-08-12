@@ -9,6 +9,8 @@ import { NoticeRetention } from './push/notice.retention';
 import { ReportsService } from './reports/reports.service';
 import { ReportsController } from './reports/reports.controller';
 import { REPORT_BODY_PORT, type ReportBodyPort } from './reports/ports';
+import { VAULT_RELEASE_LOG, type VaultReleaseLogStore } from './vault/vault-release-log.ports';
+import { VaultHistoryController, VaultHistoryService } from './admin/vault-history.controller';
 
 /**
  * The container actually resolves, and the controllers actually instantiate.
@@ -139,6 +141,50 @@ describe('the API container', () => {
       // It resolves AND its dependency is live: a sweep over an empty outbox
       // returns zero rather than throwing on an undefined store.
       await expect(retention.sweepOnce(Date.now())).resolves.toBe(0);
+    } finally {
+      await app.close();
+    }
+  });
+
+  /**
+   * `DOS-vault-history` adds a controller, a service and a store, so it adds
+   * the check it needs — the same bargain the three above struck.
+   *
+   * Two distinct failures are covered here and by nothing else. `VaultService`
+   * gained a THIRD symbol-provided constructor parameter, so the container
+   * would refuse to build if `VAULT_RELEASE_LOG` were bound in the Mongo branch
+   * and not the memory one — a difference no unit test sees, because every unit
+   * test constructs the service by hand. And `VaultHistoryService` takes three
+   * symbols that `AdminModule` does not provide (they arrive from the global
+   * `PersistenceModule`), which is precisely the wiring that resolves when a
+   * spec passes the stores in directly and fails when Nest builds it.
+   */
+  it('builds with the vault release log, and the history controller resolves', async () => {
+    const app = await NestFactory.create(AppModule, { abortOnError: false });
+    try {
+      await app.init();
+
+      // Bound in the branch these tests actually run in. A binding present in
+      // only one of the two branches is the shape that ships green and fails on
+      // the deployment that has MONGODB_URI set.
+      const log = app.get<VaultReleaseLogStore>(VAULT_RELEASE_LOG, { strict: false });
+      expect(typeof log.append).toBe('function');
+      expect(typeof log.forKey).toBe('function');
+
+      // The controller instantiates, which is a distinct failure from the
+      // service resolving: a controller whose guard cannot resolve takes the
+      // route down without touching the service.
+      expect(app.get(VaultHistoryService, { strict: false })).toBeInstanceOf(VaultHistoryService);
+      expect(app.get(VaultHistoryController, { strict: false })).toBeInstanceOf(
+        VaultHistoryController,
+      );
+
+      // And the dependency is live rather than merely present: a read against a
+      // key nothing has ever touched returns an empty history instead of
+      // throwing on an undefined store.
+      await expect(
+        log.forKey({ fleetId: 'flt_nobody', provider: 'gemini', limit: 1 }),
+      ).resolves.toEqual([]);
     } finally {
       await app.close();
     }
