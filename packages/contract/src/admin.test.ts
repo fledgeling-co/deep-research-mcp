@@ -166,6 +166,7 @@ describe('the composed view', () => {
     ledger: [],
     devices: [],
     tenancies: [],
+    unstampedRecords: 0,
     audit: [],
     readAt: 1_754_000_000_000,
     readFrom: ['api'],
@@ -173,6 +174,43 @@ describe('the composed view', () => {
 
   it('parses the composed answer', () => {
     expect(adminSubjectViewSchema.safeParse(view).success).toBe(true);
+  });
+
+  /**
+   * A holder and the date it took the fleet are ONE field, so the pair cannot
+   * disagree. An account id with no date would read as "held by somebody since
+   * nothing" — a state the store cannot produce, because `link()` stamps
+   * `linkedAt` in the same `$setOnInsert` that creates the row.
+   */
+  it('has no representation for a holder without a start date', () => {
+    const held = { ...view, subject: { kind: 'fleet' as const, id: 'flt_1' } };
+    expect(
+      adminSubjectViewSchema.safeParse({ ...held, heldBy: { accountId: 'acct_1' } }).success,
+    ).toBe(false);
+    expect(adminSubjectViewSchema.safeParse({ ...held, heldBy: 'acct_1' }).success).toBe(false);
+    expect(
+      adminSubjectViewSchema.safeParse({
+        ...held,
+        heldBy: { accountId: 'acct_1', linkedAt: 1_754_000_000_000 },
+      }).success,
+    ).toBe(true);
+  });
+
+  /**
+   * The live holder cannot be given an end date, which is what stops it being
+   * rendered as, or alongside, the ended tenancies below it.
+   */
+  it('refuses an end date on the live holder', () => {
+    const withEnd = {
+      ...view,
+      heldBy: { accountId: 'acct_1', linkedAt: 1_754_000_000_000, releasedAt: 1_754_900_000_000 },
+    };
+    expect(adminSubjectViewSchema.safeParse(withEnd).success).toBe(false);
+  });
+
+  it('counts undecidable records as a whole number, never a negative', () => {
+    expect(adminSubjectViewSchema.safeParse({ ...view, unstampedRecords: 3 }).success).toBe(true);
+    expect(adminSubjectViewSchema.safeParse({ ...view, unstampedRecords: -1 }).success).toBe(false);
   });
 
   it('refuses an undeclared field anywhere on it', () => {
