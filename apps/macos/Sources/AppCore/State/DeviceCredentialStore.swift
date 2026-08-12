@@ -267,6 +267,22 @@ public final class DeviceCredential: @unchecked Sendable {
 
     public var isRejected: Bool { lock.withLock { rejected } }
 
+    /// Whether bytes are stored **regardless of the rejection latch**.
+    ///
+    /// Deliberately not `state != .absent`, and the difference is the whole of the
+    /// re-pairing guard. `current` answers nil for absent *and* rejected, because a
+    /// caller about to build a request has the same thing to do either way. A caller
+    /// about to **create a new fleet** does not: pairing again while bytes are on disk
+    /// abandons the fleet those bytes belong to, along with its reports, its budgets
+    /// and every phone paired to it.
+    ///
+    /// A rejection is a latch in memory that clears on relaunch, and a revoked
+    /// credential is byte-identical to a live one — staleness is not locally
+    /// detectable (D4 above). So if `rejected` were treated as "nothing stored", one
+    /// transient 401 through a bad minute would be enough to orphan a fleet, which is
+    /// exactly the harm `reject()` refuses to make destructive.
+    public var hasStoredCredential: Bool { store.credential() != nil }
+
     /// The 401 handler's landing place. Idempotent.
     public func reject() {
         lock.withLock { rejected = true }
