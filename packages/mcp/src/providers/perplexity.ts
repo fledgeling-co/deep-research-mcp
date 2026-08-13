@@ -4,6 +4,7 @@ import type { CreateRunArgs, DeepResearchClient, FollowUpArgs } from '../gemini/
 import type { CostBand, DurationOptions } from '../gemini/cost.js';
 import { estimateDuration } from '../gemini/cost.js';
 import type { InteractionSnapshot } from '../gemini/types.js';
+import type { SpendReconciliation } from '../net/retry.js';
 import { attemptOnceThenSettle, retry, retryAfterMs } from '../net/retry.js';
 import { compact } from './types.js';
 import type {
@@ -36,6 +37,26 @@ import type {
  */
 
 const API = 'https://api.perplexity.ai';
+
+/**
+ * The async job listing, as much of it as reconciliation needs.
+ *
+ * Read back from the network, so it is parsed rather than cast (CP §1). Unknown
+ * fields are ignored and a malformed *entry* is dropped rather than failing the
+ * listing, because one bad record must not turn a knowable outcome back into an
+ * unknown one.
+ */
+const JobEntrySchema = z.object({
+  id: z.string().min(1),
+  created_at: z.number(),
+  model: z.string(),
+});
+
+const JobListSchema = z.object({
+  requests: z
+    .array(JobEntrySchema.nullable().catch(null))
+    .transform((xs) => xs.filter((x): x is z.infer<typeof JobEntrySchema> => x !== null)),
+});
 
 /**
  * The deep path uses `sonar-deep-research` and nothing else.
@@ -228,8 +249,15 @@ export function perplexityProvider(config: Config): ResearchProvider {
    * Deliberately NOT `request`: that retries four times, and a create that
    * timed out after Perplexity accepted it would then buy up to four jobs while
    * Dossier reserved for one and tracked only the last id.
+   *
+   * `reconcile` is passed only by the deep path, because only the async Sonar
+   * endpoint has a job list to reconcile against.
    */
-  const createOnce = async (path: string, init: RequestInit): Promise<unknown> =>
+  const createOnce = async (
+    path: string,
+    init: RequestInit,
+    reconcile?: (cause: unknown) => Promise<SpendReconciliation<unknown>>,
+  ): Promise<unknown> =>
     attemptOnceThenSettle(async () => {
       if (!key) throw new Error('PERPLEXITY_API_KEY is not set.');
       const res = await fetch(`${API}${path}`, {
@@ -247,6 +275,7 @@ export function perplexityProvider(config: Config): ResearchProvider {
       return await res.json();
     }, {
       provider: 'Perplexity',
+      ...(reconcile ? { reconcile } : {}),
       rateLimit: {
         onRetry: ({ attempt, delayMs }) =>
           process.stderr.write(
@@ -254,6 +283,50 @@ export function perplexityProvider(config: Config): ResearchProvider {
           ),
       },
     });
+
+  /**
+   * Was a deep job created in the window this create was open?
+   *
+   * The list carries no prompt, so the only things to match on are the model and
+   * the creation time. That is enough to tell "one job appeared" from "none did"
+   * and deliberately not enough to pick between two, which is why a second
+   * candidate stays ambiguous rather than being guessed at. Adopting the wrong
+   * concurrent job would attach this run to another run's report.
+   */
+  const reconcileDeepCreate =
+    (attemptStartedAtSec: number) =>
+    async (cause: unknown): Promise<SpendReconciliation<unknown>> => {
+      if (!key) return { outcome: 'unknown' };
+      const res = await fetch(`${API}/async/chat/completions`, {
+        headers: { authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!res.ok) return { outcome: 'unknown' };
+      const parsed = JobListSchema.safeParse(await res.json());
+      if (!parsed.success) return { outcome: 'unknown' };
+
+      // Five seconds of slack for clock skew between this machine and theirs.
+      const floor = attemptStartedAtSec - 5;
+      const candidates = parsed.data.requests.filter(
+        (j) => j.model === DEEP_MODEL && j.created_at >= floor,
+      );
+
+      if (candidates.length === 0) {
+        process.stderr.write(
+          '[dossier] perplexity create timed out and no job exists on their side; nothing was created and nothing bills. ' +
+            `Underlying failure: ${cause instanceof Error ? cause.message : String(cause)}\n`,
+        );
+        return { outcome: 'not-created' };
+      }
+      if (candidates.length > 1) return { outcome: 'unknown' };
+
+      const [job] = candidates;
+      if (!job) return { outcome: 'unknown' };
+      process.stderr.write(
+        `[dossier] perplexity create timed out but job ${job.id} was created; adopting it rather than buying a second report.\n`,
+      );
+      return { outcome: 'created', value: { id: job.id } };
+    };
 
   const client: DeepResearchClient = {
     async createRun(args: CreateRunArgs): Promise<InteractionSnapshot> {
@@ -284,20 +357,27 @@ export function perplexityProvider(config: Config): ResearchProvider {
       if (filters.domains?.length) search['search_domain_filter'] = filters.domains.slice(0, 20);
       if (filters.searchMode) search['search_mode'] = filters.searchMode;
 
-      const res = (await createOnce('/async/chat/completions', {
-        method: 'POST',
-        body: JSON.stringify({
-          request: {
-            model: DEEP_MODEL,
-            messages: [{ role: 'user', content: prompt }],
-            // Tier maps to search depth, which for this model is reasoning
-            // effort. Without it both tiers would buy the same run at
-            // different advertised prices.
-            reasoning_effort: args.tier === 'max' ? 'high' : 'medium',
-            ...search,
-          },
-        }),
-      })) as { id?: string; request_id?: string };
+      // Taken before the POST, so a create that hangs for its full minute still
+      // has a floor that predates the job Perplexity may have made from it.
+      const attemptStartedAtSec = Math.floor(Date.now() / 1000);
+      const res = (await createOnce(
+        '/async/chat/completions',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            request: {
+              model: DEEP_MODEL,
+              messages: [{ role: 'user', content: prompt }],
+              // Tier maps to search depth, which for this model is reasoning
+              // effort. Without it both tiers would buy the same run at
+              // different advertised prices.
+              reasoning_effort: args.tier === 'max' ? 'high' : 'medium',
+              ...search,
+            },
+          }),
+        },
+        reconcileDeepCreate(attemptStartedAtSec),
+      )) as { id?: string; request_id?: string };
       return {
         interactionId: encodeHandle('deep', res.id ?? res.request_id ?? ''),
         status: 'in_progress',

@@ -702,6 +702,90 @@ describe('paid creation: rejected versus unknown', () => {
     loop.cause = loop;
     expect(httpStatusOf(loop)).toBeUndefined();
   });
+
+  // A create that times out is only unknowable when nobody can be asked.
+  // Perplexity lists its async jobs, so these three cases are the difference
+  // between a $4 hole with no report and either the report or a clean answer.
+  const timedOut = (): unknown => Object.assign(new Error('The operation was aborted due to timeout'), {
+    name: 'TimeoutError',
+  });
+
+  it('RETRY-07: adopts a job the provider did create, rather than raising ambiguity', async () => {
+    let calls = 0;
+    const result = await attemptOnceThenSettle(
+      async () => {
+        calls += 1;
+        throw timedOut();
+      },
+      {
+        provider: 'Perplexity',
+        rateLimit: { sleep: never },
+        reconcile: async () => ({ outcome: 'created', value: { id: 'job-1' } }),
+      },
+    );
+    // Adopted, not re-bought: the underlying call ran exactly once.
+    expect(result).toEqual({ id: 'job-1' });
+    expect(calls).toBe(1);
+  });
+
+  it('RETRY-07: surfaces the real error once absence is established', async () => {
+    const error = await attemptOnceThenSettle(
+      async () => {
+        throw timedOut();
+      },
+      {
+        provider: 'Perplexity',
+        rateLimit: { sleep: never },
+        reconcile: async () => ({ outcome: 'not-created' }),
+      },
+    ).catch((e: unknown) => e);
+
+    // No longer ambiguous, so the caller gets the timeout itself and is not
+    // told to go and look for a charge that cannot exist.
+    expect(error).not.toBeInstanceOf(AmbiguousSpendError);
+    expect((error as Error).message).toContain('aborted due to timeout');
+  });
+
+  it('RETRY-08: a thrown or undecidable reconciliation leaves the ambiguity alone', async () => {
+    for (const reconcile of [
+      async (): Promise<never> => {
+        throw new Error('listing failed');
+      },
+      // Two concurrent jobs and no prompt on the listing: guessing would attach
+      // this run to another run's report.
+      async () => ({ outcome: 'unknown' as const }),
+    ]) {
+      const error = await attemptOnceThenSettle(
+        async () => {
+          throw timedOut();
+        },
+        { provider: 'Perplexity', rateLimit: { sleep: never }, reconcile },
+      ).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(AmbiguousSpendError);
+    }
+  });
+
+  it('RETRY-09: never reconciles a definitive rejection', async () => {
+    let asked = 0;
+    const error = await attemptOnceThenSettle(
+      async () => {
+        throw Object.assign(new Error('Perplexity 400: bad model'), { status: 400 });
+      },
+      {
+        provider: 'Perplexity',
+        rateLimit: { sleep: never },
+        reconcile: async () => {
+          asked += 1;
+          return { outcome: 'unknown' };
+        },
+      },
+    ).catch((e: unknown) => e);
+
+    // 400 already proves nothing was created; asking would be a wasted request
+    // against a provider that just refused one.
+    expect(asked).toBe(0);
+    expect((error as Error).message).toContain('bad model');
+  });
 });
 
 describe('duration estimates reflect the run, not just the tier', () => {

@@ -396,11 +396,20 @@ describe('a paid create is attempted exactly once', () => {
     tools: [],
   };
 
-  /** Count how many times the wire was hit, and fail every attempt. */
+  /**
+   * Count how many times the wire was hit with a PURCHASE, and fail every one.
+   *
+   * Only non-GET requests count. Perplexity reconciles an ambiguous create by
+   * listing its async jobs, which is a read: counting it here would report a
+   * second paid create where none happened, and the assertion below is about
+   * money rather than about traffic.
+   */
   async function attempts(client: { createRun: (a: typeof createArgs) => Promise<unknown> }, failWith: () => Response | never) {
     const original = globalThis.fetch;
     let calls = 0;
-    globalThis.fetch = async () => {
+    globalThis.fetch = async (_input: unknown, init?: { method?: string }) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'GET') return new Response(JSON.stringify({ requests: [] }), { status: 200 });
       calls += 1;
       return failWith();
     };
@@ -448,6 +457,66 @@ describe('a paid create is attempted exactly once', () => {
     } finally {
       globalThis.fetch = original;
     }
+  });
+
+  /**
+   * Drive a Perplexity create that times out, with the job listing answering
+   * `jobs`. Returns whatever `createRun` settled to.
+   */
+  async function reconciledCreate(jobs: unknown[]) {
+    const client = perplexityProvider(config).client();
+    const original = globalThis.fetch;
+    globalThis.fetch = async (_input: unknown, init?: { method?: string }) => {
+      if ((init?.method ?? 'GET').toUpperCase() === 'GET') {
+        return new Response(JSON.stringify({ requests: jobs }), { status: 200 });
+      }
+      throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+    };
+    try {
+      return await client.createRun(createArgs).catch((e: unknown) => e);
+    } finally {
+      globalThis.fetch = original;
+    }
+  }
+
+  const now = () => Math.floor(Date.now() / 1000);
+
+  it('SPEND-02: an ambiguous create with no job on the provider side is no longer ambiguous', async () => {
+    // The real case: two $4 runs failed this way and each was reported as an
+    // unknown charge, when Perplexity had created nothing at all.
+    const error = await reconciledCreate([]);
+    expect(error).not.toBeInstanceOf(AmbiguousSpendError);
+    expect(String(error)).toMatch(/aborted due to timeout/);
+  });
+
+  it('SPEND-02: a job that was created is adopted rather than abandoned', async () => {
+    const snapshot = await reconciledCreate([
+      { id: 'job-abc', created_at: now(), model: 'sonar-deep-research', status: 'CREATED' },
+    ]);
+    expect(snapshot).not.toBeInstanceOf(Error);
+    expect((snapshot as { interactionId: string }).interactionId).toContain('job-abc');
+  });
+
+  it('SPEND-02: stays ambiguous rather than guessing between two concurrent jobs', async () => {
+    // The listing carries no prompt, so nothing distinguishes this run's job
+    // from a job another run started a second earlier. Guessing would attach
+    // this run to someone else's report.
+    const error = await reconciledCreate([
+      { id: 'job-a', created_at: now(), model: 'sonar-deep-research', status: 'CREATED' },
+      { id: 'job-b', created_at: now(), model: 'sonar-deep-research', status: 'CREATED' },
+    ]);
+    expect(error).toBeInstanceOf(AmbiguousSpendError);
+  });
+
+  it('SPEND-02: ignores jobs that predate the attempt or use another model', async () => {
+    const error = await reconciledCreate([
+      { id: 'old', created_at: now() - 3600, model: 'sonar-deep-research', status: 'COMPLETED' },
+      { id: 'other-model', created_at: now(), model: 'sonar-pro', status: 'CREATED' },
+      // A malformed entry must not turn a knowable outcome back into unknown.
+      { id: '', created_at: 'not-a-number' },
+    ]);
+    expect(error).not.toBeInstanceOf(AmbiguousSpendError);
+    expect(String(error)).toMatch(/aborted due to timeout/);
   });
 
   it('passes a 4xx straight through, since nothing was created', async () => {

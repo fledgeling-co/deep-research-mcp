@@ -6,6 +6,18 @@ Dates are the release date. Costs are estimate bands, never quotes. Where a fact
 
 This project follows [semantic versioning](https://semver.org/). Until 1.0 the minor number carries breaking changes.
 
+## [Unreleased]
+
+### Fixed
+
+- **A Perplexity create that timed out was reported as an unknown charge even when Perplexity had created nothing.** Two runs failed this way in one session, 80 seconds apart, and each held a $4 reservation and produced no report. Checking Perplexity's own async job listing afterwards showed no job created within ten minutes of either attempt: nothing existed, nothing billed, and the panel ran four backends instead of five for no reason.
+
+  The rule that a paid create is attempted once is unchanged, and this does not retry anything. What changed is that an unknown outcome is now *asked about* before it is reported as unknown. Perplexity lists its async jobs, so `attemptOnceThenSettle` takes an optional reconciler and the deep path supplies one: a job created inside the attempt window is adopted rather than abandoned, a confirmed absence surfaces the real timeout instead of a warning about a charge that cannot exist, and anything else stays ambiguous exactly as before.
+
+  Ambiguity is preserved wherever it is real. The listing carries no prompt, so two concurrent `sonar-deep-research` jobs are indistinguishable and neither is adopted; adopting the wrong one would attach a run to another run's report. A reconciler that throws leaves the ambiguity untouched, a definitive rejection is never reconciled because nothing was created to look for, and the wide `/v1/agent` path has no listing to reconcile against and is left alone.
+
+  Found by reading the provider's job list during an incident review rather than from the adapter, which is the second time a real call has established something the hermetic suite could not (see the upper-case status note under 0.9.0).
+
 ## [0.19.0] - 2026-08-03
 
 ### Added

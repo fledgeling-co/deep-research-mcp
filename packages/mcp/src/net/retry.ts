@@ -284,8 +284,21 @@ export class AmbiguousSpendError extends Error {
   }
 }
 
-/** How the rate-limit retry inside {@link attemptOnceThenSettle} is bounded. */
-export interface RateLimitRetryOptions {
+/**
+ * What a reconciler established about a create whose response never arrived.
+ *
+ * `AmbiguousSpendError` is the honest answer when nothing can be looked up. Some
+ * providers can be looked up: Perplexity lists its async jobs, so "unknown"
+ * there is a question nobody asked rather than a fact. Reconciling turns the
+ * unknown into one of the two knowns, and the rule above is unchanged — a
+ * `not-created` outcome is a *finding*, not a retry.
+ */
+export type SpendReconciliation<T> =
+  | { readonly outcome: 'created'; readonly value: T }
+  | { readonly outcome: 'not-created' }
+  | { readonly outcome: 'unknown' };
+
+/** How the rate-limit retry inside {@link attemptOnceThenSettle} is bounded. */export interface RateLimitRetryOptions {
   /** Total attempts including the first. */
   readonly attempts?: number;
   /**
@@ -332,10 +345,21 @@ const RATE_LIMIT_DEFAULTS = { attempts: 3, maxTotalDelayMs: 30_000 } as const;
  * backoff, and it is bounded by attempt count, by a total-delay ceiling and by
  * the caller's deadline. A 400, 401 or 403 is not retried, because retrying a
  * malformed or unauthorised request just fails again more slowly.
+ *
+ * An optional `reconcile` sits between the ambiguity and the error. It is asked
+ * only when the outcome is genuinely unknown, and it can only ever *narrow* the
+ * answer: adopt a job the provider did create, or establish that none exists so
+ * the caller gets the real failure instead of a warning about a charge that
+ * never happened. It never authorises a retry, and a reconciler that itself
+ * fails leaves the original ambiguity untouched.
  */
 export async function attemptOnceThenSettle<T>(
   fn: () => Promise<T>,
-  opts: { readonly provider: string; readonly rateLimit?: RateLimitRetryOptions },
+  opts: {
+    readonly provider: string;
+    readonly rateLimit?: RateLimitRetryOptions;
+    readonly reconcile?: (cause: unknown) => Promise<SpendReconciliation<T>>;
+  },
 ): Promise<T> {
   const rl = opts.rateLimit ?? {};
   const attempts = Math.max(1, rl.attempts ?? RATE_LIMIT_DEFAULTS.attempts);
@@ -358,6 +382,19 @@ export async function attemptOnceThenSettle<T>(
         // not accepted, but the caller still gets the provider's own error
         // rather than an ambiguity warning that hides it.
         if (typeof status === 'number' && status < 500) throw e;
+        if (opts.reconcile) {
+          // A reconciler that throws must not make an ambiguous outcome worse
+          // than it already is, so its own failure reads as "still unknown".
+          const settled = await opts
+            .reconcile(e)
+            .catch((): SpendReconciliation<T> => ({ outcome: 'unknown' }));
+          // Created: the report is already bought, so adopting it is the only
+          // way to get what was paid for.
+          if (settled.outcome === 'created') return settled.value;
+          // Not created: no longer ambiguous. The caller gets the real failure,
+          // and nothing here decides whether to try again.
+          if (settled.outcome === 'not-created') throw e;
+        }
         throw new AmbiguousSpendError(opts.provider, e);
       }
       if (!isRateLimited(e) || attempt >= attempts) throw e;

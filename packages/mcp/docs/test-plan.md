@@ -298,6 +298,9 @@ Acceptance criteria are taken from the README's tool contracts and the tool desc
 | **RETRY-04** | The wait honours `Retry-After` first, then a delay named in the provider's message, then jittered backoff | unit: `safety` | ✓ |
 | **RETRY-05** | The rate-limit retry is bounded by attempt count, by a total-delay ceiling and by the caller's deadline | unit: `safety` | ✓ |
 | **RETRY-06** | A status carried only on a wrapped error's `cause` is still found, so a wrapped 429 is not classified fatal | unit: `safety` | ✓ |
+| **RETRY-07** | An ambiguous create is reconciled where the provider can be asked: a job that exists is adopted, a confirmed absence surfaces the real error instead of an ambiguity warning, and anything else stays ambiguous | unit: `safety` | ✓ |
+| **RETRY-08** | A reconciler that throws, or that cannot tell two concurrent jobs apart, leaves the ambiguity exactly as it was | unit: `safety` | ✓ |
+| **RETRY-09** | Reconciliation is never consulted for a definitive rejection, because nothing was created to reconcile | unit: `safety` | ✓ |
 | **BUDGET-04** | A definitively-rejected run releases its commitment as a compensating `release` line; the reservation line is never mutated or removed | unit: `runner` | ✓ |
 | **BUDGET-05** | An ambiguous failure KEEPS its commitment, because the provider may have accepted the request | unit: `runner` | ✓ |
 | **BUDGET-06** | A release can never give back more than its run reserved, so a duplicated or forged release cannot lower committed spend without bound | unit: `runner` | ✓ |
