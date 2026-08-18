@@ -172,7 +172,17 @@ export interface CliAdapter {
    * when they did not set one, and each adapter places it where its own parser
    * expects rather than having it composed in from outside.
    */
-  readonly headless: (prompt: string, model?: string) => readonly string[];
+  readonly headless: (
+    prompt: string,
+    model?: string,
+    /**
+     * Path to an MCP config file granting this member a SEARCH server and
+     * nothing else, when the caller could build one. Only the Claude adapter
+     * uses it; see {@link claudeMemberArgv} for why it is a path rather than
+     * inline JSON, and why a member that has one still gets no Dossier.
+     */
+    searchMcpConfig?: string,
+  ) => readonly string[];
   /**
    * The form to use instead when *this* binary documents it.
    *
@@ -237,14 +247,60 @@ const home = (...parts: string[]): string => join(homedir(), ...parts);
  * relocates the credentials `cliEnv` relies on: with `ANTHROPIC_API_KEY`
  * correctly stripped, the spawn answered `Not logged in · Please run /login`.
  * Denying the capability is what matters; the instructions are inert without it.
+ *
+ * ## Why this became an ALLOWLIST, and why the member gets a search server
+ *
+ * Denying tools one at a time lost the race twice. With the filesystem denied,
+ * the member spent its whole 30-minute wall clock delegating "repository
+ * surveys" to subagents through `Agent` and returned 489 characters with no
+ * sources. And the reason it kept reaching for anything other than the web was
+ * measured afterwards: asked to call `WebSearch` once and report the raw result
+ * verbatim, a spawn found the harness wrapper line present and, underneath it,
+ * prose beginning "No search tool is available to me right now" — no result
+ * blocks, no titles, no URLs, invented failure-rate figures, and a trailing
+ * "REMINDER: You MUST include the sources above in your response" with no
+ * sources above it. On a machine whose spawns resolve through a Bedrock relay,
+ * Anthropic's server-side search tool is absent, so `WebSearch` does not fail,
+ * it returns something shaped like retrieval. That is the one failure a panel
+ * cannot detect downstream, and it explains the sibling reads rather than
+ * excusing them.
+ *
+ * So a member is granted exactly what research needs — a search server, fetch,
+ * and the loader those deferred schemas require — and nothing it has been
+ * observed using to avoid researching. `ToolSearch` is load-bearing rather than
+ * incidental: search and fetch arrive deferred, so a member without it cannot
+ * call the tools it was just granted.
+ *
+ * `--strict-mcp-config` keeps the sibling route shut either way. With a search
+ * config it mounts that server and nothing else; with none it mounts nothing.
+ * There is no Dossier to ask in either case. The config is passed as a PATH and
+ * never inline, because it carries an API key and argv is readable via `ps`.
  */
-const CLAUDE_MEMBER_ISOLATION: readonly string[] = [
-  '--strict-mcp-config',
-  '--mcp-config',
-  '{"mcpServers":{}}',
-  '--disallowedTools',
-  'Read,Glob,Grep,Bash,Edit,Write,NotebookEdit',
-];
+export function claudeMemberArgv(
+  prompt: string,
+  model?: string,
+  searchMcpConfig?: string,
+): readonly string[] {
+  return [
+    '--strict-mcp-config',
+    '--mcp-config',
+    searchMcpConfig ?? '{"mcpServers":{}}',
+    '--allowedTools',
+    searchMcpConfig ? `${CLI_SEARCH_MCP_SERVER},WebFetch,ToolSearch` : 'WebFetch,ToolSearch',
+    ...(model ? ['--model', model] : []),
+    '-p',
+    prompt,
+  ];
+}
+
+/**
+ * The MCP server name a member's search tools live under.
+ *
+ * Named once because the config writer in `local.ts` and the allowlist above
+ * must agree. A mismatch mounts a server whose every tool is denied, which
+ * reads downstream as "the model chose not to search".
+ */
+export const CLI_SEARCH_MCP_SERVER = 'mcp__google-search';
 
 export const CLI_ADAPTERS: readonly CliAdapter[] = [
   {
@@ -255,12 +311,8 @@ export const CLI_ADAPTERS: readonly CliAdapter[] = [
     identity: /claude code/i,
     pathHints: ['/claude/', '/.claude/'],
     authPaths: [home('.claude.json'), home('.claude')],
-    headless: (prompt, model) => [
-      ...CLAUDE_MEMBER_ISOLATION,
-      ...(model ? ['--model', model] : []),
-      '-p',
-      prompt,
-    ],
+    headless: (prompt, model, searchMcpConfig) =>
+      claudeMemberArgv(prompt, model, searchMcpConfig),
     acceptsModel: true,
     billing:
       'Covered by a Pro/Max/Team subscription (verified 25 July 2026). Web search carries no per-search fee on a subscription, where the API charges $10 per 1,000 searches.',
@@ -581,7 +633,7 @@ export async function resolveHeadless(
   adapter: CliAdapter,
   binPath: string,
   timeoutMs = 4_000,
-): Promise<(prompt: string, model?: string) => readonly string[]> {
+): Promise<(prompt: string, model?: string, searchMcpConfig?: string) => readonly string[]> {
   const alternate = adapter.headlessAlternate;
   if (!alternate) return adapter.headless;
 

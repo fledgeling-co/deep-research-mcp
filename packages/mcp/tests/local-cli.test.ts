@@ -12,10 +12,12 @@ import {
   probeCliModel,
   resolveHeadless,
   resolveOnPath,
+  CLI_SEARCH_MCP_SERVER,
   type CliAdapter,
   cliWorkDir,
 } from '../src/local/cli.js';
 import { describeProbeAge, readModelCache, writeModelCache } from '../src/local/model-cache.js';
+import { summariseSearchSpend } from '../src/providers/local.js';
 
 /**
  * CLI detection.
@@ -420,20 +422,56 @@ describe('CLI-26: no shipped adapter sends an argument its binary rejects', () =
     expect(argv[argv.indexOf('--mcp-config') + 1]).toBe('{"mcpServers":{}}');
   });
 
-  it('passes the denied tools as ONE comma-separated token, because the flag is variadic', () => {
-    // `--disallowedTools <tools...>` passed as separate words consumes whatever
-    // follows: `--disallowedTools Read Glob Bash -p '<brief>'` ate `-p` and the
-    // brief as tool names and exited 0 having answered nothing. Same class of
-    // silent argv failure as `codex exec --search`.
+  it('grants the tools with ONE comma-separated token, because the flag is variadic', () => {
+    // `--allowedTools <tools...>` passed as separate words consumes whatever
+    // follows: the denylist this replaced ate `-p` and the brief as tool names
+    // and exited 0 having answered nothing. Same class of silent argv failure as
+    // `codex exec --search`.
     const claude = CLI_ADAPTERS.find((a) => a.id === 'claude');
     const argv = claude?.headless('a question') ?? [];
-    const denied = argv[argv.indexOf('--disallowedTools') + 1] ?? '';
-    expect(denied).toBe('Read,Glob,Grep,Bash,Edit,Write,NotebookEdit');
-    expect(denied.split(',')).toContain('Read');
+    const allowed = argv[argv.indexOf('--allowedTools') + 1] ?? '';
+    expect(allowed.split(' ')).toHaveLength(1);
     // The brief must survive as its own element, and the token after the list
     // must be a flag rather than part of it.
     expect(argv).toContain('a question');
-    expect(argv[argv.indexOf('--disallowedTools') + 2]).toMatch(/^-/);
+    expect(argv[argv.indexOf('--allowedTools') + 2]).toMatch(/^-/);
+  });
+
+  it('grants a member search, fetch and the loader those deferred schemas need — and nothing else', () => {
+    // An allowlist, because denying tools one at a time lost the race twice: with
+    // the filesystem denied the member delegated "repository surveys" to
+    // subagents through `Agent` and returned 489 characters with no sources.
+    const claude = CLI_ADAPTERS.find((a) => a.id === 'claude');
+    const argv = claude?.headless('a question', undefined, '/tmp/x.mcp.json') ?? [];
+    const allowed = (argv[argv.indexOf('--allowedTools') + 1] ?? '').split(',');
+    expect(allowed).toContain(CLI_SEARCH_MCP_SERVER);
+    expect(allowed).toContain('WebFetch');
+    // Load-bearing rather than incidental: search and fetch arrive as deferred
+    // tools, so a member without the loader cannot call what it was granted.
+    expect(allowed).toContain('ToolSearch');
+    for (const banned of ['Agent', 'Task', 'Workflow', 'Skill', 'Bash', 'Read', 'Write']) {
+      expect(allowed, banned).not.toContain(banned);
+    }
+  });
+
+  it('mounts the search server by path, never inline, because the config carries an API key', () => {
+    // argv is readable through `ps`.
+    const claude = CLI_ADAPTERS.find((a) => a.id === 'claude');
+    const argv = claude?.headless('a question', undefined, '/tmp/run.mcp.json') ?? [];
+    expect(argv[argv.indexOf('--mcp-config') + 1]).toBe('/tmp/run.mcp.json');
+    expect(argv.join(' ')).not.toMatch(/GEMINI_API_KEY/);
+    expect(argv).toContain('--strict-mcp-config');
+  });
+
+  it('mounts nothing at all when there is no search config, rather than falling back to inherited servers', () => {
+    // A member with no search is still better than a member that can read its
+    // siblings, so the empty config is the floor and never omitted.
+    const claude = CLI_ADAPTERS.find((a) => a.id === 'claude');
+    const argv = claude?.headless('a question') ?? [];
+    expect(argv[argv.indexOf('--mcp-config') + 1]).toBe('{"mcpServers":{}}');
+    expect(argv).toContain('--strict-mcp-config');
+    const allowed = (argv[argv.indexOf('--allowedTools') + 1] ?? '').split(',');
+    expect(allowed).not.toContain(CLI_SEARCH_MCP_SERVER);
   });
 
   it('keeps the brief last and the model flag intact when a model is named', () => {
@@ -702,5 +740,64 @@ describe('CLI-32: a CLI is run with stdin closed, in a scratch directory', () =>
     await chmod(bin, 0o755);
     const check = await checkHeadlessArgv(adapter({ authPaths: [authPath] }), 5_000);
     expect(check.state, 'a drained stdin must not read as a rejected argv').toBe('accepted');
+  });
+});
+
+/* ------------------------------------------------- search spend reporting ---- */
+
+/**
+ * What a member's searches cost.
+ *
+ * The provider reserves a CLI run at $0.00 because the model is subscription
+ * funded. Granting the member a search server made that a partial truth: its
+ * searches are metered Google calls. These pin the honest reporting of that.
+ */
+describe('summarising a member’s search spend', () => {
+  const line = (over: Record<string, unknown> = {}) =>
+    JSON.stringify({ grounded: true, totalTokens: 100, estimatedUsd: 0.02, ...over });
+
+  it('says nothing at all when the member had no search grant', () => {
+    // The ordinary case. An empty note would imply a cost of zero, which is a
+    // different claim from "no searches were made through us".
+    expect(summariseSearchSpend('')).toBeUndefined();
+    expect(summariseSearchSpend('   \n  \n')).toBeUndefined();
+  });
+
+  it('sums cost and tokens across searches and names the totals', () => {
+    const out = summariseSearchSpend([line(), line(), line()].join('\n')) ?? '';
+    expect(out).toMatch(/3 search\(es\)/);
+    expect(out).toMatch(/3 grounded/);
+    expect(out).toMatch(/300 tokens/);
+    expect(out).toMatch(/\$0\.0600/);
+  });
+
+  it('states plainly that the spend is outside the reserved band', () => {
+    // The whole point: a reader who sees $0.00 on the run must not conclude the
+    // searches were free.
+    const out = summariseSearchSpend(line()) ?? '';
+    expect(out).toMatch(/Billed to the Google key/);
+    expect(out).toMatch(/not part of this run's reserved cost band/);
+  });
+
+  it('refuses to present a partial sum as a total', () => {
+    const out = summariseSearchSpend([line(), line({ estimatedUsd: undefined })].join('\n')) ?? '';
+    expect(out).toMatch(/across 1 of them, the rest unpriced/);
+  });
+
+  it('says how to get a figure when nothing was priced', () => {
+    const out = summariseSearchSpend(line({ estimatedUsd: undefined })) ?? '';
+    expect(out).toMatch(/GOOGLE_SEARCH_PRICE_\*/);
+    expect(out).not.toMatch(/\$0\.0000/);
+  });
+
+  it('skips a malformed line rather than losing the whole accounting', () => {
+    // A truncated final write should cost one record, not the file.
+    const out = summariseSearchSpend([line(), '{not json', line()].join('\n')) ?? '';
+    expect(out).toMatch(/2 search\(es\)/);
+  });
+
+  it('counts an ungrounded search as a search but not as grounded', () => {
+    const out = summariseSearchSpend([line(), line({ grounded: false })].join('\n')) ?? '';
+    expect(out).toMatch(/2 search\(es\), 1 grounded/);
   });
 });

@@ -237,7 +237,7 @@ export function localCost(): CostBand {
     highUsd: 0,
     midUsd: 0,
     basis:
-      'no API charge: the run draws on your CLI subscription. It is not free in every sense, it consumes that subscription’s quota, which Dossier cannot see or meter',
+      'no API charge for the model: the run draws on your CLI subscription. It is not free in every sense — it consumes that subscription’s quota, which Dossier cannot see or meter, and where the member is granted a search server its searches are metered Google calls that are reported in the finished report rather than reserved here',
   };
 }
 
@@ -271,7 +271,15 @@ export function localProvider(config: Config, adapter: CliAdapter): ResearchProv
     socialSources: [],
     structuredOutput: false,
     fileOutput: true,
-    maxWallClockMinutes: 30,
+    // 45 rather than 30, measured. A CLI member is the slowest research path
+    // Dossier has: every search is an MCP round trip through a server it spawns
+    // per run, and it buffers its whole report to the end rather than streaming,
+    // so a kill at the ceiling loses everything rather than truncating. A
+    // five-subtopic max-tier brief landed at ~27 minutes against the old 30 —
+    // under the wire, with nothing written until minute 27. The local lane was
+    // also the stingiest of the providers while being the slowest: openai 45,
+    // gemini 60, loop 60, xai 20 (which genuinely is fast).
+    maxWallClockMinutes: 45,
     billedTo: 'subscription',
     limitations: [
       'Preferred automatically when installed, signed in and capable of the job. Set DOSSIER_PROVIDERS to keep it out.',
@@ -289,6 +297,8 @@ export function localProvider(config: Config, adapter: CliAdapter): ResearchProv
   const dir = join(config.storeDir, 'local');
   const outPath = (id: string): string => join(dir, `${id}.out`);
   const sidePath = (id: string): string => join(dir, `${id}.exit.json`);
+  /** Where the member's search server records what each search consumed. */
+  const usagePath = (id: string): string => join(dir, `${id}.usage.jsonl`);
   const pidPath = (id: string): string => join(dir, `${id}.pid.json`);
 
   const client: DeepResearchClient = {
@@ -326,6 +336,48 @@ export function localProvider(config: Config, adapter: CliAdapter): ResearchProv
       const id = `loc_${adapter.id}_${Date.now().toString(36)}${String(counter++).padStart(3, '0')}`;
       writeFileSync(outPath(id), '', { mode: 0o600 });
 
+      // A search server for the member, when we hold a key it can use.
+      //
+      // The member's own web search cannot be trusted on every host: through a
+      // Bedrock relay, Claude Code's `WebSearch` returns prose in the slot where
+      // results belong rather than failing, so a member either fabricates or
+      // goes looking for evidence it should not have. Handing it a search server
+      // of its own is what removes that pressure, and Dossier already holds the
+      // key: the same Gemini credential its own deep-research path uses.
+      //
+      // Written to a file at 0600 rather than passed inline, because it carries
+      // that key and argv is readable through `ps`. Absent when there is no key,
+      // and the adapter then mounts nothing at all — a member with no search is
+      // still better than a member that can read its siblings.
+      const searchKey = config.auth.mode === 'api-key' ? config.auth.apiKey : '';
+      let searchMcpConfig: string | undefined;
+      if (searchKey) {
+        searchMcpConfig = join(dir, `${id}.mcp.json`);
+        writeFileSync(
+          searchMcpConfig,
+          JSON.stringify({
+            mcpServers: {
+              // The server name here and CLI_SEARCH_MCP_SERVER in the adapter's
+              // allowlist are the same string by construction; a mismatch mounts
+              // a server whose every tool is denied.
+              'google-search': {
+                command: 'npx',
+                args: ['-y', 'google-search-api-mcp@0.1.0'],
+                env: {
+                  GEMINI_API_KEY: searchKey,
+                  // A log PER RUN rather than the server's shared default. The
+                  // question afterwards is "what did THIS run spend", and a
+                  // shared log answers it only by guessing at a time window —
+                  // two concurrent members would then be indistinguishable.
+                  GOOGLE_SEARCH_USAGE_LOG: usagePath(id),
+                },
+              },
+            },
+          }),
+          { mode: 0o600 },
+        );
+      }
+
       const child = spawn(
         process.execPath,
         [
@@ -339,7 +391,7 @@ export function localProvider(config: Config, adapter: CliAdapter): ResearchProv
           // The operator's model for THIS CLI, where they named one. Absent
           // otherwise, which leaves the CLI on its own default exactly as
           // before.
-          ...headless(args.prompt, config.localModels[adapter.id]),
+          ...headless(args.prompt, config.localModels[adapter.id], searchMcpConfig),
         ],
         {
           detached: true,
@@ -383,10 +435,14 @@ export function localProvider(config: Config, adapter: CliAdapter): ResearchProv
           // how `local-codex` sent `--search` for months while every run showed
           // up as an ordinary failure.
           const argvRejected = !ok && ARGV_REJECTION_PATTERN.test(markdown);
+          // What the member's searches cost, appended to the report itself. The
+          // reservation was made before any search happened, so this is the only
+          // place the number can honestly appear.
+          const spend = ok ? summariseSearchSpend(read(usagePath(interactionId))) : undefined;
           return Promise.resolve({
             interactionId,
             status: ok ? 'completed' : 'failed',
-            markdown,
+            markdown: spend ? `${markdown}\n\n---\n\n${spend}` : markdown,
             thoughts: [],
             images: [],
             ...(ok
@@ -557,8 +613,67 @@ let counter = 0;
  * progress first and the error last, so the head is the least informative part
  * of it.
  */
-export function lastLines(text: string, max = 3): string {
-  const lines = text
+/**
+ * What a member's searches cost, read back from the log its search server wrote.
+ *
+ * This exists because the provider prices a CLI run at $0.00 on the basis that it
+ * draws on a subscription, and that became a false statement the moment a member
+ * was granted a search server: the model is subscription-funded, its searches are
+ * metered Google calls. The reservation cannot know the number in advance —
+ * searches happen inside the run — so the honest place for it is the finished
+ * report, beside the evidence it paid for.
+ *
+ * Returns undefined when there is no log, the ordinary case for a member with no
+ * search grant. A malformed line is skipped rather than failing the read: a
+ * truncated final write should cost one record, not the whole accounting.
+ */
+export function summariseSearchSpend(raw: string): string | undefined {
+  const lines = raw.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
+  if (lines.length === 0) return undefined;
+
+  let searches = 0;
+  let grounded = 0;
+  let usd = 0;
+  let priced = 0;
+  let tokens = 0;
+  for (const line of lines) {
+    let rec: unknown;
+    try {
+      rec = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (typeof rec !== 'object' || rec === null) continue;
+    const r = rec as Record<string, unknown>;
+    searches += 1;
+    if (r['grounded'] === true) grounded += 1;
+    const cost = r['estimatedUsd'];
+    if (typeof cost === 'number') {
+      usd += cost;
+      priced += 1;
+    }
+    const t = r['totalTokens'];
+    if (typeof t === 'number') tokens += t;
+  }
+  if (searches === 0) return undefined;
+
+  const money =
+    priced === searches
+      ? `~$${usd.toFixed(4)}`
+      : priced > 0
+        // Naming the shortfall rather than presenting a partial sum as a total:
+        // the unpriced searches were billed too.
+        ? `~$${usd.toFixed(4)} across ${String(priced)} of them, the rest unpriced`
+        : 'not priced — set GOOGLE_SEARCH_PRICE_* on the search server for a figure';
+
+  return (
+    `_Search spend: ${String(searches)} search(es), ${String(grounded)} grounded, ` +
+    `${String(tokens)} tokens, ${money}. Billed to the Google key rather than the CLI ` +
+    `subscription, and not part of this run's reserved cost band._`
+  );
+}
+
+export function lastLines(text: string, max = 3): string {  const lines = text
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l.length > 0 && !l.startsWith('_['));
