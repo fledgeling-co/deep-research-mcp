@@ -408,6 +408,43 @@ describe('CLI-26: no shipped adapter sends an argument its binary rejects', () =
     expect(codex?.headlessAlternate?.probeArgs).toEqual(['exec', '--help']);
   });
 
+  it('denies a Claude member the MCP servers it would otherwise read its siblings through', () => {
+    // `cliWorkDir` closed the `../reports` route. This closes the other one: a
+    // spawn inherits the operator's config, so it arrives holding
+    // `mcp__…__dossier__research_read` and can ask Dossier for the other
+    // members' reports. Measured 18 Aug 2026 — a member reported "four AI
+    // backends analyzing 281 combined sources" and cited zero sources itself.
+    const claude = CLI_ADAPTERS.find((a) => a.id === 'claude');
+    const argv = claude?.headless('a question') ?? [];
+    expect(argv).toContain('--strict-mcp-config');
+    expect(argv[argv.indexOf('--mcp-config') + 1]).toBe('{"mcpServers":{}}');
+  });
+
+  it('passes the denied tools as ONE comma-separated token, because the flag is variadic', () => {
+    // `--disallowedTools <tools...>` passed as separate words consumes whatever
+    // follows: `--disallowedTools Read Glob Bash -p '<brief>'` ate `-p` and the
+    // brief as tool names and exited 0 having answered nothing. Same class of
+    // silent argv failure as `codex exec --search`.
+    const claude = CLI_ADAPTERS.find((a) => a.id === 'claude');
+    const argv = claude?.headless('a question') ?? [];
+    const denied = argv[argv.indexOf('--disallowedTools') + 1] ?? '';
+    expect(denied).toBe('Read,Glob,Grep,Bash,Edit,Write,NotebookEdit');
+    expect(denied.split(',')).toContain('Read');
+    // The brief must survive as its own element, and the token after the list
+    // must be a flag rather than part of it.
+    expect(argv).toContain('a question');
+    expect(argv[argv.indexOf('--disallowedTools') + 2]).toMatch(/^-/);
+  });
+
+  it('keeps the brief last and the model flag intact when a model is named', () => {
+    const claude = CLI_ADAPTERS.find((a) => a.id === 'claude');
+    const argv = claude?.headless('a question', 'claude-opus-4-5') ?? [];
+    expect(argv[argv.length - 1]).toBe('a question');
+    expect(argv[argv.length - 2]).toBe('-p');
+    expect(argv[argv.indexOf('--model') + 1]).toBe('claude-opus-4-5');
+    expect(argv).toContain('--strict-mcp-config');
+  });
+
   it('still passes the brief as an argv element for every adapter, including the alternate', () => {
     const hostile = 'what is `rm -rf /` in shell?';
     for (const a of CLI_ADAPTERS) {

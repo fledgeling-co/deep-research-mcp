@@ -199,6 +199,53 @@ export interface CliAdapter {
 
 const home = (...parts: string[]): string => join(homedir(), ...parts);
 
+/**
+ * What a Claude Code research member is denied, and why each flag is here.
+ *
+ * `cliWorkDir` moved the scratch directory out of the store so a panel member
+ * could not reach `../reports`. It closed the filesystem route and left the
+ * front door open: Claude Code inherits the operator's own configuration, so a
+ * member spawned by Dossier arrives holding `mcp__…__dossier__research_read`
+ * and can simply ASK Dossier for the other members' finished reports.
+ *
+ * Measured, not theorised, on 18 Aug 2026. A `local-claude` member reported
+ * "four AI backends analyzing 281 combined sources" and cited ZERO sources of
+ * its own — it had synthesised its own panel. Asked directly what it held, a
+ * spawn in the isolated workdir answered: global `CLAUDE.md` loaded, and
+ * `mcp__router__dossier__research_plan` available. So the echo `cliWorkDir` was
+ * written to prevent survived it, by a route no cwd choice can close.
+ *
+ * `--strict-mcp-config` with an empty `--mcp-config` is the load-bearing flag:
+ * it drops every inherited MCP server, so reading a sibling is not forbidden,
+ * it is impossible.
+ *
+ * The tool denials close the absolute-path variant of the same read. Safe
+ * because a CLI member's report is collected from STDOUT, and because a local
+ * corpus is searched by the server rather than by the member, so nothing
+ * legitimate here needs a filesystem tool.
+ *
+ * Two argv details that are load-bearing rather than stylistic:
+ *
+ * `--disallowedTools` is variadic (`<tools...>`), so the tool names MUST be one
+ * comma-separated token. Passed as separate words it eats everything after it:
+ * `--disallowedTools Read Glob Bash -p '<brief>'` consumed `-p` and the brief
+ * as tool names, and the run exited 0 having answered nothing — the same class
+ * of silent argv failure as `codex exec --search`, and just as invisible.
+ *
+ * `CLAUDE_CONFIG_DIR` is deliberately NOT used to suppress the inherited
+ * `CLAUDE.md`. Pointing it at an empty directory does suppress it, and also
+ * relocates the credentials `cliEnv` relies on: with `ANTHROPIC_API_KEY`
+ * correctly stripped, the spawn answered `Not logged in · Please run /login`.
+ * Denying the capability is what matters; the instructions are inert without it.
+ */
+const CLAUDE_MEMBER_ISOLATION: readonly string[] = [
+  '--strict-mcp-config',
+  '--mcp-config',
+  '{"mcpServers":{}}',
+  '--disallowedTools',
+  'Read,Glob,Grep,Bash,Edit,Write,NotebookEdit',
+];
+
 export const CLI_ADAPTERS: readonly CliAdapter[] = [
   {
     id: 'claude',
@@ -208,7 +255,12 @@ export const CLI_ADAPTERS: readonly CliAdapter[] = [
     identity: /claude code/i,
     pathHints: ['/claude/', '/.claude/'],
     authPaths: [home('.claude.json'), home('.claude')],
-    headless: (prompt, model) => (model ? ['--model', model, '-p', prompt] : ['-p', prompt]),
+    headless: (prompt, model) => [
+      ...CLAUDE_MEMBER_ISOLATION,
+      ...(model ? ['--model', model] : []),
+      '-p',
+      prompt,
+    ],
     acceptsModel: true,
     billing:
       'Covered by a Pro/Max/Team subscription (verified 25 July 2026). Web search carries no per-search fee on a subscription, where the API charges $10 per 1,000 searches.',
