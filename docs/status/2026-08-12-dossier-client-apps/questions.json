@@ -1,0 +1,228 @@
+[
+  {
+    "id": "where-it-lives",
+    "title": "Where should the apps live besides this laptop?",
+    "why": "Sixty-five merged features exist on one disk. The only remote this project has is public and contains none of the app code, so getting a second copy and publishing are currently the same action. You have said the apps will be open sourced eventually — this is a question about when, not whether.",
+    "kind": "single",
+    "default_policy": "recommended",
+    "options": [
+      {
+        "value": "private-remote",
+        "label": "A private repository, now",
+        "recommended": true,
+        "because": "It separates the two decisions. Right now there is exactly one copy of five months of work, and publishing is a bigger call than backup — this buys the safety without forcing the other choice today.",
+        "consequence": "Minutes. The work stops being one disk failure from gone, and the decision about publishing stays open on your timetable."
+      },
+      {
+        "value": "publish-now",
+        "label": "Push it to the public repository now",
+        "consequence": "Also the backup, and it makes the apps public today. Needs a secrets sweep first — the environment templates and the payment and notification code should be read by a person before strangers can."
+      },
+      {
+        "value": "stay-local",
+        "label": "Leave it here for now",
+        "consequence": "Nothing to do, and the risk stays exactly as it is: one machine, no copy, and this page will say the same thing next time."
+      }
+    ],
+    "unblocks": [
+      {
+        "item": "no-second-copy",
+        "effect": "fully-releases"
+      },
+      {
+        "item": "the-apps-themselves",
+        "effect": "fully-releases"
+      },
+      {
+        "item": "nothing-deployed",
+        "effect": "removes-one-blocker"
+      }
+    ],
+    "note_hint": "If you already push this somewhere I cannot see, say so and I will drop it from the report entirely."
+  },
+  {
+    "id": "developer-account",
+    "title": "Which paid accounts are worth opening now?",
+    "why": "Five finished features cannot be proven without an account somebody has to pay for: a developer account for notifications, live activities and real purchases, a live payment account for billing, and two service credentials for file storage and email. All the code is written and tested against stand-ins. This is your money and your timing, so nothing here is pre-selected.",
+    "kind": "multi",
+    "default_policy": "none",
+    "options": [
+      {
+        "value": "service-credentials",
+        "label": "The two service credentials",
+        "consequence": "Cheapest of the three. Turns two skipping test lanes green and proves file storage and email actually deliver."
+      },
+      {
+        "value": "developer-program",
+        "label": "The developer account",
+        "consequence": "An annual fee and a wait. Unlocks notifications, live activities, the shared container and the first real subscription purchase — four features that cannot otherwise be proven at all."
+      },
+      {
+        "value": "payment-account",
+        "label": "The live payment account",
+        "consequence": "Proves a real card payment end to end. Worth little until there is somebody to charge, which there is not yet."
+      },
+      {
+        "value": "none-yet",
+        "label": "None of them yet",
+        "consequence": "Nothing is spent and five features stay written-but-unproven. Honest, as long as nothing downstream claims they work."
+      }
+    ],
+    "unblocks": [
+      {
+        "item": "phone-features-need-account",
+        "effect": "fully-releases"
+      },
+      {
+        "item": "billing-never-round-tripped",
+        "effect": "fully-releases"
+      },
+      {
+        "item": "email-and-files-untested",
+        "effect": "fully-releases"
+      }
+    ],
+    "note_hint": "If there is a date you are working towards, name it — it changes which of these is worth buying first."
+  },
+  {
+    "id": "retention-numbers",
+    "title": "How long is data kept?",
+    "why": "Two decision notes are sitting at provisional because the numbers in them were not engineering’s to choose. A report published without an account is currently deleted after a hundred and eighty days, and the log of every stored-key release is currently never deleted at all. Both are defensible and neither is mine to pick, so nothing is pre-selected.",
+    "kind": "single",
+    "default_policy": "none",
+    "options": [
+      {
+        "value": "confirm-both",
+        "label": "Confirm both as they stand",
+        "consequence": "No code changes. A hundred and eighty days for anonymous reports, the security log kept forever, and both notes stop saying provisional."
+      },
+      {
+        "value": "change-retention",
+        "label": "A different retention period",
+        "consequence": "A one-line change and a test update, once you say the number. Tell me the figure in the note."
+      },
+      {
+        "value": "sweep-the-log",
+        "label": "Keep the reports rule, but sweep the security log too",
+        "consequence": "A small change. Bounds a log that currently grows forever, at the cost of losing the oldest evidence of who released a key."
+      },
+      {
+        "value": "decide-later",
+        "label": "Leave both provisional on purpose",
+        "consequence": "Nothing changes and the notes keep saying so honestly. Fine while nothing is deployed; it stops being fine the day real data arrives."
+      }
+    ],
+    "unblocks": [
+      {
+        "item": "retention-period",
+        "effect": "fully-releases"
+      },
+      {
+        "item": "vault-log-retention",
+        "effect": "fully-releases"
+      }
+    ],
+    "note_hint": "If there is a legal or contractual reason behind the number, put it here — it should be in the decision note rather than in my head."
+  },
+  {
+    "id": "release-the-connector",
+    "title": "Cut the release for the app connector?",
+    "why": "The connector that lets an assistant start research and read back the results is finished, packaged, and proven installable from outside the project. The only missing step is a person cutting a release. It talks to apps that are not reachable yet, which is the argument for waiting.",
+    "kind": "single",
+    "default_policy": "recommended",
+    "options": [
+      {
+        "value": "hold",
+        "label": "Hold it until the apps are reachable",
+        "recommended": true,
+        "because": "A published connector whose apps nobody can reach is a thing that installs and then does nothing useful. Releasing it costs minutes whenever you want, so there is no penalty for waiting and a small reputational one for shipping it early.",
+        "consequence": "Nothing to do now. The release stays a minutes-long job for whenever the apps have somewhere to run."
+      },
+      {
+        "value": "cut-now",
+        "label": "Cut it now",
+        "consequence": "Installable by name today. Useful for anyone pointing it at their own hosted copy, and confusing for anyone who expects it to just work."
+      }
+    ],
+    "unblocks": [
+      {
+        "item": "package-unreleased",
+        "effect": "fully-releases"
+      }
+    ],
+    "note_hint": "If you want it out for a specific reason — a demo, a conversation, a deadline — say so and I will stop arguing for waiting."
+  },
+  {
+    "id": "what-next",
+    "title": "What should the next round of work be?",
+    "why": "Two items came out of the work itself rather than any plan: the phone test lane collides with itself when two runs overlap, and spending limits only support calendar months. Neither was asked for. There is also the option of stopping — everything that was asked for is built.",
+    "kind": "single",
+    "default_policy": "recommended",
+    "options": [
+      {
+        "value": "stop",
+        "label": "Nothing — everything asked for is built",
+        "consequence": "A clean stop. The two loose items stay written down and cost nothing until somebody wants them."
+      },
+      {
+        "value": "fix-the-lane",
+        "label": "Fix the phone test lane",
+        "recommended": true,
+        "because": "It is the only one of these that is costing something now — it wasted two agents' time today and it produces failures that look like real defects, which is the expensive kind of noise.",
+        "consequence": "Half a day. Removes a class of false failure that has already misled two runs and will mislead more."
+      },
+      {
+        "value": "delivery",
+        "label": "Get it in front of a person",
+        "consequence": "The largest and the most valuable. Depends entirely on the first question, and would be scoped once that is answered."
+      },
+      {
+        "value": "budgets",
+        "label": "Rolling budget windows",
+        "consequence": "Several days and a data change rather than an interface one. Needs a product view first on what a rolling window should mean."
+      }
+    ],
+    "unblocks": [
+      {
+        "item": "gate-collision",
+        "effect": "enables-planning"
+      },
+      {
+        "item": "budget-period",
+        "effect": "enables-planning"
+      }
+    ],
+    "note_hint": "If something not on this page matters more, name it — the list above is only what the work itself turned up."
+  },
+  {
+    "id": "concurrent-sessions",
+    "title": "Is another session of yours working in this folder?",
+    "why": "A merge appeared on the shared branch this afternoon that I did not issue, and the agent whose work it merged had stopped eight minutes earlier. Its contents were correct and everything passes. This machine is running many agent processes, so the likeliest explanation is another session of yours — but only you can see that, and nothing is pre-selected because it is a fact rather than a preference.",
+    "kind": "single",
+    "default_policy": "none",
+    "options": [
+      {
+        "value": "yes-mine",
+        "label": "Yes, that was another session of mine",
+        "consequence": "Explained. I stop reporting it, and I keep the habit of re-reading the branch before assuming it has not moved."
+      },
+      {
+        "value": "no-it-wasnt",
+        "label": "No, nothing else of mine is in there",
+        "consequence": "Worth looking at properly. Something wrote to a shared branch unasked, and that is worth understanding before the next long run."
+      },
+      {
+        "value": "dont-know",
+        "label": "I don’t know",
+        "consequence": "I treat the folder as shared: re-read the branch before every merge, and never assume a rebase left it where I put it."
+      }
+    ],
+    "unblocks": [
+      {
+        "item": "unexplained-write",
+        "effect": "fully-releases"
+      }
+    ],
+    "note_hint": "If you run several agents against this repository routinely, that is useful for me to know generally, not just for today."
+  }
+]

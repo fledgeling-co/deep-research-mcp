@@ -1,0 +1,20 @@
+{
+  "slug": "dossier-client-apps",
+  "project": "Dossier",
+  "title": "What's left before Dossier's apps reach anyone",
+  "generatedAt": "2026-08-12T18:40:00.000Z",
+  "audience": "you alone",
+  "standfirst": "Sixty-five features across seven rounds are written, merged and green under every gate. Not one of them has reached a person, because the entire client-apps codebase exists on this machine only — the public repository has no apps folder in it at all. Six things are waiting on you.",
+  "lead": "The work is **done and unreachable**, and those are two different facts that a single progress number would have merged. Every gate passes at the merged head: the interface tests, the two Swift packages cold, both simulators, the browser suite. The published research engine is genuinely live and installable. But the Mac app, the phone app, the website, the interface and the admin console are 684 commits ahead of a public repository that does not contain a single one of them — so there is no second copy of any of it, and nothing to deploy from.",
+  "completionContract": "the client apps exist somewhere other than this laptop; the two provisional retention decisions have been made by their owner rather than defaulted; the five things blocked on a credential or an account are either supplied or explicitly deferred; and the two items raised by the work itself are scheduled or dropped on purpose.",
+  "items_note": "Each item says the stage it actually reached. Written and merged is not running, and running is not used by anyone — so nothing here can be averaged into a percentage. The final group is the part that is genuinely finished.",
+  "q_note": "Where an option is pre-selected it is my suggestion and nothing more. It becomes your answer when you click it — including clicking the one already selected. Anything you never touch is exported as unconfirmed, and I will not act on it.",
+  "unknowns": [
+    "Whether any of this has ever been deployed anywhere. There is no deployment linkage anywhere in the repository and the public repository holds none of the app code, so I believe nothing has — but I cannot see your hosting accounts, and a deployment made by hand from this machine would leave no trace I could read.",
+    "Whether a private copy of this work already exists somewhere. I can only see the one remote, which is public and does not carry the apps. If you already push this elsewhere, the largest item on this page is not a problem and I would want to be told so.",
+    "Whether the subscription purchase actually clears at Apple. The simulator harness proves the local half and the server proves its own half, but the two cannot meet without a paid developer account. The first real purchase is a person's job, not a machine's.",
+    "Whether 180 days is the right retention period for a report published without an account. It is an engineering default standing in for a product decision, and nothing in the code can tell us the answer.",
+    "What advanced the shared branch at 18:12 today. A merge appeared that I did not issue and that the agent doing that work could not have made — its content was correct and every check passes, but this machine is running many agent processes and one of them may be writing here."
+  ],
+  "methods": "Built from the repository as it stands: the seven rounds of merge commits, the feature ledger, the four decision records, the environment templates, the deployment configuration, and the remote's own contents. Where a document and the code disagreed, the code is what is reported. Every gate figure quoted was run today at the merged head rather than taken from a report. Nothing here was checked against a running system, because there is no evidence that one exists."
+}
