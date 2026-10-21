@@ -10,6 +10,24 @@ This project follows [semantic versioning](https://semver.org/). Until 1.0 the m
 
 ### Fixed
 
+- **Every Claude Code member of three panels was killed at minute 45 and kept nothing, reported as `the CLI exited with code 143`.** Measured 21 Oct 2026: three max-tier members started at 04:15 UTC, the supervisor's deadline sent SIGTERM at 05:00, and every transcript was 0 bytes, because `claude -p` prints its report only when it finishes. Two causes behind it. Dossier passed Claude no `--model` and no `--effort`, so each member ran whatever the CLI defaulted to (its last probe answered `claude-opus-4-5`); the same three briefs run by hand with `--model claude-opus-5-5 --effort high` finished in 8 to 12 minutes, each with 79 to 122 lines carrying a cited URL. And the 45-minute ceiling sat close enough to a slow honest run that it read as a guard and behaved as a budget. The ceiling is now 90 minutes, and a member stopped by it says so: `the CLI was stopped at the 90-minute wall-clock limit, and a headless CLI writes its report only at the end, so nothing it found was kept`, rather than a bare exit code.
+
+- **Every CLI member now runs a pinned model and effort instead of its own default.** Claude `claude-opus-5-5` at `--effort high`, Codex `gpt-6.1-sol` with `model_reasoning_effort="high"`, Grok `grok-4.7` at `--effort high`, and agy `gemini-4-argon-high` (agy carries effort in the model id). `DOSSIER_LOCAL_MODEL_*` still overrides the model, and `DOSSIER_LOCAL_MODEL_AGY` is new. Cursor keeps its own default, unchanged.
+
+- **A genuine, signed-in Antigravity CLI was refused on every panel as "not identified".** agy 1.4.3 answers `--version` with a bare `1.4.3` and installs to `~/.local/bin`, so neither the version check nor the path check could prove it was agy. An adapter can now name a second offline question to ask, and agy's is `agy changelog`, which names the product a dozen times without a network call. agy members also run with `--new-project`, because an agy run inside an existing project answered a different repo's question when another agy session was live (measured 22 Aug 2026).
+
+### Changed
+
+- **The OpenAI API backend runs `gpt-6.1-sol` at both tiers**, with the tier still setting reasoning effort (`high` fast, `xhigh` max). The id is real to the API, but on 21 Oct 2026 the project behind this key was refused with `does not have access to model 'gpt-6.1-sol'`, so a run there fails until the project is granted it. Its cost band is carried over from `gpt-5.6-sol` because the new price was not readable from the account.
+
+- **Codex takes the OpenAI seat on a panel whenever it can run.** A ready Codex is seated even beyond `DOSSIER_FREE_LANE_MAX`, and while it is seated the metered OpenAI API is not bought as well, because Codex reaches the same model on the ChatGPT subscription. Naming `openai` in `DOSSIER_PROVIDERS` keeps both.
+
+- **The xAI backend runs `grok-4.7` at both tiers.** `GET /v1/language-models/grok-4.7` prices it exactly as `grok-4.5`, $2 / $6 per 1M tokens, so the cost band is unchanged.
+
+### Added
+
+- **When Gemini Deep Research cannot run a question, Dossier writes the brief for the Gemini web app.** That covers no Gemini credentials, a refused create (on 21 Oct 2026 every Gemini member died on `429 Your billing account has exceeded its monthly spending cap`), and a run that fails part-way. The file holds the reason and the engineered prompt verbatim, with the `<core_directive>` still last, plus how to bring the result back with `research_import`. It lands in `<store>/gemini-prompts/` or `DOSSIER_GEMINI_PROMPT_DIR`, and its path is in the run's error and in the `research_start` output.
+
 - **A CLI run reported $0.00 while its searches were billing Google.** The reservation is made before a run starts and prices the model correctly — it draws on a subscription — but a member granted a search server also makes metered Google calls, and nothing recorded them. The search server now writes a per-run usage log (`<id>.usage.jsonl`, one line per search, rather than its own shared default: "what did *this* run spend" is otherwise answerable only by guessing a time window, and two concurrent members would be indistinguishable). On completion the run's report carries a search-spend line — searches made, how many grounded, tokens, and the cost where rates are set. A partial sum says so rather than reading as a total, and where nothing is priced it says how to get a figure. The reserved cost band is explicitly named as excluding it.
 
 - **The local lane's cost basis said "no API charge" without qualification.** It now says no API charge *for the model*, and names the search calls as metered and reported in the report rather than reserved.

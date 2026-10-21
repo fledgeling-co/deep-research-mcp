@@ -21,6 +21,7 @@ import {
 } from './research/reddit.js';
 import { encodeXaiOptions } from './providers/xai.js';
 import { renderTactics } from './research/site-tactics.js';
+import { geminiPromptDir, geminiWebPromptNote, writeGeminiWebPrompt } from './research/gemini-web-prompt.js';
 import {
   DEFAULT_MIN_SUBSCRIBERS,
   DEFAULT_MIN_VIEWS,
@@ -292,7 +293,7 @@ export function followUpContext(markdown: string): string {
  * caller who had deliberately configured OpenAI was told they had no Gemini
  * credentials.
  */
-function requireProviderClient(deps: ServerDeps, id: ProviderId): void {
+function requireProviderClient(deps: ServerDeps, id: ProviderId, extra?: string): void {
   const provider = deps.providers.get(id);
   if (!provider) {
     throw new UserError(`Unknown provider "${id}". Run \`research_doctor\` to see what is configured.`);
@@ -301,8 +302,37 @@ function requireProviderClient(deps: ServerDeps, id: ProviderId): void {
   if (status.state === 'not-configured') {
     throw new UserError(
       `No usable credentials for ${provider.label}: ${status.detail}.${status.fix ? ` ${status.fix}.` : ''} ` +
-        'Run `research_doctor` to see which backends are configured and what each one would need.',
+        'Run `research_doctor` to see which backends are configured and what each one would need.' +
+        (extra ? ` ${extra}` : ''),
     );
+  }
+}
+
+/**
+ * When Gemini has no usable credentials, write the brief for the Gemini web
+ * app and return the sentence saying where. `undefined` when Gemini is
+ * configured, so a configured Gemini that a panel simply did not seat writes
+ * nothing: that is routing, not unavailability.
+ */
+async function geminiUnconfiguredNote(
+  deps: ServerDeps,
+  dir: string,
+  question: string,
+  prompt: string,
+): Promise<string | undefined> {
+  const status = deps.providers.get('gemini')?.detect();
+  if (status && status.state !== 'not-configured') return undefined;
+  try {
+    const path = await writeGeminiWebPrompt(dir, {
+      question,
+      prompt,
+      reason: status ? `${status.detail}.${status.fix ? ` ${status.fix}.` : ''}` : 'Gemini is not a configured backend.',
+    });
+    return geminiWebPromptNote(path);
+  } catch {
+    // The brief is a convenience beside the answer this tool is giving; a disk
+    // error writing it must not replace that answer with its own.
+    return undefined;
   }
 }
 
@@ -866,6 +896,15 @@ export function createServer(deps: ServerDeps): FastMCP {
           ...(args.attachments ? { attachments: args.attachments } : {}),
         });
         const budgetAfter = await runner.budget();
+        // A Gemini member that failed to start has already written its brief
+        // (the runner does it, so the path is in that member's error above).
+        // This covers the other way Gemini is unavailable: no usable
+        // credentials at all, so it was never a candidate.
+        const geminiTried =
+          result.started.some((s) => s.run.provider === 'gemini') || result.failed.some((f) => f.provider === 'gemini');
+        const geminiNote = geminiTried
+          ? undefined
+          : await geminiUnconfiguredNote(deps, geminiPromptDir(config.storeDir, config.geminiPromptDirOverride), args.question, resolved.prompt);
         const fresh = result.started.filter((s) => !s.deduped);
         const reused = result.started.filter((s) => s.deduped);
         return [
@@ -892,6 +931,7 @@ export function createServer(deps: ServerDeps): FastMCP {
                 `> [!WARNING]\n> ${String(result.failed.length)} member${result.failed.length === 1 ? '' : 's'} did not start. The rest are running and are already being billed; re-running this question will de-duplicate onto them and pay only for the missing ones.`,
               ]
             : []),
+          ...(geminiNote ? ['', `> [!NOTE]\n> Gemini Deep Research is not available here. ${geminiNote}`] : []),
           '',
           members.length > 1
             ? [
@@ -907,6 +947,10 @@ export function createServer(deps: ServerDeps): FastMCP {
         ].join('\n');
       }
 
+      if (chosen === 'gemini') {
+        const note = await geminiUnconfiguredNote(deps, geminiPromptDir(config.storeDir, config.geminiPromptDirOverride), args.question, resolved.prompt);
+        if (note) requireProviderClient(deps, chosen, note);
+      }
       requireProviderClient(deps, chosen);
       if (args.collaborativePlanning && deps.providers.get(chosen)?.capabilities.planReview !== true) {
         // Otherwise the backend's first full report is stored as a "plan", and

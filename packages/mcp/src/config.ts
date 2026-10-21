@@ -63,6 +63,13 @@ const EnvSchema = z.object({
 
   DOSSIER_STORE_DIR: z.string().trim().max(1000).optional(),
   /**
+   * Where a paste-ready Gemini web-app brief is written when Gemini Deep
+   * Research cannot run a question. Defaults to `<store>/gemini-prompts`.
+   * Operator-set only: an agent that could point this anywhere could write files
+   * anywhere.
+   */
+  DOSSIER_GEMINI_PROMPT_DIR: z.string().trim().max(1000).optional(),
+  /**
    * Set by Dossier on a CLI it spawns, never by a user.
    *
    * A stdio MCP server is a child of its client, so a Dossier started by a CLI
@@ -159,6 +166,7 @@ const EnvSchema = z.object({
    */
   DOSSIER_LOCAL_MODEL_CLAUDE: z.string().trim().max(120).optional(),
   DOSSIER_LOCAL_MODEL_CODEX: z.string().trim().max(120).optional(),
+  DOSSIER_LOCAL_MODEL_AGY: z.string().trim().max(120).optional(),
   DOSSIER_LOCAL_MODEL_GROK: z.string().trim().max(120).optional(),
   DOSSIER_LOCAL_MODEL_CURSOR: z.string().trim().max(120).optional(),
 
@@ -215,6 +223,12 @@ export interface Config {
   /** Explicit provider allow-list; empty means "everything detected". */
   readonly enabledProviders: readonly string[];
   readonly storeDir: string;
+  /**
+   * `DOSSIER_GEMINI_PROMPT_DIR`, or empty for `<storeDir>/gemini-prompts`.
+   * Kept as the raw override and resolved where it is used, so a config whose
+   * `storeDir` is replaced afterwards cannot keep writing beside the old one.
+   */
+  readonly geminiPromptDirOverride: string;
   /**
    * The Dossier interaction whose CLI spawned this server, if one did.
    *
@@ -322,6 +336,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean),
     storeDir: e.DOSSIER_STORE_DIR || join(homedir(), '.dossier-research-mcp'),
+    geminiPromptDirOverride: e.DOSSIER_GEMINI_PROMPT_DIR ?? '',
     spawnedBy: e.DOSSIER_SPAWNED_BY ?? '',
     budgetUsd: e.DOSSIER_BUDGET_USD,
     budgetWindowHours: e.DOSSIER_BUDGET_WINDOW_HOURS,
@@ -366,6 +381,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     localModels: {
       ...(e.DOSSIER_LOCAL_MODEL_CLAUDE ? { claude: e.DOSSIER_LOCAL_MODEL_CLAUDE } : {}),
       ...(e.DOSSIER_LOCAL_MODEL_CODEX ? { codex: e.DOSSIER_LOCAL_MODEL_CODEX } : {}),
+      ...(e.DOSSIER_LOCAL_MODEL_AGY ? { agy: e.DOSSIER_LOCAL_MODEL_AGY } : {}),
       ...(e.DOSSIER_LOCAL_MODEL_GROK ? { grok: e.DOSSIER_LOCAL_MODEL_GROK } : {}),
       ...(e.DOSSIER_LOCAL_MODEL_CURSOR ? { cursor: e.DOSSIER_LOCAL_MODEL_CURSOR } : {}),
     },

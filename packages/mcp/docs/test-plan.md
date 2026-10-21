@@ -766,6 +766,12 @@ npm run gate                # typecheck, lint, test, build
 | **PANEL-02** | The remaining estimate shrinks with elapsed time and follows the SLOWEST member, never an average | `panel-view` | ✓ |
 | **PANEL-03** | A settled panel returns every member at once with the merge command and the reading order, and drops the waiting language | `panel` acceptance | ✓ |
 | **PANEL-04** | One surviving member is never presented as a panel | `panel-view` | ✓ |
+| **PANEL-19** | A ready Codex is seated beyond the free-lane cap and takes the OpenAI API's seat, unless `DOSSIER_PROVIDERS` names the API | unit: `panel` | ✓ |
+| **GEM-WEB-01** | The Gemini web-app brief carries the reason, the instructions and the engineered prompt verbatim, with `<core_directive>` last | unit: `gemini-web-prompt` | ✓ |
+| **GEM-WEB-02** | The brief is written to a dated, slugged file | unit: `gemini-web-prompt` | ✓ |
+| **GEM-WEB-03** | The directory defaults under the store and honours `DOSSIER_GEMINI_PROMPT_DIR` | unit: `gemini-web-prompt` | ✓ |
+| **GEM-WEB-04** | A refused Gemini create writes the brief, keeps its failure classification, and names the file in both the thrown error and the run record | unit: `runner` | ✓ |
+| **GEM-WEB-05** | A refused create on any other backend writes no brief | unit: `runner` | ✓ |
 | **SYNTH-01** | A merge cannot overflow the caller's context, and says how many lines it withheld | `reading` acceptance | ✓ |
 | **SYNTH-02** | The registry the merge tells the caller to cite from is never trimmed silently; the instruction names the count instead | `reading` acceptance | ✓ |
 | **CITE-10** | A bot-blocked publisher is not scored as a fabricated citation; the fabrication check is reported apart from reachability | `safety` | ✓ |
@@ -773,6 +779,8 @@ npm run gate                # typecheck, lint, test, build
 | **CLI-33** | A CLI's web search is probed by asking it to search and dereferencing the URL it returns; a refusal and an unresolvable URL are distinct answers | `search-probe` | ✓ |
 | **CLI-34** | A stale search probe is not believed, and a CLI that was never asked is never reported as unable to search | `search-probe` | ✓ |
 | **CLI-35** | A backend is called search-broken only after consecutive sourceless runs, and clears as soon as it cites something | `search-health` | ✓ |
+| **CLI-41** | Every CLI member runs a pinned model and effort when the operator names none (Claude `claude-opus-5-5` high, Codex `gpt-6.1-sol` high, Grok `grok-4.7` high, agy `gemini-4-argon-high` with `--new-project`), and `DOSSIER_LOCAL_MODEL_*` still wins | unit: `local-cli` | ✓ |
+| **CLI-42** | A binary whose version and path both name nothing is identified by its own offline answer to the adapter's identity probe, and refused when that answer names another vendor | unit: `local-cli` | ✓ |
 
 ### BENCH-11 — which combination is best
 

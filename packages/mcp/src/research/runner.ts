@@ -21,6 +21,7 @@ import {
   type RunFailureKind,
 } from './failure.js';
 import { extractPlan } from './plan.js';
+import { geminiPromptDir, geminiWebPromptNote, writeGeminiWebPrompt } from './gemini-web-prompt.js';
 import { KeyedMutex, Mutex } from './spend.js';
 import { StreamSupervisor } from './stream.js';
 import { recordSearchOutcome } from '../local/search-health.js';
@@ -564,6 +565,7 @@ export class Runner {
       const kind = classifyCreateFailure(e);
       const status = statusOfFailure(e);
       const upstream = e instanceof Error ? e.message : String(e);
+      const fallback = await this.geminiFallback(record, upstream);
       const failed: RunRecord = {
         ...record,
         state: 'failed',
@@ -573,9 +575,12 @@ export class Runner {
         // the raw text off the stored record and diagnose a quota problem in
         // minutes; nothing surfaced it where a person looking at a failed run
         // would see it, so it read as an unexplained failure.
-        error: `${upstream}\n\n${describeFailureKind(kind, status)}`.slice(0, 4000),
+        error: `${upstream}\n\n${describeFailureKind(kind, status)}${fallback ? `\n\n${fallback}` : ''}`.slice(0, 4000),
         updatedAt: new Date().toISOString(),
       };
+      // The caller reports the thrown error, not the record, so the path has to
+      // ride on it too. Same error object, so its classification is unchanged.
+      if (fallback && e instanceof Error) e.message = `${e.message}\n\n${fallback}`;
       await this.store.saveRun(failed);
       await this.store.appendJournal(id, 'failed', failed.error ?? 'unknown error');
       // Give the money back only when the provider proved it created nothing.
@@ -632,6 +637,29 @@ export class Runner {
    * adapters route paid creation through `attemptOnceThenSettle`, and nothing
    * here wraps that in a retry.
    */
+  /**
+   * When a Gemini run cannot go ahead, write the brief it would have run as a
+   * paste-ready file for the Gemini web app and return the sentence that says
+   * where. `undefined` for any other provider, and for a write that failed: the
+   * run's own failure is the thing being reported, and a second error about a
+   * convenience file must not replace it.
+   */
+  private async geminiFallback(run: RunRecord, reason: string): Promise<string | undefined> {
+    if (run.provider !== 'gemini') return undefined;
+    try {
+      const path = await writeGeminiWebPrompt(geminiPromptDir(this.config.storeDir, this.config.geminiPromptDirOverride), {
+        runId: run.id,
+        question: run.question,
+        prompt: run.prompt,
+        reason,
+      });
+      await this.store.appendJournal(run.id, 'note', `Gemini web-app brief written to ${path}.`);
+      return geminiWebPromptNote(path);
+    } catch {
+      return undefined;
+    }
+  }
+
   async startPanel(args: PanelStartArgs): Promise<PanelStartResult> {
     if (args.members.length === 0) throw new Error('A panel needs at least one member.');
     // A member appearing twice would compute the same dedupe fingerprint twice,
@@ -1054,11 +1082,12 @@ export class Runner {
                   `${String(Math.max(1, Math.floor(facts.limit / Math.max(1, facts.used ?? 1))))} at once.`
                 : '')
             : '';
+        const fallback = await this.geminiFallback(run, upstream);
         next = {
           ...next,
           state: 'failed',
           failureKind: kind,
-          error: `${upstream}\n\n${describeFailureKind(kind)}${diagnosis}`.slice(0, 4000),
+          error: `${upstream}\n\n${describeFailureKind(kind)}${diagnosis}${fallback ? `\n\n${fallback}` : ''}`.slice(0, 4000),
         };
         await this.store.appendJournal(run.id, 'failed', next.error ?? 'failed');
         break;

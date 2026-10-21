@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -559,6 +559,30 @@ describe('failure classification and the compensating release', () => {
 
   const httpError = (status: number, message: string): unknown =>
     Object.assign(new Error(message), { status });
+
+  it('GEM-WEB-04: a refused Gemini create writes the brief for the web app, and says where', async () => {
+    const upstream = '429 Your billing account has exceeded its monthly spending cap.';
+    const runner = new Runner(store, config, () => refusing(httpError(429, upstream)));
+    const thrown = await runner.start(START).catch((e: unknown) => e);
+    const written = await readdir(join(dir, 'gemini-prompts'));
+    expect(written).toHaveLength(1);
+    const path = join(dir, 'gemini-prompts', written[0]!);
+    // The prompt the API would have received, verbatim, and the reason it did not.
+    const body = await readFile(path, 'utf8');
+    expect(body).toContain(START.prompt);
+    expect(body).toContain('monthly spending cap');
+    // Both the thrown error (what a panel prints) and the record name the file.
+    expect(thrown instanceof Error ? thrown.message : '').toContain(path);
+    expect((await store.listRuns())[0]?.error).toContain(path);
+    // Still classified as what it was.
+    expect((await store.listRuns())[0]?.failureKind).toBe('rate-limited');
+  });
+
+  it('GEM-WEB-05: writes nothing for a backend other than Gemini', async () => {
+    const runner = new Runner(store, config, () => refusing(httpError(429, 'OpenAI 429')));
+    await expect(runner.start({ ...START, provider: 'openai' as const })).rejects.toThrow(/429/);
+    await expect(readdir(join(dir, 'gemini-prompts'))).rejects.toThrow();
+  });
 
   it('FAIL-03/BUDGET-04: a 429 is labelled rate-limited and its commitment is released', async () => {
     const upstream =

@@ -70,6 +70,10 @@ When the last member reaches a terminal state the panel is merged automatically 
 
 The merge note **opens with a roll-call**: how many members produced a report, then every member by name with its size and source count, or its state and failure kind. A member that fails silently otherwise inflates the apparent breadth of the panel, because the only thing reported was the merge and the merge only ever described the members that finished. Four members returning one report read exactly like four-way coverage. When fewer members contributed than were paid for, the note carries a warning saying to read the breadth as the answering members', not the panel's.
 
+**A ready Codex takes the OpenAI seat.** Codex is seated whenever it can run, beyond the free-lane cap if it has to be, and while it is seated the metered OpenAI API is not bought too: both reach OpenAI's model, and Codex does it on the ChatGPT subscription. Name `openai` in `DOSSIER_PROVIDERS` to keep both.
+
+**When Gemini can't take the question, you get its brief anyway.** If Gemini has no credentials, refuses the create (a 429 on a spending cap, say) or fails part-way, Dossier writes the engineered prompt, verbatim, as a Markdown file for the Gemini web app. The path is in the run's error and in this tool's output. Paste it into gemini.google.com with Deep Research on, then bring the result back with `research_import`. Files land in `<store>/gemini-prompts/`, or wherever `DOSSIER_GEMINI_PROMPT_DIR` points. A configured Gemini that a panel simply didn't seat writes nothing, because that's routing rather than unavailability.
+
 Set `DOSSIER_REQUIRE_CONTRACT=true` to make the plan-then-start handshake mandatory. Worth doing on any server an autonomous agent can reach. The fingerprint binds the whole membership, so a plan for a three-backend panel won't start a two-backend one.
 
 ### `research_approve_plan`
