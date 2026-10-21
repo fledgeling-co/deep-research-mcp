@@ -34,7 +34,13 @@ const API = 'https://api.openai.com/v1';
 
 /** `reasoning.effort`. `xhigh` is OpenAI's own recommendation for deep research. */
 const RESEARCH_EFFORT = { fast: 'high', max: 'xhigh' } as const;
-const MODEL = { fast: 'gpt-5.6-terra', max: 'gpt-5.6-sol' } as const;
+// One model for both tiers, by the owner's choice (21 Oct 2026); the tier
+// still changes the reasoning effort above. The id is recognised by the API:
+// a project without access is refused with "does not have access to model
+// `gpt-6.1-sol`" rather than an unknown-model error, so a refusal here is an
+// entitlement to request, not a typo. Where the ChatGPT sign-in can reach it,
+// the panel seats Codex instead, which bills the subscription.
+const MODEL = { fast: 'gpt-6.1-sol', max: 'gpt-6.1-sol' } as const;
 
 /** The model this backend will actually use for a tier, for the run record. */
 export function modelFor(tier: keyof typeof MODEL): string {
@@ -82,8 +88,10 @@ export function decodeOpenAiOptions(prompt: string): { prompt: string; opts: Ope
 }
 
 export function openAiCost(input: DurationOptions): CostBand {
-  // gpt-5.6-sol is $5/$30 per 1M under the 272k threshold; a research run is
-  // input-heavy with a large reasoning component. Bands, not arithmetic.
+  // Bands carried over from gpt-5.6-sol ($5/$30 per 1M under the 272k
+  // threshold). gpt-6.1-sol's price was not readable from this account on
+  // 21 Oct 2026, so these are a guardrail and not a measurement. A research run
+  // is input-heavy with a large reasoning component. Bands, not arithmetic.
   const sol = input.tier === 'max';
   const low = sol ? 1.5 : 0.6;
   const high = sol ? 9 : 3.5;
@@ -91,7 +99,7 @@ export function openAiCost(input: DurationOptions): CostBand {
     lowUsd: low,
     highUsd: high,
     midUsd: Number(((low + high) / 2).toFixed(2)),
-    basis: `${sol ? 'gpt-5.6-sol' : 'gpt-5.6-terra'} with web search, reasoning-heavy; a max_tool_calls ceiling is always sent, so the tool half of the bill is genuinely bounded`,
+    basis: `gpt-6.1-sol at ${sol ? 'xhigh' : 'high'} effort with web search, reasoning-heavy, priced from gpt-5.6-sol's published rates; a max_tool_calls ceiling is always sent, so the tool half of the bill is genuinely bounded`,
   };
 }
 
@@ -263,7 +271,7 @@ export function openAiProvider(config: Config): ResearchProvider {
 
   return {
     id: 'openai',
-    label: 'OpenAI gpt-5.6 (Responses API)',
+    label: 'OpenAI gpt-6.1-sol (Responses API)',
     capabilities,
     detect(): CredentialStatus {
       if (config.hermetic) return { state: 'not-configured', detail: 'hermetic mode: no network calls are permitted' };

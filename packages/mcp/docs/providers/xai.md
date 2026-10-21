@@ -43,9 +43,12 @@ Two-tier pricing: requests whose prompt reaches the token threshold are billed a
 
 | Model | Context | Input (<200k / ≥200k) | Cached | Output (<200k / ≥200k) |
 |---|---|---|---|---|
+| `grok-4.7` | not stated | $2.00 / $4.00 | $0.50 / $1.00 | $6.00 / $12.00 |
 | `grok-4.5` | 500k | $2.00 / $4.00 | $0.30 / $0.60 | $6.00 / $12.00 |
 | `grok-4.3` | 1M | $1.25 / $2.50 | $0.20 / $0.40 | $2.50 / $5.00 |
 | `grok-4.20-*` | 1M | $1.25 / $2.50 | $0.20 / $0.40 | $2.50 / $5.00 |
+
+Dossier runs **`grok-4.7`** at both tiers. Its row comes from `GET /v1/language-models/grok-4.7` on 21 October 2026, which also lists `reasoning_effort` of `low`, `medium`, `high` or `xhigh`, defaulting to `high`; the endpoint does not state a context window.
 
 `grok-4.5` has a knowledge cutoff of **1 February 2026**. It supports `reasoning_effort` of `low`, `medium` or `high`; reasoning is not fixed-on as an earlier version of this page claimed.
 

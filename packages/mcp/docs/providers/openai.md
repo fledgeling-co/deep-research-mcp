@@ -50,6 +50,8 @@ Verify with `research_doctor`.
 
 ## What it costs
 
+> **Dossier now runs `gpt-6.1-sol` at both tiers** (21 October 2026), with the tier still setting reasoning effort: `high` on fast, `xhigh` on max. The API recognises the id, but the project behind the key tested that day was refused with `does not have access to model 'gpt-6.1-sol'`, so check your project's model access before relying on this backend. Its price was not readable from that account, so the cost band is still `gpt-5.6-sol`'s, which is a guardrail rather than a measurement. Where Codex is signed in, a panel seats it in this backend's place, because it reaches the same model on the ChatGPT subscription.
+
 **Current, the replacement path:**
 
 | Model | Input | Output | Notes |

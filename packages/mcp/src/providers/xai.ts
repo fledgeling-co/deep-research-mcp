@@ -29,7 +29,10 @@ import type {
  */
 
 const API = 'https://api.x.ai/v1';
-const MODEL = { fast: 'grok-4.3', max: 'grok-4.5' } as const;
+// grok-4.7 for both tiers (owner's choice, 21 Oct 2026). Listed by
+// `GET /v1/models`, and `GET /v1/language-models/grok-4.7` prices it exactly as
+// grok-4.5: $2/$6 per 1M, doubling past the 200k threshold.
+const MODEL = { fast: 'grok-4.7', max: 'grok-4.7' } as const;
 
 /** The model this backend will actually use for a tier, for the run record. */
 export function modelFor(tier: keyof typeof MODEL): string {
@@ -82,7 +85,7 @@ export function decodeXaiOptions(prompt: string): { prompt: string; opts: XaiOpt
 }
 
 export function xaiCost(input: DurationOptions): CostBand {
-  // grok-4.5 is $2/$6 per 1M under the 200k threshold, plus $5 per 1,000
+  // grok-4.7 is $2/$6 per 1M under the 200k threshold, plus $5 per 1,000
   // server-side tool calls. The model chooses its own search count (13 in xAI's
   // own worked example), so the tool component is the uncertain half.
   const big = input.tier === 'max';
@@ -93,7 +96,7 @@ export function xaiCost(input: DurationOptions): CostBand {
     highUsd: high,
     midUsd: Number(((low + high) / 2).toFixed(2)),
     basis:
-      `${big ? 'grok-4.5' : 'grok-4.3'} tokens plus $5/1k server-side tool calls; ` +
+      'grok-4.7 tokens plus $5/1k server-side tool calls; ' +
       'a max_tool_calls ceiling is sent, so the search component is bounded rather than open-ended',
   };
 }
