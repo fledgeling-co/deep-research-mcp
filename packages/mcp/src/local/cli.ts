@@ -124,6 +124,17 @@ export interface CliAdapter {
    */
   readonly identity: RegExp | null;
   /**
+   * A second, offline question to ask when neither the version string nor the
+   * install path proves identity.
+   *
+   * Antigravity CLI 1.4.3 answers `--version` with a bare `1.4.3` and installs
+   * to `~/.local/bin`, so both checks failed and a genuine, signed-in `agy` was
+   * refused on every panel (measured 21 Oct 2026). Its bundled changelog names
+   * the product a dozen times and prints without a network call, which is a
+   * claim about the binary rather than about its name.
+   */
+  readonly identityProbe?: { readonly args: readonly string[]; readonly expect: RegExp };
+  /**
    * Directory fragments that identify the vendor when the version cannot.
    *
    * Matched against the *directory* the binary resolves into, never the whole
@@ -161,6 +172,17 @@ export interface CliAdapter {
    * meaningful.
    */
   readonly acceptsModel?: boolean;
+  /**
+   * The model this CLI runs when the operator names none.
+   *
+   * Pinned rather than inherited, because the CLI's own default is whatever its
+   * config or vendor last chose. A Claude member with no `--model` probed as
+   * `claude-opus-4-5`, and three of them spent 45 minutes each and were killed
+   * before writing a word (21 Oct 2026). `DOSSIER_LOCAL_MODEL_*` still wins.
+   * Applied inside {@link headless}, so every caller, including the argv,
+   * model and search probes, sees the model a real run would use.
+   */
+  readonly defaultModel?: string;
   /**
    * Argv for a single headless prompt, in the form the current builds want.
    *
@@ -287,7 +309,13 @@ export function claudeMemberArgv(
     searchMcpConfig ?? '{"mcpServers":{}}',
     '--allowedTools',
     searchMcpConfig ? `${CLI_SEARCH_MCP_SERVER},WebFetch,ToolSearch` : 'WebFetch,ToolSearch',
-    ...(model ? ['--model', model] : []),
+    '--model',
+    model ?? CLAUDE_DEFAULT_MODEL,
+    // Effort is pinned with the model. A lane that inherits its effort from
+    // whatever the operator's interactive session last used is not the lane
+    // that was chosen.
+    '--effort',
+    MEMBER_EFFORT,
     '-p',
     prompt,
   ];
@@ -302,6 +330,20 @@ export function claudeMemberArgv(
  */
 export const CLI_SEARCH_MCP_SERVER = 'mcp__google-search';
 
+/** Reasoning effort every research member runs at, where its CLI takes one. */
+export const MEMBER_EFFORT = 'high';
+
+/**
+ * The model each CLI member runs when the operator names none. Ids checked
+ * against each CLI on 21 Oct 2026: `agy models` lists `gemini-4-argon-high`,
+ * and `GET api.x.ai/v1/models` lists `grok-4.7`. `gpt-6.1-sol` is the owner's
+ * choice for the OpenAI lane; Codex reaches it through the ChatGPT sign-in.
+ */
+export const CLAUDE_DEFAULT_MODEL = 'claude-opus-5-5';
+export const CODEX_DEFAULT_MODEL = 'gpt-6.1-sol';
+export const GROK_DEFAULT_MODEL = 'grok-4.7';
+export const AGY_DEFAULT_MODEL = 'gemini-4-argon-high';
+
 export const CLI_ADAPTERS: readonly CliAdapter[] = [
   {
     id: 'claude',
@@ -314,6 +356,7 @@ export const CLI_ADAPTERS: readonly CliAdapter[] = [
     headless: (prompt, model, searchMcpConfig) =>
       claudeMemberArgv(prompt, model, searchMcpConfig),
     acceptsModel: true,
+    defaultModel: CLAUDE_DEFAULT_MODEL,
     billing:
       'Covered by a Pro/Max/Team subscription (verified 25 July 2026). Web search carries no per-search fee on a subscription, where the API charges $10 per 1,000 searches.',
     caution:
@@ -359,11 +402,20 @@ export const CLI_ADAPTERS: readonly CliAdapter[] = [
     // shipped together.
     // `-m` after `exec`, because `exec` is a subcommand and a flag before it
     // is parsed against the top-level command instead.
-    headless: (prompt, model) =>
-      model
-        ? ['exec', '-m', model, '--skip-git-repo-check', prompt]
-        : ['exec', '--skip-git-repo-check', prompt],
+    // `model_reasoning_effort` is a long-standing config key, unlike the
+    // `web_search` one above, so `-c` is safe for it on every build that has
+    // `exec`.
+    headless: (prompt, model) => [
+      'exec',
+      '-m',
+      model ?? CODEX_DEFAULT_MODEL,
+      '-c',
+      `model_reasoning_effort="${MEMBER_EFFORT}"`,
+      '--skip-git-repo-check',
+      prompt,
+    ],
     acceptsModel: true,
+    defaultModel: CODEX_DEFAULT_MODEL,
     headlessAlternate: {
       // An older Codex may genuinely take `--search` on `exec`, and on such a
       // build search may not be on by default, which is what the flag was for.
@@ -382,12 +434,19 @@ export const CLI_ADAPTERS: readonly CliAdapter[] = [
     bin: 'agy',
     versionArgs: ['--version'],
     identity: /agy|antigravity/i,
+    identityProbe: { args: ['changelog'], expect: /\bAntigravity\b/ },
     pathHints: ['/.gemini/', '/agy/'],
     authPaths: [home('.gemini', 'antigravity-cli', 'settings.json'), home('.gemini', 'antigravity-cli')],
-    headless: (prompt) => ['-p', prompt],
+    // The effort is in the model id (`-high`), so there is no `--effort`.
+    // `--new-project` is load-bearing: run inside an existing project while
+    // another agy session for a different repo was live, agy answered a
+    // different project's question with a well-formed verdict (measured
+    // 22 Aug 2026). A fresh project per member keeps its context its own.
+    headless: (prompt, model) => ['--new-project', '--model', model ?? AGY_DEFAULT_MODEL, '-p', prompt],
+    acceptsModel: true,
+    defaultModel: AGY_DEFAULT_MODEL,
     billing:
       'Free tier includes Claude Sonnet and Opus 4.6 as agent models, quoted from antigravity.google/pricing (verified 25 July 2026). The strongest zero-cost option.',
-    caution: 'Headless invocation is unconfirmed against the published docs; the -p form is inferred from its siblings.',
   },
   {
     id: 'grok',
@@ -407,8 +466,9 @@ export const CLI_ADAPTERS: readonly CliAdapter[] = [
     // `~/.grok/downloads/`, so the hint is the config home rather than `bin`.
     pathHints: ['/.grok/'],
     authPaths: [home('.grok', 'auth.json')],
-    headless: (prompt, model) => (model ? ['-m', model, '-p', prompt] : ['-p', prompt]),
+    headless: (prompt, model) => ['-m', model ?? GROK_DEFAULT_MODEL, '--effort', MEMBER_EFFORT, '-p', prompt],
     acceptsModel: true,
+    defaultModel: GROK_DEFAULT_MODEL,
     billing:
       'Whether the CLI browser-OAuth path draws on a SuperGrok subscription is NOT stated in xAI documentation (checked 25 July 2026). Two third-party integrations report that it does. Corroboration, not confirmation.',
     caution: 'A third-party npm package also installs a `grok` binary and is not xAI’s. PATH order decides which one you get.',
@@ -517,7 +577,11 @@ export async function probeCli(adapter: CliAdapter, timeoutMs = 4_000): Promise<
 
   const identified = adapter.identity ? adapter.identity.test(version) : false;
   const byPath = adapter.pathHints.some((hint) => dirname(real).includes(hint));
-  if (!identified && !byPath) {
+  const byProbe =
+    !identified && !byPath && adapter.identityProbe
+      ? await identifiedByProbe(real, adapter.identityProbe, timeoutMs)
+      : false;
+  if (!identified && !byPath && !byProbe) {
     return {
       ...base,
       ...withCaution,
@@ -553,8 +617,29 @@ export async function probeCli(adapter: CliAdapter, timeoutMs = 4_000): Promise<
     state: 'ready',
     path: real,
     version,
-    detail: `installed (${version}) and signed in${identified ? '' : ', identified by install path rather than version string'}`,
+    detail: `installed (${version}) and signed in${
+      identified
+        ? ''
+        : byPath
+          ? ', identified by install path rather than version string'
+          : `, identified by \`${adapter.bin} ${adapter.identityProbe?.args.join(' ') ?? ''}\` rather than version string`
+    }`,
   };
+}
+
+/** True when the binary's own answer to an offline question names its vendor. */
+async function identifiedByProbe(
+  bin: string,
+  probe: NonNullable<CliAdapter['identityProbe']>,
+  timeoutMs: number,
+): Promise<boolean> {
+  try {
+    const { stdout, stderr } = await run(bin, [...probe.args], { timeout: timeoutMs, maxBuffer: 4_000_000 });
+    return probe.expect.test(`${stdout}\n${stderr}`);
+  } catch {
+    // An unanswerable probe proves nothing, so the binary stays unidentified.
+    return false;
+  }
 }
 
 /** Probe every known CLI in parallel. Bounded, so a hung binary cannot wedge it. */

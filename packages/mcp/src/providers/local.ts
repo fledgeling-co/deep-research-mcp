@@ -135,8 +135,10 @@ try {
   child.stderr.on('data', take);
   // And a deadline. A hung CLI holds a run open forever otherwise, and the
   // run has no other way to end.
+  let timedOut = false;
   const timer = setTimeout(() => {
     if (finished) return;
+    timedOut = true;
     try { child.kill('SIGTERM'); } catch {}
     setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, 10000).unref();
   }, Number(deadlineMs));
@@ -149,6 +151,9 @@ try {
       signal: signal || null,
       at: Date.now(),
       ...(truncated ? { error: 'the CLI produced more output than the limit allows' } : {}),
+      ...(timedOut && !truncated
+        ? { error: 'the CLI was stopped at the ' + String(Math.round(Number(deadlineMs) / 60000)) + '-minute wall-clock limit, and a headless CLI writes its report only at the end, so nothing it found was kept' }
+        : {}),
     });
   });
 } catch (e) {
@@ -271,7 +276,13 @@ export function localProvider(config: Config, adapter: CliAdapter): ResearchProv
     socialSources: [],
     structuredOutput: false,
     fileOutput: true,
-    // 45 rather than 30, measured. A CLI member is the slowest research path
+    // 90, raised from 45 on 21 Oct 2026 after all three Claude members of
+    // three panels were SIGTERMed at minute 45 with empty transcripts: exit
+    // 143, reported as an unexplained exit code, and nothing kept, because
+    // `-p` prints its report only when it finishes. The deadline is a guard
+    // against a hung CLI, not a budget, so it sits well past a slow honest run.
+    //
+    // The 45 it replaced, measured. A CLI member is the slowest research path
     // Dossier has: every search is an MCP round trip through a server it spawns
     // per run, and it buffers its whole report to the end rather than streaming,
     // so a kill at the ceiling loses everything rather than truncating. A
@@ -279,7 +290,7 @@ export function localProvider(config: Config, adapter: CliAdapter): ResearchProv
     // under the wire, with nothing written until minute 27. The local lane was
     // also the stingiest of the providers while being the slowest: openai 45,
     // gemini 60, loop 60, xai 20 (which genuinely is fast).
-    maxWallClockMinutes: 45,
+    maxWallClockMinutes: 90,
     billedTo: 'subscription',
     limitations: [
       'Preferred automatically when installed, signed in and capable of the job. Set DOSSIER_PROVIDERS to keep it out.',

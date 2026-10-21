@@ -114,6 +114,31 @@ describe('identity confirmation', () => {
     expect(ready.detail).toMatch(/identified by install path rather than version string/);
   });
 
+  it('CLI-42: identifies a binary by its own offline answer when version and path both name nothing', async () => {
+    // Antigravity CLI 1.4.3 prints a bare `1.4.3` and installs to ~/.local/bin,
+    // so a genuine, signed-in agy was refused on every panel (21 Oct 2026). Its
+    // bundled changelog names the product, offline.
+    const path = join(dir, 'faketool');
+    await writeFile(
+      path,
+      '#!/bin/sh\nif [ "$1" = "changelog" ]; then echo "Improved the Antigravity plugin loader"; exit 0; fi\necho "1.4.3"\n',
+    );
+    await chmod(path, 0o755);
+    const authPath = join(dir, 'auth.json');
+    await writeFile(authPath, '{}');
+    const probe = { args: ['changelog'], expect: /\bAntigravity\b/ } as const;
+
+    const ready = await probeCli(adapter({ identity: /antigravity/i, identityProbe: probe, authPaths: [authPath] }));
+    expect(ready.state).toBe('ready');
+    expect(ready.detail).toMatch(/identified by `faketool changelog`/);
+
+    // The probe has to name the vendor; answering at all is not identity.
+    const wrong = await probeCli(
+      adapter({ identity: /antigravity/i, identityProbe: { args: ['changelog'], expect: /Other Vendor/ }, authPaths: [authPath] }),
+    );
+    expect(wrong.state).toBe('ambiguous');
+  });
+
   it('reports a binary that will not answer --version as ambiguous, not ready', async () => {
     const path = join(dir, 'faketool');
     await writeFile(path, '#!/bin/sh\nexit 3\n');
@@ -398,7 +423,15 @@ describe('CLI-26: no shipped adapter sends an argument its binary rejects', () =
     // parsing. Verified by hand against codex-cli 0.145.0: `codex exec
     // --search` answers `error: unexpected argument '--search' found`.
     const codex = CLI_ADAPTERS.find((a) => a.id === 'codex');
-    expect(codex?.headless('a question')).toEqual(['exec', '--skip-git-repo-check', 'a question']);
+    expect(codex?.headless('a question')).toEqual([
+      'exec',
+      '-m',
+      'gpt-6.1-sol',
+      '-c',
+      'model_reasoning_effort="high"',
+      '--skip-git-repo-check',
+      'a question',
+    ]);
     expect(codex?.headless('a question')).not.toContain('--search');
   });
 
@@ -481,6 +514,33 @@ describe('CLI-26: no shipped adapter sends an argument its binary rejects', () =
     expect(argv[argv.length - 2]).toBe('-p');
     expect(argv[argv.indexOf('--model') + 1]).toBe('claude-opus-4-5');
     expect(argv).toContain('--strict-mcp-config');
+  });
+
+  it('CLI-41: pins a model and an effort on every member when the operator names neither', () => {
+    // Three Claude members ran on whatever the CLI defaulted to and were killed
+    // at minute 45 with nothing written (21 Oct 2026). A lane that inherits its
+    // model and effort is not the lane that was chosen.
+    const argvOf = (id: string, model?: string): readonly string[] =>
+      CLI_ADAPTERS.find((a) => a.id === id)?.headless('q', model) ?? [];
+    const after = (argv: readonly string[], flag: string): string | undefined => argv[argv.indexOf(flag) + 1];
+
+    expect(after(argvOf('claude'), '--model')).toBe('claude-opus-5-5');
+    expect(after(argvOf('claude'), '--effort')).toBe('high');
+    expect(after(argvOf('codex'), '-m')).toBe('gpt-6.1-sol');
+    expect(after(argvOf('grok'), '-m')).toBe('grok-4.7');
+    expect(after(argvOf('grok'), '--effort')).toBe('high');
+    expect(after(argvOf('agy'), '--model')).toBe('gemini-4-argon-high');
+    // agy is given a fresh project, so another live agy session cannot lend it
+    // a different repo's context.
+    expect(argvOf('agy')).toContain('--new-project');
+
+    // The operator's model still wins, and the brief stays last.
+    for (const id of ['claude', 'codex', 'grok', 'agy']) {
+      const argv = argvOf(id, 'operator-model');
+      expect(argv, id).toContain('operator-model');
+      expect(argv, id).not.toContain(CLI_ADAPTERS.find((a) => a.id === id)?.defaultModel);
+      expect(argv[argv.length - 1], id).toBe('q');
+    }
   });
 
   it('still passes the brief as an argv element for every adapter, including the alternate', () => {
