@@ -1,0 +1,211 @@
+{
+  "project": "dossier-research-mcp",
+  "updated": "2026-10-21T17:10:00+11:00",
+  "verdict": {
+    "token": "done",
+    "number": "7 of 7",
+    "unit": "fixes shipped to the running server",
+    "headline": "Claude research runs no longer die at 45 minutes; Codex now covers OpenAI.",
+    "run_label": "CLI and model fixes",
+    "head_sha": "36e464b"
+  },
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Stop losing a slow research run at the time limit",
+      "origin": "planned",
+      "stage": "code written",
+      "outcome": "done",
+      "version": "4f44803",
+      "note": "limit 45 to 90 minutes, says why it stopped"
+    },
+    {
+      "id": "T2",
+      "title": "Run each CLI on a chosen model and effort",
+      "origin": "planned",
+      "stage": "code written",
+      "outcome": "done",
+      "version": "4f44803",
+      "note": "Opus 5.5, GPT-6.1 Sol, Gemini 4 Argon, Grok 4.7"
+    },
+    {
+      "id": "T3",
+      "title": "Recognise the Antigravity CLI so it can join a panel",
+      "origin": "planned",
+      "stage": "code written",
+      "outcome": "done",
+      "version": "4f44803",
+      "note": "now shows ready"
+    },
+    {
+      "id": "T4",
+      "title": "OpenAI uses gpt-6.1-sol, xAI uses grok-4.7",
+      "origin": "planned",
+      "stage": "code written",
+      "outcome": "done",
+      "version": "1ba8c86",
+      "note": "OpenAI key lacks access"
+    },
+    {
+      "id": "T5",
+      "title": "Codex takes the OpenAI seat on a panel",
+      "origin": "planned",
+      "stage": "code written",
+      "outcome": "done",
+      "version": "565d994",
+      "note": "checked on a live plan"
+    },
+    {
+      "id": "T6",
+      "title": "Write a Gemini prompt file when Gemini can't run",
+      "origin": "planned",
+      "stage": "code written",
+      "outcome": "done",
+      "version": "36e464b",
+      "note": "tested offline only"
+    },
+    {
+      "id": "T7",
+      "title": "Restart the live server on the new version",
+      "origin": "planned",
+      "stage": "code written",
+      "outcome": "done",
+      "version": "36e464b",
+      "note": "doctor and plan confirm it"
+    }
+  ],
+  "gates": [
+    {
+      "name": "Unit tests pass, run twice",
+      "command": "npx vitest run",
+      "exit_code": 0,
+      "counts": "2715/2715",
+      "state": "done",
+      "kind": "tests"
+    },
+    {
+      "name": "Real-server tests pass",
+      "command": "npm run test:acceptance",
+      "exit_code": 0,
+      "counts": "203/203",
+      "state": "done",
+      "kind": "tests"
+    },
+    {
+      "name": "Full gate: types, lint, links, tests, build",
+      "command": "npm run gate",
+      "exit_code": 0,
+      "counts": "2714/2714",
+      "state": "done",
+      "kind": "types"
+    },
+    {
+      "name": "Every CLI accepts its new command line",
+      "command": "research_doctor argv self-test",
+      "exit_code": 0,
+      "counts": "5/5",
+      "state": "done",
+      "kind": "build"
+    },
+    {
+      "name": "Codex and agy answer on the new models",
+      "command": "codex exec -m gpt-6.1-sol / agy --model gemini-4-argon-high",
+      "exit_code": 0,
+      "counts": "2/2",
+      "state": "done",
+      "kind": "sign-off"
+    }
+  ],
+  "coverage": [
+    {
+      "axis": "Fixes checked on the live server",
+      "covered": 6,
+      "denominator": 7
+    }
+  ],
+  "not_checked": [
+    {
+      "axis": "Gemini prompt file on a real failure",
+      "why_not": "Only tested offline; no live Gemini run was started."
+    }
+  ],
+  "not_done": [
+    {
+      "action": "Push to GitHub",
+      "reason": "Local main also holds an earlier commit of yours.",
+      "what_would_unblock": "Your go-ahead.",
+      "size": "a minute"
+    },
+    {
+      "action": "Cancel the stuck xAI run dr_9a6d7018eeaf9a31",
+      "reason": "xAI offers no way to cancel it.",
+      "what_would_unblock": "Nothing; it will time out.",
+      "size": "none"
+    }
+  ],
+  "roadmap": [
+    {
+      "round": "Next",
+      "goal": "Trigger one Gemini failure to see the prompt file live",
+      "tasks": [
+        "T6"
+      ],
+      "tier": "S",
+      "status": "next",
+      "waits_on": "nothing",
+      "estimate_min": [
+        3,
+        25
+      ],
+      "median_min": 8
+    }
+  ],
+  "estimate_remaining": {
+    "serial_min": [
+      3,
+      25
+    ],
+    "parallel_min": [
+      3,
+      25
+    ],
+    "median_min": 8,
+    "lanes": 1,
+    "basis": "measured rates (reckon 1,842-agent benchmark)",
+    "tasks_remaining": 1
+  },
+  "artifacts": [
+    {
+      "path": "packages/mcp/CHANGELOG.md",
+      "kind": "md",
+      "contains": "What changed and why, with the measurements.",
+      "open_first": true
+    }
+  ],
+  "needs_you": [
+    {
+      "ask": "Give the OpenAI project access to gpt-6.1-sol",
+      "kind": "credential",
+      "waiting_since": "2026-10-21T05:30:00Z",
+      "one_line": "Direct OpenAI runs fail until then; panels use Codex instead."
+    },
+    {
+      "ask": "Raise the Gemini API monthly spending cap",
+      "kind": "credential",
+      "waiting_since": "2026-10-21T04:15:00Z",
+      "one_line": "Every Gemini run is refused with a 429 until then."
+    },
+    {
+      "ask": "Say whether to push main to GitHub",
+      "kind": "decision",
+      "waiting_since": "2026-10-21T06:05:00Z",
+      "one_line": "Five local commits, including your earlier b08857a."
+    }
+  ],
+  "git": {
+    "branch": "main",
+    "commits_ahead": 5,
+    "worktree_clean": false,
+    "pushed": false
+  }
+}
