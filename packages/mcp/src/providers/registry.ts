@@ -679,8 +679,25 @@ export function assemblePanelAmong(
   // that ran disagree, a third is the cheapest way to break it, and naming it
   // here means the merge can say which one to reach for.
   const laneMax = need.freeLaneMax ?? DEFAULT_FREE_LANE;
-  const freeFinal = laneMax > 0 ? deduped.kept.slice(0, laneMax) : deduped.kept;
-  const reserve = laneMax > 0 ? deduped.kept.slice(laneMax) : [];
+  const freeFinal = laneMax > 0 ? deduped.kept.slice(0, laneMax) : [...deduped.kept];
+  let reserve = laneMax > 0 ? deduped.kept.slice(laneMax) : [];
+
+  // Codex is seated whenever it is ready, beyond the cap if it has to be (owner's
+  // instruction, 21 Oct 2026: "use codex where possible"). It is the panel's
+  // route to OpenAI's model on a subscription already paid for, and the API key
+  // here could not reach that model at all: `gpt-6.1-sol` answered "does not
+  // have access" to the project while the ChatGPT sign-in serves it. So a seated
+  // Codex also takes the OpenAI API's seat below, unless DOSSIER_PROVIDERS named
+  // the API, which is an instruction.
+  const codex = reserve.find((m) => m.provider.id === 'local-codex');
+  if (codex) {
+    freeFinal.push(codex);
+    reserve = reserve.filter((m) => m !== codex);
+    notes.push(
+      `Codex CLI is seated beyond the ${String(laneMax)}-CLI cap: it is the panel's subscription route to OpenAI's model, so it is used wherever it can run.`,
+    );
+  }
+  const codexSeated = freeFinal.some((m) => m.provider.id === 'local-codex');
   for (const held of reserve) {
     rejected.push({
       id: held.provider.id,
@@ -704,6 +721,13 @@ export function assemblePanelAmong(
   // than no answer, and the operator can still force it by name.
   const legal = need.profile.signals.includes('legal');
   let paidFinal = paid;
+  if (codexSeated && need.allowList !== true && paidFinal.some((m) => m.provider.id === 'openai')) {
+    paidFinal = paidFinal.filter((m) => m.provider.id !== 'openai');
+    rejected.push({
+      id: 'openai',
+      why: 'Codex CLI is seated on the free lane and runs the same OpenAI model on your ChatGPT subscription, so the metered API is not bought as well',
+    });
+  }
   if (legal && need.allowList !== true && freeFinal.length === 0 && paid.length === 1 && paid[0]!.provider.id === 'xai') {
     rejected.push({
       id: 'xai',

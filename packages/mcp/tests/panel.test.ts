@@ -249,11 +249,31 @@ describe('panel assembly', () => {
   });
 
   it('PANEL-04: additive signals bring in the backend each one implies', () => {
+    // Without Codex, because a seated Codex takes OpenAI's seat (PANEL-19).
     const panel = panelFor(
       'What GDPR enforcement actions have landed since 2024, and what do the papers say about them?',
+      {},
+      everyone.filter((p) => p.id !== 'local-codex'),
     );
     // legal and breadth → Gemini; time-bound → Perplexity; primary literature → OpenAI.
     expect(ids(panel.paid)).toEqual(expect.arrayContaining(['gemini', 'perplexity', 'openai']));
+  });
+
+  it('PANEL-19: a ready Codex takes the OpenAI API seat, and is seated beyond the free-lane cap', () => {
+    const q = 'What GDPR enforcement actions have landed since 2024, and what do the papers say about them?';
+    // Codex is third in the free lane here, so the default cap of two would hold it.
+    const panel = panelFor(q, { freeLaneMax: 1 });
+    expect(ids(panel.free)).toContain('local-codex');
+    expect(ids(panel.paid)).not.toContain('openai');
+    expect(panel.rejected.find((r) => r.id === 'openai')?.why).toMatch(/Codex CLI is seated/);
+    expect(panel.rejected.find((r) => r.id === 'local-codex')).toBeUndefined();
+    expect(panel.notes.join(' ')).toMatch(/Codex CLI is seated beyond/);
+  });
+
+  it('PANEL-19: naming the OpenAI API in DOSSIER_PROVIDERS keeps it alongside Codex', () => {
+    const q = 'What do the papers say about this?';
+    const panel = panelFor(q, { allowList: true }, [openai, codexCli]);
+    expect(ids(panel.members)).toEqual(expect.arrayContaining(['local-codex', 'openai']));
   });
 
   it('PANEL-05: says a panel of one is a panel of one', () => {
