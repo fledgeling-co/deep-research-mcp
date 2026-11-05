@@ -37,7 +37,7 @@ export const runtime = 'nodejs';
 // Nothing here is cacheable: every request is a tool call against live state.
 export const dynamic = 'force-dynamic';
 
-export const MCP_TOKENS_VAR = 'DOSSIER_APP_MCP_HTTP_TOKENS';
+const MCP_TOKENS_VAR = 'DOSSIER_APP_MCP_HTTP_TOKENS';
 
 type Ready = { ok: true; handle: (request: Request) => Promise<Response> };
 type NotReady = { ok: false; message: string };

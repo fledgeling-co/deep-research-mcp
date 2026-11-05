@@ -113,7 +113,7 @@ function knownProvider(value: string): ProviderId | null {
  * of a person while risking internals (CP §4 A05). The deposit route raises 409
  * for exactly this one condition, so the mapping is not a guess.
  */
-export function vaultErrorResponse(error: unknown): NextResponse {
+function vaultErrorResponse(error: unknown): NextResponse {
   if (error instanceof VaultApiError) {
     if (error.status === 409) {
       return NextResponse.json({ error: VAULT_UNCONFIGURED_REASON }, { status: 409 });

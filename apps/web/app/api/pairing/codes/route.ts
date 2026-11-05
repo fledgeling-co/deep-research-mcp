@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { bootstrapBrowserFleet, fleetApi, readCredential } from '@/lib/fleet';
-import { errorResponse } from '../../devices/route';
+import { errorResponse } from '../../devices/error-response';
 
 /**
  * BFF: issue a pairing code, and poll one.

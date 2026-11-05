@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { MAX_DEVICE_NAME_LENGTH } from '@dossier/contract';
 import { clearCredential, fleetApi, readCredential } from '@/lib/fleet';
-import { errorResponse } from '../route';
+import { errorResponse } from '../error-response';
 
 /** `.strict()` so an undeclared field is a 400 rather than a silent drop (BP §10). */
 const renameBodySchema = z

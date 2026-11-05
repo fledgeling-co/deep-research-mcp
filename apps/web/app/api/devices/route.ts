@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { ApiError, fleetApi, readCredential } from '@/lib/fleet';
+import { fleetApi, readCredential } from '@/lib/fleet';
+import { errorResponse } from './error-response';
 
 /**
  * BFF: the fleet.
@@ -25,13 +26,4 @@ export async function GET(): Promise<NextResponse> {
   } catch (error) {
     return errorResponse(error);
   }
-}
-
-export function errorResponse(error: unknown): NextResponse {
-  if (error instanceof ApiError) {
-    // The upstream body is not forwarded: it is written for a machine and can
-    // carry internals. The surface renders its own sentence from the status.
-    return NextResponse.json({ error: 'That did not work' }, { status: error.status });
-  }
-  return NextResponse.json({ error: 'That did not work' }, { status: 502 });
 }

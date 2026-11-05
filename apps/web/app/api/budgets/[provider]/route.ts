@@ -85,7 +85,7 @@ function knownProvider(value: string): ProviderId | null {
   return PROVIDER_IDS.find((p) => p === value) ?? null;
 }
 
-export function budgetErrorResponse(error: unknown): NextResponse {
+function budgetErrorResponse(error: unknown): NextResponse {
   if (error instanceof BudgetApiError) {
     // The upstream body is not forwarded: it is written for a machine and can
     // carry internals (CP §4 A05).
