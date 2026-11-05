@@ -49,6 +49,7 @@ import {
   type TaskOutcome,
 } from '../research/local-loop.js';
 import {
+  CLAUDE_NO_SETTINGS,
   type CliAdapter,
   cliEnv,
   cliWorkDir,
@@ -341,7 +342,7 @@ export function loopProvider(config: Config, adapter: CliAdapter): ResearchProvi
     for (const task of tasks) {
       const prompt = workerPrompt(args.prompt, task, noSearch);
       const argv = noSearch
-        ? ['-p', '--disallowedTools', ...CLOSED_BOOK_TOOLS, '--', prompt]
+        ? [...CLAUDE_NO_SETTINGS, '-p', '--disallowedTools', ...CLOSED_BOOK_TOOLS, '--', prompt]
         : headless(prompt, config.localModels[adapter.id]);
 
       let findings: readonly Finding[] = [];
@@ -390,7 +391,7 @@ export function loopProvider(config: Config, adapter: CliAdapter): ResearchProvi
 
     const draft = draftPrompt(args.prompt, session, notes);
     const draftArgv = noSearch
-      ? ['-p', '--disallowedTools', ...CLOSED_BOOK_TOOLS, '--', draft]
+      ? [...CLAUDE_NO_SETTINGS, '-p', '--disallowedTools', ...CLOSED_BOOK_TOOLS, '--', draft]
       : headless(draft, config.localModels[adapter.id]);
     const { stdout } = await askCli(bin, draftArgv, workDir, DRAFT_TIMEOUT_MS, id);
 

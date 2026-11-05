@@ -297,13 +297,45 @@ const home = (...parts: string[]): string => join(homedir(), ...parts);
  * config it mounts that server and nothing else; with none it mounts nothing.
  * There is no Dossier to ask in either case. The config is passed as a PATH and
  * never inline, because it carries an API key and argv is readable via `ps`.
+ *
+ * ## Why the member does not load the operator's user settings
+ *
+ * `cliEnv` strips `ANTHROPIC_API_KEY` from the spawn's environment, and the
+ * spawn put it straight back: `~/.claude/settings.json` can carry an `env`
+ * block, and Claude Code applies it after the process starts. Measured 5 Nov
+ * 2026 on a host whose `settings.json` sets `ANTHROPIC_BASE_URL` to a local
+ * relay and an `ANTHROPIC_API_KEY` beside it. Every `local-claude` member went
+ * through that relay, which answered on stdout `API Error: 409
+ * {"code":"no-eligible-account","error":"3 of 3 accounts needing re-login"}`.
+ * The run was reported as `exited with code 1` followed by the last stderr
+ * lines, which were two harmless permission-rule warnings from the same file,
+ * so the failure read as a settings typo rather than a dead route.
+ *
+ * `--setting-sources ''` loads no settings file at all. The subscription login
+ * lives in Claude Code's credential store rather than in settings, so the same
+ * spawn then authenticated and answered. It also keeps the operator's hooks and
+ * permission rules out of a member, the same isolation `--strict-mcp-config`
+ * gives for servers.
+ *
+ * Empty rather than `project,local`, because a member inherits Dossier's own
+ * working directory, and a project there can carry an `env` block and hooks of
+ * its own (this repo's root `.claude/settings.local.json` does). Checked with a
+ * control: a directory whose `.claude/settings.json` set `ANTHROPIC_API_KEY`
+ * and an unreachable `ANTHROPIC_BASE_URL` loaded that key under
+ * `project,local`, and answered normally under `''` (Claude Code 2.1.317).
+ *
+ * Exported as {@link CLAUDE_NO_SETTINGS} because the loop's closed-book argv
+ * spawns Claude without going through this function.
  */
+export const CLAUDE_NO_SETTINGS: readonly string[] = ['--setting-sources', ''];
+
 export function claudeMemberArgv(
   prompt: string,
   model?: string,
   searchMcpConfig?: string,
 ): readonly string[] {
   return [
+    ...CLAUDE_NO_SETTINGS,
     '--strict-mcp-config',
     '--mcp-config',
     searchMcpConfig ?? '{"mcpServers":{}}',

@@ -455,6 +455,25 @@ describe('CLI-26: no shipped adapter sends an argument its binary rejects', () =
     expect(argv[argv.indexOf('--mcp-config') + 1]).toBe('{"mcpServers":{}}');
   });
 
+  it('loads no settings file into a Claude member, so an operator env block cannot reroute it', () => {
+    // `cliEnv` strips ANTHROPIC_API_KEY, and `~/.claude/settings.json` put it
+    // back along with an ANTHROPIC_BASE_URL pointing at a local relay. Measured
+    // 5 Nov 2026: every member got `API Error: 409 ... 3 of 3 accounts needing
+    // re-login` from that relay. `project,local` is not enough either, because
+    // a member inherits Dossier's working directory and a project there can set
+    // its own env and hooks.
+    const claude = CLI_ADAPTERS.find((a) => a.id === 'claude');
+    for (const searchConfig of [undefined, '/tmp/run.mcp.json']) {
+      const argv = claude?.headless('a question', undefined, searchConfig) ?? [];
+      const at = argv.indexOf('--setting-sources');
+      expect(at).toBeGreaterThanOrEqual(0);
+      expect(argv[at + 1]).toBe('');
+      // The flag and its value come before the brief, which stays last.
+      expect(at).toBeLessThan(argv.indexOf('-p'));
+      expect(argv[argv.length - 1]).toBe('a question');
+    }
+  });
+
   it('grants the tools with ONE comma-separated token, because the flag is variadic', () => {
     // `--allowedTools <tools...>` passed as separate words consumes whatever
     // follows: the denylist this replaced ate `-p` and the brief as tool names

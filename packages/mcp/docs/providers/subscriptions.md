@@ -58,6 +58,8 @@ Use `/deep-research` when the question is self-contained and you want an answer 
 > [!WARNING]
 > **`ANTHROPIC_API_KEY` in your environment outranks your subscription.** In non-interactive mode (`claude -p`) it's used unconditionally with no prompt. If it's exported in your shell, every call bills per token instead of drawing your plan allowance, silently. Check with `/status`.
 
+The same key can also live in the `env` block of `~/.claude/settings.json`, often next to an `ANTHROPIC_BASE_URL` pointing at a gateway or relay. Dossier starts its Claude members with `--setting-sources ''`, so no settings file reaches them: they draw on your subscription login even when your own `claude` sessions go through a gateway. Before that, a member reloaded the key and the gateway URL from settings after Dossier had stripped them, and every member failed when the relay's accounts needed a fresh sign-in.
+
 Check what you have left with `/usage`. Long research runs are context-heavy, so `/clear` between unrelated investigations is worth the habit. Note also that cache lifetime is an hour on a subscription and drops to five minutes on API-key auth, which is a real cost difference on a long session.
 
 ---
